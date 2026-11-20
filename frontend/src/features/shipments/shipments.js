@@ -28,18 +28,18 @@ let salePrices = []; // danh sách giá bán ra đang áp dụng
 
 // Cấu hình các cột hiển thị theo chuẩn nghiệp vụ người dùng
 const COLUMN_CONFIG = [
-  { id: 'code', label: 'Mã Lô Hàng', default: true },
-  { id: 'type', label: 'Loại Hình', default: true },
-  { id: 'partner', label: 'Đối Tác', default: true },
-  { id: 'products', label: 'Sản Phẩm', default: true },
-  { id: 'quantity', label: 'Số Lượng (KG)', default: true },
-  { id: 'invoices', label: 'Invoice', default: true },
-  { id: 'declarations', label: 'Tờ Khai HQ', default: true },
+  { id: 'code', label: 'Mã lô hàng', default: true },
+  { id: 'type', label: 'Loại hình', default: true },
+  { id: 'partner', label: 'Đối tác', default: true },
+  { id: 'products', label: 'Hàng hóa', default: true },
+  { id: 'quantity', label: 'Khối lượng (KG)', default: true },
+  { id: 'invoices', label: 'Số Invoice', default: true },
+  { id: 'declarations', label: 'Tờ khai HQ', default: true },
   { id: 'containers', label: 'Container', default: true },
-  { id: 'etd', label: 'ETD', default: false },
-  { id: 'eta', label: 'ETA', default: true },
-  { id: 'value', label: 'Tổng Giá Trị', default: true },
-  { id: 'status', label: 'Trạng Thái', default: true }
+  { id: 'etd', label: 'Ngày tàu chạy (ETD)', default: false },
+  { id: 'eta', label: 'Ngày cập cảng (ETA)', default: true },
+  { id: 'value', label: 'Tổng giá trị', default: true },
+  { id: 'status', label: 'Trạng thái', default: true }
 ];
 
 function getActiveColumns() {
@@ -338,7 +338,7 @@ export async function renderShipments(container, filterType = 'All') {
           <button class="misa-tab" data-tab="DRAFT">Bản nháp <span class="misa-tab-badge" id="tab-count-DRAFT">0</span></button>
           <button class="misa-tab" data-tab="PAYMENT">Chờ thanh toán <span class="misa-tab-badge" id="tab-count-PAYMENT">0</span></button>
           <button class="misa-tab" data-tab="TRANSIT">Đang vận chuyển <span class="misa-tab-badge" id="tab-count-TRANSIT">0</span></button>
-          <button class="misa-tab" data-tab="ARRIVED">Đã cập cảng / HQ <span class="misa-tab-badge" id="tab-count-ARRIVED">0</span></button>
+          <button class="misa-tab" data-tab="ARRIVED">Cập cảng & Hải quan <span class="misa-tab-badge" id="tab-count-ARRIVED">0</span></button>
           <button class="misa-tab" data-tab="COMPLETED">Hoàn tất <span class="misa-tab-badge" id="tab-count-COMPLETED">0</span></button>
         </div>
       </div>
@@ -398,21 +398,21 @@ function renderShipmentsTable(items) {
 
   // 1. Build Thead (Cố định 2 cột đầu & 1 cột cuối)
   let theadHtml = `<tr>
-    <th class="shipment-freeze-1" style="width: 44px; min-width: 44px; max-width: 44px; text-align:center;"><input type="checkbox" id="checkAllShipments" style="cursor:pointer;accent-color:#2563eb"></th>
-    <th class="shipment-freeze-2" style="width: 170px; min-width: 170px;">Mã Lô Hàng</th>
+    <th class="shipment-freeze-1" style="width: 38px; min-width: 38px; max-width: 38px; text-align:center;"><input type="checkbox" id="checkAllShipments" style="cursor:pointer;accent-color:#2563eb"></th>
+    <th class="shipment-freeze-2" style="width: 165px; min-width: 165px;">Mã lô hàng</th>
   `;
-  if (cols.type) theadHtml += `<th style="width: 110px; min-width: 110px;">Loại Hình</th>`;
-  if (cols.partner) theadHtml += `<th style="min-width: 170px;">Đối Tác</th>`;
-  if (cols.products) theadHtml += `<th style="min-width: 180px;">Sản Phẩm</th>`;
-  if (cols.quantity) theadHtml += `<th style="width: 125px; min-width: 125px; text-align:right;">Số Lượng (KG)</th>`;
-  if (cols.invoices) theadHtml += `<th style="width: 130px; min-width: 130px;">Invoice</th>`;
-  if (cols.declarations) theadHtml += `<th style="width: 145px; min-width: 145px;">Tờ Khai HQ</th>`;
+  if (cols.type) theadHtml += `<th style="width: 95px; min-width: 95px;">Loại hình</th>`;
+  if (cols.partner) theadHtml += `<th style="min-width: 180px;">Đối tác</th>`;
+  if (cols.products) theadHtml += `<th style="min-width: 185px;">Hàng hóa</th>`;
+  if (cols.quantity) theadHtml += `<th style="width: 120px; min-width: 120px; text-align:right;">Khối lượng (KG)</th>`;
+  if (cols.invoices) theadHtml += `<th style="width: 125px; min-width: 125px;">Số Invoice</th>`;
+  if (cols.declarations) theadHtml += `<th style="width: 135px; min-width: 135px;">Tờ khai HQ</th>`;
   if (cols.containers) theadHtml += `<th style="width: 120px; min-width: 120px;">Container</th>`;
-  if (cols.etd) theadHtml += `<th style="width: 105px; min-width: 105px;">ETD</th>`;
-  if (cols.eta) theadHtml += `<th style="width: 105px; min-width: 105px;">ETA</th>`;
-  if (cols.value) theadHtml += `<th style="width: 135px; min-width: 135px; text-align:right;">Tổng Giá Trị</th>`;
-  if (cols.status) theadHtml += `<th style="width: 140px; min-width: 140px;">Trạng Thái</th>`;
-  theadHtml += `<th class="shipment-freeze-actions" style="width: 135px; min-width: 135px; max-width: 135px; text-align:center;">Thao Tác</th></tr>`;
+  if (cols.etd) theadHtml += `<th style="width: 100px; min-width: 100px;">ETD</th>`;
+  if (cols.eta) theadHtml += `<th style="width: 100px; min-width: 100px;">ETA</th>`;
+  if (cols.value) theadHtml += `<th style="width: 135px; min-width: 135px; text-align:right;">Tổng giá trị</th>`;
+  if (cols.status) theadHtml += `<th style="width: 145px; min-width: 145px;">Trạng thái</th>`;
+  theadHtml += `<th class="shipment-freeze-actions" style="width: 130px; min-width: 130px; max-width: 130px; text-align:center;">Thao tác</th></tr>`;
   thead.innerHTML = theadHtml;
 
   // 2. Build Tbody
@@ -499,7 +499,8 @@ function renderShipmentsTable(items) {
     `;
 
     if (cols.type) {
-      rowHtml += `<td>${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</td>`;
+      const isExp = s.type === 'Export';
+      rowHtml += `<td><span class="erp-list-type-badge ${isExp ? 'is-export' : 'is-import'}">${isExp ? 'Xuất khẩu' : 'Nhập khẩu'}</span></td>`;
     }
 
     if (cols.partner) {
@@ -2041,47 +2042,56 @@ function renderExpandContent(container, data) {
       <table class="xp-table">
         <thead>
           <tr>
-            <th style="width:150px;">Mã hàng</th>
-            <th>Tên hàng</th>
-            <th style="width:60px;">ĐVT</th>
-            <th style="width:90px; text-align:right;">Số kiện</th>
+            <th style="width:36px; text-align:center;">#</th>
+            <th style="width:140px;">Mã hàng (SKU)</th>
+            <th>Tên hàng hóa & Quy cách</th>
+            <th style="width:65px; text-align:center;">ĐVT</th>
+            <th style="width:95px; text-align:right;">Số kiện</th>
             <th style="width:120px; text-align:right;">Số lượng</th>
-            <th style="width:110px; text-align:right;">Đơn giá</th>
-            <th style="width:130px; text-align:right;">Thành tiền</th>
+            <th style="width:115px; text-align:right;">Đơn giá</th>
+            <th style="width:135px; text-align:right;">Thành tiền</th>
           </tr>
         </thead>
         <tbody>
-          ${items.map(i => `
+          ${items.map((i, idx) => `
             <tr>
-              <td>${escapeHtml(i.sku || '-')}</td>
-              <td>${escapeHtml(i.productName || '-')}</td>
-              <td>${escapeHtml(i.unit || 'kg')}</td>
-              <td class="xp-num">${i.packages ? fmtNum(i.packages) : dash}</td>
-              <td class="xp-num">${fmtNum(i.quantity)}</td>
+              <td style="text-align:center; color:#64748b;">${idx + 1}</td>
+              <td class="xp-code">${escapeHtml(i.sku || '-')}</td>
+              <td><strong>${escapeHtml(i.productName || '-')}</strong></td>
+              <td style="text-align:center;">${escapeHtml(i.unit || 'kg')}</td>
+              <td class="xp-num">${i.packages ? `${fmtNum(i.packages)} kiện` : dash}</td>
+              <td class="xp-num"><strong>${fmtNum(i.quantity)}</strong></td>
               <td class="xp-num">${fmtMoney(i.unitPrice)}</td>
-              <td class="xp-num">${fmtMoney(i.totalValue)}</td>
+              <td class="xp-num xp-money">${fmtMoney(i.totalValue)}</td>
             </tr>
           `).join('')}
         </tbody>
         <tfoot>
           <tr>
-            <td colspan="3">Tổng cộng</td>
-            <td class="xp-num">${sumPkgs ? fmtNum(sumPkgs) : dash}</td>
+            <td colspan="4" style="text-align:right;">Tổng cộng (${items.length} dòng):</td>
+            <td class="xp-num">${sumPkgs ? `${fmtNum(sumPkgs)} kiện` : dash}</td>
             <td class="xp-num">${fmtNum(sumQty)} kg</td>
             <td></td>
-            <td class="xp-num">${fmtMoney(sumVal)}</td>
+            <td class="xp-num xp-money">${fmtMoney(sumVal)}</td>
           </tr>
         </tfoot>
       </table>
     `;
   }
 
+  const incotermText = data.deliveryTerm || data.incoterms || (data.type === 'Export' ? 'FOB' : 'CIF');
+  const polShort = (data.portOfLoading || '').split(',')[0] || '';
+  const podShort = (data.portOfDischarge || '').split(',')[0] || '';
+  const routeText = (polShort || podShort) ? `${escapeHtml(polShort || '---')} → ${escapeHtml(podShort || '---')}` : '';
+
   container.innerHTML = `
     <div class="xp-wrap">
       <div class="xp-info">
-        <div><span class="xp-label">Số B/L:</span> ${blNumber ? escapeHtml(blNumber) : dash}</div>
-        <div><span class="xp-label">Số tờ khai:</span> ${declText || dash}</div>
-        <div><span class="xp-label">ETA:</span> ${etaText || dash}</div>
+        <div class="xp-kv-item"><span class="xp-label">Số vận đơn (B/L):</span> <span class="xp-val xp-mono">${blNumber ? escapeHtml(blNumber) : dash}</span></div>
+        <div class="xp-kv-item"><span class="xp-label">Tờ khai HQ:</span> <span class="xp-val xp-mono">${declText || dash}</span></div>
+        <div class="xp-kv-item"><span class="xp-label">Incoterms:</span> <span class="xp-val"><strong>${escapeHtml(incotermText)}</strong> (${escapeHtml(curr)})</span></div>
+        ${routeText ? `<div class="xp-kv-item"><span class="xp-label">Tuyến cảng (POL → POD):</span> <span class="xp-val">${routeText}</span></div>` : ''}
+        <div class="xp-kv-item"><span class="xp-label">Ngày cập cảng (ETA):</span> <span class="xp-val xp-mono"><strong>${etaText || dash}</strong></span></div>
       </div>
       ${productsHtml}
     </div>
