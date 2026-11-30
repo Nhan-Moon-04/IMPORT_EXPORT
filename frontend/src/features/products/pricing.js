@@ -50,6 +50,38 @@ function formatDate(dateStr) {
   }
 }
 
+function formatCleanMoney(amount, currency = 'USD', isEmphasis = false) {
+  const val = Number(amount || 0);
+  const curr = String(currency || 'USD').toUpperCase().trim();
+  const cls = isEmphasis ? 'sp-money sp-money-sale' : 'sp-money';
+  if (curr === 'VND') {
+    return `<span class="${cls}" title="${val.toLocaleString('vi-VN')} ₫">${val.toLocaleString('vi-VN')} ₫</span>`;
+  }
+  const full = `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+  return `<span class="${cls}" title="${full}">$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>`;
+}
+
+function formatCountryText(country) {
+  if (!country || !country.trim()) return '—';
+  const c = country.trim().toLowerCase();
+  if (c.includes('taiwan') || c.includes('đài loan') || c === 'tw') return 'Đài Loan';
+  if (c.includes('china') || c.includes('trung quốc') || c.includes('trung quoc') || c === 'cn') return 'Trung Quốc';
+  if (c.includes('vietnam') || c.includes('việt nam') || c.includes('viet nam') || c === 'vn') return 'Việt Nam';
+  if (c.includes('korea') || c.includes('hàn quốc') || c.includes('han quoc') || c === 'kr') return 'Hàn Quốc';
+  if (c.includes('japan') || c.includes('nhật bản') || c.includes('nhat ban') || c === 'jp') return 'Nhật Bản';
+  if (c.includes('usa') || c.includes('mỹ') || c.includes('hoa kỳ') || c === 'us') return 'Hoa Kỳ';
+  return country.trim();
+}
+
+function formatCustomerTypeLabel(type) {
+  if (!type) return '';
+  const t = String(type).trim().toLowerCase();
+  if (t === 'parentcompany' || t === 'cty mẹ' || t === 'parent') return 'Cty Mẹ';
+  if (t === 'foreignbuyer' || t === 'khách ngoại' || t === 'foreign') return 'Khách ngoại';
+  if (t === 'domestic' || t === 'nội địa' || t === 'local') return 'Nội địa';
+  return type;
+}
+
 function formatCountryBadge(country) {
   if (!country || !country.trim()) {
     return `<span class="country-pill pill-default"><span class="country-flag">🌍</span> Chưa rõ</span>`;
@@ -171,75 +203,61 @@ let purchaseFilteredList = [];
 
 export async function renderPurchasePrices(container) {
   container.innerHTML = `
-    <div class="pricing-page-wrapper">
-      <!-- Toolbar Card -->
-      <div class="pricing-toolbar-card">
-        <div class="pricing-toolbar-left">
-          <button id="btnPurchasePriceAdd" class="misa-btn misa-btn-primary">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    <div class="sp-page">
+      <!-- Toolbar -->
+      <div class="sp-toolbar">
+        <div class="sp-toolbar-left">
+          <button id="btnPurchasePriceAdd" class="sp-btn sp-btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Thêm mới
           </button>
-          <div class="misa-toolbar-divider"></div>
-          <span class="pricing-toolbar-label">Giá mua vào đang áp dụng</span>
-          <span class="pricing-info-tag">Bảo lưu trên tờ khai cũ</span>
+          <div class="sp-divider"></div>
+          <span class="sp-toolbar-title">Giá mua vào đang áp dụng</span>
+          <span class="sp-info-pill">Bảo lưu trên tờ khai cũ</span>
         </div>
-        <div class="pricing-toolbar-right">
-          <div class="misa-search-box">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="text" id="purchaseSearchInput" placeholder="Tìm kiếm...">
+        <div class="sp-toolbar-right">
+          <div class="sp-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="purchaseSearchInput" placeholder="Tìm mã SKU, tên hàng, NCC...">
           </div>
-          <button id="btnPurchaseExportExcel" class="misa-btn misa-btn-default">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <button id="btnPurchaseExportExcel" class="sp-btn sp-btn-ghost">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Xuất Excel
           </button>
-          <button id="btnPurchaseRefresh" class="misa-btn misa-btn-default">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            Nạp lại
+          <button id="btnPurchaseRefresh" class="sp-btn sp-btn-ghost sp-btn-icon" title="Nạp lại dữ liệu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           </button>
         </div>
       </div>
 
-      <!-- Table Card -->
-      <div class="pricing-table-card">
-        <div class="pricing-table-container">
-          <table class="pricing-modern-table pricing-table-purchase" id="purchaseTable">
-            <colgroup>
-              <col style="width: 48px">
-              <col style="width: 155px">
-              <col style="width: 260px">
-              <col style="width: 220px">
-              <col style="width: 140px">
-              <col style="width: 90px">
-              <col style="width: 150px">
-              <col style="width: 120px">
-              <col style="width: 240px">
-              <col style="width: 120px">
-              <col style="width: 110px">
-            </colgroup>
-            <thead>
-              <tr>
-                <th class="pricing-freeze-1">STT</th>
-                <th class="pricing-freeze-2">Mã Sản Phẩm (SKU)</th>
-                <th>Tên Hàng Hoá Mua Vào</th>
-                <th>Đối Tác (Nhà Cung Cấp)</th>
-                <th style="text-align:center;">Nước Nhập / Xuất Xứ</th>
-                <th style="text-align:center;">Tiền Tệ</th>
-                <th style="text-align:right;">Đơn Giá Hiện Hành</th>
-                <th>Ngày Hiệu Lực</th>
-                <th>Ghi Chú / Nguồn Nhập</th>
-                <th>Người Tạo</th>
-                <th class="pricing-freeze-actions">Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody id="purchaseTbody">
-              <tr><td colspan="11" style="text-align:center; padding: 32px; color: #64748b;">Đang nạp dữ liệu giá mua vào...</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="pricing-pagination-bar">
-          <div id="purchasePaginationText">Tổng số: 0 bản ghi</div>
-          <div>Bấm vào biểu tượng lịch sử để xem các mốc biến động giá</div>
-        </div>
+      <!-- Data Table -->
+      <div class="sp-table-wrap">
+        <table class="sp-table" id="purchaseTable">
+          <thead>
+            <tr>
+              <th class="sp-col-stt">STT</th>
+              <th style="width:110px;">Mã SKU</th>
+              <th style="min-width:200px;">Tên hàng hóa mua vào</th>
+              <th style="min-width:190px;">Nhà cung cấp</th>
+              <th style="width:110px;">Xuất xứ</th>
+              <th style="width:74px; text-align:center;">Tiền tệ</th>
+              <th style="width:120px; text-align:right;">Đơn giá</th>
+              <th style="width:100px;">Hiệu lực</th>
+              <th style="min-width:160px;">Ghi chú</th>
+              <th style="width:110px;">Người tạo</th>
+              <th class="sp-col-actions">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="purchaseTbody">
+            <tr><td colspan="11" class="sp-empty-state">Đang nạp dữ liệu giá mua vào...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div class="sp-footer">
+        <div id="purchasePaginationText">Tổng số: 0 bản ghi</div>
+        <div>Bấm biểu tượng đồng hồ ở cột Thao tác để xem lịch sử biến động giá</div>
       </div>
     </div>
   `;
@@ -308,10 +326,9 @@ function renderPurchaseTable(items) {
   if (items.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="10" style="text-align:center; padding: 40px; color: #64748b;">
-          <div style="font-size: 28px; margin-bottom: 6px;">🏷️</div>
-          <div style="font-weight: 600; color: #334155;">Chưa có dữ liệu giá mua vào</div>
-          <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Nhấn nút "Thêm Giá Mua Vào" để bắt đầu thiết lập giá nguyên liệu</div>
+        <td colspan="11" class="sp-empty-state">
+          <div class="sp-empty-title">Chưa có dữ liệu giá mua vào</div>
+          <div class="sp-empty-desc">Nhấn nút "Thêm mới" để bắt đầu thiết lập giá nguyên liệu</div>
         </td>
       </tr>
     `;
@@ -320,63 +337,52 @@ function renderPurchaseTable(items) {
   }
 
   tbody.innerHTML = items.map((it, idx) => `
-    <tr class="shipment-main-row">
-      <td class="pricing-freeze-1" style="text-align:center; color:#94a3b8; font-weight:600;">${idx + 1}</td>
-      <td class="pricing-freeze-2">
-        <span class="sku-badge">
-          <span>📦</span>
-          <span>${escapeHtml(it.productSku || '---')}</span>
-        </span>
+    <tr>
+      <td class="sp-col-stt">${idx + 1}</td>
+      <td>
+        <span class="sp-sku-in">${escapeHtml(it.productSku || '---')}</span>
       </td>
       <td>
-        <strong style="color:#0f172a; font-weight:600;">${escapeHtml(it.productName || '---')}</strong>
+        <div class="sp-product-out">${escapeHtml(it.productName || '---')}</div>
       </td>
       <td>
-        <span style="font-weight:600; color:#1e293b; display:inline-flex; align-items:center; gap:5px;">
-          <span style="color:#0284c7;">🏢</span>
-          <span>${escapeHtml(it.supplierName || '---')}</span>
-        </span>
+        <div class="sp-cust-name">${escapeHtml(it.supplierName || '---')}</div>
+      </td>
+      <td>
+        <span class="sp-country-text">${escapeHtml(formatCountryText(it.countryOfOrigin))}</span>
       </td>
       <td style="text-align:center;">
-        ${formatCountryBadge(it.countryOfOrigin)}
+        <span class="sp-currency-code">${escapeHtml((it.currency || 'USD').toUpperCase())}</span>
       </td>
-      <td style="text-align:center;">
-        <span class="status-badge" style="background:#f1f5f9; color:#475569; font-weight:700;">
-          ${escapeHtml(it.currency || 'USD')}
-        </span>
-      </td>
-      <td style="text-align:right;">
-        <span style="font-variant-numeric:tabular-nums; font-weight:700;">${formatMoney(it.unitPrice, it.currency)}</span>
-        <span style="font-size:11px; color:#94a3b8; margin-left:3px;">/ kg</span>
+      <td class="sp-num-cell">
+        ${formatCleanMoney(it.unitPrice, it.currency, true)}<span class="sp-unit">/kg</span>
       </td>
       <td>
-        <span style="font-family:'SFMono-Regular',Consolas,monospace; color:#475569; font-size:12px;">
-          📅 ${formatDate(it.effectiveDate)}
-        </span>
+        <span class="sp-date-text">${formatDate(it.effectiveDate)}</span>
       </td>
       <td>
-        <span style="font-size:12px; color:#475569;" title="${escapeHtml(it.notes || '')}">
-          ${escapeHtml(it.notes || '---')}
-        </span>
+        <div class="sp-note-cell" title="${escapeHtml(it.notes || '')}">
+          ${it.notes ? escapeHtml(it.notes) : '<span style="color:#94a3b8;">—</span>'}
+        </div>
       </td>
       <td>
-        <span style="font-size:11.5px; color:#64748b;">${escapeHtml(it.createdBy || 'Hệ thống')}</span>
+        <span style="font-size:12.5px; color:#64748b;">${escapeHtml(it.createdBy || 'Hệ thống')}</span>
       </td>
-      <td class="pricing-freeze-actions">
-        <div class="pricing-action-group">
-          <button class="pricing-btn-icon" title="Cập nhật giá mua mới (lưu giá cũ vào lịch sử)" onclick="window.xnkOpenUpdatePurchaseModal('${it.id}')">
+      <td class="sp-col-actions">
+        <div class="sp-row-actions">
+          <button type="button" class="sp-action-btn" title="Điều chỉnh giá mua mới (lưu giá cũ vào lịch sử)" onclick="window.xnkOpenUpdatePurchaseModal('${it.id}')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
             </svg>
           </button>
-          <button class="pricing-btn-icon" title="Xem lịch sử các mốc giá cũ" onclick="window.xnkOpenPurchaseHistoryModal('${it.id}')">
+          <button type="button" class="sp-action-btn" title="Xem lịch sử biến động giá" onclick="window.xnkOpenPurchaseHistoryModal('${it.id}')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"/>
               <polyline points="12 6 12 12 16 14"/>
             </svg>
           </button>
-          <button class="pricing-btn-icon btn-danger" title="Xóa" style="color:var(--amis-red);" onclick="window.xnkDeletePurchasePrice('${it.id}')">
+          <button type="button" class="sp-action-btn sp-action-btn-danger" title="Xóa" onclick="window.xnkDeletePurchasePrice('${it.id}')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"/>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -387,7 +393,11 @@ function renderPurchaseTable(items) {
     </tr>
   `).join('');
 
-  if (pag) pag.textContent = `Tổng số: ${items.length} bản ghi`;
+  if (pag) {
+    pag.textContent = items.length < purchasePricesList.length
+      ? `Hiển thị: ${items.length} / ${purchasePricesList.length} bản ghi`
+      : `Tổng số: ${items.length} bản ghi`;
+  }
 }
 
 function setupPurchaseEvents() {
@@ -481,7 +491,7 @@ async function openAddPurchaseModal() {
       <!-- Chọn Đối Tác (Nhà Cung Cấp) -->
       <div style="margin-bottom: 14px;">
         <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          🏢 Đối Tác (Nhà Cung Cấp)
+          Đối Tác (Nhà Cung Cấp)
         </label>
         <select id="ppAddSupplierSelect" class="form-select" style="width:100%; font-size:13px; padding:8px 10px;">
           <option value="">-- Chọn Nhà Cung Cấp từ danh mục Nhà Cung Cấp --</option>
@@ -530,8 +540,8 @@ async function openAddPurchaseModal() {
         <textarea id="ppAddNotes" class="form-input" rows="2" placeholder="VD: Giá mua theo hợp đồng số FMT-2026 đợt 1 từ Formosa..." style="width:100%; font-size:13px; padding:8px 10px;"></textarea>
       </div>
 
-      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:10px 12px; font-size:12px; color:#1e40af; line-height:1.4;">
-        ℹ️ <strong>Quy tắc hệ thống:</strong> Giá này sẽ làm giá tham chiếu hiện hành khi tạo các lô hàng hoặc tờ khai mới. Các tờ khai và lô hàng trong quá khứ đã hoàn thành giữ nguyên giá lúc nhập, không bị ghi đè.
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
+        <strong>Quy tắc hệ thống:</strong> Giá này sẽ làm giá tham chiếu hiện hành khi tạo các lô hàng hoặc tờ khai mới. Các tờ khai và lô hàng trong quá khứ đã hoàn thành giữ nguyên giá lúc nhập, không bị ghi đè.
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
@@ -553,7 +563,7 @@ async function openAddPurchaseModal() {
     const opt = sel.options[sel.selectedIndex];
     if (opt && opt.value) {
       const country = opt.getAttribute('data-country');
-      countryBadge.innerHTML = formatCountryBadge(country);
+      countryBadge.textContent = formatCountryText(country);
       previewDiv.style.display = 'block';
 
       // Tự động gợi ý Nhà cung cấp nếu trùng tên nhà sản xuất
@@ -663,15 +673,15 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
   const content = `
     <div style="padding: 10px 0;">
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:16px;">
-        <div style="font-size:12px; color:#64748b; margin-bottom:4px;">SẢN PHẨM NGUYÊN LIỆU:</div>
-        <div style="font-size:14px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="sku-badge">📦 ${escapeHtml(item.productSku)}</span>
-          ${escapeHtml(item.productName)}
-          ${formatCountryBadge(item.countryOfOrigin)}
-          ${item.supplierName ? `<span style="font-size:12.5px; font-weight:600; color:#0284c7; background:#e0f2fe; padding:2px 8px; border-radius:4px;">🏢 NCC: ${escapeHtml(item.supplierName)}</span>` : ''}
+        <div style="font-size:11.5px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.3px; margin-bottom:4px;">Sản phẩm nguyên liệu</div>
+        <div style="font-size:13.5px; font-weight:600; color:#0f172a; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="sp-sku-in">${escapeHtml(item.productSku)}</span>
+          <span>${escapeHtml(item.productName)}</span>
+          ${item.countryOfOrigin ? `<span style="font-size:12px; font-weight:400; color:#64748b;">· ${escapeHtml(formatCountryText(item.countryOfOrigin))}</span>` : ''}
+          ${item.supplierName ? `<span style="font-size:12px; font-weight:400; color:#64748b;">· NCC: ${escapeHtml(item.supplierName)}</span>` : ''}
         </div>
         <div style="margin-top:8px; font-size:13px; color:#475569;">
-          Giá hiện tại đang áp dụng: <strong style="color:#059669; font-size:15px; font-family:monospace;">${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}</strong>
+          Giá hiện tại đang áp dụng: <strong style="color:#0266b3; font-size:15px; font-variant-numeric:tabular-nums;">${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}</strong>
           <span style="font-size:11.5px; color:#94a3b8; margin-left:6px;">(Hiệu lực từ ${formatDate(item.effectiveDate)})</span>
         </div>
       </div>
@@ -679,7 +689,7 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
       <!-- Chọn Đối Tác (Nhà Cung Cấp) -->
       <div style="margin-bottom: 14px;">
         <label class="form-label" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          🏢 Đối Tác (Nhà Cung Cấp)
+          Đối Tác (Nhà Cung Cấp)
         </label>
         <select id="ppUpdSupplierSelect" class="form-select" style="width:100%; font-size:13px; padding:8px 10px;">
           <option value="">-- Giữ nguyên (${escapeHtml(item.supplierName || 'Chưa thiết lập')}) --</option>
@@ -725,8 +735,8 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
         <textarea id="ppUpdNotes" class="form-input" rows="2" placeholder="VD: Tăng giá mua từ 4$ lên 5$ theo phụ lục hợp đồng mới..." style="width:100%; font-size:13px; padding:8px 10px;"></textarea>
       </div>
 
-      <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:10px 12px; font-size:12px; color:#92400e; line-height:1.4;">
-        ⚠️ <strong>Cam kết tính toàn vẹn dữ liệu:</strong> Mức giá mới sẽ áp dụng từ ngày hiệu lực này. Mức giá cũ (${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}) sẽ được tự động lưu lại vào <strong>Lịch sử giá</strong>. Các tờ khai và lô hàng trong quá khứ không bị ảnh hưởng.
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
+        <strong>Cam kết tính toàn vẹn dữ liệu:</strong> Mức giá mới sẽ áp dụng từ ngày hiệu lực này. Mức giá cũ (${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}) sẽ được tự động lưu lại vào <strong>Lịch sử giá</strong>. Các tờ khai và lô hàng trong quá khứ không bị ảnh hưởng.
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
@@ -814,15 +824,15 @@ window.xnkOpenPurchaseHistoryModal = async function(id) {
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:16px;">
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
           <div>
-            <div style="font-size:12px; color:#64748b;">MÃ SẢN PHẨM:</div>
-            <div style="font-size:15px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px;">
-              <span class="sku-badge">📦 ${escapeHtml(item.productSku)}</span>
-              ${escapeHtml(item.productName)}
-              ${formatCountryBadge(item.countryOfOrigin)}
+            <div style="font-size:11.5px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.3px;">Mã sản phẩm</div>
+            <div style="font-size:14px; font-weight:600; color:#0f172a; display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
+              <span class="sp-sku-in">${escapeHtml(item.productSku)}</span>
+              <span>${escapeHtml(item.productName)}</span>
+              ${item.countryOfOrigin ? `<span style="font-size:12px; font-weight:400; color:#64748b;">· ${escapeHtml(formatCountryText(item.countryOfOrigin))}</span>` : ''}
             </div>
           </div>
           <div style="text-align:right;">
-            <div style="font-size:11.5px; color:#64748b;">Tổng số lần biến động giá:</div>
+            <div style="font-size:11.5px; color:#64748b;">Tổng số lần biến động giá</div>
             <div style="font-size:16px; font-weight:700; color:#0266b3;">${history.length} mốc thời gian</div>
           </div>
         </div>
@@ -840,20 +850,20 @@ window.xnkOpenPurchaseHistoryModal = async function(id) {
                 <div class="timeline-node"></div>
                 <div class="timeline-content">
                   <div class="timeline-header">
-                    <span class="timeline-price" style="color:${isActive ? '#059669' : '#334155'}; font-size:16px;">
+                    <span class="timeline-price" style="color:${isActive ? '#0266b3' : '#334155'}; font-size:15px;">
                       ${priceFormatted}
                     </span>
                     <span class="timeline-badge ${isActive ? 'badge-active' : 'badge-history'}">
-                      ${isActive ? '🟢 Đang áp dụng hiện hành' : '⚪ Mức giá trong quá khứ'}
+                      ${isActive ? 'Đang áp dụng' : 'Giá cũ'}
                     </span>
                   </div>
                   <div class="timeline-meta">
-                    <span>📅 <strong>Ngày hiệu lực:</strong> ${formatDate(h.effectiveDate)}</span>
-                    ${h.supplierName ? `<span>🏢 <strong>Đối tác (NCC):</strong> ${escapeHtml(h.supplierName)}</span>` : ''}
-                    <span>👤 <strong>Người cập nhật:</strong> ${escapeHtml(h.createdBy || 'Hệ thống')}</span>
-                    <span>🕒 <strong>Thời điểm lưu:</strong> ${formatDate(h.createdAt)}</span>
+                    <span><strong>Hiệu lực:</strong> ${formatDate(h.effectiveDate)}</span>
+                    ${h.supplierName ? `<span><strong>NCC:</strong> ${escapeHtml(h.supplierName)}</span>` : ''}
+                    <span><strong>Người cập nhật:</strong> ${escapeHtml(h.createdBy || 'Hệ thống')}</span>
+                    <span><strong>Thời điểm lưu:</strong> ${formatDate(h.createdAt)}</span>
                   </div>
-                  ${h.notes ? `<div class="timeline-notes">📝 ${escapeHtml(h.notes)}</div>` : ''}
+                  ${h.notes ? `<div class="timeline-notes">${escapeHtml(h.notes)}</div>` : ''}
                 </div>
               </div>
             `;
@@ -900,94 +910,116 @@ let saleFilteredList = [];
 let activeFlowFilter = 'ALL';
 let activeCustTypeFilter = 'ALL';
 
+function renderSaleMarginCell(it) {
+  const inCurr = (it.inputCurrency || 'USD').toUpperCase();
+  const outCurr = (it.currency || 'USD').toUpperCase();
+  const inVal = Number(it.inputUnitPrice || 0);
+  const outVal = Number(it.unitPrice || 0);
+  const rate = Number(it.exchangeRate || 25450);
+
+  let cost = inVal;
+  if (inCurr === 'VND' && outCurr === 'USD') {
+    cost = rate > 0 ? (inVal / rate) : 0;
+  } else if (inCurr === 'USD' && outCurr === 'VND') {
+    cost = inVal * rate;
+  }
+
+  if (cost <= 0) {
+    return `<span class="sp-margin-pct sp-margin-neu">—</span>`;
+  }
+
+  const diff = outVal - cost;
+  const pct = (diff / cost) * 100;
+  const isPos = diff >= 0;
+  const sign = isPos ? '+' : '';
+  const pctStr = `${sign}${pct.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+
+  const subText = inCurr === outCurr
+    ? (outCurr === 'VND'
+        ? `${sign}${Math.round(diff).toLocaleString('vi-VN')} ₫`
+        : `${sign}$${diff.toFixed(2)}`)
+    : `TG ${rate.toLocaleString('vi-VN')}`;
+
+  return `
+    <div class="sp-cell-stack" style="align-items:flex-end;">
+      <span class="sp-margin-pct ${isPos ? 'sp-margin-pos' : 'sp-margin-neg'}">${pctStr}</span>
+      <span class="sp-margin-sub">${subText}</span>
+    </div>
+  `;
+}
+
 export async function renderSalePrices(container) {
+  activeFlowFilter = 'ALL';
+  activeCustTypeFilter = 'ALL';
+
   container.innerHTML = `
-    <div class="pricing-page-wrapper">
-      <!-- Toolbar Card with Currency Flow Tabs & Customer Filter -->
-      <div class="pricing-toolbar-card">
-        <div class="pricing-toolbar-left">
-          <button id="btnSalePriceAdd" class="misa-btn misa-btn-primary">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    <div class="sp-page">
+      <!-- Toolbar -->
+      <div class="sp-toolbar">
+        <div class="sp-toolbar-left">
+          <button id="btnSalePriceAdd" class="sp-btn sp-btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Thêm mới
           </button>
-          <div class="misa-toolbar-divider"></div>
-          <!-- Currency Flow Filter Tabs -->
-          <div class="flow-tab-group" id="flowTabs">
-            <button class="flow-tab-btn active" data-flow="ALL">Tất cả luồng tiền</button>
-            <button class="flow-tab-btn" data-flow="VND_USD">VND ➔ USD</button>
-            <button class="flow-tab-btn" data-flow="USD_USD">USD ➔ USD</button>
-            <button class="flow-tab-btn" data-flow="USD_VND">USD ➔ VND</button>
-            <button class="flow-tab-btn" data-flow="VND_VND">VND ➔ VND</button>
+          <div class="sp-divider"></div>
+          <div class="sp-segment-group" id="flowTabs">
+            <button type="button" class="flow-tab-btn active" data-flow="ALL">Tất cả</button>
+            <button type="button" class="flow-tab-btn" data-flow="VND_USD">VND → USD</button>
+            <button type="button" class="flow-tab-btn" data-flow="USD_USD">USD → USD</button>
+            <button type="button" class="flow-tab-btn" data-flow="USD_VND">USD → VND</button>
+            <button type="button" class="flow-tab-btn" data-flow="VND_VND">VND → VND</button>
           </div>
-
-          <!-- Customer Type Filter -->
-          <select id="custTypeFilter" class="form-select" style="height:30px; font-size:12.5px; padding:2px 8px; border-radius:3px; border:1px solid #d1d5db;">
-            <option value="ALL">Tất cả đối tượng khách</option>
+          <select id="custTypeFilter" class="sp-select" aria-label="Lọc đối tượng khách hàng">
+            <option value="ALL">Tất cả khách hàng</option>
             <option value="ParentCompany">Công ty Mẹ</option>
             <option value="ForeignBuyer">Khách Nước Ngoài</option>
             <option value="Domestic">Khách Nội Địa</option>
           </select>
         </div>
 
-        <div class="pricing-toolbar-right">
-          <div class="misa-search-box">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="text" id="saleSearchInput" placeholder="Tìm kiếm...">
+        <div class="sp-toolbar-right">
+          <div class="sp-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="saleSearchInput" placeholder="Tìm mã SP, khách hàng, thị trường...">
           </div>
-          <button id="btnSaleExportExcel" class="misa-btn misa-btn-default">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <button id="btnSaleExportExcel" class="sp-btn sp-btn-ghost">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Xuất Excel
           </button>
-          <button id="btnSaleRefresh" class="misa-btn misa-btn-default">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            Nạp lại
+          <button id="btnSaleRefresh" class="sp-btn sp-btn-ghost sp-btn-icon" title="Nạp lại dữ liệu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           </button>
         </div>
       </div>
 
-      <!-- Table Card -->
-      <div class="pricing-table-card">
-        <div class="pricing-table-container">
-          <table class="pricing-modern-table pricing-table-sale" id="saleTable">
-            <colgroup>
-              <col style="width: 48px">
-              <col style="width: 175px">
-              <col style="width: 130px">
-              <col style="width: 35px">
-              <col style="width: 130px">
-              <col style="width: 250px">
-              <col style="width: 220px">
-              <col style="width: 140px">
-              <col style="width: 140px">
-              <col style="width: 140px">
-              <col style="width: 110px">
-              <col style="width: 110px">
-            </colgroup>
-            <thead>
-              <tr>
-                <th class="pricing-freeze-1">STT</th>
-                <th class="pricing-freeze-2">SP Mua Vào (Nguyên Liệu)</th>
-                <th style="text-align:right;">Giá Mua Nguồn</th>
-                <th style="text-align:center;"></th>
-                <th>Mã Bán (Output)</th>
-                <th>Tên Hàng Hoá Bán Ra</th>
-                <th>Khách Hàng & Phân Loại</th>
-                <th style="text-align:center;">Thị Trường / Nước Đến</th>
-                <th style="text-align:right;">Giá Bán Hiện Hành</th>
-                <th style="text-align:center;">Biên Độ & Tỷ Giá</th>
-                <th>Ngày Hiệu Lực</th>
-                <th class="pricing-freeze-actions">Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody id="saleTbody">
-              <tr><td colspan="12" style="text-align:center; padding: 32px; color: #64748b;">Đang nạp dữ liệu giá bán ra...</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="pricing-pagination-bar">
-          <div id="salePaginationText">Tổng số: 0 bản ghi</div>
-          <div>Bảo lưu giá snapshot trên tờ khai xuất khẩu và lô hàng đã hoàn thành</div>
-        </div>
+      <!-- Data Table -->
+      <div class="sp-table-wrap">
+        <table class="sp-table" id="saleTable">
+          <thead>
+            <tr>
+              <th class="sp-col-stt">STT</th>
+              <th style="min-width:210px;">Nguyên liệu đầu vào</th>
+              <th style="width:105px; text-align:right;">Giá mua</th>
+              <th style="width:96px;">Mã bán</th>
+              <th style="min-width:165px;">Tên hàng bán ra</th>
+              <th style="min-width:175px;">Khách hàng</th>
+              <th style="width:110px;">Thị trường</th>
+              <th style="width:110px; text-align:right;">Giá bán</th>
+              <th style="width:105px; text-align:right;">Biên độ</th>
+              <th style="width:100px;">Hiệu lực</th>
+              <th class="sp-col-actions">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="saleTbody">
+            <tr><td colspan="11" class="sp-empty-state">Đang nạp dữ liệu giá bán ra...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div class="sp-footer">
+        <div id="salePaginationText">Tổng số: 0 bản ghi</div>
+        <div>Giá đã chốt trên tờ khai &amp; lô hàng cũ được bảo lưu nguyên trạng</div>
       </div>
     </div>
   `;
@@ -1115,10 +1147,9 @@ function renderSaleTable(items) {
   if (items.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="12" style="text-align:center; padding: 40px; color: #64748b;">
-          <div style="font-size: 28px; margin-bottom: 6px;">🏷️</div>
-          <div style="font-weight: 600; color: #334155;">Chưa có dữ liệu giá bán ra / xuất khẩu phù hợp</div>
-          <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Nhấn nút "Thiết Lập Giá Bán Ra Mới" hoặc chọn bộ lọc khác</div>
+        <td colspan="11" class="sp-empty-state">
+          <div class="sp-empty-title">Chưa có dữ liệu giá bán ra phù hợp</div>
+          <div class="sp-empty-desc">Nhấn "Thêm mới" để thiết lập giá bán hoặc thay đổi điều kiện lọc</div>
         </td>
       </tr>
     `;
@@ -1127,78 +1158,67 @@ function renderSaleTable(items) {
   }
 
   tbody.innerHTML = items.map((it, idx) => {
+    const inCurr = (it.inputCurrency || 'USD').toUpperCase();
+    const outCurr = (it.currency || 'USD').toUpperCase();
+    const custTypeLabel = formatCustomerTypeLabel(it.customerType);
+    const originText = it.inputCountryOfOrigin ? formatCountryText(it.inputCountryOfOrigin) : '';
+    const supplierMeta = [it.inputSupplierName, originText].filter(Boolean).join(' · ');
+    const customerMeta = [custTypeLabel, `${inCurr} → ${outCurr}`].filter(Boolean).join(' · ');
+
     return `
-      <tr class="shipment-main-row">
-        <td class="pricing-freeze-1" style="text-align:center; color:#94a3b8; font-weight:600;">${idx + 1}</td>
-        <td class="pricing-freeze-2">
-          <div style="display:flex; flex-direction:column; gap:2px;">
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="sku-badge">📦 ${escapeHtml(it.inputProductSku || '---')}</span>
-              ${formatCountryBadge(it.inputCountryOfOrigin)}
+      <tr>
+        <td class="sp-col-stt">${idx + 1}</td>
+        <td>
+          <div class="sp-cell-stack">
+            <div class="sp-line-primary">
+              <span class="sp-sku-in">${escapeHtml(it.inputProductSku || '---')}</span>
+              <span class="sp-product-name" title="${escapeHtml(it.inputProductName || '')}">${escapeHtml(it.inputProductName || '---')}</span>
             </div>
-            <span style="font-size:12px; color:#475569; font-weight:500;">${escapeHtml(it.inputProductName || '---')}</span>
-            ${it.inputSupplierName ? `
-              <span style="font-size:11px; color:#0284c7; font-weight:600; display:inline-flex; align-items:center; gap:3px;">
-                <span>🏢 NCC:</span> <span>${escapeHtml(it.inputSupplierName)}</span>
-              </span>
-            ` : ''}
+            ${supplierMeta ? `<div class="sp-subline" title="${escapeHtml(supplierMeta)}">${escapeHtml(supplierMeta)}</div>` : ''}
           </div>
         </td>
-        <td style="text-align:right;">
-          <span style="font-variant-numeric:tabular-nums; font-weight:600;">${formatMoney(it.inputUnitPrice, it.inputCurrency)}</span>
-          <span style="font-size:11px; color:#94a3b8; margin-left:2px;">/ kg</span>
-        </td>
-        <td style="text-align:center;">
-          <span class="mapping-arrow">➔</span>
+        <td class="sp-num-cell">
+          ${formatCleanMoney(it.inputUnitPrice, it.inputCurrency, false)}<span class="sp-unit">/kg</span>
         </td>
         <td>
-          <span class="sku-output-badge">
-            <span>🏷️</span>
-            <span>${escapeHtml(it.outputSku || '---')}</span>
-          </span>
+          <span class="sp-sku-out">${escapeHtml(it.outputSku || '---')}</span>
         </td>
         <td>
-          <strong style="color:#0f172a; font-size:13px; font-weight:600;">${escapeHtml(it.outputProductName || it.outputSku || '---')}</strong>
+          <div class="sp-product-out">${escapeHtml(it.outputProductName || it.outputSku || '---')}</div>
         </td>
         <td>
-          <div style="display:flex; flex-direction:column; gap:3px;">
-            <span style="font-weight:600; color:#1e293b; font-size:12.5px;">${escapeHtml(it.customerName || '---')}</span>
-            <div style="display:flex; align-items:center; gap:4px;">
-              ${formatCustomerTypeBadge(it.customerType)}
-              ${formatCurrencyPairBadge(it.inputCurrency, it.currency)}
-            </div>
+          <div class="sp-cell-stack">
+            <div class="sp-cust-name">${escapeHtml(it.customerName || '---')}</div>
+            <div class="sp-subline">${escapeHtml(customerMeta)}</div>
           </div>
         </td>
-        <td style="text-align:center;">
-          ${formatCountryBadge(it.destinationCountry)}
+        <td>
+          <span class="sp-country-text">${escapeHtml(formatCountryText(it.destinationCountry))}</span>
         </td>
-        <td style="text-align:right;">
-          <span style="font-variant-numeric:tabular-nums; font-weight:700;">${formatMoney(it.unitPrice, it.currency)}</span>
-          <span style="font-size:11px; color:#94a3b8; margin-left:2px;">/ kg</span>
+        <td class="sp-num-cell">
+          ${formatCleanMoney(it.unitPrice, it.currency, true)}<span class="sp-unit">/kg</span>
         </td>
-        <td style="text-align:center;">
-          ${renderMarginCell(it)}
+        <td class="sp-num-cell">
+          ${renderSaleMarginCell(it)}
         </td>
         <td>
-          <span style="font-family:'SFMono-Regular',Consolas,monospace; color:#475569; font-size:12px;">
-            📅 ${formatDate(it.effectiveDate)}
-          </span>
+          <span class="sp-date-text">${formatDate(it.effectiveDate)}</span>
         </td>
-        <td class="pricing-freeze-actions">
-          <div class="pricing-action-group">
-            <button class="pricing-btn-icon" title="Cập nhật giá bán mới cho mã này (lưu giá cũ vào lịch sử)" onclick="window.xnkOpenUpdateSaleModal('${it.id}')">
+        <td class="sp-col-actions">
+          <div class="sp-row-actions">
+            <button type="button" class="sp-action-btn" title="Điều chỉnh giá bán mới" onclick="window.xnkOpenUpdateSaleModal('${it.id}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                 <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
               </svg>
             </button>
-            <button class="pricing-btn-icon" title="Xem lịch sử biến động giá bán" onclick="window.xnkOpenSaleHistoryModal('${it.id}')">
+            <button type="button" class="sp-action-btn" title="Lịch sử điều chỉnh giá" onclick="window.xnkOpenSaleHistoryModal('${it.id}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10"/>
                 <polyline points="12 6 12 12 16 14"/>
               </svg>
             </button>
-            <button class="pricing-btn-icon btn-danger" title="Xóa" style="color:var(--amis-red);" onclick="window.xnkDeleteSalePrice('${it.id}')">
+            <button type="button" class="sp-action-btn sp-action-btn-danger" title="Xóa" onclick="window.xnkDeleteSalePrice('${it.id}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -1210,7 +1230,11 @@ function renderSaleTable(items) {
     `;
   }).join('');
 
-  if (pag) pag.textContent = `Tổng số: ${items.length} bản ghi`;
+  if (pag) {
+    pag.textContent = items.length < salePricesList.length
+      ? `Hiển thị: ${items.length} / ${salePricesList.length} bản ghi`
+      : `Tổng số: ${items.length} bản ghi`;
+  }
 }
 
 function setupSaleEvents() {
@@ -1220,10 +1244,10 @@ function setupSaleEvents() {
 
   // Currency Flow filter tabs
   document.querySelectorAll('#flowTabs .flow-tab-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', () => {
       document.querySelectorAll('#flowTabs .flow-tab-btn').forEach(b => b.classList.remove('active'));
-      e.target.classList.add('active');
-      activeFlowFilter = e.target.getAttribute('data-flow');
+      btn.classList.add('active');
+      activeFlowFilter = btn.getAttribute('data-flow');
       applySaleFilters();
     });
   });
@@ -1358,14 +1382,14 @@ async function openAddSaleModal() {
       </div>
 
       <!-- Step 3: Khách Hàng & Phân Loại -->
-      <div style="background:#fdf2f8; border:1px solid #fbcfe8; border-radius:6px; padding:10px 12px; margin-bottom:14px;">
-        <div style="font-size:12.5px; font-weight:700; color:#9d174d; margin-bottom:8px;">
-          3. Đối Tác (Khách Hàng), Phân Loại & Thị Trường Xuất Bán
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:14px;">
+        <div style="font-size:12.5px; font-weight:600; color:#334155; margin-bottom:8px;">
+          3. Đối Tác (Khách Hàng), Phân Loại &amp; Thị Trường Xuất Bán
         </div>
         <div style="display:grid; grid-template-columns: 1.3fr 1fr 1fr; gap:10px;">
           <div>
             <label class="form-label required" style="font-size:12px; font-weight:600; margin-bottom:4px; display:block;">
-              👤 Chọn Khách Hàng (Đối Tác)
+              Khách Hàng (Đối Tác)
             </label>
             <select id="spAddCustomerSelect" class="form-select" style="width:100%; font-size:12.5px; padding:7px 8px;">
               <option value="">-- Chọn Khách Hàng từ danh mục Khách Hàng --</option>
@@ -1377,8 +1401,8 @@ async function openAddSaleModal() {
               <option value="CUSTOM_OTHER">+ Khách hàng khác (nhập tay)...</option>
             </select>
             <input type="text" id="spAddCustomerName" class="form-input" placeholder="Nhập tên khách hàng..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-top:5px; display:none;">
-            <div style="font-size:11px; color:#be185d; margin-top:3px;">
-              Sổ danh sách tự động từ danh mục <strong>Khách Hàng</strong>
+            <div style="font-size:11px; color:#64748b; margin-top:3px;">
+              Tự động đồng bộ từ danh mục <strong>Khách Hàng</strong>
             </div>
           </div>
           <div>
@@ -1386,9 +1410,9 @@ async function openAddSaleModal() {
               Phân Loại Đối Tượng
             </label>
             <select id="spAddCustomerType" class="form-select" style="width:100%; font-size:12.5px; padding:6px 8px;">
-              <option value="ParentCompany">🏢 Công ty Mẹ (Tongkun Global)</option>
-              <option value="ForeignBuyer" selected>🌐 Khách Nước Ngoài Độc Lập</option>
-              <option value="Domestic">🏬 Khách Hàng Nội Địa VN</option>
+              <option value="ParentCompany">Công ty Mẹ (Tongkun Global)</option>
+              <option value="ForeignBuyer" selected>Khách Nước Ngoài Độc Lập</option>
+              <option value="Domestic">Khách Hàng Nội Địa VN</option>
             </select>
           </div>
           <div>
@@ -1398,8 +1422,8 @@ async function openAddSaleModal() {
             <input type="text" id="spAddDestCountry" class="form-input" placeholder="VD: Trung Quốc, Đài Loan..." value="Đài Loan" style="width:100%; font-size:12.5px; padding:6px 10px;">
           </div>
         </div>
-        <div style="font-size:11px; color:#be185d; margin-top:5px;">
-          * Giá bán cho công ty mẹ và khách mua độc lập sẽ có chính sách đơn giá khác nhau.
+        <div style="font-size:11px; color:#64748b; margin-top:6px;">
+          * Giá bán cho công ty mẹ và khách mua độc lập có chính sách đơn giá khác nhau.
         </div>
       </div>
 
@@ -1458,8 +1482,8 @@ async function openAddSaleModal() {
         <textarea id="spAddNotes" class="form-input" rows="2" placeholder="VD: Hợp đồng FOB xuất khẩu, điều khoản thanh toán LC..." style="width:100%; font-size:13px; padding:8px 10px;"></textarea>
       </div>
 
-      <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:6px; padding:10px 12px; font-size:12px; color:#5b21b6; line-height:1.4;">
-        ℹ️ <strong>Quy tắc ánh xạ:</strong> Mức giá này sẽ được áp dụng cho các lô hàng / tờ khai xuất khẩu mới. Các tờ khai xuất khẩu trong quá khứ đã chốt giữ nguyên giá lịch sử.
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
+        <strong>Quy tắc ánh xạ:</strong> Mức giá này sẽ được áp dụng cho các lô hàng / tờ khai xuất khẩu mới. Các tờ khai xuất khẩu trong quá khứ đã chốt giữ nguyên giá lịch sử.
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
@@ -1497,7 +1521,7 @@ async function openAddSaleModal() {
     const inName = opt.getAttribute('data-name') || '';
 
     inputInfo.style.display = 'block';
-    inputBadge.innerHTML = `Đã chọn: <strong>[${escapeHtml(inSku)}]</strong> ${escapeHtml(inName)} ${inSupplier ? `• NCC: <strong style="color:#0284c7;">${escapeHtml(inSupplier)}</strong>` : ''} • Nước nhập: ${formatCountryBadge(inCountry)} • Giá vốn gốc: <strong>${inCurr === 'VND' ? `${inPrice.toLocaleString('vi-VN')} ₫` : `$${inPrice.toFixed(2)}`}</strong>`;
+    inputBadge.innerHTML = `Đã chọn: <strong>${escapeHtml(inSku)}</strong> — ${escapeHtml(inName)} ${inSupplier ? `· NCC: <strong>${escapeHtml(inSupplier)}</strong>` : ''} · Nước nhập: <strong>${escapeHtml(formatCountryText(inCountry))}</strong> · Giá vốn: <strong>${inCurr === 'VND' ? `${inPrice.toLocaleString('vi-VN')} ₫` : `$${inPrice.toFixed(2)}`}</strong>`;
 
     const outCurr = currencySel.value;
     const isCross = inCurr !== outCurr;
@@ -1513,7 +1537,7 @@ async function openAddSaleModal() {
         if (sVal > 0 && costUSD > 0) {
           const diff = sVal - costUSD;
           const pct = (diff / costUSD) * 100;
-          marginPreviewEl.innerHTML = `<span style="color:${diff >= 0 ? '#059669' : '#dc2626'};">${diff >= 0 ? '▲ +' : '▼ '}${pct.toFixed(1)}% (Lãi: $${diff.toFixed(2)}/kg)</span>`;
+          marginPreviewEl.innerHTML = `<span style="color:${diff >= 0 ? '#15803d' : '#dc2626'};">${diff >= 0 ? '+' : ''}${pct.toFixed(1)}% (Lãi: $${diff.toFixed(2)}/kg)</span>`;
         } else {
           marginPreviewEl.textContent = '---';
         }
@@ -1523,7 +1547,7 @@ async function openAddSaleModal() {
         if (sVal > 0 && costVND > 0) {
           const diff = sVal - costVND;
           const pct = (diff / costVND) * 100;
-          marginPreviewEl.innerHTML = `<span style="color:${diff >= 0 ? '#059669' : '#dc2626'};">${diff >= 0 ? '▲ +' : '▼ '}${pct.toFixed(1)}% (Lãi: ${Math.round(diff).toLocaleString('vi-VN')} ₫/kg)</span>`;
+          marginPreviewEl.innerHTML = `<span style="color:${diff >= 0 ? '#15803d' : '#dc2626'};">${diff >= 0 ? '+' : ''}${pct.toFixed(1)}% (Lãi: ${Math.round(diff).toLocaleString('vi-VN')} ₫/kg)</span>`;
         } else {
           marginPreviewEl.textContent = '---';
         }
@@ -1664,23 +1688,23 @@ window.xnkOpenUpdateSaleModal = async function(id) {
     <div style="padding: 10px 0;">
       <!-- Header mapping card -->
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:16px;">
-        <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-          <span class="sku-badge">📦 Mua vào: ${escapeHtml(item.inputProductSku)}</span>
-          ${formatCountryBadge(item.inputCountryOfOrigin)}
-          ${item.inputSupplierName ? `<span style="font-size:12px; font-weight:600; color:#0284c7; background:#e0f2fe; padding:2px 8px; border-radius:4px;">🏢 NCC: ${escapeHtml(item.inputSupplierName)}</span>` : ''}
-          <span class="mapping-arrow">➔</span>
-          <span class="sku-output-badge">🏷️ Xuất khẩu: ${escapeHtml(item.outputSku)}</span>
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; font-size:12.5px;">
+          <span class="sp-sku-in">Mua vào: ${escapeHtml(item.inputProductSku)}</span>
+          ${item.inputCountryOfOrigin ? `<span style="color:#64748b;">· ${escapeHtml(formatCountryText(item.inputCountryOfOrigin))}</span>` : ''}
+          ${item.inputSupplierName ? `<span style="color:#64748b;">· NCC: ${escapeHtml(item.inputSupplierName)}</span>` : ''}
+          <span style="color:#94a3b8;">→</span>
+          <span class="sp-sku-out">Bán ra: ${escapeHtml(item.outputSku)}</span>
         </div>
-        <div style="font-size:13.5px; font-weight:700; color:#0f172a;">
+        <div style="font-size:13.5px; font-weight:600; color:#0f172a;">
           ${escapeHtml(item.outputProductName || item.outputSku)}
         </div>
-        <div style="display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap;">
-          <span style="font-size:12px; color:#475569;">Khách hàng: <strong>${escapeHtml(item.customerName || '---')}</strong></span>
-          ${formatCustomerTypeBadge(item.customerType)}
-          ${item.destinationCountry ? `• Thị trường: ${formatCountryBadge(item.destinationCountry)}` : ''}
+        <div style="display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap; font-size:12px; color:#475569;">
+          <span>Khách hàng: <strong>${escapeHtml(item.customerName || '---')}</strong></span>
+          ${item.customerType ? `<span>· ${escapeHtml(formatCustomerTypeLabel(item.customerType))}</span>` : ''}
+          ${item.destinationCountry ? `<span>· Thị trường: ${escapeHtml(formatCountryText(item.destinationCountry))}</span>` : ''}
         </div>
         <div style="margin-top:8px; font-size:13px; color:#475569;">
-          Giá bán hiện tại: <strong style="color:#059669; font-size:15px; font-family:monospace;">${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}</strong>
+          Giá bán hiện tại: <strong style="color:#0266b3; font-size:15px; font-variant-numeric:tabular-nums;">${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}</strong>
           <span style="font-size:11.5px; color:#94a3b8; margin-left:6px;">(Giá vốn tham chiếu: ${item.inputCurrency === 'VND' ? `${Number(item.inputUnitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.inputUnitPrice).toFixed(2)}`})</span>
         </div>
       </div>
@@ -1728,8 +1752,8 @@ window.xnkOpenUpdateSaleModal = async function(id) {
         <textarea id="spUpdNotes" class="form-input" rows="2" placeholder="VD: Điều chỉnh giá bán theo biến động thị trường xuất khẩu..." style="width:100%; font-size:13px; padding:8px 10px;"></textarea>
       </div>
 
-      <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:6px; padding:10px 12px; font-size:12px; color:#065f46; line-height:1.4;">
-        ℹ️ Mức giá bán cũ (${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}) sẽ được lưu lại vào <strong>Lịch sử giá bán</strong>. Tờ khai xuất khẩu và hóa đơn cũ đã chốt giữ nguyên giá bán lịch sử.
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
+        Mức giá bán cũ (${item.currency === 'VND' ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(item.unitPrice).toFixed(2)}`}) sẽ được lưu lại vào <strong>Lịch sử giá bán</strong>. Tờ khai xuất khẩu và hóa đơn cũ đã chốt giữ nguyên giá bán lịch sử.
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
@@ -1802,24 +1826,24 @@ window.xnkOpenSaleHistoryModal = async function(id) {
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:16px;">
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
           <div>
-            <div style="font-size:12px; color:#64748b;">ÁNH XẠ CHUYỂN ĐỔI & KHÁCH HÀNG:</div>
-            <div style="display:flex; align-items:center; gap:8px; margin-top:2px; font-size:14px; font-weight:700;">
-              <span class="sku-badge">📦 ${escapeHtml(item.inputProductSku)}</span>
-              ${formatCountryBadge(item.inputCountryOfOrigin)}
-              ${item.inputSupplierName ? `<span style="font-size:12px; font-weight:600; color:#0284c7; background:#e0f2fe; padding:2px 8px; border-radius:4px;">🏢 NCC: ${escapeHtml(item.inputSupplierName)}</span>` : ''}
-              <span class="mapping-arrow">➔</span>
-              <span class="sku-output-badge">🏷️ ${escapeHtml(item.outputSku)}</span>
+            <div style="font-size:11.5px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.3px;">Ánh xạ chuyển đổi &amp; khách hàng</div>
+            <div style="display:flex; align-items:center; gap:8px; margin-top:4px; font-size:13.5px; font-weight:600;">
+              <span class="sp-sku-in">${escapeHtml(item.inputProductSku)}</span>
+              ${item.inputCountryOfOrigin ? `<span style="font-size:12px; color:#64748b; font-weight:400;">· ${escapeHtml(formatCountryText(item.inputCountryOfOrigin))}</span>` : ''}
+              ${item.inputSupplierName ? `<span style="font-size:12px; color:#64748b; font-weight:400;">· NCC: ${escapeHtml(item.inputSupplierName)}</span>` : ''}
+              <span style="color:#94a3b8;">→</span>
+              <span class="sp-sku-out">${escapeHtml(item.outputSku)}</span>
             </div>
-            <div style="font-size:13px; color:#475569; margin-top:3px;">${escapeHtml(item.outputProductName || '')}</div>
-            <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
-              <span style="font-size:12px; color:#334155; font-weight:600;">👤 ${escapeHtml(item.customerName || '---')}</span>
-              ${formatCustomerTypeBadge(item.customerType)}
-              ${item.destinationCountry ? `• ${formatCountryBadge(item.destinationCountry)}` : ''}
+            <div style="font-size:13px; color:#334155; margin-top:4px; font-weight:500;">${escapeHtml(item.outputProductName || '')}</div>
+            <div style="display:flex; align-items:center; gap:6px; margin-top:4px; font-size:12px; color:#64748b;">
+              <span>Khách hàng: <strong style="color:#0f172a;">${escapeHtml(item.customerName || '---')}</strong></span>
+              ${item.customerType ? `<span>· ${escapeHtml(formatCustomerTypeLabel(item.customerType))}</span>` : ''}
+              ${item.destinationCountry ? `<span>· ${escapeHtml(formatCountryText(item.destinationCountry))}</span>` : ''}
             </div>
           </div>
           <div style="text-align:right;">
-            <div style="font-size:11.5px; color:#64748b;">Số mốc giá bán ra:</div>
-            <div style="font-size:16px; font-weight:700; color:#7c3aed;">${history.length} lần điều chỉnh</div>
+            <div style="font-size:11.5px; color:#64748b;">Số mốc giá bán ra</div>
+            <div style="font-size:16px; font-weight:700; color:#0266b3;">${history.length} lần điều chỉnh</div>
           </div>
         </div>
       </div>
@@ -1833,23 +1857,23 @@ window.xnkOpenSaleHistoryModal = async function(id) {
               : `$${Number(h.unitPrice).toFixed(2)} / kg`;
             return `
               <div class="timeline-item ${isActive ? 'active' : ''}">
-                <div class="timeline-node" style="border-color:${isActive ? '#7c3aed' : '#94a3b8'};"></div>
+                <div class="timeline-node"></div>
                 <div class="timeline-content">
                   <div class="timeline-header">
-                    <span class="timeline-price" style="color:${isActive ? '#7c3aed' : '#334155'}; font-size:16px;">
+                    <span class="timeline-price" style="color:${isActive ? '#0266b3' : '#334155'}; font-size:15px;">
                       ${priceFormatted}
                     </span>
-                    <span class="timeline-badge ${isActive ? 'badge-active' : 'badge-history'}" style="${isActive ? 'background:#f5f3ff; color:#7c3aed; border-color:#ddd6fe;' : ''}">
-                      ${isActive ? '🟢 Mức giá bán hiện hành' : '⚪ Mức giá bán quá khứ'}
+                    <span class="timeline-badge ${isActive ? 'badge-active' : 'badge-history'}">
+                      ${isActive ? 'Đang áp dụng' : 'Giá cũ'}
                     </span>
                   </div>
                   <div class="timeline-meta">
-                    <span>📅 <strong>Ngày hiệu lực:</strong> ${formatDate(h.effectiveDate)}</span>
-                    <span>👤 <strong>Người cập nhật:</strong> ${escapeHtml(h.createdBy || 'Hệ thống')}</span>
-                    <span>🕒 <strong>Thời điểm lưu:</strong> ${formatDate(h.createdAt)}</span>
-                    ${h.exchangeRate ? `<span>💱 <strong>Tỷ giá:</strong> ${Number(h.exchangeRate).toLocaleString('vi-VN')}</span>` : ''}
+                    <span><strong>Hiệu lực:</strong> ${formatDate(h.effectiveDate)}</span>
+                    <span><strong>Người cập nhật:</strong> ${escapeHtml(h.createdBy || 'Hệ thống')}</span>
+                    <span><strong>Thời điểm lưu:</strong> ${formatDate(h.createdAt)}</span>
+                    ${h.exchangeRate ? `<span><strong>Tỷ giá:</strong> ${Number(h.exchangeRate).toLocaleString('vi-VN')}</span>` : ''}
                   </div>
-                  ${h.notes ? `<div class="timeline-notes" style="border-left-color:#7c3aed;">📝 ${escapeHtml(h.notes)}</div>` : ''}
+                  ${h.notes ? `<div class="timeline-notes">${escapeHtml(h.notes)}</div>` : ''}
                 </div>
               </div>
             `;

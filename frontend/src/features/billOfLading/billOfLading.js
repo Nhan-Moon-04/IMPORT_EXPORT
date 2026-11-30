@@ -11,59 +11,84 @@ let selectedId = null;
 let currentPage = 1;
 let itemsPerPage = 10;
 
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function getBLTypeShort(blType) {
+  const t = String(blType || '').toLowerCase();
+  if (t.includes('house')) return 'HBL';
+  if (t.includes('seaway')) return 'Seaway';
+  if (t.includes('telex') || t.includes('surrender')) return 'Telex';
+  return 'MBL';
+}
+
+function getBLStatusMeta(status) {
+  switch (status) {
+    case 'Draft':         return { label: 'Draft B/L', cls: 'bl-st-draft' };
+    case 'Confirmed':     return { label: 'B/L Confirmed', cls: 'bl-st-info' };
+    case 'OnBoard':       return { label: 'On Board', cls: 'bl-st-info' };
+    case 'Surrendered':
+    case 'Telex':         return { label: 'Telex Release', cls: 'bl-st-success' };
+    case 'ArrivalNotice': return { label: 'Arrival Notice', cls: 'bl-st-warn' };
+    case 'EDO':           return { label: 'Đã nhận EDO', cls: 'bl-st-info' };
+    case 'Released':
+    case 'Delivered':     return { label: 'Đã giao hàng', cls: 'bl-st-success' };
+    default:              return { label: 'Bản gốc', cls: 'bl-st-neutral' };
+  }
+}
+
 /**
  * Render trang Quản lý Vận Đơn (Bill of Lading - B/L)
- * Chuẩn phong cách MISA AMIS giống /shipments-import
+ * Chuẩn phong cách MISA AMIS tối giản
  */
 export async function renderBillOfLading(container) {
   selectedId = null;
 
   container.innerHTML = `
-    <div class="amis-list-page">
+    <div class="bl-page">
 
-      <!-- TOOLBAR MISA AMIS -->
-      <div class="amis-toolbar-wrap">
-        <div class="amis-toolbar-left">
-          <button id="btnBLAdd" class="amis-btn amis-btn-primary" title="Tạo mới vận đơn đường biển">
+      <!-- TOOLBAR -->
+      <div class="bl-toolbar">
+        <div class="bl-toolbar-left">
+          <button id="btnBLAdd" class="bl-btn bl-btn-primary" title="Tạo mới vận đơn đường biển">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            Thêm Vận Đơn (B/L)
+            Thêm mới
           </button>
-          <button id="btnBLEdit" class="amis-btn amis-btn-ghost" disabled title="Chỉnh sửa vận đơn đã chọn">
+          <div class="bl-divider"></div>
+          <button id="btnBLEdit" class="bl-btn bl-btn-ghost" disabled title="Chỉnh sửa vận đơn đã chọn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
             Sửa
           </button>
-          <button id="btnBLDetail" class="amis-btn amis-btn-ghost" disabled title="Xem chi tiết vận đơn">
+          <button id="btnBLDetail" class="bl-btn bl-btn-ghost" disabled title="Xem chi tiết vận đơn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             Chi tiết
           </button>
-          <button id="btnBLPrint" class="amis-btn amis-btn-ghost" disabled title="In bản B/L chuẩn A4">
+          <button id="btnBLPrint" class="bl-btn bl-btn-ghost" disabled title="In bản B/L chuẩn A4">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
             In B/L
           </button>
-          <button id="btnBLDelete" class="amis-btn amis-btn-ghost amis-btn-danger-text" disabled title="Xóa vận đơn đã chọn">
+          <button id="btnBLDelete" class="bl-btn bl-btn-ghost bl-btn-danger" disabled title="Xóa vận đơn đã chọn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             Xóa
           </button>
-          <div class="amis-btn-divider"></div>
-          <button id="btnBLRefresh" class="amis-btn amis-btn-ghost" title="Nạp lại danh sách dữ liệu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-            Nạp lại
-          </button>
-          <button id="btnBLExport" class="amis-btn amis-btn-ghost" title="Xuất danh sách ra file Excel">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            Excel
-          </button>
         </div>
 
-        <div class="amis-toolbar-right">
-          <select id="filterBLType" class="ph-filter-select">
+        <div class="bl-toolbar-right">
+          <select id="filterBLType" class="bl-select" aria-label="Lọc loại B/L">
             <option value="">Tất cả loại B/L</option>
             <option value="Master B/L">Master B/L (MBL)</option>
             <option value="House B/L">House B/L (HBL)</option>
             <option value="Telex Release">Surrendered / Telex</option>
             <option value="Seaway Bill">Seaway Bill</option>
           </select>
-          <select id="filterBLCarrier" class="ph-filter-select">
+          <select id="filterBLCarrier" class="bl-select" aria-label="Lọc hãng tàu">
             <option value="">Tất cả hãng tàu</option>
             <option value="COSCO">COSCO</option>
             <option value="EVERGREEN">Evergreen</option>
@@ -72,48 +97,52 @@ export async function renderBillOfLading(container) {
             <option value="WAN HAI">Wan Hai</option>
             <option value="SITC">SITC</option>
           </select>
-          <div class="amis-search-box">
+          <div class="bl-search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="blSearchInput" placeholder="Lọc số B/L, tàu, container, đối tác...">
+            <input type="text" id="blSearchInput" placeholder="Tìm số B/L, tàu, container...">
           </div>
+          <button id="btnBLExport" class="bl-btn bl-btn-ghost" title="Xuất danh sách ra file Excel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Xuất Excel
+          </button>
+          <button id="btnBLRefresh" class="bl-btn bl-btn-ghost bl-btn-icon" title="Nạp lại dữ liệu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </button>
         </div>
       </div>
 
       <!-- TABLE -->
-      <div class="amis-table-container">
-        <table class="amis-data-table" id="blTable">
+      <div class="bl-table-wrap">
+        <table class="bl-table" id="blTable">
           <thead>
             <tr>
-              <th class="amis-th-check"><input type="checkbox" id="chkAllBL" title="Chọn tất cả"></th>
-              <th style="width:32px"></th>
-              <th class="amis-th">Số Vận Đơn (B/L No.)</th>
-              <th class="amis-th">Loại B/L</th>
-              <th class="amis-th">Lô Hàng Liên Kết</th>
-              <th class="amis-th">Hãng Tàu</th>
-              <th class="amis-th">Tàu &amp; Chuyến</th>
-              <th class="amis-th">Cảng Đi → Đến</th>
-              <th class="amis-th">Ngày On-Board</th>
-              <th class="amis-th">Container / Seal</th>
-              <th class="amis-th" style="text-align:right">Số Kiện</th>
-              <th class="amis-th" style="text-align:right">Gross (KG)</th>
-              <th class="amis-th">Trạng Thái</th>
-              <th class="amis-th" style="text-align:center">File</th>
-              <th class="amis-th-actions">Thao tác</th>
+              <th class="bl-col-check"><input type="checkbox" id="chkAllBL" title="Chọn tất cả"></th>
+              <th class="bl-col-expand"></th>
+              <th style="min-width:165px;">Số vận đơn (B/L)</th>
+              <th style="min-width:150px;">Lô hàng &amp; Đối tác</th>
+              <th style="min-width:155px;">Hãng tàu &amp; Chuyến</th>
+              <th style="min-width:155px;">Cảng đi → đến</th>
+              <th style="min-width:135px;">Container / Seal</th>
+              <th style="width:105px; text-align:right;">Khối lượng</th>
+              <th style="width:96px;">On-Board</th>
+              <th style="width:120px;">Trạng thái</th>
+              <th style="width:78px; text-align:center;">File Scan</th>
+              <th class="bl-col-actions">Thao tác</th>
             </tr>
           </thead>
           <tbody id="blTbody">
-            <tr><td colspan="15" class="amis-table-empty"><div class="ph-loading"><div class="ph-spinner"></div><span>Đang tải danh sách vận đơn...</span></div></td></tr>
+            <tr><td colspan="12" class="bl-empty-state">Đang tải danh sách vận đơn...</td></tr>
           </tbody>
         </table>
       </div>
 
       <!-- FOOTER -->
-      <div class="amis-table-footer">
-        <div class="amis-table-info" id="blPaginationText">Tổng số: 0 bản ghi</div>
-        <div class="amis-pagination-controls" id="blPaginationButtons"></div>
+      <div class="bl-footer">
+        <div id="blPaginationText">Tổng số: 0 bản ghi</div>
+        <div class="bl-pagination-controls" id="blPaginationButtons"></div>
         <div class="amis-page-size-select">
           <span>Hiển thị</span>
-          <select id="blItemsPerPage">
+          <select id="blItemsPerPage" class="bl-select" style="min-width:62px; height:28px; padding:0 6px;">
             <option value="10" selected>10</option>
             <option value="25">25</option>
             <option value="50">50</option>
@@ -248,7 +277,7 @@ async function loadBLsData() {
     currentBLs = blList;
     filterBLsData();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="15" style="text-align: center; color: var(--amis-red); padding: 24px;">Lỗi tải dữ liệu vận đơn: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="bl-empty-state" style="color:#dc2626;">Lỗi tải dữ liệu vận đơn: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -299,7 +328,9 @@ function renderPaginatedBLs() {
 
   const textEl = document.getElementById('blPaginationText');
   if (textEl) {
-    textEl.textContent = `Tổng số: ${currentFilteredBLs.length} bản ghi`;
+    textEl.textContent = currentFilteredBLs.length < currentBLs.length
+      ? `Hiển thị: ${currentFilteredBLs.length} / ${currentBLs.length} bản ghi`
+      : `Tổng số: ${currentFilteredBLs.length} bản ghi`;
   }
 
   renderPaginationControls();
@@ -314,161 +345,131 @@ function renderBLTable(items) {
   if (!tbody) return;
 
   if (items.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="15" style="text-align: center; padding: 24px; color: var(--text-muted);">Không có vận đơn nào phù hợp điều kiện lọc.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="bl-empty-state">Không có vận đơn nào phù hợp điều kiện lọc.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = items.map(b => {
     const isCurSelected = selectedId === b.id;
-    const dateStr = b.issueDate ? new Date(b.issueDate).toLocaleDateString('vi-VN') : '---';
-
-    // Status chip MISA AMIS
-    let typeBadge = '<span class="status-chip chip-transit" style="background:#e0f2fe; color:#0369a1;">MBL</span>';
-    if (b.blType?.includes('House')) {
-      typeBadge = '<span class="status-chip chip-pending" style="background:#fef3c7; color:#b45309;">HBL</span>';
-    } else if (b.blType?.includes('Seaway')) {
-      typeBadge = '<span class="status-chip chip-delivered" style="background:#f3e8ff; color:#7e22ce;">Seaway</span>';
-    } else if (b.blType?.includes('Telex') || b.blType?.includes('Surrender')) {
-      typeBadge = '<span class="status-chip chip-completed" style="background:#dcfce7; color:#15803d;">Telex</span>';
-    }
-
-    let statusChip = '<span class="status-chip chip-completed">Bản gốc</span>';
-    if (b.status === 'Draft') {
-      statusChip = '<span class="status-chip chip-pending" style="background:#f1f5f9; color:#475569;">Draft B/L</span>';
-    } else if (b.status === 'Confirmed') {
-      statusChip = '<span class="status-chip chip-transit" style="background:#e0f2fe; color:#0369a1;">B/L Confirmed</span>';
-    } else if (b.status === 'OnBoard') {
-      statusChip = '<span class="status-chip chip-transit" style="background:#dbeafe; color:#1d4ed8;">On Board</span>';
-    } else if (b.status === 'Surrendered' || b.status === 'Telex') {
-      statusChip = '<span class="status-chip chip-completed" style="background:#dcfce7; color:#15803d; font-weight:700;">Telex Release</span>';
-    } else if (b.status === 'ArrivalNotice') {
-      statusChip = '<span class="status-chip chip-pending" style="background:#fef3c7; color:#b45309;">Arrival Notice</span>';
-    } else if (b.status === 'EDO') {
-      statusChip = '<span class="status-chip chip-delivered" style="background:#f3e8ff; color:#7e22ce; font-weight:700;">Đã nhận EDO</span>';
-    } else if (b.status === 'Released' || b.status === 'Delivered') {
-      statusChip = '<span class="status-chip chip-delivered" style="background:#f0fdf4; color:#16a34a;">Đã giao hàng</span>';
-    }
-
+    const dateStr = b.issueDate ? new Date(b.issueDate).toLocaleDateString('vi-VN') : '—';
+    const typeShort = getBLTypeShort(b.blType);
+    const st = getBLStatusMeta(b.status);
     const hasFile = !!b.docId;
-    const polShort = b.pol?.split(',')[0] || '---';
-    const podShort = b.pod?.split(',')[0] || '---';
+    const polShort = b.pol?.split(',')[0] || '—';
+    const podShort = b.pod?.split(',')[0] || '—';
+    const routeText = `${polShort} → ${podShort}`;
 
     return `
       <tr data-id="${b.id}" class="bl-main-row ${isCurSelected ? 'selected' : ''}">
-        <td style="text-align: center;">
+        <td class="bl-col-check">
           <input type="checkbox" class="row-checkbox" value="${b.id}" ${isCurSelected ? 'checked' : ''}>
         </td>
-        <td style="text-align: center; cursor: pointer;" class="expand-btn" data-id="${b.id}">
-          <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transition: transform 0.2s;"><path d="M6 9l6 6 6-6"/></svg>
+        <td class="bl-col-expand expand-btn" data-id="${b.id}" title="Mở rộng chi tiết">
+          <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
         </td>
         <td>
-          <div style="font-weight: 700; color: var(--amis-blue); font-family: monospace; font-size: 13px; cursor: pointer;" onclick="window.viewBLDetail('${b.id}')" title="Bấm xem chi tiết vận đơn">
-            ${b.blNumber}
+          <div class="bl-cell-stack">
+            <div class="bl-num-row">
+              <span class="bl-code-link" onclick="window.viewBLDetail('${b.id}')" title="Xem chi tiết vận đơn">${escapeHtml(b.blNumber)}</span>
+              <span class="bl-type-tag">${typeShort}</span>
+            </div>
+            <div class="bl-subline">${escapeHtml(b.freightTerm || 'Freight Prepaid')}</div>
           </div>
-          <div style="font-size: 11px; color: #64748b;">${b.freightTerm || 'Freight Prepaid'}</div>
-        </td>
-        <td>${typeBadge}</td>
-        <td>
-          <a href="#" onclick="window.appNavigateTo('shipment-detail', '${b.shipmentId}'); return false;" style="font-weight: 600; color: #1e293b; text-decoration: none;" title="Xem chi tiết lô hàng">
-            🚢 ${b.shipmentCode}
-          </a>
-          <div style="font-size: 11px; color: #64748b; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${b.partnerName}</div>
-        </td>
-        <td style="font-weight: 600; color: #334155;">
-          ${b.shippingLine}
         </td>
         <td>
-          <div style="font-weight: 500;">${b.vesselVoyage}</div>
+          <div class="bl-cell-stack">
+            <a href="#" class="bl-shipment-link" onclick="window.appNavigateTo('shipment-detail', '${b.shipmentId}'); return false;" title="Mở lô hàng">${escapeHtml(b.shipmentCode || '—')}</a>
+            <div class="bl-subline" style="max-width:165px;" title="${escapeHtml(b.partnerName || '')}">${escapeHtml(b.partnerName || '—')}</div>
+          </div>
         </td>
         <td>
-          <div style="font-size: 12px;">${polShort} ➔ ${podShort}</div>
+          <div class="bl-cell-stack">
+            <div class="bl-carrier-name">${escapeHtml(b.shippingLine || '—')}</div>
+            <div class="bl-subline" title="${escapeHtml(b.vesselVoyage || '')}">${escapeHtml(b.vesselVoyage || '—')}</div>
+          </div>
         </td>
-        <td>${dateStr}</td>
         <td>
-          <div style="font-size: 12px; font-weight: 600; color: var(--amis-blue); font-family: monospace;">${b.containerNo || '---'}</div>
-          <div style="font-size: 11px; color: #64748b;">Seal: ${b.sealNo || '---'}</div>
+          <div class="bl-route-text" title="${escapeHtml(`${b.pol || '—'} → ${b.pod || '—'}`)}">${escapeHtml(routeText)}</div>
         </td>
-        <td style="text-align: right; font-weight: 600;">
-          ${Number(b.totalPackages || 0).toLocaleString()}
+        <td>
+          <div class="bl-cell-stack">
+            <div class="bl-cont-code">${escapeHtml(b.containerNo || '—')}</div>
+            <div class="bl-subline">Seal: ${escapeHtml(b.sealNo || '—')}</div>
+          </div>
         </td>
-        <td style="text-align: right; font-weight: 700; color: var(--text-main);">
-          ${Number(b.grossWeight || 0).toLocaleString()} kg
+        <td class="bl-num-cell">
+          <div class="bl-cell-stack" style="align-items:flex-end;">
+            <span class="bl-weight-val">${Number(b.grossWeight || 0).toLocaleString()} kg</span>
+            <span class="bl-subline">${Number(b.totalPackages || 0).toLocaleString()} kiện</span>
+          </div>
         </td>
-        <td>${statusChip}</td>
-        <td style="text-align: center;">
+        <td>
+          <span class="bl-date-text">${dateStr}</span>
+        </td>
+        <td>
+          <span class="bl-status-badge ${st.cls}">
+            <span class="bl-status-dot"></span>
+            ${st.label}
+          </span>
+        </td>
+        <td style="text-align:center;">
           ${hasFile ? `
-            <button class="btn btn-default btn-sm" onclick="window.downloadBLDoc('${b.docId}', '${b.docName}')" title="Tải file đính kèm: ${b.docName}" style="color: #15803d; border-color: #86efac; background: #f0fdf4; padding: 2px 6px; font-size: 11.5px;">
-              📎 ${b.docName.length > 8 ? b.docName.slice(0, 8) + '…' : b.docName}
+            <button type="button" class="bl-file-btn" onclick="window.downloadBLDoc('${b.docId}', '${escapeHtml(b.docName || '')}')" title="Tải file đính kèm: ${escapeHtml(b.docName || '')}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              File
             </button>
-          ` : `<span style="color: #94a3b8; font-size: 12px;">Chưa có</span>`}
+          ` : `<span style="color:#94a3b8; font-size:12px;">—</span>`}
         </td>
-        <td class="amis-td-actions">
-          <div class="amis-row-actions">
-            <button class="amis-icon-btn" title="Chi tiết" onclick="window.viewBLDetail('${b.id}')">
+        <td class="bl-col-actions">
+          <div class="bl-row-actions">
+            <button type="button" class="bl-action-btn" title="Xem chi tiết / In B/L" onclick="window.viewBLDetail('${b.id}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
-            <button class="amis-icon-btn" title="In B/L" onclick="window.printBL('${b.id}')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-            </button>
-            <button class="amis-icon-btn" title="Tải xuống" onclick="window.handleDownloadBL('${b.id}')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            </button>
-            <button class="amis-icon-btn" title="Sửa" onclick="window.editBL('${b.id}')">
+            <button type="button" class="bl-action-btn" title="Chỉnh sửa" onclick="window.editBL('${b.id}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
             </button>
-            <button class="amis-icon-btn amis-icon-btn-danger" title="Xóa" onclick="window.deleteBL('${b.id}', '${b.blNumber}')">
+            <button type="button" class="bl-action-btn bl-action-btn-danger" title="Xóa" onclick="window.deleteBL('${b.id}', '${escapeHtml(b.blNumber)}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             </button>
           </div>
         </td>
       </tr>
 
-      <!-- Hidden Expandable Sub-Row (Chuẩn MISA AMIS) -->
-      <tr id="expand-row-${b.id}" class="expand-row" style="display: none; background-color: #f8fafc; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);">
-        <td colspan="15" style="padding: 0;">
-          <div style="padding: 14px 18px;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
-              <!-- Hải trình -->
-              <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
-                <div style="font-weight: 600; color: #475569; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                  <span>⚓</span> Hải Trình & Cảng Biển
-                </div>
-                <div style="font-size: 12.5px; line-height: 1.6;">
-                  <div>• Hãng tàu: <strong>${b.shippingLine}</strong></div>
-                  <div>• Tên tàu / Chuyến: <strong>${b.vesselVoyage}</strong></div>
-                  <div>• Cảng xếp (POL): <strong>${b.pol}</strong></div>
-                  <div>• Cảng dỡ (POD): <strong>${b.pod}</strong></div>
-                  <div>• Ngày phát hành: <strong>${dateStr}</strong></div>
-                </div>
+      <!-- Expandable Sub-Row -->
+      <tr id="expand-row-${b.id}" class="expand-row" style="display: none;">
+        <td colspan="12">
+          <div class="bl-expand-grid">
+            <div class="bl-expand-card">
+              <div class="bl-expand-title">Hải trình &amp; Cảng biển</div>
+              <div class="bl-expand-kv">
+                <div><span class="k">Hãng tàu:</span> <strong>${escapeHtml(b.shippingLine || '—')}</strong></div>
+                <div><span class="k">Tàu / Chuyến:</span> <strong>${escapeHtml(b.vesselVoyage || '—')}</strong></div>
+                <div><span class="k">Cảng xếp (POL):</span> <strong>${escapeHtml(b.pol || '—')}</strong></div>
+                <div><span class="k">Cảng dỡ (POD):</span> <strong>${escapeHtml(b.pod || '—')}</strong></div>
+                <div><span class="k">Ngày phát hành:</span> <strong>${dateStr}</strong></div>
               </div>
+            </div>
 
-              <!-- Hàng hóa & Container -->
-              <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
-                <div style="font-weight: 600; color: #475569; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                  <span>📦</span> Container & Quy Cách Hàng
-                </div>
-                <div style="font-size: 12.5px; line-height: 1.6;">
-                  <div>• Số Container: <strong style="color:var(--amis-blue); font-family:monospace;">${b.containerNo || '---'}</strong></div>
-                  <div>• Số Chì (Seal): <strong>${b.sealNo || '---'}</strong></div>
-                  <div>• Số lượng kiện: <strong>${Number(b.totalPackages || 0).toLocaleString()} kiện</strong></div>
-                  <div>• Tổng Gross Weight: <strong>${Number(b.grossWeight || 0).toLocaleString()} kg</strong></div>
-                  <div>• Điều kiện cước: <span class="status-chip chip-delivered" style="padding:1px 6px;">${b.freightTerm}</span></div>
-                </div>
+            <div class="bl-expand-card">
+              <div class="bl-expand-title">Container &amp; Quy cách hàng</div>
+              <div class="bl-expand-kv">
+                <div><span class="k">Số Container:</span> <strong style="color:#0266b3; font-family:monospace;">${escapeHtml(b.containerNo || '—')}</strong></div>
+                <div><span class="k">Số Chì (Seal):</span> <strong>${escapeHtml(b.sealNo || '—')}</strong></div>
+                <div><span class="k">Số lượng kiện:</span> <strong>${Number(b.totalPackages || 0).toLocaleString()} kiện</strong></div>
+                <div><span class="k">Gross Weight:</span> <strong>${Number(b.grossWeight || 0).toLocaleString()} kg</strong></div>
+                <div><span class="k">Điều kiện cước:</span> <strong>${escapeHtml(b.freightTerm || '—')}</strong></div>
               </div>
+            </div>
 
-              <!-- Chứng từ & Ghi chú -->
-              <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
-                <div style="font-weight: 600; color: #475569; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                  <span>📋</span> File Đính Kèm & Ghi Chú
-                </div>
-                <div style="font-size: 12.5px; line-height: 1.6;">
-                  <div>• Trạng thái B/L: <strong>${b.status}</strong></div>
-                  <div>• File scan đính kèm: <strong>${b.docName || 'Chưa tải lên'}</strong></div>
-                  <div style="color: #64748b; margin-top: 4px;">• Ghi chú: ${b.notes || 'Không có ghi chú thêm.'}</div>
-                  <div style="margin-top: 8px; display: flex; gap: 6px;">
-                    <button class="btn btn-default btn-sm" onclick="window.viewBLDetail('${b.id}')">Xem Bản In B/L</button>
-                    ${hasFile ? `<button class="btn btn-default btn-sm" onclick="window.downloadBLDoc('${b.docId}', '${b.docName}')">Tải File Scan</button>` : ''}
-                  </div>
+            <div class="bl-expand-card">
+              <div class="bl-expand-title">Chứng từ &amp; Ghi chú</div>
+              <div class="bl-expand-kv">
+                <div><span class="k">Loại / Trạng thái:</span> <strong>${escapeHtml(b.blType || 'Master B/L')} · ${st.label}</strong></div>
+                <div><span class="k">File đính kèm:</span> <strong>${escapeHtml(b.docName || 'Chưa tải lên')}</strong></div>
+                <div><span class="k">Ghi chú:</span> ${escapeHtml(b.notes || 'Không có ghi chú thêm.')}</div>
+                <div style="margin-top: 6px; display: flex; gap: 6px;">
+                  <button type="button" class="bl-btn bl-btn-ghost" style="height:26px; font-size:12px;" onclick="window.viewBLDetail('${b.id}')">Xem bản in B/L</button>
+                  <button type="button" class="bl-btn bl-btn-ghost" style="height:26px; font-size:12px;" onclick="window.handleDownloadBL('${b.id}')">Tải chứng từ</button>
                 </div>
               </div>
             </div>
@@ -556,7 +557,8 @@ function renderPaginationControls() {
   container.innerHTML = '';
 
   const prevBtn = document.createElement('button');
-  prevBtn.className = 'btn btn-default btn-sm';
+  prevBtn.type = 'button';
+  prevBtn.className = 'bl-page-btn';
   prevBtn.textContent = 'Trước';
   prevBtn.disabled = currentPage === 1;
   prevBtn.onclick = () => { currentPage--; renderPaginatedBLs(); };
@@ -565,7 +567,8 @@ function renderPaginationControls() {
   for (let i = 1; i <= totalPages; i++) {
     if (i === 1 || i === totalPages || (i >= currentPage - 2 && i <= currentPage + 2)) {
       const pageBtn = document.createElement('button');
-      pageBtn.className = `btn btn-sm ${i === currentPage ? 'btn-primary' : 'btn-default'}`;
+      pageBtn.type = 'button';
+      pageBtn.className = `bl-page-btn ${i === currentPage ? 'active' : ''}`;
       pageBtn.textContent = i;
       pageBtn.onclick = () => { currentPage = i; renderPaginatedBLs(); };
       container.appendChild(pageBtn);
@@ -579,7 +582,8 @@ function renderPaginationControls() {
   }
 
   const nextBtn = document.createElement('button');
-  nextBtn.className = 'btn btn-default btn-sm';
+  nextBtn.type = 'button';
+  nextBtn.className = 'bl-page-btn';
   nextBtn.textContent = 'Sau';
   nextBtn.disabled = currentPage === totalPages;
   nextBtn.onclick = () => { currentPage++; renderPaginatedBLs(); };
@@ -804,14 +808,14 @@ export async function viewBLDetail(blId, blData = null) {
         </div>
 
         ${bl.docName ? `
-          <div style="padding: 10px 16px; background: #f0fdf4; border-top: 1px dashed #86efac; display: flex; justify-content: space-between; align-items: center;">
+          <div style="padding: 10px 16px; background: #f8fafc; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-weight: 700; color: #15803d; font-size: 12px;">📎 File Scan Đính Kèm:</span>
-              <span style="font-weight: 600; font-size: 12px; color: #1e293b;">${bl.docName}</span>
+              <span style="font-weight: 600; color: #334155; font-size: 12px;">File scan đính kèm:</span>
+              <span style="font-weight: 600; font-size: 12px; color: #0f172a;">${escapeHtml(bl.docName)}</span>
             </div>
             ${bl.docId ? `
-              <button class="btn btn-default btn-sm" style="color:#15803d; border-color:#86efac;" onclick="window.downloadBLDoc('${bl.docId}', '${bl.docName}')">
-                📥 Tải File Scan B/L
+              <button type="button" class="btn btn-default btn-sm" onclick="window.downloadBLDoc('${bl.docId}', '${escapeHtml(bl.docName)}')">
+                Tải file scan B/L
               </button>
             ` : ''}
           </div>
@@ -822,14 +826,15 @@ export async function viewBLDetail(blId, blData = null) {
       <div class="no-print" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; max-width: 860px; margin-left: auto; margin-right: auto;">
         <button class="btn btn-default" onclick="window.handleDownloadBL('${bl.id}')">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          Tải Dữ Liệu B/L
+          Tải dữ liệu B/L
         </button>
         <button class="btn btn-default" onclick="window.printBL('${bl.id}')">
-          🖨️ In Khổ A4 Chuẩn
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          In khổ A4
         </button>
         <button class="btn btn-primary" onclick="window.editBL('${bl.id}')" style="color: #ffffff;">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-          Chỉnh Sửa
+          Chỉnh sửa
         </button>
         <button class="btn btn-default" id="btn-close-bl-view">
           Đóng
@@ -1123,7 +1128,7 @@ export async function openBLModal(bl = null, onSaved = null, defaultShipmentId =
       <div>
         <label class="form-label" style="font-weight: 600;">Đính Kèm File Scan B/L (PDF, Ảnh, File)</label>
         <input type="file" id="bl-file" class="form-input" style="width: 100%; padding: 4px;">
-        ${bl?.docName ? `<div style="font-size: 11px; color: #15803d; margin-top: 4px;">📎 File hiện tại: <strong>${bl.docName}</strong> (chọn file mới nếu muốn thay thế)</div>` : `<span style="font-size: 11px; color: #64748b;">Hệ thống sẽ tự động lưu file vào Kho chứng từ danh mục "Vận đơn (B/L)".</span>`}
+        ${bl?.docName ? `<div style="font-size: 11.5px; color: #15803d; margin-top: 4px;">File hiện tại: <strong>${escapeHtml(bl.docName)}</strong> (chọn file mới nếu muốn thay thế)</div>` : `<span style="font-size: 11px; color: #64748b;">Hệ thống sẽ tự động lưu file vào Kho chứng từ danh mục "Vận đơn (B/L)".</span>`}
       </div>
 
       <div>
