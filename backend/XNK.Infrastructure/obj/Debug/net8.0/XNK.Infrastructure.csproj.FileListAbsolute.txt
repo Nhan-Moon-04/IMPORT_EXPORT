@@ -16,3 +16,4 @@ D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\refint\XNK.Infrastructur
 D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\XNK.Infrastructure.pdb
 D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\XNK.Infrastructure.genruntimeconfig.cache
 D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\ref\XNK.Infrastructure.dll
+D:\CODE\XNK\backend\XNK.Infrastructure\bin\Debug\net8.0\XNK.Infrastructure.runtimeconfig.dev.json
