@@ -528,7 +528,7 @@ function renderShipmentsTable(items) {
   if (cols.eta) theadHtml += `<th style="width: 100px; min-width: 100px;">ETA</th>`;
   if (cols.value) theadHtml += `<th style="width: 135px; min-width: 135px; text-align:right;">Tổng giá trị</th>`;
   if (cols.status) theadHtml += `<th style="width: 145px; min-width: 145px;">Trạng thái</th>`;
-  theadHtml += `<th class="shipment-freeze-actions" style="width: 130px; min-width: 130px; max-width: 130px; text-align:center;">Thao tác</th></tr>`;
+  theadHtml += `<th class="shipment-freeze-actions" style="width: 158px; min-width: 158px; max-width: 158px; text-align:center;">Thao tác</th></tr>`;
   thead.innerHTML = theadHtml;
 
   // 2. Build Tbody
@@ -681,26 +681,20 @@ function renderShipmentsTable(items) {
       </td>`;
     }
 
+    const isCompletedRow = String(s.status || '').trim() === 'Completed' || String(s.status || '').trim() === '8';
+
     rowHtml += `
       <td class="shipment-freeze-actions" style="text-align:center;">
-        <div class="action-buttons-group">
-          <button class="action-btn action-view" title="Xem chi tiết lô hàng" onclick="window.appNavigateTo('shipment-detail', '${s.id}')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-          <button class="action-btn action-edit" title="${s.status === 'Completed' ? 'Lô hàng đã chốt sổ (khóa sửa)' : 'Sửa lô hàng'}" onclick="window.xnkEditShipment('${s.id}')" ${s.status === 'Completed' ? 'disabled style="opacity:0.45; cursor:not-allowed;"' : ''}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-          </button>
-          <button class="action-btn action-clone" title="Nhân bản lô hàng (tạo lô mới cùng đối tác & tuyến)" onclick="window.xnkCloneShipment('${s.id}')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-          </button>
-          <button class="action-btn action-download" title="Tải tất cả file chứng từ" onclick="window.xnkDownloadAllShipmentDocs('${s.id}')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          </button>
-          <button class="action-btn action-status" title="Đổi trạng thái lô hàng" onclick="window.xnkStatusShipment('${s.id}')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-9.21l-5.69 5.69"></path></svg>
-          </button>
-          <button class="action-btn action-delete" title="Xóa lô hàng" onclick="window.xnkDeleteShipment('${s.id}')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <div class="misa-row-actions">
+          ${isCompletedRow ? `
+            <button type="button" class="misa-row-link is-unlock" title="Mở khóa lô hàng đã chốt sổ" onclick="window.xnkUnlockShipment('${s.id}')">Mở khóa</button>
+          ` : `
+            <button type="button" class="misa-row-link" title="Chỉnh sửa lô hàng" onclick="window.xnkEditShipment('${s.id}')">Sửa</button>
+          `}
+          <span class="misa-row-sep"></span>
+          <button type="button" class="misa-row-link" title="Xem chi tiết lô hàng" onclick="window.appNavigateTo('shipment-detail', '${s.id}')">Xem</button>
+          <button type="button" class="misa-row-more-btn" title="Thao tác khác" onclick="window.xnkToggleRowActionMenu(event, '${s.id}', ${isCompletedRow})">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
         </div>
       </td>
@@ -2485,6 +2479,131 @@ async function openStatusModal(id) {
     }
   };
 }
+
+// ==================== MISA FLOATING ROW ACTION MENU & UNLOCK ====================
+let _rowMenuCleanup = null;
+function closeRowActionMenu() {
+  if (_rowMenuCleanup) {
+    _rowMenuCleanup();
+    _rowMenuCleanup = null;
+  }
+  const existing = document.getElementById('xnkRowActionMenu');
+  if (existing) existing.remove();
+  document.querySelectorAll('.misa-row-more-btn.is-open').forEach(b => b.classList.remove('is-open'));
+}
+
+window.xnkUnlockShipment = async function (id) {
+  closeRowActionMenu();
+  const s = shipmentsList.find(x => x.id === id);
+  const confirmed = await showConfirm({
+    title: 'Mở Khóa Lô Hàng',
+    message: 'Lô hàng đang ở trạng thái Hoàn tất (đã chốt sổ). Bạn muốn mở khóa để tiếp tục chỉnh sửa & cập nhật chứng từ không?',
+    highlight: s?.shipmentCode || id,
+    type: 'warning',
+    confirmText: 'Mở khóa',
+    cancelText: 'Hủy'
+  });
+  if (!confirmed) return;
+
+  try {
+    await api.patch(`/api/shipments/${id}/status`, { status: 'PendingImport' });
+    const currentUser = (() => { try { return JSON.parse(localStorage.getItem('xnk_user') || '{}').username || 'admin'; } catch { return 'admin'; } })();
+    const entries = (() => { try { return JSON.parse(localStorage.getItem('xnk_timeline_' + id) || '[]'); } catch { return []; } })();
+    entries.push({ id: Date.now().toString(), text: 'Chờ nhập hàng (Đã mở khóa)', ts: new Date().toLocaleString('vi-VN'), by: currentUser });
+    localStorage.setItem('xnk_timeline_' + id, JSON.stringify(entries));
+    window.dispatchEvent(new CustomEvent('xnk:timeline-updated', { detail: { shipmentId: id } }));
+
+    showToast(`Đã mở khóa lô hàng ${s?.shipmentCode || ''}!`, 'success');
+    await loadShipmentsData(currentShipmentFilter);
+    window.refreshNotificationBadge?.();
+  } catch (err) {
+    // Handled by api interceptor
+  }
+};
+
+window.xnkToggleRowActionMenu = function (event, id, isCompleted) {
+  event.stopPropagation();
+  const triggerBtn = event.currentTarget;
+  const existing = document.getElementById('xnkRowActionMenu');
+  const isSameTrigger = existing && existing.dataset.shipmentId === String(id);
+  closeRowActionMenu();
+  if (isSameTrigger) return;
+
+  triggerBtn.classList.add('is-open');
+
+  const menu = document.createElement('div');
+  menu.id = 'xnkRowActionMenu';
+  menu.className = 'misa-row-dropdown-menu';
+  menu.dataset.shipmentId = String(id);
+
+  menu.innerHTML = `
+    <button type="button" class="misa-row-menu-item" data-act="clone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span>Nhân bản</span>
+    </button>
+    <button type="button" class="misa-row-menu-item" data-act="download">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Tải chứng từ</span>
+    </button>
+    ${!isCompleted ? `
+      <button type="button" class="misa-row-menu-item" data-act="status">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-9.21l-5.69 5.69"/></svg>
+        <span>Đổi trạng thái</span>
+      </button>
+      <div class="misa-row-menu-divider"></div>
+      <button type="button" class="misa-row-menu-item is-danger" data-act="delete">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        <span>Xóa lô hàng</span>
+      </button>
+    ` : ''}
+  `;
+
+  document.body.appendChild(menu);
+
+  const rect = triggerBtn.getBoundingClientRect();
+  const menuW = menu.offsetWidth || 176;
+  const menuH = menu.offsetHeight || 150;
+  let left = rect.right - menuW;
+  let top = rect.bottom + 6;
+  if (left < 8) left = 8;
+  if (top + menuH > window.innerHeight - 10) {
+    top = Math.max(8, rect.top - menuH - 6);
+  }
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+
+  menu.querySelectorAll('.misa-row-menu-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const act = item.dataset.act;
+      closeRowActionMenu();
+      if (act === 'clone') window.xnkCloneShipment(id);
+      else if (act === 'download') window.xnkDownloadAllShipmentDocs(id);
+      else if (act === 'status') window.xnkStatusShipment(id);
+      else if (act === 'delete') window.xnkDeleteShipment(id);
+    });
+  });
+
+  const tableScroller = document.querySelector('.shipments-table-container');
+  const onOutside = (e) => {
+    if (!e.target.closest('#xnkRowActionMenu') && !e.target.closest('.misa-row-more-btn')) {
+      closeRowActionMenu();
+    }
+  };
+  const onEsc = (e) => {
+    if (e.key === 'Escape') closeRowActionMenu();
+  };
+  _rowMenuCleanup = () => {
+    document.removeEventListener('click', onOutside);
+    document.removeEventListener('keydown', onEsc);
+    tableScroller?.removeEventListener('scroll', closeRowActionMenu);
+  };
+  setTimeout(() => {
+    document.addEventListener('click', onOutside);
+    document.addEventListener('keydown', onEsc);
+    tableScroller?.addEventListener('scroll', closeRowActionMenu, { once: true });
+  }, 0);
+};
 
 window.xnkDeleteShipment = deleteShipment;
 async function deleteShipment(id) {
