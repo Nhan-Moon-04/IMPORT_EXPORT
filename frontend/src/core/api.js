@@ -51,15 +51,32 @@ export function toast(message, type = "success", title = null) {
 // Alias
 export const showToast = toast;
 
-// Global Modal Controller
-export function openModal(title, contentHtml, footerHtml) {
+// Global Modal & Slide-Over Drawer Controller
+export function openModal(title, contentHtml, footerHtml, options = {}) {
   const overlay = document.getElementById("modalOverlay") || document.getElementById("modal-backdrop");
+  const container = document.getElementById("modalContainer");
   const titleEl = document.getElementById("modalTitle") || document.getElementById("modal-title");
   const bodyEl = document.getElementById("modalBody") || document.getElementById("modal-body");
   const tabs = document.getElementById("modalTabs");
   const footer = document.getElementById("modalFooter");
 
   if (!overlay || !titleEl || !bodyEl) return;
+
+  const isDrawer = options?.variant === "drawer";
+  const isStatic = options?.staticBackdrop !== undefined ? Boolean(options.staticBackdrop) : isDrawer;
+
+  overlay.classList.toggle("is-drawer", isDrawer);
+  overlay.classList.toggle("modal-static", isStatic);
+
+  if (container) {
+    if (isDrawer) {
+      container.style.maxWidth = "";
+      container.style.setProperty("--drawer-width", options?.width || "780px");
+    } else {
+      container.style.removeProperty("--drawer-width");
+      container.style.maxWidth = options?.width || "";
+    }
+  }
 
   if (title !== undefined) titleEl.innerHTML = title;
   if (contentHtml !== undefined) bodyEl.innerHTML = contentHtml;
@@ -74,15 +91,29 @@ export function openModal(title, contentHtml, footerHtml) {
   overlay.classList.add("show");
 }
 
+export function openDrawer(title, contentHtml, footerHtml, width = "780px") {
+  openModal(title, contentHtml, footerHtml, {
+    variant: "drawer",
+    width,
+    staticBackdrop: true
+  });
+}
+
 export function closeModal() {
   const overlay = document.getElementById("modalOverlay") || document.getElementById("modal-backdrop");
+  const container = document.getElementById("modalContainer");
   if (overlay) {
     overlay.style.display = "none";
-    overlay.classList.remove("show");
+    overlay.classList.remove("show", "is-drawer", "modal-static");
+  }
+  if (container) {
+    container.style.removeProperty("--drawer-width");
+    container.style.maxWidth = "";
   }
 }
 
 window.openModal = openModal;
+window.openDrawer = openDrawer;
 window.closeModal = closeModal;
 window.closeGlobalModal = closeModal;
 
@@ -131,11 +162,28 @@ export function showConfirm({ title = 'Xác nhận', message = '', highlight = '
       resolve(result);
     };
 
-    document.getElementById('xnkConfirmOk').onclick = () => close(true);
-    document.getElementById('xnkConfirmCancel').onclick = () => close(false);
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) close(false);
-    }, { once: true });
+    let confirmMouseDownTarget = null;
+    const onMouseDown = (e) => { confirmMouseDownTarget = e.target; };
+    const onOverlayClick = (e) => {
+      if (e.target === overlay && confirmMouseDownTarget === overlay) {
+        overlay.removeEventListener('mousedown', onMouseDown);
+        overlay.removeEventListener('click', onOverlayClick);
+        close(false);
+      }
+    };
+
+    document.getElementById('xnkConfirmOk').onclick = () => {
+      overlay.removeEventListener('mousedown', onMouseDown);
+      overlay.removeEventListener('click', onOverlayClick);
+      close(true);
+    };
+    document.getElementById('xnkConfirmCancel').onclick = () => {
+      overlay.removeEventListener('mousedown', onMouseDown);
+      overlay.removeEventListener('click', onOverlayClick);
+      close(false);
+    };
+    overlay.addEventListener('mousedown', onMouseDown);
+    overlay.addEventListener('click', onOverlayClick);
   });
 }
 

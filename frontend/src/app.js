@@ -362,13 +362,28 @@ function initGlobalEvents() {
     });
   }
 
-  // Modal backdrop click
+  // Modal backdrop click: chỉ đóng khi mousedown & click đều ở ngoài backdrop và không phải modal-static/drawer
   const modalOverlay = document.getElementById('modalOverlay');
   if (modalOverlay) {
+    let modalMouseDownTarget = null;
+    modalOverlay.addEventListener('mousedown', (e) => {
+      modalMouseDownTarget = e.target;
+    });
     modalOverlay.addEventListener('click', (e) => {
-      if (e.target === modalOverlay) closeModal();
+      if (modalOverlay.classList.contains('modal-static')) return;
+      if (e.target === modalOverlay && modalMouseDownTarget === modalOverlay) {
+        closeModal();
+      }
+      modalMouseDownTarget = null;
     });
   }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modalOverlay?.classList.contains('show')) {
+      const confirmActive = document.getElementById('xnkConfirmOverlay')?.classList.contains('active');
+      if (!confirmActive) closeModal();
+    }
+  });
 }
 
 export function navigateTo(tab, updateHistory = true, param = null) {

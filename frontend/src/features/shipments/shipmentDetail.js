@@ -499,13 +499,12 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       `;
     }).join('') : `<tr><td colspan="12" style="text-align:center;padding:24px;color:#94a3b8;">Không có sản phẩm nào</td></tr>`;
 
-    const productRowsItems = displayItems.length ? displayItems.map((it, idx) => {
+    const renderCommittedItemRowInner = (it, idx) => {
       const q = Number(it.quantity || 0);
       const pk = Number(it.packages || 0);
       const p = Number(it.unitPrice || 0);
       const rowTotal = it.totalPrice ? Number(it.totalPrice) : (q * p);
       return `
-      <tr>
         <td class="erp-td-center erp-td-muted">${idx + 1}</td>
         <td class="erp-td-code">${escapeHtml(it.productCode)}</td>
         <td><strong class="erp-td-strong">${escapeHtml(it.productName)}</strong></td>
@@ -520,7 +519,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         <td class="erp-td-num">${Number(it.grossWeight || 0).toLocaleString('vi-VN')}</td>
         <td class="erp-td-center">
           <div class="erp-row-actions">
-            <button class="sd-row-btn sd-row-btn-icon sd-row-btn-edit" onclick="window.openItemModal(${idx})" title="Sửa dòng hàng" ${isCompleted ? 'disabled' : ''}>
+            <button class="sd-row-btn sd-row-btn-icon sd-row-btn-edit" onclick="window.openItemModal(${idx})" title="Sửa dòng hàng trực tiếp" ${isCompleted ? 'disabled' : ''}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
             <button class="sd-row-btn sd-row-btn-icon sd-row-btn-del" onclick="window.deleteItemModal(${idx})" title="Xóa dòng hàng" ${isCompleted ? 'disabled' : ''}>
@@ -528,9 +527,14 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
             </button>
           </div>
         </td>
-      </tr>
       `;
-    }).join('') : `<tr class="sdx-empty-row"><td colspan="13" class="erp-empty-cell">Chưa có mặt hàng nào. Nhấn <strong>"+ Thêm dòng hàng"</strong> để nhập trực tiếp trên bảng.</td></tr>`;
+    };
+
+    const productRowsItems = displayItems.length ? displayItems.map((it, idx) => `
+      <tr data-item-idx="${idx}">
+        ${renderCommittedItemRowInner(it, idx)}
+      </tr>
+    `).join('') : `<tr class="sdx-empty-row"><td colspan="13" class="erp-empty-cell">Chưa có mặt hàng nào. Nhấn <strong>"+ Thêm dòng hàng"</strong> để nhập trực tiếp trên bảng.</td></tr>`;
 
     // ── Build customs rows (Key-Value & Tax Breakdown) ─────────
     const customsHtml = customs.length === 0 ? `
@@ -2066,293 +2070,24 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     container.querySelector('#sd-btn-export-excel')?.addEventListener('click', exportShipmentItemsExcel);
     container.querySelector('#sd-btn-export-items')?.addEventListener('click', exportShipmentItemsExcel);
 
-    // ── LINE ITEM MODALS (Thêm / Sửa / Xóa dòng hàng) ───────────────────
+    // ── INLINE ITEM EDIT / ADD / DELETE ─────────────────────────────────
     window.openItemModal = (idx) => {
-      const isEdit = idx !== null && idx !== undefined && idx >= 0;
-      const currentItem = isEdit ? items[idx] : null;
-
-      const modalTitle = isEdit
-        ? `Chỉnh sửa mặt hàng: ${currentItem?.productName || 'Dòng ' + (idx + 1)}`
-        : `Thêm mặt hàng vào lô hàng ${shpCode}`;
-
-      const modalHtml = `
-        <div style="padding: 10px 0;">
-          <form id="misaItemForm" onsubmit="event.preventDefault();">
-            <div style="margin-bottom: 12px;">
-              <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                Chọn sản phẩm từ danh mục
-              </label>
-              <select id="misaItemProductSelect" class="sd-form-select" style="width:100%; height:34px; font-size:12.5px;">
-                <option value="">-- Chọn sản phẩm hoặc điền thủ công bên dưới --</option>
-                ${allProducts.map(p => `
-                  <option value="${p.id}"
-                    data-sku="${escapeHtml(p.sku || '')}"
-                    data-name="${escapeHtml(p.name || '')}"
-                    data-hs="${escapeHtml(p.hsCode || '5402.47.00')}"
-                    data-origin="${escapeHtml(p.countryOfOrigin || 'Taiwan')}"
-                    data-unit="${escapeHtml(p.unit || 'kg')}"
-                    data-price="${p.standardPrice || p.price || ''}"
-                    ${(currentItem?.productId === p.id || currentItem?.productCode === p.sku) ? 'selected' : ''}>
-                    [${p.sku || 'SKU'}] ${p.name || ''} (${p.unit || 'kg'})${p.hsCode ? ` - HS: ${p.hsCode}` : ''}
-                  </option>
-                `).join('')}
-              </select>
-            </div>
-
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:12px;">
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Mã sản phẩm (SKU) *
-                </label>
-                <input type="text" id="misaItemSku" class="sd-form-input" required
-                  value="${escapeHtml(currentItem?.productCode || currentItem?.sku || '')}" placeholder="VD: YARN-POY-150D" />
-              </div>
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Tên mặt hàng sợi *
-                </label>
-                <input type="text" id="misaItemName" class="sd-form-input" required
-                  value="${escapeHtml(currentItem?.productName || '')}" placeholder="VD: Sợi Polyester POY 150D/48F" />
-              </div>
-            </div>
-
-            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; margin-bottom:12px;">
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Mã HS Code
-                </label>
-                <input type="text" id="misaItemHs" class="sd-form-input"
-                  value="${escapeHtml(currentItem?.hsCode || '5402.47.00')}" placeholder="5402.47.00" />
-              </div>
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Xuất xứ (Country)
-                </label>
-                <input type="text" id="misaItemOrigin" class="sd-form-input"
-                  value="${escapeHtml(currentItem?.origin || 'Taiwan')}" placeholder="VD: China / Taiwan" />
-              </div>
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Đơn vị tính (ĐVT)
-                </label>
-                <input type="text" id="misaItemUnit" class="sd-form-input"
-                  value="${escapeHtml(currentItem?.unit || 'kg')}" placeholder="kg" />
-              </div>
-            </div>
-
-            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; margin-bottom:12px;">
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Số lượng (NW) *
-                </label>
-                <input type="number" id="misaItemQty" class="sd-form-input" min="0" step="any" required
-                  value="${currentItem?.quantity ?? 1000}" />
-              </div>
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Số kiện đóng gói
-                </label>
-                <input type="number" id="misaItemPkgs" class="sd-form-input" min="0" step="1"
-                  value="${currentItem?.packages ?? 10}" />
-              </div>
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Đơn giá (${currency}) *
-                </label>
-                <input type="number" id="misaItemPrice" class="sd-form-input" min="0" step="any" required
-                  value="${currentItem?.unitPrice ?? (isVnd ? 45000 : 2.50)}" />
-              </div>
-            </div>
-
-            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; margin-bottom:12px;">
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Thành tiền (${currency})
-                </label>
-                <input type="text" id="misaItemTotalVal" class="sd-form-input" readonly
-                  style="background:#f1f5f9; font-weight:700; color:#059669;"
-                  value="${isVnd ? Number(currentItem?.totalPrice || ((currentItem?.quantity || 1000) * (currentItem?.unitPrice || 45000))).toLocaleString('vi-VN') + ' ₫' : '$' + Number(currentItem?.totalPrice || ((currentItem?.quantity || 1000) * (currentItem?.unitPrice || 2.5))).toFixed(2)}" />
-              </div>
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Net Weight (kg)
-                </label>
-                <input type="number" id="misaItemNw" class="sd-form-input" min="0" step="any"
-                  value="${currentItem?.netWeight ?? currentItem?.quantity ?? 1000}" />
-              </div>
-              <div>
-                <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Gross Weight (kg)
-                </label>
-                <input type="number" id="misaItemGw" class="sd-form-input" min="0" step="any"
-                  value="${currentItem?.grossWeight ?? Math.round((currentItem?.quantity ?? 1000) * 1.04)}" />
-              </div>
-            </div>
-
-            <div style="margin-bottom:16px;">
-              <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                Ghi chú dòng hàng
-              </label>
-              <input type="text" id="misaItemNotes" class="sd-form-input"
-                value="${escapeHtml(currentItem?.notes || '')}" placeholder="Ghi chú quy cách cuộn, pallet..." />
-            </div>
-
-            <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #e2e8f0; padding-top:12px;">
-              <button type="button" class="btn btn-secondary" onclick="closeModal()">Hủy bỏ</button>
-              <button type="button" class="btn btn-primary" id="misaBtnSubmitItem">
-                ${isEdit ? '✓ Cập nhật mặt hàng' : '+ Lưu vào chứng từ'}
-              </button>
-            </div>
-          </form>
-        </div>
-      `;
-
-      openModal(modalTitle, modalHtml);
-
-      const sel = document.getElementById('misaItemProductSelect');
-      const skuInput = document.getElementById('misaItemSku');
-      const nameInput = document.getElementById('misaItemName');
-      const hsInput = document.getElementById('misaItemHs');
-      const originInput = document.getElementById('misaItemOrigin');
-      const unitInput = document.getElementById('misaItemUnit');
-      const qtyInput = document.getElementById('misaItemQty');
-      const priceInput = document.getElementById('misaItemPrice');
-      const totalInput = document.getElementById('misaItemTotalVal');
-      const nwInput = document.getElementById('misaItemNw');
-      const gwInput = document.getElementById('misaItemGw');
-
-      const recalcTotal = () => {
-        const q = Number(qtyInput?.value || 0);
-        const p = Number(priceInput?.value || 0);
-        const tot = q * p;
-        if (totalInput) {
-          totalInput.value = isVnd ? `${Number(tot).toLocaleString('vi-VN')} ₫` : `$${Number(tot).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
-        }
-        if (nwInput && (!nwInput.value || nwInput.value === '0')) nwInput.value = q;
-        if (gwInput && (!gwInput.value || gwInput.value === '0')) gwInput.value = Math.round(q * 1.04);
-      };
-
-      qtyInput?.addEventListener('input', recalcTotal);
-      priceInput?.addEventListener('input', recalcTotal);
-
-      sel?.addEventListener('change', () => {
-        const opt = sel.options[sel.selectedIndex];
-        if (opt && opt.value) {
-          if (skuInput) skuInput.value = opt.dataset.sku || '';
-          if (nameInput) nameInput.value = opt.dataset.name || '';
-          if (hsInput) hsInput.value = opt.dataset.hs || '5402.47.00';
-          if (originInput) originInput.value = opt.dataset.origin || 'Taiwan';
-          if (unitInput) unitInput.value = opt.dataset.unit || 'kg';
-          if (opt.dataset.price && priceInput && !priceInput.value) {
-            priceInput.value = opt.dataset.price;
-          }
-          recalcTotal();
-        }
-      });
-
-      document.getElementById('misaBtnSubmitItem')?.addEventListener('click', async () => {
-        const pSku = skuInput?.value?.trim() || '';
-        const pName = nameInput?.value?.trim() || '';
-        const pQty = Number(qtyInput?.value || 0);
-        const pPrice = Number(priceInput?.value || 0);
-        const pPkgs = Number(document.getElementById('misaItemPkgs')?.value || 0);
-        const pNw = Number(nwInput?.value || pQty);
-        const pGw = Number(gwInput?.value || (pQty * 1.04));
-        const pNotes = document.getElementById('misaItemNotes')?.value?.trim() || '';
-
-        if (!pName) {
-          toast('Vui lòng nhập tên mặt hàng', 'warning');
-          return;
-        }
-        if (pQty <= 0) {
-          toast('Số lượng mặt hàng phải lớn hơn 0', 'warning');
-          return;
-        }
-        if (!isEdit && pSku && items.some(it => String(it.productCode || it.sku || '').trim().toUpperCase() === pSku.toUpperCase())) {
-          toast(`Mã sản phẩm [${pSku}] đã tồn tại trong lô hàng này`, 'warning');
-          return;
-        }
-
-        const validGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        let selectedProdId = sel?.value || currentItem?.productId;
-        if (!selectedProdId || !validGuid.test(selectedProdId)) {
-          const matched = allProducts.find(x => x.sku === pSku || x.name === pName);
-          selectedProdId = (matched && validGuid.test(matched.id)) ? matched.id : (allProducts[0]?.id || '00000000-0000-0000-0000-000000000000');
-        }
-
-        const itemObj = {
-          productId: selectedProdId,
-          productCode: pSku,
-          productName: pName,
-          sku: pSku,
-          hsCode: hsInput?.value?.trim() || '5402.47.00',
-          origin: originInput?.value?.trim() || 'Taiwan',
-          unit: unitInput?.value?.trim() || 'kg',
-          quantity: pQty,
-          packages: pPkgs,
-          unitPrice: pPrice,
-          totalPrice: pQty * pPrice,
-          netWeight: pNw,
-          grossWeight: pGw,
-          notes: pPkgs ? `${pPkgs} kiện${pNotes ? ' • ' + pNotes : ''}` : pNotes
-        };
-
-        const newItems = [...items];
-        if (isEdit) {
-          newItems[idx] = itemObj;
-        } else {
-          newItems.push(itemObj);
-        }
-
-        try {
-          const payloadItems = newItems.map(it => {
-            let pid = it.productId;
-            if (!pid || !validGuid.test(pid)) {
-              const m = allProducts.find(x => x.sku === it.productCode || x.name === it.productName);
-              pid = (m && validGuid.test(m.id)) ? m.id : allProducts[0]?.id;
-            }
-            return {
-              productId: pid,
-              quantity: Number(it.quantity || 0),
-              unitPrice: Number(it.unitPrice || 0),
-              grossWeight: Number(it.grossWeight || 0),
-              netWeight: Number(it.netWeight || it.quantity || 0),
-              notes: it.notes || (it.packages ? `${it.packages} kiện` : '')
-            };
-          });
-
-          const sumQty = newItems.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
-          const sumGw = newItems.reduce((s, it) => s + (Number(it.grossWeight) || 0), 0);
-          const sumVal = newItems.reduce((s, it) => s + ((Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)), 0);
-
-          await api.post(`/api/shipments/${shipmentId}/items`, { items: payloadItems });
-
-          await api.put(`/api/shipments/${shipmentId}`, {
-            shipmentCode: shipment.shipmentCode || shpCode,
-            type: shipment.type || 'Import',
-            expectedDate: shipment.expectedDate,
-            portOfLoading: shipment.portOfLoading,
-            portOfDischarge: shipment.portOfDischarge,
-            deliveryTerm: shipment.deliveryTerm,
-            totalQuantity: sumQty,
-            totalGrossWeight: sumGw,
-            totalValue: sumVal,
-            currency: shipment.currency || 'USD',
-            notes: shipment.notes,
-            supplierId: shipment.supplierId,
-            customerId: shipment.customerId
-          }).catch(() => {});
-
-          closeModal();
-          toast(isEdit ? 'Đã cập nhật dòng hàng!' : 'Đã thêm dòng hàng mới vào lô hàng!', 'success');
-          renderShipmentDetail(container, shipmentId);
-        } catch (err) {
-          toast('Lỗi khi lưu dòng hàng: ' + (err.message || 'Không thể lưu'), 'error');
-        }
-      });
+      if (isCompleted) {
+        toast('Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa dòng hàng!', 'warning');
+        return;
+      }
+      if (idx === null || idx === undefined || idx < 0) {
+        appendInlineDraftRow();
+        return;
+      }
+      startInlineEditRow(idx);
     };
 
     window.deleteItemModal = async (idx) => {
+      if (isCompleted) {
+        toast('Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa dòng hàng!', 'warning');
+        return;
+      }
       const targetItem = items[idx];
       const confirmed = await showConfirm({
         title: 'Xóa dòng hàng?',
@@ -2410,8 +2145,9 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       }
     };
 
-    // ── MISA AMIS Inline Add Row + Partner-Scoped Autocomplete ────────────
+    // ── MISA AMIS Inline Add / Edit Row + Partner-Scoped Autocomplete ─────
     const draftRows = [];
+    const editingRows = new Map(); // idx -> editable row model
     const itemsTbody = container.querySelector('#sd-items-tbody');
     const suggestBox = container.querySelector('#sdx-inline-suggest');
     const saveDraftsBtn = container.querySelector('#sd-btn-save-drafts');
@@ -2426,9 +2162,19 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       return val;
     };
 
-    const getPartnerCatalogCandidates = (excludeDraftId = null) => {
-      const addedProdIds = new Set(items.map(i => String(i.productId || '').toLowerCase()).filter(Boolean));
-      const addedSkus = new Set(items.map(i => String(i.productCode || i.sku || '').trim().toUpperCase()).filter(Boolean));
+    const getPartnerCatalogCandidates = (excludeDraftId = null, allowEditItemIdx = null) => {
+      const addedProdIds = new Set(
+        items
+          .filter((_, idx) => idx !== allowEditItemIdx)
+          .map(i => String(i.productId || '').toLowerCase())
+          .filter(Boolean)
+      );
+      const addedSkus = new Set(
+        items
+          .filter((_, idx) => idx !== allowEditItemIdx)
+          .map(i => String(i.productCode || i.sku || '').trim().toUpperCase())
+          .filter(Boolean)
+      );
       draftRows.forEach(d => {
         if (excludeDraftId && d.draftId === excludeDraftId) return;
         if (d.productId) addedProdIds.add(String(d.productId).toLowerCase());
@@ -2502,16 +2248,18 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       const fVal = container.querySelector('#sd-foot-val');
       const fNw = container.querySelector('#sd-foot-nw');
       const fGw = container.querySelector('#sd-foot-gw');
-      const dQty = draftRows.reduce((s, d) => s + (Number(d.quantity) || 0), 0);
-      const dPkgs = draftRows.reduce((s, d) => s + (Number(d.packages) || 0), 0);
-      const dVal = draftRows.reduce((s, d) => s + ((Number(d.quantity) || 0) * (Number(d.unitPrice) || 0)), 0);
-      const dNw = draftRows.reduce((s, d) => s + (Number(d.netWeight ?? d.quantity) || 0), 0);
-      const dGw = draftRows.reduce((s, d) => s + (Number(d.grossWeight) || 0), 0);
-      if (fQty) fQty.textContent = (totalQty + dQty).toLocaleString('vi-VN');
-      if (fPkgs) fPkgs.textContent = (totalPackages + dPkgs).toLocaleString('vi-VN');
-      if (fVal) fVal.textContent = formatSdMoney(totalVal + dVal, currency);
-      if (fNw) fNw.textContent = (totalNetWeight + dNw).toLocaleString('vi-VN');
-      if (fGw) fGw.textContent = (totalGrossWeight + dGw).toLocaleString('vi-VN');
+      const effectiveItems = items.map((it, idx) => (editingRows.has(idx) ? editingRows.get(idx) : it));
+      const allPreview = [...effectiveItems, ...draftRows];
+      const pQty = allPreview.reduce((s, d) => s + (Number(d.quantity) || 0), 0);
+      const pPkgs = allPreview.reduce((s, d) => s + (Number(d.packages) || 0), 0);
+      const pVal = allPreview.reduce((s, d) => s + ((Number(d.quantity) || 0) * (Number(d.unitPrice) || 0)), 0);
+      const pNw = allPreview.reduce((s, d) => s + (Number(d.netWeight ?? d.quantity) || 0), 0);
+      const pGw = allPreview.reduce((s, d) => s + (Number(d.grossWeight) || 0), 0);
+      if (fQty) fQty.textContent = pQty.toLocaleString('vi-VN');
+      if (fPkgs) fPkgs.textContent = pPkgs.toLocaleString('vi-VN');
+      if (fVal) fVal.textContent = formatSdMoney(pVal, currency);
+      if (fNw) fNw.textContent = pNw.toLocaleString('vi-VN');
+      if (fGw) fGw.textContent = pGw.toLocaleString('vi-VN');
     };
 
     const closeInlineSuggest = () => {
@@ -2521,10 +2269,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       }
     };
 
-    const showInlineSuggestFor = (inputEl, draft) => {
+    const showInlineSuggestFor = (inputEl, rowModel, trEl, allowEditItemIdx = null) => {
       if (!suggestBox || !inputEl) return;
       const keyword = (inputEl.value || '').trim().toLowerCase();
-      const candidates = getPartnerCatalogCandidates(draft.draftId);
+      const candidates = getPartnerCatalogCandidates(rowModel.draftId || null, allowEditItemIdx);
       const filtered = keyword
         ? candidates.filter(c => [c.sku, c.name, c.subLabel, c.origin, c.hsCode].filter(Boolean).join(' ').toLowerCase().includes(keyword))
         : candidates;
@@ -2590,16 +2338,16 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           const cid = optEl.getAttribute('data-cand-id');
           const picked = candidates.find(x => x.id === cid);
           if (!picked) return;
-          draft.productId = picked.productId;
-          draft.productCode = picked.sku;
-          draft.productName = picked.name;
-          draft.hsCode = picked.hsCode;
-          draft.origin = picked.origin;
-          draft.unit = picked.unit;
-          draft.unitPrice = picked.unitPrice;
-          draft.notes = picked.notes;
+          rowModel.productId = picked.productId;
+          rowModel.productCode = picked.sku;
+          rowModel.productName = picked.name;
+          rowModel.hsCode = picked.hsCode;
+          rowModel.origin = picked.origin;
+          rowModel.unit = picked.unit;
+          rowModel.unitPrice = picked.unitPrice;
+          rowModel.notes = picked.notes;
 
-          const tr = itemsTbody?.querySelector(`tr.sdx-inline-row[data-draft-id="${draft.draftId}"]`);
+          const tr = trEl;
           if (tr) {
             const skuInp = tr.querySelector('.sdx-draft-sku');
             const nameInp = tr.querySelector('.sdx-draft-name');
@@ -2616,7 +2364,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
             if (priceInp) priceInp.value = picked.unitPrice;
             const rowTotalEl = tr.querySelector('.sdx-draft-total');
             if (rowTotalEl) {
-              const tot = (Number(draft.quantity) || 0) * (Number(draft.unitPrice) || 0);
+              const tot = (Number(rowModel.quantity) || 0) * (Number(rowModel.unitPrice) || 0);
               rowTotalEl.textContent = formatSdMoney(tot, currency);
             }
             updateFooterTotalsPreview();
@@ -2627,45 +2375,262 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       });
     };
 
+    const persistShipmentItemsList = async (mergedItems, successMsg) => {
+      const validGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const payloadItems = mergedItems.map(it => {
+        let pid = it.productId;
+        if (!pid || !validGuid.test(pid)) {
+          const m = allProducts.find(x => x.sku === it.productCode || x.name === it.productName);
+          pid = (m && validGuid.test(m.id)) ? m.id : allProducts[0]?.id;
+        }
+        const pkgNum = Number(it.packages || 0);
+        let noteStr = it.notes || '';
+        if (pkgNum > 0) {
+          const cleanNote = String(noteStr).replace(/^\d+\s*kiện(\s*[•\-]\s*)?/i, '').trim();
+          noteStr = `${pkgNum} kiện${cleanNote ? ' • ' + cleanNote : ''}`;
+        }
+        return {
+          productId: pid,
+          quantity: Number(it.quantity || 0),
+          unitPrice: Number(it.unitPrice || 0),
+          grossWeight: Number(it.grossWeight || 0),
+          netWeight: Number(it.netWeight ?? it.quantity ?? 0),
+          notes: noteStr
+        };
+      });
+
+      const sumQty = mergedItems.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+      const sumGw = mergedItems.reduce((s, it) => s + (Number(it.grossWeight) || 0), 0);
+      const sumVal = mergedItems.reduce((s, it) => s + ((Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)), 0);
+
+      await api.post(`/api/shipments/${shipmentId}/items`, { items: payloadItems });
+      await api.put(`/api/shipments/${shipmentId}`, {
+        shipmentCode: shipment.shipmentCode || shpCode,
+        type: shipment.type || 'Import',
+        expectedDate: shipment.expectedDate,
+        portOfLoading: shipment.portOfLoading,
+        portOfDischarge: shipment.portOfDischarge,
+        deliveryTerm: shipment.deliveryTerm,
+        totalQuantity: sumQty,
+        totalGrossWeight: sumGw,
+        totalValue: sumVal,
+        currency: shipment.currency || 'USD',
+        notes: shipment.notes,
+        supplierId: shipment.supplierId,
+        customerId: shipment.customerId
+      }).catch(() => {});
+
+      closeInlineSuggest();
+      toast(successMsg, 'success');
+      renderShipmentDetail(container, shipmentId, 'items');
+    };
+
+    const resolveAndValidateRow = (rowModel, trEl, allowEditItemIdx = null) => {
+      if (!rowModel.productCode && !rowModel.productName) {
+        toast('Vui lòng chọn mã hàng hoặc tên hàng từ danh sách của đối tác', 'warning');
+        return false;
+      }
+      if (!rowModel.productId) {
+        const matched = getPartnerCatalogCandidates(rowModel.draftId || null, allowEditItemIdx).find(c =>
+          c.sku.toUpperCase() === String(rowModel.productCode || '').trim().toUpperCase() ||
+          c.name.toLowerCase() === String(rowModel.productName || '').trim().toLowerCase()
+        );
+        if (matched) {
+          rowModel.productId = matched.productId;
+          rowModel.productCode = matched.sku;
+          rowModel.productName = matched.name;
+          rowModel.hsCode = rowModel.hsCode || matched.hsCode;
+          rowModel.origin = rowModel.origin || matched.origin;
+          rowModel.unit = rowModel.unit || matched.unit;
+          if (!rowModel.unitPrice) rowModel.unitPrice = matched.unitPrice;
+        } else {
+          toast(`Vui lòng chọn sản phẩm hợp lệ từ bảng giá của ${isExportShipment ? 'Khách hàng' : 'Nhà cung cấp'}`, 'warning');
+          return false;
+        }
+      }
+      if (!(Number(rowModel.quantity) > 0)) {
+        toast(`Số lượng cho mặt hàng [${rowModel.productCode}] phải lớn hơn 0`, 'warning');
+        trEl?.querySelector('.sdx-draft-qty')?.focus();
+        return false;
+      }
+      const dup = items.some((it, i) =>
+        i !== allowEditItemIdx &&
+        String(it.productCode || it.sku || '').trim().toUpperCase() === String(rowModel.productCode).trim().toUpperCase()
+      );
+      if (dup) {
+        toast(`Mã sản phẩm [${rowModel.productCode}] đã tồn tại trong lô hàng`, 'warning');
+        return false;
+      }
+      return true;
+    };
+
+    const buildInlineCellsHtml = (model, indexContent) => {
+      const initTot = (Number(model.quantity) || 0) * (Number(model.unitPrice) || 0);
+      return `
+        <td class="erp-td-center">${indexContent}</td>
+        <td><input type="text" class="sdx-cell-input sdx-draft-sku" value="${escapeHtml(model.productCode || '')}" placeholder="Nhập mã hàng..." autocomplete="off"></td>
+        <td><input type="text" class="sdx-cell-input sdx-draft-name" value="${escapeHtml(model.productName || '')}" placeholder="Hoặc nhập tên hàng..." autocomplete="off"></td>
+        <td class="erp-td-mono sdx-draft-hs">${escapeHtml(model.hsCode || '---')}</td>
+        <td class="sdx-draft-origin">${escapeHtml(model.origin || '---')}</td>
+        <td class="erp-td-center sdx-draft-unit">${escapeHtml(model.unit || 'kg')}</td>
+        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-qty" value="${model.quantity !== '' && model.quantity !== null && model.quantity !== undefined ? model.quantity : ''}" placeholder="0"></td>
+        <td><input type="number" step="1" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-pkgs" value="${model.packages !== '' && model.packages !== null && model.packages !== undefined ? model.packages : ''}" placeholder="0"></td>
+        <td><input type="number" step="any" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-price" value="${model.unitPrice !== '' && model.unitPrice !== null && model.unitPrice !== undefined ? model.unitPrice : ''}" placeholder="0"></td>
+        <td class="erp-td-num erp-td-money sdx-draft-total">${initTot > 0 ? formatSdMoney(initTot, currency) : '0'}</td>
+        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-nw" value="${model.netWeight !== '' && model.netWeight !== null && model.netWeight !== undefined ? model.netWeight : ''}" placeholder="0"></td>
+        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-gw" value="${model.grossWeight !== '' && model.grossWeight !== null && model.grossWeight !== undefined ? model.grossWeight : ''}" placeholder="0"></td>
+        <td class="erp-td-center">
+          <div class="erp-row-actions">
+            <button type="button" class="sd-row-btn sd-row-btn-icon sdx-draft-save" title="Lưu dòng hàng" style="color:#15803d; border-color:#86efac;">✓</button>
+            <button type="button" class="sd-row-btn sd-row-btn-icon sd-row-btn-del sdx-draft-cancel" title="Hủy bỏ">✕</button>
+          </div>
+        </td>
+      `;
+    };
+
+    const bindInlineRowEvents = (tr, model, { allowEditItemIdx = null, onSave, onCancel }) => {
+      const skuInp = tr.querySelector('.sdx-draft-sku');
+      const nameInp = tr.querySelector('.sdx-draft-name');
+      const qtyInp = tr.querySelector('.sdx-draft-qty');
+      const pkgsInp = tr.querySelector('.sdx-draft-pkgs');
+      const priceInp = tr.querySelector('.sdx-draft-price');
+      const nwInp = tr.querySelector('.sdx-draft-nw');
+      const gwInp = tr.querySelector('.sdx-draft-gw');
+      const totalEl = tr.querySelector('.sdx-draft-total');
+
+      const syncRowTotal = () => {
+        const tot = (Number(model.quantity) || 0) * (Number(model.unitPrice) || 0);
+        if (totalEl) totalEl.textContent = formatSdMoney(tot, currency);
+        updateFooterTotalsPreview();
+      };
+
+      skuInp?.addEventListener('focus', () => showInlineSuggestFor(skuInp, model, tr, allowEditItemIdx));
+      skuInp?.addEventListener('input', () => {
+        model.productCode = skuInp.value;
+        model.productId = '';
+        showInlineSuggestFor(skuInp, model, tr, allowEditItemIdx);
+      });
+      nameInp?.addEventListener('focus', () => showInlineSuggestFor(nameInp, model, tr, allowEditItemIdx));
+      nameInp?.addEventListener('input', () => {
+        model.productName = nameInp.value;
+        model.productId = '';
+        showInlineSuggestFor(nameInp, model, tr, allowEditItemIdx);
+      });
+
+      [skuInp, nameInp].forEach(inp => {
+        inp?.addEventListener('blur', () => {
+          setTimeout(() => {
+            if (!suggestBox?.contains(document.activeElement)) closeInlineSuggest();
+          }, 150);
+        });
+      });
+
+      qtyInp?.addEventListener('input', () => {
+        model.quantity = qtyInp.value === '' ? '' : parseFloat(qtyInp.value);
+        if (!model.nwTouched) {
+          model.netWeight = model.quantity;
+          if (nwInp) nwInp.value = model.quantity === '' ? '' : model.quantity;
+        }
+        syncRowTotal();
+      });
+      pkgsInp?.addEventListener('input', () => {
+        model.packages = pkgsInp.value === '' ? '' : parseInt(pkgsInp.value, 10);
+        updateFooterTotalsPreview();
+      });
+      priceInp?.addEventListener('input', () => {
+        model.unitPrice = priceInp.value === '' ? '' : parseFloat(priceInp.value);
+        syncRowTotal();
+      });
+      nwInp?.addEventListener('input', () => {
+        model.nwTouched = true;
+        model.netWeight = nwInp.value === '' ? '' : parseFloat(nwInp.value);
+        updateFooterTotalsPreview();
+      });
+      gwInp?.addEventListener('input', () => {
+        model.grossWeight = gwInp.value === '' ? '' : parseFloat(gwInp.value);
+        updateFooterTotalsPreview();
+      });
+
+      [qtyInp, pkgsInp, priceInp, nwInp, gwInp].forEach(numInp => {
+        numInp?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onSave();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
+        });
+      });
+
+      tr.querySelector('.sdx-draft-save')?.addEventListener('click', onSave);
+      tr.querySelector('.sdx-draft-cancel')?.addEventListener('click', onCancel);
+    };
+
+    const startInlineEditRow = (idx) => {
+      if (isCompleted) return;
+      const orig = items[idx];
+      if (!orig) return;
+      const tr = itemsTbody?.querySelector(`tr[data-item-idx="${idx}"]`);
+      if (!tr) return;
+
+      if (editingRows.has(idx)) {
+        tr.querySelector('.sdx-draft-qty')?.focus();
+        return;
+      }
+
+      const editModel = {
+        productId: orig.productId,
+        productCode: orig.productCode || orig.sku || '',
+        productName: orig.productName || '',
+        hsCode: orig.hsCode || '5402.47.00',
+        origin: orig.origin || (isExportShipment ? 'Việt Nam' : 'Taiwan'),
+        unit: orig.unit || 'kg',
+        quantity: Number(orig.quantity || 0),
+        packages: Number(orig.packages || 0),
+        unitPrice: Number(orig.unitPrice || 0),
+        netWeight: Number(orig.netWeight ?? orig.quantity ?? 0),
+        grossWeight: Number(orig.grossWeight || 0),
+        notes: orig.notes || '',
+        nwTouched: Boolean(orig.netWeight && orig.netWeight !== orig.quantity)
+      };
+      editingRows.set(idx, editModel);
+
+      tr.classList.add('sdx-inline-row');
+      tr.innerHTML = buildInlineCellsHtml(editModel, `<span class="sdx-draft-badge">${idx + 1}</span>`);
+
+      const saveEdit = async () => {
+        if (!resolveAndValidateRow(editModel, tr, idx)) return;
+        const updatedList = items.map((it, i) => (i === idx ? editModel : it));
+        try {
+          await persistShipmentItemsList(updatedList, 'Đã cập nhật dòng hàng!');
+        } catch (err) {
+          if (!err?.message) toast('Lỗi khi cập nhật dòng hàng', 'error');
+        }
+      };
+
+      const cancelEdit = () => {
+        editingRows.delete(idx);
+        closeInlineSuggest();
+        tr.classList.remove('sdx-inline-row');
+        tr.innerHTML = renderCommittedItemRowInner(orig, idx);
+        updateFooterTotalsPreview();
+      };
+
+      bindInlineRowEvents(tr, editModel, { allowEditItemIdx: idx, onSave: saveEdit, onCancel: cancelEdit });
+      updateFooterTotalsPreview();
+      tr.querySelector('.sdx-draft-qty')?.focus();
+    };
+
     const saveDraftRows = async (targetDraftId = null) => {
       const toSave = targetDraftId ? draftRows.filter(d => d.draftId === targetDraftId) : [...draftRows];
       if (toSave.length === 0) return;
 
       for (const d of toSave) {
-        if (!d.productCode && !d.productName) {
-          toast('Vui lòng chọn mã hàng hoặc tên hàng từ danh sách của đối tác', 'warning');
-          return;
-        }
-        if (!d.productId) {
-          const matched = getPartnerCatalogCandidates(d.draftId).find(c =>
-            c.sku.toUpperCase() === String(d.productCode || '').trim().toUpperCase() ||
-            c.name.toLowerCase() === String(d.productName || '').trim().toLowerCase()
-          );
-          if (matched) {
-            d.productId = matched.productId;
-            d.productCode = matched.sku;
-            d.productName = matched.name;
-            d.hsCode = d.hsCode || matched.hsCode;
-            d.origin = d.origin || matched.origin;
-            d.unit = d.unit || matched.unit;
-            if (!d.unitPrice) d.unitPrice = matched.unitPrice;
-          } else {
-            toast(`Vui lòng chọn sản phẩm hợp lệ từ bảng giá của ${isExportShipment ? 'Khách hàng' : 'Nhà cung cấp'}`, 'warning');
-            return;
-          }
-        }
-        if (!(Number(d.quantity) > 0)) {
-          toast(`Số lượng cho mặt hàng [${d.productCode}] phải lớn hơn 0`, 'warning');
-          itemsTbody?.querySelector(`tr.sdx-inline-row[data-draft-id="${d.draftId}"] .sdx-draft-qty`)?.focus();
-          return;
-        }
-        if (items.some(it => String(it.productCode || it.sku || '').trim().toUpperCase() === String(d.productCode).trim().toUpperCase())) {
-          toast(`Mã sản phẩm [${d.productCode}] đã tồn tại trong lô hàng`, 'warning');
-          return;
-        }
+        const tr = itemsTbody?.querySelector(`tr.sdx-inline-row[data-draft-id="${d.draftId}"]`);
+        if (!resolveAndValidateRow(d, tr, null)) return;
       }
 
-      const validGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const mergedItems = [
         ...items,
         ...toSave.map(d => ({
@@ -2680,51 +2645,12 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           unitPrice: Number(d.unitPrice || 0),
           netWeight: Number(d.netWeight ?? d.quantity ?? 0),
           grossWeight: Number(d.grossWeight || d.quantity || 0),
-          notes: d.packages ? `${d.packages} kiện${d.notes ? ' • ' + d.notes : ''}` : (d.notes || '')
+          notes: d.notes || ''
         }))
       ];
 
-      const payloadItems = mergedItems.map(it => {
-        let pid = it.productId;
-        if (!pid || !validGuid.test(pid)) {
-          const m = allProducts.find(x => x.sku === it.productCode || x.name === it.productName);
-          pid = (m && validGuid.test(m.id)) ? m.id : allProducts[0]?.id;
-        }
-        return {
-          productId: pid,
-          quantity: Number(it.quantity || 0),
-          unitPrice: Number(it.unitPrice || 0),
-          grossWeight: Number(it.grossWeight || 0),
-          netWeight: Number(it.netWeight ?? it.quantity ?? 0),
-          notes: it.notes || (it.packages ? `${it.packages} kiện` : '')
-        };
-      });
-
-      const sumQty = mergedItems.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
-      const sumGw = mergedItems.reduce((s, it) => s + (Number(it.grossWeight) || 0), 0);
-      const sumVal = mergedItems.reduce((s, it) => s + ((Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)), 0);
-
       try {
-        await api.post(`/api/shipments/${shipmentId}/items`, { items: payloadItems });
-        await api.put(`/api/shipments/${shipmentId}`, {
-          shipmentCode: shipment.shipmentCode || shpCode,
-          type: shipment.type || 'Import',
-          expectedDate: shipment.expectedDate,
-          portOfLoading: shipment.portOfLoading,
-          portOfDischarge: shipment.portOfDischarge,
-          deliveryTerm: shipment.deliveryTerm,
-          totalQuantity: sumQty,
-          totalGrossWeight: sumGw,
-          totalValue: sumVal,
-          currency: shipment.currency || 'USD',
-          notes: shipment.notes,
-          supplierId: shipment.supplierId,
-          customerId: shipment.customerId
-        }).catch(() => {});
-
-        closeInlineSuggest();
-        toast(`Đã lưu ${toSave.length} dòng hàng vào lô hàng!`, 'success');
-        renderShipmentDetail(container, shipmentId, 'items');
+        await persistShipmentItemsList(mergedItems, `Đã lưu ${toSave.length} dòng hàng vào lô hàng!`);
       } catch (err) {
         if (!err?.message) toast('Lỗi khi lưu dòng hàng', 'error');
       }
@@ -2757,114 +2683,27 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       const tr = document.createElement('tr');
       tr.className = 'sdx-inline-row';
       tr.setAttribute('data-draft-id', draftId);
-      tr.innerHTML = `
-        <td class="erp-td-center"><span class="sdx-draft-badge">Mới</span></td>
-        <td><input type="text" class="sdx-cell-input sdx-draft-sku" placeholder="Nhập mã hàng..." autocomplete="off"></td>
-        <td><input type="text" class="sdx-cell-input sdx-draft-name" placeholder="Hoặc nhập tên hàng..." autocomplete="off"></td>
-        <td class="erp-td-mono sdx-draft-hs">---</td>
-        <td class="sdx-draft-origin">${escapeHtml(draft.origin)}</td>
-        <td class="erp-td-center sdx-draft-unit">kg</td>
-        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-qty" placeholder="0"></td>
-        <td><input type="number" step="1" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-pkgs" placeholder="0"></td>
-        <td><input type="number" step="any" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-price" placeholder="0"></td>
-        <td class="erp-td-num erp-td-money sdx-draft-total">0</td>
-        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-nw" placeholder="0"></td>
-        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-gw" placeholder="0"></td>
-        <td class="erp-td-center">
-          <div class="erp-row-actions">
-            <button type="button" class="sd-row-btn sd-row-btn-icon sdx-draft-save" title="Lưu dòng hàng này" style="color:#15803d; border-color:#86efac;">✓</button>
-            <button type="button" class="sd-row-btn sd-row-btn-icon sd-row-btn-del sdx-draft-cancel" title="Hủy bỏ dòng này">✕</button>
-          </div>
-        </td>
-      `;
+      tr.innerHTML = buildInlineCellsHtml(draft, `<span class="sdx-draft-badge">Mới</span>`);
       itemsTbody?.appendChild(tr);
 
-      const skuInp = tr.querySelector('.sdx-draft-sku');
-      const nameInp = tr.querySelector('.sdx-draft-name');
-      const qtyInp = tr.querySelector('.sdx-draft-qty');
-      const pkgsInp = tr.querySelector('.sdx-draft-pkgs');
-      const priceInp = tr.querySelector('.sdx-draft-price');
-      const nwInp = tr.querySelector('.sdx-draft-nw');
-      const gwInp = tr.querySelector('.sdx-draft-gw');
-      const totalEl = tr.querySelector('.sdx-draft-total');
-
-      const syncRowTotal = () => {
-        const tot = (Number(draft.quantity) || 0) * (Number(draft.unitPrice) || 0);
-        if (totalEl) totalEl.textContent = formatSdMoney(tot, currency);
-        updateFooterTotalsPreview();
-      };
-
-      skuInp?.addEventListener('focus', () => showInlineSuggestFor(skuInp, draft));
-      skuInp?.addEventListener('input', () => {
-        draft.productCode = skuInp.value;
-        draft.productId = '';
-        showInlineSuggestFor(skuInp, draft);
-      });
-      nameInp?.addEventListener('focus', () => showInlineSuggestFor(nameInp, draft));
-      nameInp?.addEventListener('input', () => {
-        draft.productName = nameInp.value;
-        draft.productId = '';
-        showInlineSuggestFor(nameInp, draft);
-      });
-
-      [skuInp, nameInp].forEach(inp => {
-        inp?.addEventListener('blur', () => {
-          setTimeout(() => {
-            if (!suggestBox?.contains(document.activeElement)) closeInlineSuggest();
-          }, 150);
-        });
-      });
-
-      qtyInp?.addEventListener('input', () => {
-        draft.quantity = qtyInp.value === '' ? '' : parseFloat(qtyInp.value);
-        if (!draft.nwTouched) {
-          draft.netWeight = draft.quantity;
-          if (nwInp) nwInp.value = draft.quantity === '' ? '' : draft.quantity;
-        }
-        syncRowTotal();
-      });
-      pkgsInp?.addEventListener('input', () => {
-        draft.packages = pkgsInp.value === '' ? '' : parseInt(pkgsInp.value, 10);
-        updateFooterTotalsPreview();
-      });
-      priceInp?.addEventListener('input', () => {
-        draft.unitPrice = priceInp.value === '' ? '' : parseFloat(priceInp.value);
-        syncRowTotal();
-      });
-      nwInp?.addEventListener('input', () => {
-        draft.nwTouched = true;
-        draft.netWeight = nwInp.value === '' ? '' : parseFloat(nwInp.value);
-        updateFooterTotalsPreview();
-      });
-      gwInp?.addEventListener('input', () => {
-        draft.grossWeight = gwInp.value === '' ? '' : parseFloat(gwInp.value);
-        updateFooterTotalsPreview();
-      });
-
-      [qtyInp, pkgsInp, priceInp, nwInp, gwInp].forEach(numInp => {
-        numInp?.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            saveDraftRows(draftId);
+      bindInlineRowEvents(tr, draft, {
+        allowEditItemIdx: null,
+        onSave: () => saveDraftRows(draftId),
+        onCancel: () => {
+          const idxToRemove = draftRows.findIndex(x => x.draftId === draftId);
+          if (idxToRemove >= 0) draftRows.splice(idxToRemove, 1);
+          tr.remove();
+          closeInlineSuggest();
+          if (saveDraftsBtn) saveDraftsBtn.style.display = draftRows.length > 0 ? 'inline-flex' : 'none';
+          if (items.length === 0 && draftRows.length === 0 && itemsTbody) {
+            itemsTbody.innerHTML = `<tr class="sdx-empty-row"><td colspan="13" class="erp-empty-cell">Chưa có mặt hàng nào. Nhấn <strong>"+ Thêm dòng hàng"</strong> để nhập trực tiếp trên bảng.</td></tr>`;
           }
-        });
-      });
-
-      tr.querySelector('.sdx-draft-save')?.addEventListener('click', () => saveDraftRows(draftId));
-      tr.querySelector('.sdx-draft-cancel')?.addEventListener('click', () => {
-        const idxToRemove = draftRows.findIndex(x => x.draftId === draftId);
-        if (idxToRemove >= 0) draftRows.splice(idxToRemove, 1);
-        tr.remove();
-        closeInlineSuggest();
-        if (saveDraftsBtn) saveDraftsBtn.style.display = draftRows.length > 0 ? 'inline-flex' : 'none';
-        if (items.length === 0 && draftRows.length === 0 && itemsTbody) {
-          itemsTbody.innerHTML = `<tr class="sdx-empty-row"><td colspan="13" class="erp-empty-cell">Chưa có mặt hàng nào. Nhấn <strong>"+ Thêm dòng hàng"</strong> để nhập trực tiếp trên bảng.</td></tr>`;
+          updateFooterTotalsPreview();
         }
-        updateFooterTotalsPreview();
       });
 
       updateFooterTotalsPreview();
-      skuInp?.focus();
+      tr.querySelector('.sdx-draft-sku')?.focus();
     };
 
     // Attach line item actions (MISA AMIS inline style)

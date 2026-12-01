@@ -2,7 +2,7 @@
  * Invoices / Packing List / Sales Contract — MISA AMIS UI Style
  * Sort, column picker, icon-only actions, status badges, CRUD full
  */
-import { api, toast, openModal, closeModal, API_BASE, getToken } from '../../core/api.js';
+import { api, toast, openModal, openDrawer, closeModal, API_BASE, getToken } from '../../core/api.js';
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let allInvoices      = [];
@@ -604,47 +604,61 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
     </option>
   `).join('');
 
-  const title  = document.getElementById('modalTitle');
-  const tabs   = document.getElementById('modalTabs');
-  const body   = document.getElementById('modalBody');
-  const footer = document.getElementById('modalFooter');
+  const badgeText = isPacking ? 'Packing List' : isSales ? 'Contract' : 'Invoice';
+  const drawerTitleText = isPacking ? 'Lập Packing List Mới' : isSales ? 'Lập Hợp Đồng Mới' : 'Lập Hóa Đơn Mới';
+  const drawerTitleHtml = `<span class="sdw-badge">${badgeText}</span><span>${drawerTitleText}</span>`;
 
-  if (title) title.innerHTML = isPacking ? 'Lập Packing List Mới' : isSales ? 'Lập Hợp Đồng Mới' : 'Lập Hóa Đơn Mới';
-  if (tabs) tabs.style.display = 'none';
-
-  if (body) {
-    body.innerHTML = `
-      <form id="create-invoice-form" autocomplete="off">
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label required">${numLabel}</label>
-            <input type="text" id="inv-num" class="form-input" required placeholder="${numPH}">
+  const drawerBodyHtml = `
+    <form id="create-invoice-form" class="sdw-form" autocomplete="off">
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">1. Thông tin chứng từ</span>
+          <span class="sdw-section-sub">Tối đa 1 ${docLabel} cho mỗi lô hàng</span>
+        </div>
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label required">${numLabel}</label>
+            <input type="text" id="inv-num" class="sdw-input" required placeholder="${numPH}" style="font-weight:600;">
           </div>
-          <div class="form-group">
-            <label class="form-label required">Ngày Lập</label>
-            <input type="date" id="inv-date" class="form-input" required value="${new Date().toISOString().slice(0,10)}">
+          <div class="sdw-field">
+            <label class="sdw-label required">Ngày Lập</label>
+            <input type="date" id="inv-date" class="sdw-input" required value="${new Date().toISOString().slice(0,10)}">
           </div>
         </div>
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label required">Lô Hàng Liên Quan (Tối đa 1 ${docLabel}/lô)</label>
-            <select id="inv-shipment" class="form-select" required ${defaultShipmentId ? 'disabled' : ''}>
+        <div class="sdw-grid-2">
+          <div class="sdw-field">
+            <label class="sdw-label required">Lô Hàng Liên Quan</label>
+            <select id="inv-shipment" class="sdw-select" required ${defaultShipmentId ? 'disabled' : ''}>
               <option value="">-- Chọn lô hàng (chỉ hiện lô chưa có ${docLabel}) --</option>
               ${shipOpts}
             </select>
+            <div id="inv-shipment-locked-hint" class="sdw-hint" style="display:none; color:#dc2626; font-weight:600;"></div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Phân Loại</label>
-            <select id="inv-type" class="form-select">${typeOpts}</select>
+          <div class="sdw-field">
+            <label class="sdw-label">Phân Loại Chứng Từ</label>
+            <select id="inv-type" class="sdw-select">${typeOpts}</select>
           </div>
         </div>
-        <div class="form-group" style="margin-top:10px">
-          <label class="form-label">Tài liệu đính kèm (PDF, ảnh...)</label>
-          <input type="file" id="inv-file" class="form-input">
+      </div>
+
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">2. Tài liệu đính kèm</span>
+          <span class="sdw-section-sub">Lưu tự động vào Kho chứng từ</span>
         </div>
-        <div style="margin-top:14px">
-          <div style="font-weight:600;font-size:13px;color:var(--text-main);margin-bottom:8px">Chi Tiết Sản Phẩm (tự động từ lô hàng)</div>
-          <table class="amis-data-table">
+        <div class="sdw-file-drop">
+          <input type="file" id="inv-file" class="sdw-input" style="height:auto; padding:6px 8px;">
+          <span class="sdw-hint">Hỗ trợ tệp PDF, hình ảnh scan, Excel, Word...</span>
+        </div>
+      </div>
+
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">3. Chi tiết hàng hóa đối chiếu từ lô hàng</span>
+          <span class="sdw-section-sub">Tự động đồng bộ từ danh sách hàng hóa</span>
+        </div>
+        <div style="border:1px solid #e2e8f0; border-radius:6px; overflow:hidden;">
+          <table class="amis-data-table" style="margin:0;">
             <thead><tr>
               <th>Mặt Hàng</th>
               <th style="text-align:right">Net Weight</th>
@@ -657,23 +671,22 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
             </tbody>
           </table>
         </div>
-      </form>
-    `;
-  }
+      </div>
+    </form>
+  `;
 
-  // Mở modal trước
-  window.openModal();
-
-  // Gán nội dung footer sau khi mở modal để đảm bảo các nút bấm không bị ghi đè
-  if (footer) {
-    footer.innerHTML = `
+  const drawerFooterHtml = `
+    <div class="sdw-footer-left">Kéo bôi đen văn bản thoải mái — nhấn Hủy hoặc ✕ để đóng</div>
+    <div class="sdw-footer-right">
       <button type="button" class="btn btn-default" id="btn-cancel-inv">Hủy</button>
       <button type="submit" form="create-invoice-form" class="btn btn-primary" id="btn-submit-inv">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
         ${isPacking ? 'Lập Packing List' : isSales ? 'Lập Hợp Đồng' : 'Lập Hóa Đơn'}
       </button>
-    `;
-  }
+    </div>
+  `;
+
+  openDrawer(drawerTitleHtml, drawerBodyHtml, drawerFooterHtml, '740px');
 
   document.getElementById('btn-cancel-inv')?.addEventListener('click', () => {
     if (typeof window.closeModal === 'function') window.closeModal();

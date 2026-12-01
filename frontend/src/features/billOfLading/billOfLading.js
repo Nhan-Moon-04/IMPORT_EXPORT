@@ -3,7 +3,7 @@
  * Quản Lý Vận Đơn Đường Biển (Bill of Lading - B/L)
  * Giao diện chuẩn MISA AMIS 2025 đồng bộ với Shipments (Lô Hàng Nhập/Xuất)
  */
-import { api, toast, openModal, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
+import { api, toast, openModal, openDrawer, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
 
 let currentBLs = [];
 let currentFilteredBLs = [];
@@ -1033,121 +1033,138 @@ export async function openBLModal(bl = null, onSaved = null, defaultShipmentId =
   const defaultDate = bl?.issueDate ? bl.issueDate.split('T')[0] : new Date().toISOString().split('T')[0];
 
   const content = `
-    <form id="form-bl" style="display: flex; flex-direction: column; gap: 14px; max-width: 820px;">
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-        <div>
-          <label class="form-label" style="font-weight: 600;">Lô Hàng Liên Kết (Tối đa 1 B/L/lô) *</label>
-          <select id="bl-shipment-id" class="form-input" required style="width: 100%;" ${defaultShipmentId ? 'disabled' : ''}>
-            <option value="">-- Chọn lô hàng liên kết --</option>
-            ${shpOptions}
-          </select>
+    <form id="form-bl" class="sdw-form">
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">1. Thông tin vận đơn &amp; Lô hàng</span>
+          <span class="sdw-section-sub">Tối đa 1 Vận đơn (B/L) mỗi lô hàng</span>
         </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Số Vận Đơn (B/L Number) *</label>
-          <input type="text" id="bl-number" class="form-input" required placeholder="VD: COSU63289104, ONE12345678..." value="${bl?.blNumber || ''}" style="width: 100%; font-family: monospace; font-weight: 700; color: var(--amis-blue);">
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label required">Lô Hàng Liên Kết</label>
+            <select id="bl-shipment-id" class="sdw-select" required ${defaultShipmentId ? 'disabled' : ''}>
+              <option value="">-- Chọn lô hàng liên kết --</option>
+              ${shpOptions}
+            </select>
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label required">Số Vận Đơn (B/L Number)</label>
+            <input type="text" id="bl-number" class="sdw-input" required placeholder="VD: COSU63289104, ONE12345678..." value="${bl?.blNumber || ''}" style="font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: #0266b3;">
+          </div>
         </div>
-      </div>
-
-      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
-        <div>
-          <label class="form-label" style="font-weight: 600;">Loại Vận Đơn (B/L Type)</label>
-          <select id="bl-type" class="form-input" style="width: 100%;">
-            <option value="Master B/L" ${bl?.blType === 'Master B/L' ? 'selected' : ''}>Master B/L (MBL)</option>
-            <option value="House B/L" ${bl?.blType === 'House B/L' ? 'selected' : ''}>House B/L (HBL)</option>
-            <option value="Telex Release" ${bl?.blType === 'Telex Release' ? 'selected' : ''}>Surrendered / Telex Release</option>
-            <option value="Seaway Bill" ${bl?.blType === 'Seaway Bill' ? 'selected' : ''}>Seaway Bill</option>
-          </select>
-        </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Hãng Tàu / Vận Chuyển</label>
-          <input type="text" id="bl-shipping-line" class="form-input" placeholder="COSCO, EVERGREEN, ONE, MAERSK..." value="${bl?.shippingLine || 'COSCO SHIPPING'}" style="width: 100%;">
-        </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Tên Tàu & Chuyến (Vessel/Voy)</label>
-          <input type="text" id="bl-vessel-voyage" class="form-input" placeholder="VD: COSCO PRIDE / 024E" value="${bl?.vesselVoyage || ''}" style="width: 100%;">
-        </div>
-      </div>
-
-      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
-        <div>
-          <label class="form-label" style="font-weight: 600;">Cảng Xếp Hàng (POL)</label>
-          <input type="text" id="bl-pol" class="form-input" placeholder="Cảng xếp hàng..." value="${bl?.pol || 'Shanghai Port, China'}" style="width: 100%;">
-        </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Cảng Dỡ Hàng (POD)</label>
-          <input type="text" id="bl-pod" class="form-input" placeholder="Cảng dỡ hàng..." value="${bl?.pod || 'Cat Lai Port, Ho Chi Minh City'}" style="width: 100%;">
-        </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Ngày On-Board / Phát Hành</label>
-          <input type="date" id="bl-issue-date" class="form-input" value="${defaultDate}" style="width: 100%;">
-        </div>
-      </div>
-
-      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px;">
-        <div>
-          <label class="form-label" style="font-weight: 600;">Số Container</label>
-          <input type="text" id="bl-container-no" class="form-input" placeholder="TGHU9843210..." value="${bl?.containerNo || ''}" style="width: 100%; font-family: monospace;">
-        </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Số Chì (Seal No.)</label>
-          <input type="text" id="bl-seal-no" class="form-input" placeholder="SL-88992..." value="${bl?.sealNo || ''}" style="width: 100%;">
-        </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Số Kiện (Packages)</label>
-          <input type="number" id="bl-packages" class="form-input" placeholder="222" value="${bl?.totalPackages || ''}" style="width: 100%;">
-        </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Tổng GW (kg)</label>
-          <input type="number" step="0.01" id="bl-gw" class="form-input" placeholder="22" value="${bl?.grossWeight || ''}" style="width: 100%;">
+        <div class="sdw-grid-3">
+          <div class="sdw-field">
+            <label class="sdw-label">Loại Vận Đơn (B/L Type)</label>
+            <select id="bl-type" class="sdw-select">
+              <option value="Master B/L" ${bl?.blType === 'Master B/L' ? 'selected' : ''}>Master B/L (MBL)</option>
+              <option value="House B/L" ${bl?.blType === 'House B/L' ? 'selected' : ''}>House B/L (HBL)</option>
+              <option value="Telex Release" ${bl?.blType === 'Telex Release' ? 'selected' : ''}>Surrendered / Telex Release</option>
+              <option value="Seaway Bill" ${bl?.blType === 'Seaway Bill' ? 'selected' : ''}>Seaway Bill</option>
+            </select>
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Ngày On-Board / Phát Hành</label>
+            <input type="date" id="bl-issue-date" class="sdw-input" value="${defaultDate}">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Trạng Thái Vận Đơn</label>
+            <select id="bl-status" class="sdw-select">
+              <option value="Draft" ${bl?.status === 'Draft' ? 'selected' : ''}>1. Draft B/L (Đang kiểm tra)</option>
+              <option value="Confirmed" ${bl?.status === 'Confirmed' ? 'selected' : ''}>2. B/L Confirmed (Đã xác nhận nội dung)</option>
+              <option value="OnBoard" ${bl?.status === 'OnBoard' ? 'selected' : ''}>3. On Board (Đã xếp lên tàu)</option>
+              <option value="Original" ${(!bl?.status || bl?.status === 'Original') ? 'selected' : ''}>4. Original (B/L Gốc phát hành)</option>
+              <option value="Surrendered" ${bl?.status === 'Surrendered' ? 'selected' : ''}>5. Telex Release / Surrendered (Đã điện giao)</option>
+              <option value="ArrivalNotice" ${bl?.status === 'ArrivalNotice' ? 'selected' : ''}>6. Arrival Notice (Đã có thông báo hàng đến)</option>
+              <option value="EDO" ${bl?.status === 'EDO' ? 'selected' : ''}>7. EDO (Đã nhận lệnh giao hàng điện tử)</option>
+              <option value="Released" ${bl?.status === 'Released' ? 'selected' : ''}>8. Delivery Completed (Đã hoàn tất giao nhận)</option>
+            </select>
+          </div>
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-        <div>
-          <label class="form-label" style="font-weight: 600;">Điều Kiện Cước (Freight)</label>
-          <select id="bl-freight-term" class="form-input" style="width: 100%;">
-            <option value="Freight Prepaid" ${bl?.freightTerm === 'Freight Prepaid' ? 'selected' : ''}>Freight Prepaid (Cước trả trước - CIF, CFR)</option>
-            <option value="Freight Collect" ${bl?.freightTerm === 'Freight Collect' ? 'selected' : ''}>Freight Collect (Cước trả sau - FOB, EXW)</option>
-          </select>
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">2. Tuyến vận chuyển &amp; Container</span>
+          <span class="sdw-section-sub">Thông tin tàu, cảng, container &amp; trọng lượng</span>
         </div>
-        <div>
-          <label class="form-label" style="font-weight: 600;">Trạng Thái Vận Đơn</label>
-          <select id="bl-status" class="form-input" style="width: 100%;">
-            <option value="Draft" ${bl?.status === 'Draft' ? 'selected' : ''}>1. Draft B/L (Đang kiểm tra)</option>
-            <option value="Confirmed" ${bl?.status === 'Confirmed' ? 'selected' : ''}>2. B/L Confirmed (Đã xác nhận nội dung)</option>
-            <option value="OnBoard" ${bl?.status === 'OnBoard' ? 'selected' : ''}>3. On Board (Đã xếp lên tàu)</option>
-            <option value="Original" ${(!bl?.status || bl?.status === 'Original') ? 'selected' : ''}>4. Original (B/L Gốc phát hành)</option>
-            <option value="Surrendered" ${bl?.status === 'Surrendered' ? 'selected' : ''}>5. Telex Release / Surrendered (Đã điện giao)</option>
-            <option value="ArrivalNotice" ${bl?.status === 'ArrivalNotice' ? 'selected' : ''}>6. Arrival Notice (Đã có thông báo hàng đến)</option>
-            <option value="EDO" ${bl?.status === 'EDO' ? 'selected' : ''}>7. EDO (Đã nhận lệnh giao hàng điện tử)</option>
-            <option value="Released" ${bl?.status === 'Released' ? 'selected' : ''}>8. Delivery Completed (Đã hoàn tất giao nhận)</option>
-          </select>
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label">Hãng Tàu / Vận Chuyển</label>
+            <input type="text" id="bl-shipping-line" class="sdw-input" placeholder="COSCO, EVERGREEN, ONE, MAERSK..." value="${bl?.shippingLine || 'COSCO SHIPPING'}">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Tên Tàu &amp; Chuyến (Vessel/Voy)</label>
+            <input type="text" id="bl-vessel-voyage" class="sdw-input" placeholder="VD: COSCO PRIDE / 024E" value="${bl?.vesselVoyage || ''}">
+          </div>
+        </div>
+        <div class="sdw-grid-3" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label">Cảng Xếp Hàng (POL)</label>
+            <input type="text" id="bl-pol" class="sdw-input" placeholder="Cảng xếp hàng..." value="${bl?.pol || 'Shanghai Port, China'}">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Cảng Dỡ Hàng (POD)</label>
+            <input type="text" id="bl-pod" class="sdw-input" placeholder="Cảng dỡ hàng..." value="${bl?.pod || 'Cat Lai Port, Ho Chi Minh City'}">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Điều Kiện Cước (Freight)</label>
+            <select id="bl-freight-term" class="sdw-select">
+              <option value="Freight Prepaid" ${bl?.freightTerm === 'Freight Prepaid' ? 'selected' : ''}>Freight Prepaid (CIF, CFR)</option>
+              <option value="Freight Collect" ${bl?.freightTerm === 'Freight Collect' ? 'selected' : ''}>Freight Collect (FOB, EXW)</option>
+            </select>
+          </div>
+        </div>
+        <div class="sdw-grid-4">
+          <div class="sdw-field">
+            <label class="sdw-label">Số Container</label>
+            <input type="text" id="bl-container-no" class="sdw-input" placeholder="TGHU9843210..." value="${bl?.containerNo || ''}" style="font-family: ui-monospace, Consolas, monospace;">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Số Chì (Seal No.)</label>
+            <input type="text" id="bl-seal-no" class="sdw-input" placeholder="SL-88992..." value="${bl?.sealNo || ''}">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Số Kiện (Packages)</label>
+            <input type="number" id="bl-packages" class="sdw-input" placeholder="222" value="${bl?.totalPackages || ''}">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Tổng GW (kg)</label>
+            <input type="number" step="0.01" id="bl-gw" class="sdw-input" placeholder="0" value="${bl?.grossWeight || ''}">
+          </div>
         </div>
       </div>
 
-      <div>
-        <label class="form-label" style="font-weight: 600;">Đính Kèm File Scan B/L (PDF, Ảnh, File)</label>
-        <input type="file" id="bl-file" class="form-input" style="width: 100%; padding: 4px;">
-        ${bl?.docName ? `<div style="font-size: 11.5px; color: #15803d; margin-top: 4px;">File hiện tại: <strong>${escapeHtml(bl.docName)}</strong> (chọn file mới nếu muốn thay thế)</div>` : `<span style="font-size: 11px; color: #64748b;">Hệ thống sẽ tự động lưu file vào Kho chứng từ danh mục "Vận đơn (B/L)".</span>`}
-      </div>
-
-      <div>
-        <label class="form-label" style="font-weight: 600;">Ghi Chú</label>
-        <textarea id="bl-notes" class="form-input" rows="2" style="width: 100%; resize: vertical;" placeholder="Ghi chú về đại lý giao nhận, điều kiện trả vỏ container, free time DEM/DET...">${bl?.notes || ''}</textarea>
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;">
-        <button type="button" class="btn btn-default" id="btn-cancel-bl">Hủy Bỏ</button>
-        <!-- Nút Submit với Icon Trắng chuẩn MISA AMIS -->
-        <button type="submit" class="btn btn-primary" style="color: #ffffff;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-          ${isEdit ? 'Lưu Thay Đổi' : 'Tạo Vận Đơn'}
-        </button>
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">3. Tệp Scan B/L &amp; Ghi chú</span>
+        </div>
+        <div class="sdw-file-drop" style="margin-bottom:10px;">
+          <input type="file" id="bl-file" class="sdw-input" style="height:auto; padding:6px 8px;">
+          ${bl?.docName
+            ? `<div class="sdw-hint" style="color:#15803d;">File hiện tại: <strong>${escapeHtml(bl.docName)}</strong> (chọn file mới nếu muốn thay thế)</div>`
+            : `<span class="sdw-hint">Hệ thống tự động lưu file vào Kho chứng từ danh mục "Vận đơn (B/L)".</span>`}
+        </div>
+        <div class="sdw-field">
+          <label class="sdw-label">Ghi Chú</label>
+          <textarea id="bl-notes" class="sdw-textarea" rows="2" placeholder="Ghi chú về đại lý giao nhận, điều kiện trả vỏ container, free time DEM/DET...">${bl?.notes || ''}</textarea>
+        </div>
       </div>
     </form>
   `;
 
-  openModal(isEdit ? `Chỉnh Sửa Vận Đơn: ${bl.blNumber}` : 'Tạo Mới Vận Đơn Đường Biển (Bill of Lading)', content);
+  const blFooter = `
+    <div class="sdw-footer-left">Kéo bôi đen văn bản thoải mái — không tự đóng khi di chuột ra ngoài</div>
+    <div class="sdw-footer-right">
+      <button type="button" class="btn btn-default" id="btn-cancel-bl">Hủy Bỏ</button>
+      <button type="submit" form="form-bl" class="btn btn-primary" style="color: #ffffff;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        ${isEdit ? 'Lưu Thay Đổi' : 'Tạo Vận Đơn'}
+      </button>
+    </div>
+  `;
+
+  const blTitle = `<span class="sdw-badge">B/L</span><span>${isEdit ? `Chỉnh Sửa Vận Đơn: ${escapeHtml(bl.blNumber)}` : 'Tạo Mới Vận Đơn Đường Biển (Bill of Lading)'}</span>`;
+  openDrawer(blTitle, content, blFooter, '800px');
 
   // Auto-fill from shipment change
   const selShp = document.getElementById('bl-shipment-id');

@@ -7,7 +7,7 @@
  * - Nhập khẩu trong nước (Trị giá VNĐ trực tiếp, không quy đổi)
  * - Đính kèm và xem/tải file tờ khai thực tế (.xlsx, .pdf)
  */
-import { api, toast, openModal, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
+import { api, toast, openModal, openDrawer, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
 
 // ─── STATE QUẢN LÝ ────────────────────────────────────────────────────────────
 let allDeclarations = [];
@@ -1590,17 +1590,19 @@ async function openCustomsFormModal({ mode = 'create', record = null, defaultShi
         </div>
       </div>
 
-      <div class="cdf-footer">
-        <button type="button" class="misa-btn misa-btn-default" onclick="closeModal()">Hủy</button>
-        <button type="button" class="misa-btn misa-btn-primary" id="btn-save-customs">${isEdit ? 'Lưu thay đổi' : 'Lưu tờ khai'}</button>
-      </div>
     </form>
   `;
 
-  openModal(isEdit ? `Sửa tờ khai: ${escapeHtml(record.declarationNumber)}` : 'Khai báo tờ khai hải quan', modalHtml);
+  const drawerFooter = `
+    <div class="sdw-footer-left">Kéo bôi đen văn bản thoải mái — file đọc TKHQ sẽ tự động làm tệp đính kèm</div>
+    <div class="sdw-footer-right">
+      <button type="button" class="misa-btn misa-btn-default" onclick="closeModal()">Hủy</button>
+      <button type="button" class="misa-btn misa-btn-primary" id="btn-save-customs">${isEdit ? 'Lưu thay đổi' : 'Lưu tờ khai'}</button>
+    </div>
+  `;
 
-  const mContainer = document.getElementById('modalContainer');
-  if (mContainer) mContainer.style.maxWidth = '860px';
+  const drawerTitle = `<span class="sdw-badge">TKHQ</span><span>${isEdit ? `Sửa tờ khai: ${escapeHtml(record.declarationNumber)}` : 'Khai báo tờ khai hải quan'}</span>`;
+  openDrawer(drawerTitle, modalHtml, drawerFooter, '880px');
 
   document.getElementById('btnGenCustomsNum')?.addEventListener('click', () => {
     document.getElementById('cd-number').value = `10${Math.floor(1000000000 + Math.random() * 9000000000)}`;

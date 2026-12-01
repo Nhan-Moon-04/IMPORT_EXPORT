@@ -269,6 +269,228 @@ textarea.form-control {
   flex-shrink: 0;
 }
 
+#modalFooter:empty {
+  display: none;
+}
+
+/* ── RIGHT SLIDE-OVER DRAWER (Modern Enterprise ERP Style: MISA / Stripe / Linear) ── */
+.modal-backdrop.is-drawer {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+  background: rgba(15, 23, 42, 0.44);
+  backdrop-filter: blur(2px);
+}
+
+.modal-backdrop.is-drawer .modal-dialog {
+  width: 100%;
+  max-width: var(--drawer-width, 780px);
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+  border-left: 1px solid #e2e8f0;
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.18);
+  animation: drawerSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes drawerSlideIn {
+  from { opacity: 0; transform: translateX(36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.modal-backdrop.is-drawer .modal-header {
+  padding: 14px 22px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.modal-backdrop.is-drawer .modal-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.modal-backdrop.is-drawer .modal-body {
+  padding: 18px 22px;
+  background: #f8fafc;
+}
+
+.modal-backdrop.is-drawer #modalFooter {
+  padding: 12px 22px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sdw-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  background: #eff6ff;
+  color: #0266b3;
+  border: 1px solid #bfdbfe;
+}
+
+.sdw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sdw-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.sdw-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.sdw-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #475569;
+}
+
+.sdw-section-sub {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.sdw-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sdw-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sdw-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+
+.sdw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sdw-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.sdw-label.required::after {
+  content: " *";
+  color: #dc2626;
+}
+
+.sdw-input,
+.sdw-select,
+.sdw-textarea {
+  width: 100%;
+  height: 34px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  color: #0f172a;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sdw-textarea {
+  height: auto;
+  min-height: 62px;
+  resize: vertical;
+}
+
+.sdw-input:focus,
+.sdw-select:focus,
+.sdw-textarea:focus {
+  border-color: #0266b3;
+  box-shadow: 0 0 0 2px rgba(2, 102, 179, 0.14);
+}
+
+.sdw-input:disabled,
+.sdw-select:disabled,
+.sdw-input[readonly] {
+  background: #f8fafc;
+  color: #475569;
+}
+
+.sdw-file-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.sdw-hint {
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.sdw-footer-left {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.sdw-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 720px) {
+  .sdw-grid-2,
+  .sdw-grid-3,
+  .sdw-grid-4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+[data-theme="dark"] .modal-backdrop.is-drawer .modal-header,
+[data-theme="dark"] .modal-backdrop.is-drawer #modalFooter,
+[data-theme="dark"] .sdw-section {
+  background: #1e293b;
+  border-color: #334155;
+}
+[data-theme="dark"] .modal-backdrop.is-drawer .modal-body { background: #0f172a; }
+[data-theme="dark"] .modal-backdrop.is-drawer .modal-title,
+[data-theme="dark"] .sdw-label,
+[data-theme="dark"] .sdw-input,
+[data-theme="dark"] .sdw-select,
+[data-theme="dark"] .sdw-textarea { color: #f1f5f9; }
+[data-theme="dark"] .sdw-input,
+[data-theme="dark"] .sdw-select,
+[data-theme="dark"] .sdw-textarea,
+[data-theme="dark"] .sdw-file-drop { background: #0f172a; border-color: #475569; }
+[data-theme="dark"] .sdw-section-head { border-bottom-color: #334155; }
+[data-theme="dark"] .sdw-section-title { color: #94a3b8; }
+
 /* Toast Container */
 .toast-container {
   position: fixed;
