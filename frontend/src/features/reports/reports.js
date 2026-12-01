@@ -159,12 +159,8 @@ export async function renderReports(container, subTab = 'import') {
       <div class="reports-header ux-anim" style="--stagger:0;">
         <div class="reports-header-title">
           <h1 class="reports-title">
-            <span class="title-icon">${ICONS.excel}</span>
             <span id="reportHeaderMainTitle">${titleText}</span>
           </h1>
-          <p class="reports-subtitle" id="reportHeaderSubtitle">
-            Thống kê chi tiết theo lô hàng, đối tác (NCC / Khách hàng), nhiều mặt hàng cụ thể, số lượng KG &amp; trị giá theo tháng/khoảng ngày
-          </p>
         </div>
         
         <div class="reports-actions">
@@ -180,23 +176,23 @@ export async function renderReports(container, subTab = 'import') {
             </button>
           </div>
 
-          <button type="button" class="ux-btn ux-btn-ghost" id="btnGoPricingSummary" title="Xem trang tổng hợp giá mua vào / bán ra theo NCC & Khách hàng">
+          <button type="button" class="ux-btn ux-btn-ghost" id="btnGoPricingSummary" title="Xem tổng hợp giá mua vào / bán ra">
             <span>Giá Mua / Bán</span>
           </button>
 
-          <button type="button" class="ux-btn" id="btnRefreshReport" title="Tải lại dữ liệu mới nhất từ hệ thống">
+          <button type="button" class="ux-btn" id="btnRefreshReport" title="Tải lại dữ liệu">
             ${ICONS.refresh} <span>Nạp lại</span>
           </button>
           
-          <button type="button" class="ux-btn" id="btnConfigureColumns" title="Tùy chọn hiển thị các cột trong bảng">
+          <button type="button" class="ux-btn" id="btnConfigureColumns" title="Tùy chọn cột hiển thị">
             ${ICONS.columns} <span>Cột hiển thị</span>
           </button>
           
-          <button type="button" class="ux-btn ux-btn-primary" id="btnExportExcel" title="Xuất báo cáo ra file Excel (.xlsx)">
+          <button type="button" class="ux-btn ux-btn-primary" id="btnExportExcel" title="Xuất Excel (.xlsx)">
             ${ICONS.excel} <span>Xuất Excel</span>
           </button>
           
-          <button type="button" class="ux-btn" id="btnPrintReport" title="In hoặc lưu file PDF">
+          <button type="button" class="ux-btn" id="btnPrintReport" title="In / PDF">
             ${ICONS.print} <span>In / PDF</span>
           </button>
         </div>
@@ -241,8 +237,9 @@ export async function renderReports(container, subTab = 'import') {
         </div>
       </div>
 
-      <!-- 3. Advanced Multi-Filter Studio -->
-      <div class="reports-filter-card ux-anim" style="--stagger:2;">
+      <!-- 3. Unified Carbon Workspace (Filter Toolbar + Tabs + Table + Pagination) -->
+      <div class="ent-workspace ux-anim" style="--stagger:2;">
+      <div class="reports-filter-card">
         <div class="ux-filter-grid">
           <!-- Keyword Free Search -->
           <div class="ux-filter-cell">
@@ -303,8 +300,8 @@ export async function renderReports(container, subTab = 'import') {
 
           <!-- Time Presets & Month Picker -->
           <div class="ux-filter-cell">
-            <select id="reportDatePreset" class="filter-control-compact" style="flex:1; min-width:118px;" title="Chọn kỳ báo cáo">
-              <option value="all">Toàn thời gian</option>
+            <select id="reportDatePreset" class="filter-control-compact" style="flex:1; min-width:136px;" title="Chọn kỳ báo cáo">
+              <option value="all">Mọi thời gian</option>
               <option value="today">Hôm nay</option>
               <option value="last7days">7 ngày qua</option>
               <option value="last30days">30 ngày qua</option>
@@ -314,7 +311,7 @@ export async function renderReports(container, subTab = 'import') {
               <option value="thisYear">Năm ${new Date().getFullYear()}</option>
               <option value="custom">Tùy chọn...</option>
             </select>
-            <input type="month" id="reportMonthPicker" class="filter-control-compact" style="width:128px; flex-shrink:0;" title="Chọn nhanh theo tháng (MM/YYYY)" value="${filterState.monthPicker || ''}">
+            <input type="month" id="reportMonthPicker" class="filter-control-compact" style="width:130px; flex-shrink:0;" title="Chọn nhanh theo tháng (MM/YYYY)" value="${filterState.monthPicker || ''}">
           </div>
 
           <!-- Toggle Advanced Filter & Reset -->
@@ -361,33 +358,33 @@ export async function renderReports(container, subTab = 'import') {
       </div>
 
       <!-- 4. Report Views Tabs -->
-      <div class="reports-tabs-bar ux-anim" style="--stagger:3;">
+      <div class="reports-tabs-bar">
         <div class="reports-tabs">
           <button type="button" class="report-tab-btn ${activeReportTab === 'detailed' ? 'active' : ''}" data-tab="detailed" id="tabBtnDetailed">
             <span>Báo Cáo Chi Tiết</span>
-            <span class="report-tab-count" id="badgeDetailedCount">0</span>
+            <span class="report-tab-count" id="badgeDetailedCount">(0)</span>
           </button>
           <button type="button" class="report-tab-btn ${activeReportTab === 'by-supplier' ? 'active' : ''}" data-tab="by-supplier" id="tabBtnBySupplier">
             <span>Tổng Hợp Theo Đối Tác</span>
-            <span class="report-tab-count" id="badgeSupplierCount">0</span>
+            <span class="report-tab-count" id="badgeSupplierCount">(0)</span>
           </button>
           <button type="button" class="report-tab-btn ${activeReportTab === 'by-product' ? 'active' : ''}" data-tab="by-product" id="tabBtnByProduct">
             <span>Tổng Hợp Theo Mặt Hàng</span>
-            <span class="report-tab-count" id="badgeProductCount">0</span>
+            <span class="report-tab-count" id="badgeProductCount">(0)</span>
           </button>
           <button type="button" class="report-tab-btn ${activeReportTab === 'by-partner-shipments' ? 'active' : ''}" data-tab="by-partner-shipments" id="tabBtnByPartnerShipments">
-            <span>Số Lô Nhập/Xuất &amp; Giá Trị Theo Đối Tác</span>
-            <span class="report-tab-count" id="badgePartnerShipmentsCount">0</span>
+            <span>Số Lô Nhập/Xuất &amp; Giá Trị</span>
+            <span class="report-tab-count" id="badgePartnerShipmentsCount">(0)</span>
           </button>
         </div>
 
         <div class="reports-tab-meta" id="reportsResultMeta">
-          Đang nạp dữ liệu báo cáo...
+          Đang nạp dữ liệu...
         </div>
       </div>
 
       <!-- 5. Main Report Table Card -->
-      <div class="reports-table-card ux-anim" style="--stagger:4;">
+      <div class="reports-table-card">
         <div class="table-responsive" id="reportTableResponsive">
           <!-- Rendered dynamically -->
           <div style="padding: 40px; text-align: center; color: #64748b;">
@@ -412,6 +409,7 @@ export async function renderReports(container, subTab = 'import') {
             <!-- Dynamic buttons -->
           </div>
         </div>
+      </div>
       </div>
     </div>
   `;
@@ -909,19 +907,19 @@ function updateTabCounts(filtered) {
   const badgePartnerShipments = document.getElementById('badgePartnerShipmentsCount');
   const metaResult = document.getElementById('reportsResultMeta');
 
-  if (badgeDetailed) badgeDetailed.textContent = filtered.length;
+  if (badgeDetailed) badgeDetailed.textContent = `(${filtered.length})`;
 
   const supplierGroups = groupDataBySupplier(filtered);
-  if (badgeSupplier) badgeSupplier.textContent = supplierGroups.length;
+  if (badgeSupplier) badgeSupplier.textContent = `(${supplierGroups.length})`;
 
   const productGroups = groupDataByProduct(filtered);
-  if (badgeProduct) badgeProduct.textContent = productGroups.length;
+  if (badgeProduct) badgeProduct.textContent = `(${productGroups.length})`;
 
   const partnerShpGroups = getPartnerShipmentsGroups();
-  if (badgePartnerShipments) badgePartnerShipments.textContent = partnerShpGroups.length;
+  if (badgePartnerShipments) badgePartnerShipments.textContent = `(${partnerShpGroups.length})`;
 
   if (metaResult) {
-    metaResult.innerHTML = `Tìm thấy <b>${filtered.length}</b> dòng hàng • <b>${partnerShpGroups.reduce((s, g) => s + g.totalShipments, 0)}</b> lô hàng phù hợp`;
+    metaResult.innerHTML = `Khớp <b>${filtered.length}</b> dòng · <b>${partnerShpGroups.reduce((s, g) => s + g.totalShipments, 0)}</b> lô`;
   }
 }
 
@@ -1364,9 +1362,9 @@ function renderSupplierSummaryTable(data) {
         <td>
           <span style="font-weight: 700; color: #0266b3; font-size: 13px;">${g.supplierName}</span>
         </td>
-        <td><span class="badge-status status-draft">${g.country || 'Quốc tế'}</span></td>
-        <td class="align-center"><span class="badge-code">${g.shipments.size} lô</span></td>
-        <td class="align-center"><span style="font-weight:600;">${g.productsMap.size} loại</span></td>
+        <td><span style="color: var(--cds-text-secondary, #525252);">${g.country || 'Quốc tế'}</span></td>
+        <td class="align-center num-val" style="font-weight:600;">${g.shipments.size}</td>
+        <td class="align-center num-val" style="font-weight:600;">${g.productsMap.size}</td>
         <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')} kg</td>
         <td class="align-right num-val money-usd" style="font-weight:700;">${g.totalAmountUsd > 0 ? '$' + g.totalAmountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '<span style="color:#cbd5e1;">-</span>'}</td>
         <td class="align-right num-val money-vnd" style="font-weight:700;">${g.totalAmountVnd > 0 ? Math.round(g.totalAmountVnd).toLocaleString('vi-VN') + ' ₫' : '<span style="color:#cbd5e1;">-</span>'}</td>
@@ -1377,10 +1375,6 @@ function renderSupplierSummaryTable(data) {
       <tr class="nested-detail-row" id="nested_supp_${encodeURIComponent(g.supplierName)}" style="display: ${isExpanded ? 'table-row' : 'none'};">
         <td colspan="10">
           <div class="ux-nested-wrap">
-            <div class="ux-nested-title">
-              <span>Chi tiết các mặt hàng giao dịch với <strong style="color:var(--ux-blue);">${g.supplierName}</strong> trong kỳ</span>
-              <span style="color:var(--ux-muted); font-weight:500;">${g.productsMap.size} mặt hàng</span>
-            </div>
             <table class="nested-table">
               <thead>
                 <tr>
@@ -1577,7 +1571,7 @@ function renderProductSummaryTable(data) {
         <td><span class="badge-code" style="color:#0266b3; background:#eff6ff;">${g.sku || '-'}</span></td>
         <td><span style="font-weight: 700; color: #1e293b;">${g.productName}</span></td>
         <td class="align-center">${g.unit}</td>
-        <td class="align-center"><span class="badge-code">${g.shipments.size} lô</span></td>
+        <td class="align-center num-val" style="font-weight:600;">${g.shipments.size}</td>
         <td>${suppDisplay}</td>
         <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')}</td>
         <td class="align-right num-val money-usd" style="font-weight:700;">${g.totalAmountUsd > 0 ? '$' + g.totalAmountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '<span style="color:#cbd5e1;">-</span>'}</td>
@@ -1589,10 +1583,6 @@ function renderProductSummaryTable(data) {
       <tr class="nested-detail-row" id="nested_prod_${encodeURIComponent(g.sku || g.productName)}" style="display: ${isExpanded ? 'table-row' : 'none'};">
         <td colspan="11">
           <div class="ux-nested-wrap">
-            <div class="ux-nested-title">
-              <span>Chi tiết đối tác giao dịch mặt hàng <strong style="color:var(--ux-blue);">${g.productName} (${g.sku})</strong></span>
-              <span style="color:var(--ux-muted); font-weight:500;">${g.suppliersMap.size} đối tác</span>
-            </div>
             <table class="nested-table">
               <thead>
                 <tr>
@@ -1876,9 +1866,9 @@ function renderPartnerShipmentsSummaryTable() {
         <td style="text-align:center;"><span class="expand-chevron ${isExpanded ? 'rotated' : ''}">${ICONS.chevronRight}</span></td>
         <td style="text-align:center; color:#94a3b8; font-weight:600;">${idx + 1}</td>
         <td><strong style="color:#0266b3;">${g.partnerName}</strong></td>
-        <td class="align-center"><span class="badge-code">${g.importCount} lô</span></td>
-        <td class="align-center"><span class="badge-code" style="background:#ecfdf5; color:#059669;">${g.exportCount} lô</span></td>
-        <td class="align-center"><strong>${g.totalShipments} lô</strong></td>
+        <td class="align-center num-val" style="font-weight:600; color:var(--cds-link, #0f62fe);">${g.importCount}</td>
+        <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.exportCount}</td>
+        <td class="align-center num-val" style="font-weight:700;">${g.totalShipments}</td>
         <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')} kg</td>
         <td class="align-right num-val money-usd" style="font-weight:700;">${fmtPair(g.importUsd, g.importVnd)}</td>
         <td class="align-right num-val money-usd" style="font-weight:700;">${fmtPair(g.exportUsd, g.exportVnd)}</td>
@@ -1887,10 +1877,6 @@ function renderPartnerShipmentsSummaryTable() {
       <tr class="nested-detail-row" id="nested_${encodeURIComponent(gKey)}" style="display:${isExpanded ? 'table-row' : 'none'};">
         <td colspan="10">
           <div class="ux-nested-wrap">
-            <div class="ux-nested-title">
-              <span>Danh sách từng lô hàng của <strong style="color:var(--ux-blue);">${g.partnerName}</strong> (bấm mã lô để mở chi tiết)</span>
-              <span style="color:var(--ux-muted); font-weight:500;">${g.shipments.length} lô hàng</span>
-            </div>
             <table class="nested-table">
               <thead>
                 <tr>
@@ -1945,9 +1931,9 @@ function renderPartnerShipmentsSummaryTable() {
       <tfoot>
         <tr>
           <td colspan="3" style="font-weight:800; color:#0266b3;">TỔNG CỘNG TOÀN BỘ (${groups.length} ĐỐI TÁC)</td>
-          <td class="align-center" style="font-weight:800;">${grandImpCount} lô</td>
-          <td class="align-center" style="font-weight:800;">${grandExpCount} lô</td>
-          <td class="align-center" style="font-weight:800;">${grandTotalShp} lô</td>
+          <td class="align-center num-val" style="font-weight:700;">${grandImpCount}</td>
+          <td class="align-center num-val" style="font-weight:700;">${grandExpCount}</td>
+          <td class="align-center num-val" style="font-weight:700;">${grandTotalShp}</td>
           <td class="align-right num-val qty" style="font-weight:800;">${grandTotalQty.toLocaleString('vi-VN')} kg</td>
           <td class="align-right num-val money-usd" style="font-weight:800;">${fmtGrandPair(grandImpUsd, grandImpVnd)}</td>
           <td class="align-right num-val money-usd" style="font-weight:800;">${fmtGrandPair(grandExpUsd, grandExpVnd)}</td>

@@ -199,18 +199,12 @@ export async function renderPricingSummary(container) {
 
     container.innerHTML = `
       <div class="reports-page">
-        <!-- 1. Header -->
+        <!-- 1. Enterprise Header -->
         <div class="reports-header ux-anim" style="--stagger:0;">
           <div class="reports-header-title">
             <h1 class="reports-title">
-              <span class="title-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-              </span>
               <span>Tổng Hợp Giá Mua Vào &amp; Giá Bán Ra Theo NCC / Khách Hàng</span>
             </h1>
-            <p class="reports-subtitle">
-              Đối chiếu đơn giá nhập khẩu theo từng Nhà cung cấp với giá bán ra theo từng Khách hàng, thị trường xuất bán và biên lợi nhuận tham chiếu.
-            </p>
           </div>
 
           <div class="reports-actions">
@@ -221,82 +215,82 @@ export async function renderPricingSummary(container) {
           </div>
         </div>
 
-        <!-- 2. KPI Summary Grid -->
+        <!-- 2. Hairline KPI Scorecard Strip -->
         <div class="reports-kpi-grid ux-anim" id="psKpiGrid" style="--stagger:1;"></div>
 
-        <!-- 3. Filter Studio -->
-        <div class="reports-filter-card ux-anim" style="--stagger:2;">
-          <div class="ux-filter-grid" style="grid-template-columns: minmax(210px, 1.8fr) minmax(160px, 1fr) minmax(160px, 1fr) minmax(145px, 0.9fr) auto;">
-            <div class="ux-filter-cell">
-              <div class="filter-item-search">
-                <span class="input-prefix"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
-                <input type="text" id="psSearchInput" class="filter-control-compact" value="${esc(state.keyword)}"
-                  placeholder="Tìm mã sợi, tên sợi, NCC, khách hàng, thị trường...">
+        <!-- 3. Unified Carbon Workspace -->
+        <div class="ent-workspace ux-anim" style="--stagger:2;">
+          <div class="reports-filter-card">
+            <div class="ux-filter-grid" style="grid-template-columns: minmax(210px, 1.8fr) minmax(160px, 1fr) minmax(160px, 1fr) minmax(145px, 0.9fr) auto;">
+              <div class="ux-filter-cell">
+                <div class="filter-item-search">
+                  <span class="input-prefix"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+                  <input type="text" id="psSearchInput" class="filter-control-compact" value="${esc(state.keyword)}"
+                    placeholder="Tìm mã sợi, tên sợi, NCC, khách hàng, thị trường...">
+                </div>
+              </div>
+
+              <div class="ux-filter-cell">
+                <select id="psSupplierSelect" class="filter-control-compact">
+                  <option value="">Tất cả Nhà cung cấp</option>
+                  ${supplierOpts.map(n => `<option value="${esc(n)}" ${state.supplierFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+                </select>
+              </div>
+
+              <div class="ux-filter-cell">
+                <select id="psCustomerSelect" class="filter-control-compact">
+                  <option value="">Tất cả Khách hàng</option>
+                  ${customerOpts.map(n => `<option value="${esc(n)}" ${state.customerFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+                </select>
+              </div>
+
+              <div class="ux-filter-cell">
+                <select id="psCustTypeSelect" class="filter-control-compact">
+                  <option value="ALL" ${state.customerType === 'ALL' ? 'selected' : ''}>Mọi phân loại KH</option>
+                  <option value="ParentCompany" ${state.customerType === 'ParentCompany' ? 'selected' : ''}>Công ty Mẹ</option>
+                  <option value="ForeignBuyer" ${state.customerType === 'ForeignBuyer' ? 'selected' : ''}>Khách Nước Ngoài</option>
+                  <option value="Domestic" ${state.customerType === 'Domestic' ? 'selected' : ''}>Khách Nội Địa</option>
+                </select>
+              </div>
+
+              <div class="ux-filter-cell" style="justify-content:flex-end;">
+                <select id="psFlowSelect" class="filter-control-compact" style="width:130px;">
+                  <option value="ALL" ${state.currencyFlow === 'ALL' ? 'selected' : ''}>Mọi luồng tiền</option>
+                  <option value="USD-USD" ${state.currencyFlow === 'USD-USD' ? 'selected' : ''}>USD ➔ USD</option>
+                  <option value="USD-VND" ${state.currencyFlow === 'USD-VND' ? 'selected' : ''}>USD ➔ VNĐ</option>
+                  <option value="VND-USD" ${state.currencyFlow === 'VND-USD' ? 'selected' : ''}>VNĐ ➔ USD</option>
+                  <option value="VND-VND" ${state.currencyFlow === 'VND-VND' ? 'selected' : ''}>VNĐ ➔ VNĐ</option>
+                </select>
+                <div class="filter-inline-group">
+                  <span class="inline-label">Tỷ giá</span>
+                  <input type="number" id="psExRateInput" class="filter-control-compact num-input" style="width:78px;" value="${state.refExchangeRate}" min="1000" step="50">
+                </div>
+                <button type="button" class="btn-reset-filters" id="psResetBtn" title="Đặt lại bộ lọc">Đặt lại</button>
               </div>
             </div>
-
-            <div class="ux-filter-cell">
-              <select id="psSupplierSelect" class="filter-control-compact">
-                <option value="">Tất cả Nhà cung cấp</option>
-                ${supplierOpts.map(n => `<option value="${esc(n)}" ${state.supplierFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
-              </select>
-            </div>
-
-            <div class="ux-filter-cell">
-              <select id="psCustomerSelect" class="filter-control-compact">
-                <option value="">Tất cả Khách hàng</option>
-                ${customerOpts.map(n => `<option value="${esc(n)}" ${state.customerFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
-              </select>
-            </div>
-
-            <div class="ux-filter-cell">
-              <select id="psCustTypeSelect" class="filter-control-compact">
-                <option value="ALL" ${state.customerType === 'ALL' ? 'selected' : ''}>Mọi phân loại KH</option>
-                <option value="ParentCompany" ${state.customerType === 'ParentCompany' ? 'selected' : ''}>Công ty Mẹ</option>
-                <option value="ForeignBuyer" ${state.customerType === 'ForeignBuyer' ? 'selected' : ''}>Khách Nước Ngoài</option>
-                <option value="Domestic" ${state.customerType === 'Domestic' ? 'selected' : ''}>Khách Nội Địa</option>
-              </select>
-            </div>
-
-            <div class="ux-filter-cell" style="justify-content:flex-end;">
-              <select id="psFlowSelect" class="filter-control-compact" style="width:130px;">
-                <option value="ALL" ${state.currencyFlow === 'ALL' ? 'selected' : ''}>Mọi luồng tiền</option>
-                <option value="USD-USD" ${state.currencyFlow === 'USD-USD' ? 'selected' : ''}>USD ➔ USD</option>
-                <option value="USD-VND" ${state.currencyFlow === 'USD-VND' ? 'selected' : ''}>USD ➔ VNĐ</option>
-                <option value="VND-USD" ${state.currencyFlow === 'VND-USD' ? 'selected' : ''}>VNĐ ➔ USD</option>
-                <option value="VND-VND" ${state.currencyFlow === 'VND-VND' ? 'selected' : ''}>VNĐ ➔ VNĐ</option>
-              </select>
-              <div class="filter-inline-group" style="height:36px;">
-                <span class="inline-label">Tỷ giá:</span>
-                <input type="number" id="psExRateInput" class="filter-control-compact num-input" style="width:78px;" value="${state.refExchangeRate}" min="1000" step="50">
-              </div>
-              <button type="button" class="btn-reset-filters" id="psResetBtn" title="Đặt lại bộ lọc">Đặt lại</button>
-            </div>
           </div>
-        </div>
 
-        <!-- 4. Tabs -->
-        <div class="reports-tabs-bar ux-anim" style="--stagger:3;">
-          <div class="reports-tabs">
-            <button type="button" class="report-tab-btn ${state.activeTab === 'matrix' ? 'active' : ''}" data-ps-tab="matrix">
-              <span>Ma Trận Mua Vào ➔ Bán Ra</span>
-              <span class="report-tab-count" id="psCountMatrix">0</span>
-            </button>
-            <button type="button" class="report-tab-btn ${state.activeTab === 'by-supplier' ? 'active' : ''}" data-ps-tab="by-supplier">
-              <span>Tổng Hợp Theo Nhà Cung Cấp</span>
-              <span class="report-tab-count" id="psCountSuppliers">0</span>
-            </button>
-            <button type="button" class="report-tab-btn ${state.activeTab === 'by-customer' ? 'active' : ''}" data-ps-tab="by-customer">
-              <span>Tổng Hợp Theo Khách Hàng</span>
-              <span class="report-tab-count" id="psCountCustomers">0</span>
-            </button>
+          <div class="reports-tabs-bar">
+            <div class="reports-tabs">
+              <button type="button" class="report-tab-btn ${state.activeTab === 'matrix' ? 'active' : ''}" data-ps-tab="matrix">
+                <span>Ma Trận Mua Vào ➔ Bán Ra</span>
+                <span class="report-tab-count" id="psCountMatrix">(0)</span>
+              </button>
+              <button type="button" class="report-tab-btn ${state.activeTab === 'by-supplier' ? 'active' : ''}" data-ps-tab="by-supplier">
+                <span>Theo Nhà Cung Cấp</span>
+                <span class="report-tab-count" id="psCountSuppliers">(0)</span>
+              </button>
+              <button type="button" class="report-tab-btn ${state.activeTab === 'by-customer' ? 'active' : ''}" data-ps-tab="by-customer">
+                <span>Theo Khách Hàng</span>
+                <span class="report-tab-count" id="psCountCustomers">(0)</span>
+              </button>
+            </div>
+            <div class="reports-tab-meta" id="psMetaText"></div>
           </div>
-          <div class="reports-tab-meta" id="psMetaText"></div>
-        </div>
 
-        <!-- 5. Table -->
-        <div class="reports-table-card ux-anim" style="--stagger:4;">
-          <div class="table-responsive" id="psTableContainer"></div>
+          <div class="reports-table-card">
+            <div class="table-responsive" id="psTableContainer"></div>
+          </div>
         </div>
       </div>
     `;
@@ -395,10 +389,10 @@ export async function renderPricingSummary(container) {
     });
     const cusGroups = Array.from(cusMap.values()).sort((a, b) => a.customerName.localeCompare(b.customerName));
 
-    document.getElementById('psCountMatrix').textContent = rows.length;
-    document.getElementById('psCountSuppliers').textContent = supGroups.length;
-    document.getElementById('psCountCustomers').textContent = cusGroups.length;
-    document.getElementById('psMetaText').innerHTML = `Hiển thị <strong>${rows.length}</strong> dòng tổng hợp · <strong>${supGroups.length}</strong> NCC · <strong>${cusGroups.length}</strong> Khách hàng`;
+    document.getElementById('psCountMatrix').textContent = `(${rows.length})`;
+    document.getElementById('psCountSuppliers').textContent = `(${supGroups.length})`;
+    document.getElementById('psCountCustomers').textContent = `(${cusGroups.length})`;
+    document.getElementById('psMetaText').textContent = `${rows.length} dòng · ${supGroups.length} NCC · ${cusGroups.length} khách hàng`;
 
     const el = document.getElementById('psTableContainer');
     if (!el) return;
@@ -493,13 +487,13 @@ export async function renderPricingSummary(container) {
               const isOpen = state.expandedSuppliers.has(g.supplierName) || supGroups.length <= 2;
               return `
                 <tr class="group-parent-row ps-sup-row" data-sup="${esc(g.supplierName)}">
-                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">›</span></td>
-                  <td style="text-align:center; color:#94a3b8;">${idx + 1}</td>
-                  <td><strong style="color:#0266b3;">${esc(g.supplierName)}</strong></td>
-                  <td><span class="badge-status status-draft">${esc(g.country)}</span></td>
-                  <td class="align-center"><span class="badge-code">${g.items.length} SP</span></td>
-                  <td class="align-center"><span class="badge-code" style="background:#ecfdf5; color:#059669;">${g.linkedCustomerSet.size} KH</span></td>
-                  <td>${g.items.map(it => `<span class="badge-status status-draft" style="margin:1px 3px 1px 0;"><strong>${esc(it.purchase.productSku)}</strong>: ${fmtPrice(it.purchase.unitPrice, it.purchase.currency)}</span>`).join('')}</td>
+                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></span></td>
+                  <td style="text-align:center; color:var(--cds-text-helper, #6f6f6f);">${idx + 1}</td>
+                  <td><strong style="color:var(--cds-link, #0f62fe);">${esc(g.supplierName)}</strong></td>
+                  <td><span style="color:var(--cds-text-secondary, #525252);">${esc(g.country)}</span></td>
+                  <td class="align-center num-val" style="font-weight:600;">${g.items.length}</td>
+                  <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.linkedCustomerSet.size}</td>
+                  <td>${g.items.map(it => `<span class="badge-code" style="margin:1px 4px 1px 0;">${esc(it.purchase.productSku)}: ${fmtPrice(it.purchase.unitPrice, it.purchase.currency)}</span>`).join('')}</td>
                 </tr>
                 <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
                   <td colspan="7">
@@ -567,13 +561,13 @@ export async function renderPricingSummary(container) {
               const avgP = pcts.length ? (pcts.reduce((s, x) => s + x, 0) / pcts.length) : null;
               return `
                 <tr class="group-parent-row ps-cus-row" data-cus="${esc(g.customerName)}">
-                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">›</span></td>
-                  <td style="text-align:center; color:#94a3b8;">${idx + 1}</td>
-                  <td><strong style="color:#0266b3;">${esc(g.customerName)}</strong></td>
-                  <td><span class="badge-status status-draft">${esc(g.customerType)}</span></td>
+                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></span></td>
+                  <td style="text-align:center; color:var(--cds-text-helper, #6f6f6f);">${idx + 1}</td>
+                  <td><strong style="color:var(--cds-link, #0f62fe);">${esc(g.customerName)}</strong></td>
+                  <td><span style="color:var(--cds-text-secondary, #525252);">${esc(g.customerType)}</span></td>
                   <td>${esc(Array.from(g.markets).join(', ') || '---')}</td>
-                  <td class="align-center"><span class="badge-code" style="background:#ecfdf5; color:#059669;">${g.rows.length} SP</span></td>
-                  <td class="align-center"><span class="badge-code">${g.suppliers.size} NCC</span></td>
+                  <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.rows.length}</td>
+                  <td class="align-center num-val" style="font-weight:600;">${g.suppliers.size}</td>
                   <td class="align-right num-val" style="font-weight:700; color:${avgP !== null && avgP >= 0 ? '#059669' : '#dc2626'};">
                     ${avgP !== null ? `${avgP >= 0 ? '+' : ''}${avgP.toFixed(1)}%` : '---'}
                   </td>

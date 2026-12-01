@@ -403,20 +403,16 @@ export async function renderSearchCenter(container, initialType = 'all', initial
 
     container.innerHTML = `
       <div class="reports-page">
-        <!-- 1. Executive Header -->
+        <!-- 1. Enterprise Header -->
         <div class="reports-header ux-anim" style="--stagger:0;">
           <div class="reports-header-title">
             <h1 class="reports-title">
-              <span class="title-icon">${ICONS.search}</span>
-              <span>Tra Cứu Nghiệp Vụ &amp; Lịch Sử Lô Hàng Kế Toán</span>
+              <span>Tra Cứu Chứng Từ &amp; Lịch Sử Xuất Nhập Khẩu</span>
             </h1>
-            <p class="reports-subtitle">
-              Tìm theo Số Invoice, Hóa đơn, Tờ khai HQ, Số KG, Trị giá, Khoảng ngày, Nhiều đối tác &amp; Nhiều mặt hàng cụ thể — bấm vào từng dòng để mở thẳng hồ sơ lô hàng.
-            </p>
           </div>
           <div class="reports-actions">
             <div class="ux-segmented">
-              <button type="button" class="ux-seg-btn ${state.flowType === 'ALL' ? 'active' : ''}" data-flow="ALL">Tất cả XNK</button>
+              <button type="button" class="ux-seg-btn ${state.flowType === 'ALL' ? 'active' : ''}" data-flow="ALL">Tất cả</button>
               <button type="button" class="ux-seg-btn ${state.flowType === 'Import' ? 'active' : ''}" data-flow="Import">Nhập khẩu</button>
               <button type="button" class="ux-seg-btn ${state.flowType === 'Export' ? 'active' : ''}" data-flow="Export">Xuất khẩu</button>
             </div>
@@ -425,155 +421,151 @@ export async function renderSearchCenter(container, initialType = 'all', initial
           </div>
         </div>
 
-        <!-- 2. Multi-Criteria Filter Studio (12-Col Grid) -->
-        <div class="reports-filter-card ux-anim" style="--stagger:1;">
-          <div class="ux-filter-grid">
-            <!-- Col 1: Omni keyword -->
-            <div class="ux-filter-cell">
-              <div class="filter-item-search">
-                <span class="input-prefix">${ICONS.search}</span>
-                <input type="text" id="srchKeywordInput" class="filter-control-compact" value="${esc(state.keyword)}"
-                  placeholder="Tìm số Invoice, Tờ khai HQ, mã lô, B/L, mã sợi, số kg / số tiền...">
-                <button type="button" class="ux-clear-kw" id="srchClearKwBtn" style="display:${state.keyword ? 'inline-flex' : 'none'};" title="Xóa từ khóa">&times;</button>
-              </div>
-            </div>
+        <!-- 2. Hairline KPI Scorecard Strip -->
+        <div class="reports-kpi-grid ux-anim" id="srchKpiGrid" style="--stagger:1;"></div>
 
-            <!-- Col 2: Multi-select Partner Dropdown -->
-            <div class="ux-filter-cell">
-              <div class="supplier-dropdown-wrapper" id="srchPartnerWrap">
-                <div class="supplier-dropdown-trigger" id="srchPartnerTrigger">
-                  <span class="supplier-trigger-text" id="srchPartnerTriggerText">Tất cả NCC / Khách hàng</span>
-                  <span id="srchPartnerBadge"></span>
-                  <span>${ICONS.chevron}</span>
-                </div>
-                <div class="supplier-dropdown-menu" id="srchPartnerMenu">
-                  <div class="supplier-search-box">
-                    <input type="text" id="srchPartnerSearch" class="supplier-search-input" placeholder="Lọc tên NCC / Khách hàng...">
-                  </div>
-                  <div class="supplier-quick-actions">
-                    <a href="#" class="supplier-quick-link" id="srchPartnerSelectAll">Chọn tất cả</a>
-                    <a href="#" class="supplier-quick-link" id="srchPartnerClearAll" style="color:var(--ux-rose);">Bỏ chọn</a>
-                  </div>
-                  <div class="supplier-list-container" id="srchPartnerList">
-                    ${partnerOpts.map(p => `
-                      <label class="supplier-item-label">
-                        <input type="checkbox" class="srch-partner-cb" value="${esc(p.key)}" ${state.partnerKeys.includes(p.key) ? 'checked' : ''}>
-                        <span class="supplier-item-name">${esc(p.name)}</span>
-                        <span class="supplier-item-country">${esc(p.role)}${p.country ? ' · ' + esc(p.country) : ''}</span>
-                      </label>
-                    `).join('')}
-                  </div>
+        <!-- 3. Unified Carbon Workspace (Filter Toolbar + Tabs + DataTable) -->
+        <div class="ent-workspace ux-anim" style="--stagger:2;">
+          <div class="reports-filter-card">
+            <div class="ux-filter-grid">
+              <div class="ux-filter-cell">
+                <div class="filter-item-search">
+                  <span class="input-prefix">${ICONS.search}</span>
+                  <input type="text" id="srchKeywordInput" class="filter-control-compact" value="${esc(state.keyword)}"
+                    placeholder="Số Invoice, Tờ khai HQ, mã lô, B/L, mã sợi, kg hoặc số tiền...">
+                  <button type="button" class="ux-clear-kw" id="srchClearKwBtn" style="display:${state.keyword ? 'inline-flex' : 'none'};" title="Xóa từ khóa">&times;</button>
                 </div>
               </div>
-            </div>
 
-            <!-- Col 3: Multi-select Product Dropdown -->
-            <div class="ux-filter-cell">
-              <div class="supplier-dropdown-wrapper" id="srchProductWrap">
-                <div class="supplier-dropdown-trigger" id="srchProductTrigger">
-                  <span class="supplier-trigger-text" id="srchProductTriggerText">Chọn 1 hoặc nhiều mặt hàng</span>
-                  <span id="srchProductBadge"></span>
-                  <span>${ICONS.chevron}</span>
-                </div>
-                <div class="supplier-dropdown-menu" id="srchProductMenu">
-                  <div class="supplier-search-box">
-                    <input type="text" id="srchProductSearch" class="supplier-search-input" placeholder="Lọc mã SKU hoặc tên sợi...">
+              <div class="ux-filter-cell">
+                <div class="supplier-dropdown-wrapper" id="srchPartnerWrap">
+                  <div class="supplier-dropdown-trigger" id="srchPartnerTrigger">
+                    <span class="supplier-trigger-text" id="srchPartnerTriggerText">Tất cả NCC / Khách hàng</span>
+                    <span id="srchPartnerBadge"></span>
+                    <span>${ICONS.chevron}</span>
                   </div>
-                  <div class="supplier-quick-actions">
-                    <a href="#" class="supplier-quick-link" id="srchProductSelectAll">Chọn tất cả</a>
-                    <a href="#" class="supplier-quick-link" id="srchProductClearAll" style="color:var(--ux-rose);">Bỏ chọn</a>
-                  </div>
-                  <div class="supplier-list-container" id="srchProductList">
-                    ${productOpts.map(p => `
-                      <label class="supplier-item-label">
-                        <input type="checkbox" class="srch-product-cb" value="${esc(p.key)}" ${state.productKeys.includes(p.key) ? 'checked' : ''}>
-                        <span class="supplier-item-name"><strong>${esc(p.sku)}</strong> ${p.name ? '- ' + esc(p.name) : ''}</span>
-                        ${p.origin ? `<span class="supplier-item-country">${esc(p.origin)}</span>` : ''}
-                      </label>
-                    `).join('')}
+                  <div class="supplier-dropdown-menu" id="srchPartnerMenu">
+                    <div class="supplier-search-box">
+                      <input type="text" id="srchPartnerSearch" class="supplier-search-input" placeholder="Lọc tên NCC / Khách hàng...">
+                    </div>
+                    <div class="supplier-quick-actions">
+                      <a href="#" class="supplier-quick-link" id="srchPartnerSelectAll">Chọn tất cả</a>
+                      <a href="#" class="supplier-quick-link" id="srchPartnerClearAll" style="color:var(--cds-red);">Bỏ chọn</a>
+                    </div>
+                    <div class="supplier-list-container" id="srchPartnerList">
+                      ${partnerOpts.map(p => `
+                        <label class="supplier-item-label">
+                          <input type="checkbox" class="srch-partner-cb" value="${esc(p.key)}" ${state.partnerKeys.includes(p.key) ? 'checked' : ''}>
+                          <span class="supplier-item-name">${esc(p.name)}</span>
+                          <span class="supplier-item-country">${esc(p.role)}${p.country ? ' · ' + esc(p.country) : ''}</span>
+                        </label>
+                      `).join('')}
+                    </div>
                   </div>
                 </div>
               </div>
+
+              <div class="ux-filter-cell">
+                <div class="supplier-dropdown-wrapper" id="srchProductWrap">
+                  <div class="supplier-dropdown-trigger" id="srchProductTrigger">
+                    <span class="supplier-trigger-text" id="srchProductTriggerText">Tất cả mặt hàng</span>
+                    <span id="srchProductBadge"></span>
+                    <span>${ICONS.chevron}</span>
+                  </div>
+                  <div class="supplier-dropdown-menu" id="srchProductMenu">
+                    <div class="supplier-search-box">
+                      <input type="text" id="srchProductSearch" class="supplier-search-input" placeholder="Lọc mã SKU hoặc tên sợi...">
+                    </div>
+                    <div class="supplier-quick-actions">
+                      <a href="#" class="supplier-quick-link" id="srchProductSelectAll">Chọn tất cả</a>
+                      <a href="#" class="supplier-quick-link" id="srchProductClearAll" style="color:var(--cds-red);">Bỏ chọn</a>
+                    </div>
+                    <div class="supplier-list-container" id="srchProductList">
+                      ${productOpts.map(p => `
+                        <label class="supplier-item-label">
+                          <input type="checkbox" class="srch-product-cb" value="${esc(p.key)}" ${state.productKeys.includes(p.key) ? 'checked' : ''}>
+                          <span class="supplier-item-name"><strong>${esc(p.sku)}</strong> ${p.name ? '- ' + esc(p.name) : ''}</span>
+                          ${p.origin ? `<span class="supplier-item-country">${esc(p.origin)}</span>` : ''}
+                        </label>
+                      `).join('')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ux-filter-cell">
+                <select id="srchDatePreset" class="filter-control-compact" style="min-width:136px; flex:1;">
+                  <option value="all" ${state.datePreset === 'all' ? 'selected' : ''}>Mọi thời gian</option>
+                  <option value="thisMonth" ${state.datePreset === 'thisMonth' ? 'selected' : ''}>Tháng này</option>
+                  <option value="lastMonth" ${state.datePreset === 'lastMonth' ? 'selected' : ''}>Tháng trước</option>
+                  <option value="thisQuarter" ${state.datePreset === 'thisQuarter' ? 'selected' : ''}>Quý này</option>
+                  <option value="thisYear" ${state.datePreset === 'thisYear' ? 'selected' : ''}>Năm nay</option>
+                  <option value="custom" ${state.datePreset === 'custom' ? 'selected' : ''}>Tùy chọn...</option>
+                </select>
+                <input type="month" id="srchMonthInput" class="filter-control-compact" style="width:130px; flex-shrink:0;" value="${esc(state.monthPicker)}" title="Chọn theo tháng">
+              </div>
+
+              <div class="ux-filter-cell" style="justify-content:flex-end;">
+                <button type="button" class="ux-btn ${state.showAdvanced ? 'is-active' : ''}" id="srchToggleAdvBtn" title="Lọc theo Số KG, Số tiền, Khoảng ngày">
+                  ${ICONS.filter} <span>KG / Tiền / Ngày</span>
+                </button>
+                <button type="button" class="btn-reset-filters" id="srchResetBtn" title="Đặt lại bộ lọc">
+                  ${ICONS.reset}
+                </button>
+              </div>
             </div>
 
-            <!-- Col 4: Date Preset & Quick Month -->
-            <div class="ux-filter-cell">
-              <select id="srchDatePreset" class="filter-control-compact" style="flex:1; min-width:118px;">
-                <option value="all" ${state.datePreset === 'all' ? 'selected' : ''}>Toàn thời gian</option>
-                <option value="thisMonth" ${state.datePreset === 'thisMonth' ? 'selected' : ''}>Tháng này</option>
-                <option value="lastMonth" ${state.datePreset === 'lastMonth' ? 'selected' : ''}>Tháng trước</option>
-                <option value="thisQuarter" ${state.datePreset === 'thisQuarter' ? 'selected' : ''}>Quý này</option>
-                <option value="thisYear" ${state.datePreset === 'thisYear' ? 'selected' : ''}>Năm nay</option>
-                <option value="custom" ${state.datePreset === 'custom' ? 'selected' : ''}>Tùy chọn...</option>
-              </select>
-              <input type="month" id="srchMonthInput" class="filter-control-compact" style="width:128px; flex-shrink:0;" value="${esc(state.monthPicker)}" title="Chọn nhanh theo tháng">
-            </div>
+            <div class="filter-secondary-row" id="srchAdvRow" style="display:${state.showAdvanced ? 'flex' : 'none'};">
+              <div class="filter-inline-group">
+                <span class="inline-label">Khoảng ngày</span>
+                <input type="date" id="srchDateFrom" class="filter-control-compact date-input" value="${esc(state.dateFrom)}">
+                <span class="range-dash">→</span>
+                <input type="date" id="srchDateTo" class="filter-control-compact date-input" value="${esc(state.dateTo)}">
+              </div>
 
-            <!-- Col 5: Advanced Toggle & Reset -->
-            <div class="ux-filter-cell" style="justify-content:flex-end;">
-              <button type="button" class="ux-btn ${state.showAdvanced ? 'is-active' : ''}" id="srchToggleAdvBtn" style="height:36px;" title="Mở bộ lọc Số KG, Số tiền và Khoảng ngày">
-                ${ICONS.filter} <span>KG / Tiền / Ngày</span>
+              <div class="filter-inline-group">
+                <span class="inline-label">Số KG chính xác</span>
+                <input type="number" step="0.01" id="srchExactWeight" class="filter-control-compact num-input" style="width:92px;" placeholder="23566.6" value="${esc(state.exactWeight)}">
+                <span class="inline-label">hoặc</span>
+                <input type="number" step="0.01" id="srchMinWeight" class="filter-control-compact num-input" placeholder="Từ kg" value="${esc(state.minWeight)}">
+                <span class="range-dash">-</span>
+                <input type="number" step="0.01" id="srchMaxWeight" class="filter-control-compact num-input" placeholder="Đến kg" value="${esc(state.maxWeight)}">
+              </div>
+
+              <div class="filter-inline-group">
+                <span class="inline-label">Số tiền chính xác</span>
+                <input type="number" step="0.01" id="srchExactAmount" class="filter-control-compact num-input" style="width:96px;" placeholder="52413.9" value="${esc(state.exactAmount)}">
+                <span class="inline-label">hoặc</span>
+                <input type="number" step="0.01" id="srchMinAmount" class="filter-control-compact num-input" placeholder="Từ" value="${esc(state.minAmount)}">
+                <span class="range-dash">-</span>
+                <input type="number" step="0.01" id="srchMaxAmount" class="filter-control-compact num-input" placeholder="Đến" value="${esc(state.maxAmount)}">
+              </div>
+            </div>
+          </div>
+
+          <!-- Underline Tabs -->
+          <div class="reports-tabs-bar">
+            <div class="reports-tabs">
+              <button type="button" class="report-tab-btn ${state.activeTab === 'shipments' ? 'active' : ''}" data-srch-tab="shipments">
+                <span>Chứng Từ &amp; Lô Hàng</span>
+                <span class="report-tab-count" id="srchCountShipments">(0)</span>
               </button>
-              <button type="button" class="btn-reset-filters" id="srchResetBtn" title="Đặt lại bộ lọc">
-                ${ICONS.reset}
+              <button type="button" class="report-tab-btn ${state.activeTab === 'products' ? 'active' : ''}" data-srch-tab="products">
+                <span>Mặt Hàng &amp; Lịch Sử</span>
+                <span class="report-tab-count" id="srchCountProducts">(0)</span>
+              </button>
+              <button type="button" class="report-tab-btn ${state.activeTab === 'partners' ? 'active' : ''}" data-srch-tab="partners">
+                <span>Theo NCC / Khách Hàng</span>
+                <span class="report-tab-count" id="srchCountPartners">(0)</span>
               </button>
             </div>
+            <div class="reports-tab-meta" id="srchMetaText"></div>
           </div>
 
-          <!-- Row 2: Exact & Range KG / Money / Date Range -->
-          <div class="filter-secondary-row" id="srchAdvRow" style="display:${state.showAdvanced ? 'flex' : 'none'};">
-            <div class="filter-inline-group">
-              <span class="inline-label">Khoảng ngày:</span>
-              <input type="date" id="srchDateFrom" class="filter-control-compact date-input" value="${esc(state.dateFrom)}">
-              <span class="range-dash">→</span>
-              <input type="date" id="srchDateTo" class="filter-control-compact date-input" value="${esc(state.dateTo)}">
-            </div>
-
-            <div class="filter-inline-group">
-              <span class="inline-label">Số KG chính xác:</span>
-              <input type="number" step="0.01" id="srchExactWeight" class="filter-control-compact num-input" style="width:94px;" placeholder="23566.6" value="${esc(state.exactWeight)}">
-              <span class="inline-label">hoặc từ</span>
-              <input type="number" step="0.01" id="srchMinWeight" class="filter-control-compact num-input" placeholder="Min kg" value="${esc(state.minWeight)}">
-              <span class="range-dash">-</span>
-              <input type="number" step="0.01" id="srchMaxWeight" class="filter-control-compact num-input" placeholder="Max kg" value="${esc(state.maxWeight)}">
-            </div>
-
-            <div class="filter-inline-group">
-              <span class="inline-label">Số tiền chính xác:</span>
-              <input type="number" step="0.01" id="srchExactAmount" class="filter-control-compact num-input" style="width:98px;" placeholder="52413.9" value="${esc(state.exactAmount)}">
-              <span class="inline-label">hoặc từ</span>
-              <input type="number" step="0.01" id="srchMinAmount" class="filter-control-compact num-input" placeholder="Min" value="${esc(state.minAmount)}">
-              <span class="range-dash">-</span>
-              <input type="number" step="0.01" id="srchMaxAmount" class="filter-control-compact num-input" placeholder="Max" value="${esc(state.maxAmount)}">
-            </div>
+          <!-- Attached DataTable -->
+          <div class="reports-table-card">
+            <div class="table-responsive" id="srchResultsContainer"></div>
           </div>
-        </div>
-
-        <!-- 3. KPI Summary Grid -->
-        <div class="reports-kpi-grid ux-anim" id="srchKpiGrid" style="--stagger:2;"></div>
-
-        <!-- 4. Result View Tabs -->
-        <div class="reports-tabs-bar ux-anim" style="--stagger:3;">
-          <div class="reports-tabs">
-            <button type="button" class="report-tab-btn ${state.activeTab === 'shipments' ? 'active' : ''}" data-srch-tab="shipments">
-              <span>Chứng Từ &amp; Lô Hàng Khớp</span>
-              <span class="report-tab-count" id="srchCountShipments">0</span>
-            </button>
-            <button type="button" class="report-tab-btn ${state.activeTab === 'products' ? 'active' : ''}" data-srch-tab="products">
-              <span>Lịch Sử &amp; Tổng Hợp Mặt Hàng</span>
-              <span class="report-tab-count" id="srchCountProducts">0</span>
-            </button>
-            <button type="button" class="report-tab-btn ${state.activeTab === 'partners' ? 'active' : ''}" data-srch-tab="partners">
-              <span>Tổng Hợp Theo NCC / Khách Hàng</span>
-              <span class="report-tab-count" id="srchCountPartners">0</span>
-            </button>
-          </div>
-          <div class="reports-tab-meta" id="srchMetaText"></div>
-        </div>
-
-        <!-- 5. Results Table Card -->
-        <div class="reports-table-card ux-anim" style="--stagger:4;">
-          <div class="table-responsive" id="srchResultsContainer"></div>
         </div>
       </div>
     `;
@@ -759,10 +751,10 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     });
     const partnerGroups = Array.from(partnerGroupMap.values()).sort((a, b) => (b.impUsd + b.expUsd) - (a.impUsd + a.expUsd));
 
-    document.getElementById('srchCountShipments').textContent = matchedShipments.length;
-    document.getElementById('srchCountProducts').textContent = prodGroups.length;
-    document.getElementById('srchCountPartners').textContent = partnerGroups.length;
-    document.getElementById('srchMetaText').innerHTML = `Khớp <strong>${matchedShipments.length}</strong> lô hàng · <strong>${prodGroups.length}</strong> mặt hàng · <strong>${partnerGroups.length}</strong> đối tác`;
+    document.getElementById('srchCountShipments').textContent = `(${matchedShipments.length})`;
+    document.getElementById('srchCountProducts').textContent = `(${prodGroups.length})`;
+    document.getElementById('srchCountPartners').textContent = `(${partnerGroups.length})`;
+    document.getElementById('srchMetaText').textContent = `${matchedShipments.length} lô hàng · ${prodGroups.length} mặt hàng · ${partnerGroups.length} đối tác`;
 
     const resEl = document.getElementById('srchResultsContainer');
     if (!resEl) return;
@@ -832,9 +824,9 @@ export async function renderSearchCenter(container, initialType = 'all', initial
               <th style="width:42px; text-align:center;">STT</th>
               <th>Mã SKU</th>
               <th>Tên Mặt Hàng</th>
-              <th class="align-center">Lô Nhập</th>
+              <th class="align-right">Lô Nhập</th>
               <th class="align-right">SL Nhập (KG)</th>
-              <th class="align-center">Lô Xuất</th>
+              <th class="align-right">Lô Xuất</th>
               <th class="align-right">SL Xuất (KG)</th>
               <th class="align-right">Giá Trị Nhập</th>
               <th class="align-right">Giá Trị Xuất</th>
@@ -846,27 +838,23 @@ export async function renderSearchCenter(container, initialType = 'all', initial
               return `
                 <tr class="group-parent-row srch-prod-row" data-key="${esc(g.key)}">
                   <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">${ICONS.arrowRight}</span></td>
-                  <td style="text-align:center; color:#94a3b8;">${idx + 1}</td>
-                  <td><span class="badge-code" style="color:#0266b3; background:#eff6ff;">${esc(g.sku)}</span></td>
-                  <td><strong>${esc(g.productName)}</strong></td>
-                  <td class="align-center"><span class="badge-code">${g.impShipments.size} lô</span></td>
-                  <td class="align-right num-val qty">${g.impQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg</td>
-                  <td class="align-center"><span class="badge-code">${g.expShipments.size} lô</span></td>
-                  <td class="align-right num-val qty">${g.expQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg</td>
+                  <td style="text-align:center; color:var(--cds-text-muted);">${idx + 1}</td>
+                  <td><span class="badge-code">${esc(g.sku)}</span></td>
+                  <td><strong style="font-weight:600;">${esc(g.productName)}</strong></td>
+                  <td class="align-right num-val ${g.impShipments.size === 0 ? 'num-muted' : ''}">${g.impShipments.size}</td>
+                  <td class="align-right num-val qty ${g.impQty === 0 ? 'num-muted' : ''}">${g.impQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                  <td class="align-right num-val ${g.expShipments.size === 0 ? 'num-muted' : ''}">${g.expShipments.size}</td>
+                  <td class="align-right num-val qty ${g.expQty === 0 ? 'num-muted' : ''}">${g.expQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
                   <td class="align-right num-val money-usd">
-                    ${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '—' : '')}
+                    ${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '<span class="num-muted">—</span>' : '')}
                   </td>
                   <td class="align-right num-val money-usd">
-                    ${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '—' : '')}
+                    ${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '<span class="num-muted">—</span>' : '')}
                   </td>
                 </tr>
                 <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
                   <td colspan="10">
                     <div class="ux-nested-wrap">
-                      <div class="ux-nested-title">
-                        <span>Lịch sử nhập/xuất mặt hàng <strong style="color:var(--ux-blue);">${esc(g.sku)}</strong> — bấm vào dòng để mở chi tiết lô hàng</span>
-                        <span style="color:var(--ux-muted); font-weight:500;">${g.lines.length} lần giao dịch</span>
-                      </div>
                       <table class="nested-table">
                         <thead>
                           <tr>
@@ -919,8 +907,8 @@ export async function renderSearchCenter(container, initialType = 'all', initial
               <th style="width:40px;"></th>
               <th style="width:42px; text-align:center;">STT</th>
               <th>Nhà Cung Cấp / Khách Hàng</th>
-              <th class="align-center">Số Lô Nhập</th>
-              <th class="align-center">Số Lô Xuất</th>
+              <th class="align-right">Lô Nhập</th>
+              <th class="align-right">Lô Xuất</th>
               <th class="align-right">Tổng SL (KG)</th>
               <th>Các Mặt Hàng Đã Giao Dịch</th>
               <th class="align-right">Tổng Giá Trị Nhập</th>
@@ -936,22 +924,18 @@ export async function renderSearchCenter(container, initialType = 'all', initial
               return `
                 <tr class="group-parent-row srch-partner-row" data-key="${esc(g.key)}">
                   <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">${ICONS.arrowRight}</span></td>
-                  <td style="text-align:center; color:#94a3b8;">${idx + 1}</td>
-                  <td><strong style="color:#0266b3;">${esc(g.partnerName)}</strong></td>
-                  <td class="align-center"><span class="badge-code">${g.impShipments.length} lô</span></td>
-                  <td class="align-center"><span class="badge-code">${g.expShipments.length} lô</span></td>
-                  <td class="align-right num-val qty">${g.totalQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg</td>
+                  <td style="text-align:center; color:var(--cds-text-muted);">${idx + 1}</td>
+                  <td><strong style="font-weight:600; color:var(--cds-text-primary);">${esc(g.partnerName)}</strong></td>
+                  <td class="align-right num-val ${g.impShipments.length === 0 ? 'num-muted' : ''}">${g.impShipments.length}</td>
+                  <td class="align-right num-val ${g.expShipments.length === 0 ? 'num-muted' : ''}">${g.expShipments.length}</td>
+                  <td class="align-right num-val qty">${g.totalQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
                   <td style="max-width:300px;">${prodBadges || '---'}</td>
-                  <td class="align-right num-val money-usd">${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '—' : '')}</td>
-                  <td class="align-right num-val money-usd">${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '—' : '')}</td>
+                  <td class="align-right num-val money-usd">${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '<span class="num-muted">—</span>' : '')}</td>
+                  <td class="align-right num-val money-usd">${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '<span class="num-muted">—</span>' : '')}</td>
                 </tr>
                 <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
                   <td colspan="9">
                     <div class="ux-nested-wrap">
-                      <div class="ux-nested-title">
-                        <span>Lịch sử từng lô hàng của <strong style="color:var(--ux-blue);">${esc(g.partnerName)}</strong></span>
-                        <span style="color:var(--ux-muted); font-weight:500;">${g.allShipments.length} lô hàng</span>
-                      </div>
                       <table class="nested-table">
                         <thead>
                           <tr>
