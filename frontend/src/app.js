@@ -5,6 +5,7 @@ import { api, toast, openModal, closeModal, showConfirm } from './core/api.js';
 import { renderDashboard } from './features/dashboard/dashboard.js';
 import { renderProducts } from './features/products/products.js';
 import { renderPurchasePrices, renderSalePrices } from './features/products/pricing.js';
+import { renderPricingSummary } from './features/products/pricingSummary.js';
 
 import { renderProductHistory } from './features/products/productHistory.js';
 import { renderHsCodes } from './features/products/hsCodes.js';
@@ -32,6 +33,7 @@ const ROUTE_TITLES = {
   'products': 'Danh Mục Sản Phẩm Sợi',
   'purchase-prices': 'Bảng Giá Mua Vào Sợi Nguyên Liệu',
   'sale-prices': 'Bảng Giá Bán Ra & Ánh Xạ Xuất Khẩu',
+  'pricing-summary': 'Tổng Hợp Giá Mua Vào & Bán Ra (NCC / KH)',
   'product-history': 'Lịch Sử Nhập / Xuất Hàng Hóa',
   'hs-codes': 'Biểu Thuế & HS Code',
   'shipments-import': 'Lô Hàng Nhập Khẩu Sợi',
@@ -59,6 +61,7 @@ const ROUTE_TITLES = {
   'cost-allocation': 'Phân Bổ Giá Vốn (Landed Cost)',
   'reports-import': 'Báo Cáo Nhập Khẩu',
   'reports-export': 'Báo Cáo Xuất Khẩu',
+  'reports-summary': 'Tổng Hợp Lô Nhập/Xuất & Giá Trị Theo Đối Tác',
   'excel': 'Xuất / Nhập File Excel (SheetJS)',
   'system-notifications': 'Thông Báo Tự Động',
   'users': 'Người Dùng & Phân Quyền',
@@ -467,6 +470,10 @@ export function navigateTo(tab, updateHistory = true, param = null) {
       renderSalePrices(mainContent);
       break;
 
+    case 'pricing-summary':
+      renderPricingSummary(mainContent);
+      break;
+
     case 'shipments':
       renderShipments(mainContent, 'All');
       break;
@@ -532,6 +539,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
 
     case 'reports-import':
     case 'reports-export':
+    case 'reports-summary':
       renderReports(mainContent, tab);
       break;
 
