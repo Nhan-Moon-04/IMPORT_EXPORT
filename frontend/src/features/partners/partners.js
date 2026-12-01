@@ -260,71 +260,19 @@ async function renderPartnersList(container, typeFilter) {
   });
 
   container.innerHTML = `
-    <div class="amis-list-page">
-      <!-- ── Sub-Navigation & KPI Summary Bar ── -->
-      <div class="pt-subnav-bar">
-        <div class="pt-seg-group">
-          <button type="button" class="pt-seg-btn ${isCustomer ? 'active' : ''}" onclick="window.appNavigateTo('partners-customers')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-            <span>Khách hàng (Xuất khẩu / Nội địa)</span>
-            <span class="pt-seg-count">${customersCache.length}</span>
-          </button>
-          <button type="button" class="pt-seg-btn ${!isCustomer ? 'active' : ''}" onclick="window.appNavigateTo('partners-suppliers')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-            </svg>
-            <span>Nhà cung cấp (Nhập khẩu / Nội địa)</span>
-            <span class="pt-seg-count">${suppliersCache.length}</span>
-          </button>
-          <button type="button" class="pt-seg-btn" onclick="window.appNavigateTo('forwarders')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"></path>
-              <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"></path>
-              <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"></path>
-            </svg>
-            <span>Hãng tàu & Forwarder</span>
-            <span class="pt-seg-count">${forwardersList.length}</span>
-          </button>
-        </div>
-
-        <div class="pt-kpi-pills">
-          <div class="pt-kpi-pill kpi-blue" title="Tổng số ${entityLabel} trong danh bạ">
-            <span>Tổng ${entityLabel}:</span>
-            <strong>${totalCount}</strong>
-          </div>
-          <div class="pt-kpi-pill" title="Đối tác nước ngoài (Quốc tế)">
-            <span>🌐 Quốc tế:</span>
-            <strong>${intlCount}</strong>
-          </div>
-          <div class="pt-kpi-pill" title="Đối tác trong nước (Việt Nam)">
-            <span>🇻🇳 Nội địa:</span>
-            <strong>${domesticCount}</strong>
-          </div>
-          <div class="pt-kpi-pill kpi-green" title="Số ${entityLabel} đã phát sinh hồ sơ lô hàng">
-            <span>Đang giao dịch:</span>
-            <strong>${activeTradingCount}</strong>
-          </div>
-        </div>
-      </div>
-
-      <!-- ── MISA AMIS Action Toolbar ── -->
-      <div class="amis-toolbar-wrap">
-        <div class="amis-toolbar-left">
-          <button type="button" id="btnPartnerAdd" class="amis-btn amis-btn-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+    <div class="ptx-page">
+      <!-- Action Toolbar -->
+      <div class="ptx-toolbar">
+        <div class="ptx-toolbar-left">
+          <button type="button" id="btnPartnerAdd" class="ptx-btn ptx-btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <line x1="12" y1="5" x2="12" y2="19"></line>
               <line x1="5" y1="12" x2="19" y2="12"></line>
             </svg>
-            <span>Thêm ${entityLabel}</span>
+            <span>Thêm mới</span>
           </button>
 
-          <button type="button" id="btnPartnerView" class="amis-btn amis-btn-ghost" disabled title="Xem hồ sơ chi tiết & lịch sử lô hàng (chọn 1 dòng)">
+          <button type="button" id="btnPartnerView" class="ptx-btn ptx-btn-ghost" disabled title="Xem hồ sơ chi tiết &amp; lịch sử lô hàng">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
               <circle cx="12" cy="12" r="3"></circle>
@@ -332,7 +280,7 @@ async function renderPartnersList(container, typeFilter) {
             <span>Xem hồ sơ</span>
           </button>
 
-          <button type="button" id="btnPartnerEdit" class="amis-btn amis-btn-ghost" disabled title="Chỉnh sửa thông tin đối tác (chọn 1 dòng)">
+          <button type="button" id="btnPartnerEdit" class="ptx-btn ptx-btn-ghost" disabled title="Chỉnh sửa thông tin đối tác">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -340,7 +288,7 @@ async function renderPartnersList(container, typeFilter) {
             <span>Sửa</span>
           </button>
 
-          <button type="button" id="btnPartnerDelete" class="amis-btn amis-btn-danger-ghost" disabled title="Xóa đối tác đã chọn">
+          <button type="button" id="btnPartnerDelete" class="ptx-btn ptx-btn-danger" disabled title="Xóa đối tác đã chọn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -348,9 +296,9 @@ async function renderPartnersList(container, typeFilter) {
             <span id="btnPartnerDeleteLabel">Xóa</span>
           </button>
 
-          <div class="amis-toolbar-sep"></div>
+          <div class="ptx-divider"></div>
 
-          <button type="button" id="btnPartnerExport" class="amis-btn amis-btn-ghost" title="Xuất danh sách ${entityLabel} ra file Excel (.xlsx)">
+          <button type="button" id="btnPartnerExport" class="ptx-btn ptx-btn-ghost" title="Xuất danh sách ${entityLabel} ra file Excel (.xlsx)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
@@ -359,77 +307,72 @@ async function renderPartnersList(container, typeFilter) {
             <span>Xuất Excel</span>
           </button>
 
-          <button type="button" id="btnPartnerRefresh" class="amis-btn amis-btn-ghost" title="Tải lại dữ liệu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-            </svg>
-            <span>Nạp</span>
-          </button>
-
           <div id="partnerSelectionChipWrap"></div>
         </div>
 
-        <!-- ── Toolbar Right: Search, Filters & Column Picker ── -->
-        <div class="amis-toolbar-right">
-          <div class="amis-search-box" style="width: 245px;">
-            <svg class="amis-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <div class="ptx-toolbar-right">
+          <div class="ptx-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
             <input
               type="text"
               id="partnerSearchInput"
-              class="amis-search-input"
               placeholder="Tìm mã, tên công ty, MST, liên hệ..."
               value="${escapeHtml(ptSearchQuery)}"
             />
           </div>
 
-          <select id="partnerCountryFilter" class="pt-filter-select" title="Lọc theo khu vực / quốc gia">
+          <select id="partnerCountryFilter" class="ptx-select" title="Lọc theo khu vực / quốc gia">
             <option value="ALL" ${ptCountryFilter === 'ALL' ? 'selected' : ''}>Tất cả quốc gia</option>
-            <option value="INTL" ${ptCountryFilter === 'INTL' ? 'selected' : ''}>🌐 Đối tác Quốc tế (${intlCount})</option>
-            <option value="VN" ${ptCountryFilter === 'VN' ? 'selected' : ''}>🇻🇳 Đối tác Nội địa (${domesticCount})</option>
+            <option value="INTL" ${ptCountryFilter === 'INTL' ? 'selected' : ''}>Quốc tế (${intlCount})</option>
+            <option value="VN" ${ptCountryFilter === 'VN' ? 'selected' : ''}>Nội địa (${domesticCount})</option>
             ${uniqueCountries.map(c => `<option value="${escapeHtml(c)}" ${ptCountryFilter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
           </select>
 
-          <select id="partnerIncotermFilter" class="pt-filter-select" title="Lọc theo điều kiện Incoterms">
+          <select id="partnerIncotermFilter" class="ptx-select" style="min-width:120px;" title="Lọc theo Incoterms">
             <option value="ALL" ${ptIncotermFilter === 'ALL' ? 'selected' : ''}>Mọi Incoterm</option>
             ${['FOB', 'CIF', 'CFR', 'EXW', 'FCA', 'DAP', 'DDP'].map(ic => `<option value="${ic}" ${ptIncotermFilter === ic ? 'selected' : ''}>${ic}</option>`).join('')}
           </select>
 
           <!-- Column Picker -->
           <div class="amis-col-picker-wrap">
-            <button type="button" id="btnPartnerColPicker" class="amis-btn amis-btn-ghost amis-btn-icon" title="Tuỳ chỉnh cột hiển thị">
+            <button type="button" id="btnPartnerColPicker" class="ptx-btn ptx-btn-ghost" title="Tuỳ chỉnh cột hiển thị">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
               </svg>
               <span>Cột</span>
             </button>
             <div id="partnerColDropdown" class="amis-col-dropdown" style="display:none;">
-              <div class="amis-col-dropdown-header">
-                <span>Tuỳ chỉnh cột hiển thị</span>
-                <button type="button" id="btnPartnerResetCols" class="amis-link-btn">Mặc định</button>
+              <div class="col-dropdown-header" style="display:flex; align-items:center; justify-content:space-between;">
+                <span>Tuỳ chỉnh cột</span>
+                <button type="button" id="btnPartnerResetCols" style="border:none; background:none; color:#0266b3; font-size:11.5px; font-weight:600; cursor:pointer; text-transform:none;">Mặc định</button>
               </div>
-              <div id="partnerColList" class="amis-col-dropdown-list"></div>
+              <div id="partnerColList" class="col-dropdown-list"></div>
             </div>
           </div>
+
+          <button type="button" id="btnPartnerRefresh" class="ptx-btn ptx-btn-ghost ptx-btn-icon" title="Nạp lại dữ liệu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
         </div>
       </div>
 
-      <!-- ── Table Area ── -->
-      <div class="amis-table-container">
-        <div class="amis-table-scroll">
-          <table class="amis-data-table" id="partnerMainTable">
-            <thead id="partnerTableHead"></thead>
-            <tbody id="partnerTableBody"></tbody>
-          </table>
-        </div>
-
-        <!-- ── Footer / Pagination ── -->
-        <div class="amis-table-footer" id="partnerTableFooter"></div>
+      <!-- Table Area -->
+      <div class="ptx-table-wrap">
+        <table class="ptx-table" id="partnerMainTable">
+          <thead id="partnerTableHead"></thead>
+          <tbody id="partnerTableBody"></tbody>
+        </table>
       </div>
+
+      <!-- Footer / Pagination -->
+      <div class="ptx-footer" id="partnerTableFooter"></div>
     </div>
   `;
 
@@ -510,7 +453,7 @@ async function renderPartnersList(container, typeFilter) {
     const listEl = document.getElementById('partnerColList');
     if (!listEl) return;
     listEl.innerHTML = partnerColumns.map(col => `
-      <label class="amis-col-item ${col.required ? 'disabled' : ''}">
+      <label class="col-check-row" style="${col.required ? 'opacity:0.6; cursor:not-allowed;' : ''}">
         <input
           type="checkbox"
           data-col-key="${col.key}"
@@ -552,26 +495,26 @@ async function renderPartnersList(container, typeFilter) {
 
       thead.innerHTML = `
         <tr>
-          <th class="amis-th-check">
+          <th class="ptx-col-check">
             <input type="checkbox" id="checkAllPartners" title="Chọn / Bỏ chọn trang này" ${allOnPageSelected ? 'checked' : ''} />
           </th>
           ${visibleCols.map(col => {
             const isSorted = ptSortField === col.key;
             const sortIcon = col.sortable
-              ? `<span class="amis-sort-icon ${isSorted ? 'active' : ''}">${isSorted ? (ptSortAsc ? '↑' : '↓') : '↕'}</span>`
+              ? `<span class="ptx-sort-icon ${isSorted ? 'active' : ''}">${isSorted ? (ptSortAsc ? '↑' : '↓') : '↕'}</span>`
               : '';
             const alignStyle = col.align ? `text-align:${col.align};` : '';
             return `
               <th
                 style="min-width:${col.width || '120px'}; ${alignStyle}"
-                class="${col.sortable ? 'amis-th-sortable' : ''}"
+                class="${col.sortable ? 'ptx-th-sortable' : ''}"
                 data-sort="${col.sortable ? col.key : ''}"
               >
                 ${col.label} ${sortIcon}
               </th>
             `;
           }).join('')}
-          <th class="amis-th-actions" style="width: 120px;">Thao tác</th>
+          <th class="ptx-col-actions">Thao tác</th>
         </tr>
       `;
 
@@ -588,7 +531,7 @@ async function renderPartnersList(container, typeFilter) {
         });
       }
 
-      thead.querySelectorAll('.amis-th-sortable').forEach(th => {
+      thead.querySelectorAll('.ptx-th-sortable').forEach(th => {
         th.addEventListener('click', () => {
           const field = th.getAttribute('data-sort');
           if (!field) return;
@@ -611,14 +554,9 @@ async function renderPartnersList(container, typeFilter) {
           <tr>
             <td colspan="${visibleCols.length + 2}" class="amis-table-empty">
               <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="9" cy="7" r="4"></circle>
-                  <line x1="17" y1="11" x2="23" y2="11"></line>
-                </svg>
-                <span>Không tìm thấy dữ liệu ${entityLabel} phù hợp với bộ lọc hiện tại.</span>
-                <button type="button" class="amis-btn amis-btn-primary" style="margin-top:4px;" onclick="window.openPartnerModal(null, '${typeFilter}')">
-                  + Thêm ${entityLabel} đầu tiên
+                <span>Không tìm thấy dữ liệu ${entityLabel.toLowerCase()} phù hợp với bộ lọc hiện tại.</span>
+                <button type="button" class="ptx-btn ptx-btn-primary" style="margin-top:4px;" onclick="window.openPartnerModal(null, '${typeFilter}')">
+                  + Thêm ${entityLabel.toLowerCase()}
                 </button>
               </div>
             </td>
@@ -635,116 +573,102 @@ async function renderPartnersList(container, typeFilter) {
             switch (col.key) {
               case 'code':
                 return `
-                  <td class="amis-td-sku">
-                    <span class="amis-sku-badge" style="cursor:pointer;" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')" title="Nhấn để xem hồ sơ chi tiết & lịch sử lô hàng">
+                  <td>
+                    <span class="ptx-code-link" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')" title="Xem hồ sơ chi tiết">
                       ${escapeHtml(p.code)}
                     </span>
                   </td>
                 `;
               case 'name':
                 return `
-                  <td class="amis-td-name">
-                    <div class="amis-name-text" style="font-weight:600; color:var(--text-main); cursor:pointer;" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')">
+                  <td>
+                    <div class="ptx-name-main" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')">
                       ${escapeHtml(p.name)}
                     </div>
-                    ${p.address ? `<div style="font-size:11.5px; color:var(--text-muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:280px;" title="${escapeHtml(p.address)}">📍 ${escapeHtml(p.address)}</div>` : ''}
+                    ${p.address ? `<div class="ptx-subline" title="${escapeHtml(p.address)}">${escapeHtml(p.address)}</div>` : ''}
                   </td>
                 `;
-              case 'country': {
-                const isVn = isVietnamCountry(p.country);
+              case 'country':
+                return `<td><span class="ptx-country-text">${escapeHtml(p.country || '—')}</span></td>`;
+              case 'taxCode':
+                return `<td>${p.taxCode ? `<span class="ptx-mono-muted">${escapeHtml(p.taxCode)}</span>` : '<span style="color:#94a3b8;">—</span>'}</td>`;
+              case 'contactPerson': {
+                const contactMeta = [p.phone, p.email].filter(Boolean).join(' · ');
                 return `
                   <td>
-                    <span class="pt-country-tag ${isVn ? 'is-vn' : 'is-intl'}">
-                      <span>${isVn ? '🇻🇳' : '🌐'}</span>
-                      <span>${escapeHtml(p.country || '---')}</span>
-                    </span>
+                    <div style="font-weight:500; color:#0f172a;">
+                      ${p.contactPerson ? escapeHtml(p.contactPerson) : '<span style="color:#94a3b8; font-weight:400;">Chưa cập nhật</span>'}
+                    </div>
+                    ${contactMeta ? `<div class="ptx-subline" title="${escapeHtml(contactMeta)}">${escapeHtml(contactMeta)}</div>` : ''}
                   </td>
                 `;
               }
-              case 'taxCode':
-                return `
-                  <td>
-                    ${p.taxCode ? `<code class="amis-code">${escapeHtml(p.taxCode)}</code>` : '<span class="amis-td-muted">---</span>'}
-                  </td>
-                `;
-              case 'contactPerson':
-                return `
-                  <td>
-                    <div class="pt-contact-box">
-                      <span class="pt-contact-name">
-                        ${p.contactPerson ? escapeHtml(p.contactPerson) : '<span class="amis-td-muted">Chưa cập nhật LH</span>'}
-                      </span>
-                      <div class="pt-contact-sub">
-                        ${p.phone ? `<span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>${escapeHtml(p.phone)}</span>` : ''}
-                        ${p.email ? `<span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>${escapeHtml(p.email)}</span>` : ''}
-                      </div>
-                    </div>
-                  </td>
-                `;
               case 'incoterm':
                 return `
                   <td style="text-align:center;">
-                    ${p.defaultIncoterm ? `<span class="pt-incoterm-tag">${escapeHtml(p.defaultIncoterm)}</span>` : '<span class="amis-td-muted">---</span>'}
+                    ${p.defaultIncoterm ? `<span class="ptx-incoterm-code">${escapeHtml(p.defaultIncoterm)}</span>` : '<span style="color:#94a3b8;">—</span>'}
                   </td>
                 `;
-              case 'paymentTerms':
+              case 'paymentTerms': {
+                const payMeta = [parsedNotes.currency, parsedNotes.defaultPort].filter(Boolean).join(' · ');
                 return `
                   <td>
-                    <div style="font-size:12.5px; font-weight:500; color:var(--text-main);">${escapeHtml(p.paymentTerms || '---')}</div>
-                    ${parsedNotes.currency ? `<div style="font-size:11px; color:var(--text-muted);">Tiền tệ: <strong>${escapeHtml(parsedNotes.currency)}</strong>${parsedNotes.defaultPort ? ` · ${escapeHtml(parsedNotes.defaultPort)}` : ''}</div>` : ''}
+                    <div style="font-size:12.5px; color:#1e293b;">${escapeHtml(p.paymentTerms || '—')}</div>
+                    ${payMeta ? `<div class="ptx-subline">${escapeHtml(payMeta)}</div>` : ''}
                   </td>
                 `;
+              }
               case 'shipments':
                 return `
                   <td style="text-align:center;">
                     ${shipCount > 0
-                      ? `<button type="button" class="pt-shipment-count-btn" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')" title="Xem danh sách ${shipCount} lô hàng của đối tác này">
-                          📦 ${shipCount} lô hàng
+                      ? `<button type="button" class="ptx-ship-link" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')" title="Xem ${shipCount} lô hàng">
+                          ${shipCount} lô
                         </button>`
-                      : '<span class="pt-shipment-none">Chưa phát sinh</span>'}
+                      : '<span style="color:#94a3b8;">—</span>'}
                   </td>
                 `;
               case 'address':
-                return `<td class="amis-td-notes" title="${escapeHtml(p.address || '')}">${escapeHtml(p.address || '---')}</td>`;
+                return `<td><div class="ptx-subline" style="font-size:12.5px; color:#475569;" title="${escapeHtml(p.address || '')}">${escapeHtml(p.address || '—')}</div></td>`;
               case 'notes':
                 return `
-                  <td class="amis-td-notes" title="${escapeHtml(p.notes || '')}">
-                    ${parsedNotes.bankInfo ? `<div style="font-size:11.5px; color:#0266b3; font-weight:500;">🏦 ${escapeHtml(parsedNotes.bankInfo)}</div>` : ''}
-                    <div>${escapeHtml(parsedNotes.cleanNotes || (!parsedNotes.bankInfo ? '---' : ''))}</div>
+                  <td>
+                    ${parsedNotes.bankInfo ? `<div class="ptx-subline" style="color:#0266b3; font-weight:500;" title="${escapeHtml(parsedNotes.bankInfo)}">${escapeHtml(parsedNotes.bankInfo)}</div>` : ''}
+                    <div class="ptx-subline" style="font-size:12px;" title="${escapeHtml(parsedNotes.cleanNotes || '')}">${escapeHtml(parsedNotes.cleanNotes || (!parsedNotes.bankInfo ? '—' : ''))}</div>
                   </td>
                 `;
               default:
-                return '<td>---</td>';
+                return '<td>—</td>';
             }
           }).join('');
 
           return `
             <tr data-id="${p.id}" class="${isChecked ? 'amis-row-selected' : ''}">
-              <td class="amis-td-check" onclick="event.stopPropagation()">
+              <td class="ptx-col-check" onclick="event.stopPropagation()">
                 <input type="checkbox" class="partner-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} />
               </td>
               ${cellsHtml}
-              <td class="amis-td-actions" onclick="event.stopPropagation()">
-                <div class="amis-row-actions" style="opacity:1;">
-                  <button type="button" class="amis-icon-btn" title="Xem hồ sơ & Lịch sử lô hàng" onclick="window.openPartnerDetailModal('${p.id}', '${typeFilter}')">
+              <td class="ptx-col-actions" onclick="event.stopPropagation()">
+                <div class="ptx-row-actions">
+                  <button type="button" class="ptx-action-btn" title="Xem hồ sơ &amp; Lịch sử lô hàng" onclick="window.openPartnerDetailModal('${p.id}', '${typeFilter}')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                       <circle cx="12" cy="12" r="3"></circle>
                     </svg>
                   </button>
-                  <button type="button" class="amis-icon-btn" title="Chỉnh sửa ${entityLabel}" onclick="window.openPartnerModal('${p.id}', '${typeFilter}')">
+                  <button type="button" class="ptx-action-btn" title="Chỉnh sửa ${entityLabel}" onclick="window.openPartnerModal('${p.id}', '${typeFilter}')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
                   </button>
-                  <button type="button" class="amis-icon-btn" title="Nhân bản đối tác này" onclick="window.duplicatePartnerRecord('${p.id}', '${typeFilter}')">
+                  <button type="button" class="ptx-action-btn" title="Nhân bản đối tác này" onclick="window.duplicatePartnerRecord('${p.id}', '${typeFilter}')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                       <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                     </svg>
                   </button>
-                  <button type="button" class="amis-icon-btn amis-icon-btn-danger" title="Xóa ${entityLabel}" onclick="window.deletePartnerRecord('${p.id}', '${escapeHtml(p.name)}', '${typeFilter}')">
+                  <button type="button" class="ptx-action-btn ptx-action-btn-danger" title="Xóa ${entityLabel}" onclick="window.deletePartnerRecord('${p.id}', '${escapeHtml(p.name)}', '${typeFilter}')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                       <polyline points="3 6 5 6 21 6"></polyline>
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -1050,18 +974,18 @@ window.openPartnerModal = async (id = null, defaultType = 'CUSTOMER', prefillDat
           <input type="hidden" id="p_type" value="${escapeHtml(currentType)}" />
           <div class="pt-type-selector">
             <button type="button" class="pt-type-radio ${currentType === 'CUSTOMER' ? 'active' : ''}" data-ptype="CUSTOMER" ${isEdit ? 'disabled style="opacity:0.7;cursor:not-allowed;"' : ''}>
-              <span>🤝 Khách hàng (Buyer)</span>
+              <span>Khách hàng (Buyer)</span>
             </button>
             <button type="button" class="pt-type-radio ${currentType === 'SUPPLIER' ? 'active' : ''}" data-ptype="SUPPLIER" ${isEdit ? 'disabled style="opacity:0.7;cursor:not-allowed;"' : ''}>
-              <span>🏭 Nhà cung cấp (Supplier)</span>
+              <span>Nhà cung cấp (Supplier)</span>
             </button>
           </div>
         </div>
 
         <div class="pt-region-pills">
           <span style="font-size:12px; font-weight:600; color:#475569;">Khu vực:</span>
-          <button type="button" class="pt-region-btn ${!isVn ? 'active' : ''}" id="btnRegionIntl">🌐 Quốc tế</button>
-          <button type="button" class="pt-region-btn ${isVn ? 'active' : ''}" id="btnRegionVn">🇻🇳 Nội địa (VN)</button>
+          <button type="button" class="pt-region-btn ${!isVn ? 'active' : ''}" id="btnRegionIntl">Quốc tế</button>
+          <button type="button" class="pt-region-btn ${isVn ? 'active' : ''}" id="btnRegionVn">Nội địa (VN)</button>
         </div>
       </div>
 
@@ -1093,7 +1017,7 @@ window.openPartnerModal = async (id = null, defaultType = 'CUSTOMER', prefillDat
                   required
                 />
                 <button type="button" id="btnGenPartnerCode" class="pt-btn-autogen" title="Tự động sinh mã theo chuẩn">
-                  ⚡ Tự sinh
+                  Tự sinh
                 </button>
               </div>
             </div>
@@ -1601,37 +1525,37 @@ window.openPartnerDetailModal = async (id, typeFilter = 'CUSTOMER') => {
       <!-- KPI Summary Row -->
       <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
-          <div style="font-size:11.5px; color:#64748b; font-weight:500;">Phân loại & Khu vực</div>
+          <div style="font-size:11.5px; color:#64748b; font-weight:500;">Phân loại &amp; Khu vực</div>
           <div style="font-size:15px; font-weight:700; color:#0f172a; margin-top:4px;">
-            ${isCustomer ? '🤝 Khách hàng' : '🏭 Nhà cung cấp'} · ${escapeHtml(partner.country || '---')}
+            ${isCustomer ? 'Khách hàng' : 'Nhà cung cấp'} · ${escapeHtml(partner.country || '—')}
           </div>
           <div style="font-size:11.5px; color:#64748b; margin-top:2px;">MST: ${escapeHtml(partner.taxCode || 'Chưa cập nhật')}</div>
         </div>
 
-        <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:12px 14px;">
-          <div style="font-size:11.5px; color:#0369a1; font-weight:500;">Tổng số lô hàng đã giao dịch</div>
-          <div style="font-size:18px; font-weight:800; color:#0266b3; margin-top:4px;">${Math.max(linkedShipments.length, partner.shipmentCount || 0)} lô hàng</div>
-          <div style="font-size:11.5px; color:#0369a1; margin-top:2px;">Incoterm: <strong>${escapeHtml(partner.defaultIncoterm || '---')}</strong> · Tiền tệ: <strong>${escapeHtml(meta.currency)}</strong></div>
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
+          <div style="font-size:11.5px; color:#64748b; font-weight:500;">Tổng số lô hàng đã giao dịch</div>
+          <div style="font-size:18px; font-weight:700; color:#0266b3; margin-top:4px;">${Math.max(linkedShipments.length, partner.shipmentCount || 0)} lô hàng</div>
+          <div style="font-size:11.5px; color:#475569; margin-top:2px;">Incoterm: <strong>${escapeHtml(partner.defaultIncoterm || '—')}</strong> · Tiền tệ: <strong>${escapeHtml(meta.currency)}</strong></div>
         </div>
 
-        <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:12px 14px;">
-          <div style="font-size:11.5px; color:#047857; font-weight:500;">Tổng kim ngạch lũy kế (USD)</div>
-          <div style="font-size:18px; font-weight:800; color:#059669; margin-top:4px;">$${totalUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-          <div style="font-size:11.5px; color:#047857; margin-top:2px;">PTTT: ${escapeHtml(partner.paymentTerms || 'Theo hợp đồng')}</div>
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
+          <div style="font-size:11.5px; color:#64748b; font-weight:500;">Tổng kim ngạch lũy kế (USD)</div>
+          <div style="font-size:18px; font-weight:700; color:#15803d; margin-top:4px;">$${totalUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+          <div style="font-size:11.5px; color:#475569; margin-top:2px;">PTTT: ${escapeHtml(partner.paymentTerms || 'Theo hợp đồng')}</div>
         </div>
       </div>
 
       <!-- Detail Info Card -->
       <div class="pt-form-card" style="margin-bottom:0;">
         <div class="pt-card-head">
-          <div class="pt-card-title">📌 Thông tin liên hệ & Điều khoản thương mại</div>
+          <div class="pt-card-title">Thông tin liên hệ &amp; Điều khoản thương mại</div>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px 20px; font-size:12.5px;">
-          <div><span style="color:#64748b;">Người đại diện (PIC):</span> <strong style="color:#0f172a;">${escapeHtml(partner.contactPerson || '---')}</strong></div>
-          <div><span style="color:#64748b;">Điện thoại / WeChat:</span> <strong style="color:#0f172a;">${escapeHtml(partner.phone || '---')}</strong></div>
-          <div><span style="color:#64748b;">Email chứng từ:</span> <strong style="color:#0266b3;">${escapeHtml(partner.email || '---')}</strong></div>
-          <div><span style="color:#64748b;">Cảng giao/nhận (POL/POD):</span> <strong style="color:#0f172a;">${escapeHtml(meta.defaultPort || '---')}</strong></div>
-          <div style="grid-column:1 / -1;"><span style="color:#64748b;">Địa chỉ trụ sở:</span> <strong style="color:#0f172a;">${escapeHtml(partner.address || '---')}</strong></div>
+          <div><span style="color:#64748b;">Người đại diện (PIC):</span> <strong style="color:#0f172a;">${escapeHtml(partner.contactPerson || '—')}</strong></div>
+          <div><span style="color:#64748b;">Điện thoại / WeChat:</span> <strong style="color:#0f172a;">${escapeHtml(partner.phone || '—')}</strong></div>
+          <div><span style="color:#64748b;">Email chứng từ:</span> <strong style="color:#0266b3;">${escapeHtml(partner.email || '—')}</strong></div>
+          <div><span style="color:#64748b;">Cảng giao/nhận (POL/POD):</span> <strong style="color:#0f172a;">${escapeHtml(meta.defaultPort || '—')}</strong></div>
+          <div style="grid-column:1 / -1;"><span style="color:#64748b;">Địa chỉ trụ sở:</span> <strong style="color:#0f172a;">${escapeHtml(partner.address || '—')}</strong></div>
           ${meta.bankInfo ? `<div style="grid-column:1 / -1;"><span style="color:#64748b;">Ngân hàng thụ hưởng:</span> <strong style="color:#0266b3;">${escapeHtml(meta.bankInfo)}</strong></div>` : ''}
           ${meta.cleanNotes ? `<div style="grid-column:1 / -1;"><span style="color:#64748b;">Ghi chú nội bộ:</span> <span>${escapeHtml(meta.cleanNotes)}</span></div>` : ''}
         </div>
@@ -1640,8 +1564,8 @@ window.openPartnerDetailModal = async (id, typeFilter = 'CUSTOMER') => {
       <!-- Shipment History Table -->
       <div class="pt-form-card" style="margin-bottom:0; padding:0; overflow:hidden;">
         <div style="padding:10px 14px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between;">
-          <span style="font-size:13px; font-weight:700; color:#0f172a;">🚢 Lịch sử Lô hàng xuất nhập khẩu (${linkedShipments.length})</span>
-          <button type="button" class="amis-btn amis-btn-primary" style="height:28px; font-size:12px;" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-form')">
+          <span style="font-size:13px; font-weight:600; color:#0f172a;">Lịch sử lô hàng xuất nhập khẩu (${linkedShipments.length})</span>
+          <button type="button" class="ptx-btn ptx-btn-primary" style="height:28px; font-size:12px;" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-form')">
             + Tạo lô hàng mới
           </button>
         </div>
@@ -1651,7 +1575,7 @@ window.openPartnerDetailModal = async (id, typeFilter = 'CUSTOMER') => {
           </div>
         ` : `
           <div style="max-height:240px; overflow-y:auto;">
-            <table class="amis-data-table" style="min-width:100%;">
+            <table class="ptx-table" style="min-width:100%;">
               <thead>
                 <tr>
                   <th>Mã lô hàng</th>
@@ -1666,16 +1590,16 @@ window.openPartnerDetailModal = async (id, typeFilter = 'CUSTOMER') => {
                 ${linkedShipments.map(s => `
                   <tr>
                     <td>
-                      <span class="amis-sku-badge" style="cursor:pointer;" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-detail', true, '${s.id}')">
-                        ${escapeHtml(s.shipmentCode || s.code || '---')}
+                      <span class="ptx-code-link" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-detail', '${s.id}')">
+                        ${escapeHtml(s.shipmentCode || s.code || '—')}
                       </span>
                     </td>
-                    <td>${(s.type || '').toUpperCase().includes('EXPORT') ? '📤 Xuất khẩu' : '📥 Nhập khẩu'}</td>
-                    <td style="font-size:12px;">${escapeHtml(s.portOfLoading || '---')} → ${escapeHtml(s.portOfDischarge || '---')}</td>
-                    <td><span class="pt-incoterm-tag">${escapeHtml(s.deliveryTerm || s.incoterm || 'CIF')}</span></td>
-                    <td style="text-align:right; font-weight:700; color:#059669;">$${Number(s.totalValue || s.totalValueUsd || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                    <td>${(s.type || '').toUpperCase().includes('EXPORT') ? 'Xuất khẩu' : 'Nhập khẩu'}</td>
+                    <td style="font-size:12px;">${escapeHtml(s.portOfLoading || '—')} → ${escapeHtml(s.portOfDischarge || '—')}</td>
+                    <td><span class="ptx-incoterm-code">${escapeHtml(s.deliveryTerm || s.incoterm || 'CIF')}</span></td>
+                    <td style="text-align:right; font-weight:600; color:#15803d;">$${Number(s.totalValue || s.totalValueUsd || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
                     <td style="text-align:center;">
-                      <button type="button" class="amis-btn amis-btn-ghost" style="height:26px; padding:0 8px; font-size:11.5px;" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-detail', true, '${s.id}')">
+                      <button type="button" class="ptx-btn ptx-btn-ghost" style="height:26px; padding:0 8px; font-size:11.5px;" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-detail', '${s.id}')">
                         Mở chứng từ →
                       </button>
                     </td>
@@ -1691,9 +1615,9 @@ window.openPartnerDetailModal = async (id, typeFilter = 'CUSTOMER') => {
 
   const footerHtml = `
     <div style="display:flex; justify-content:space-between; width:100%;">
-      <button type="button" class="amis-btn amis-btn-ghost" onclick="window.closeGlobalModal()">Đóng</button>
-      <button type="button" class="amis-btn amis-btn-primary" onclick="window.closeGlobalModal(); window.openPartnerModal('${partner.id}', '${partner.type}')">
-        ✎ Chỉnh sửa hồ sơ đối tác
+      <button type="button" class="ptx-btn ptx-btn-ghost" onclick="window.closeGlobalModal()">Đóng</button>
+      <button type="button" class="ptx-btn ptx-btn-primary" onclick="window.closeGlobalModal(); window.openPartnerModal('${partner.id}', '${partner.type}')">
+        Chỉnh sửa hồ sơ đối tác
       </button>
     </div>
   `;
@@ -1715,52 +1639,19 @@ async function renderForwardersList(container) {
   const forwarderAgentsCount = forwardersList.filter(f => f.type !== 'SHIPPING_LINE').length;
 
   container.innerHTML = `
-    <div class="amis-list-page">
-      <!-- Sub-nav -->
-      <div class="pt-subnav-bar">
-        <div class="pt-seg-group">
-          <button type="button" class="pt-seg-btn" onclick="window.appNavigateTo('partners-customers')">
-            <span>Khách hàng (Xuất khẩu / Nội địa)</span>
-            <span class="pt-seg-count">${customersCache.length}</span>
-          </button>
-          <button type="button" class="pt-seg-btn" onclick="window.appNavigateTo('partners-suppliers')">
-            <span>Nhà cung cấp (Nhập khẩu / Nội địa)</span>
-            <span class="pt-seg-count">${suppliersCache.length}</span>
-          </button>
-          <button type="button" class="pt-seg-btn active" onclick="window.appNavigateTo('forwarders')">
-            <span>Hãng tàu & Forwarder</span>
-            <span class="pt-seg-count">${forwardersList.length}</span>
-          </button>
-        </div>
-
-        <div class="pt-kpi-pills">
-          <div class="pt-kpi-pill kpi-blue">
-            <span>Tổng đơn vị vận tải:</span>
-            <strong>${forwardersList.length}</strong>
-          </div>
-          <div class="pt-kpi-pill">
-            <span>🚢 Hãng tàu (Carrier):</span>
-            <strong>${shippingLinesCount}</strong>
-          </div>
-          <div class="pt-kpi-pill kpi-green">
-            <span>📦 Đại lý Forwarder:</span>
-            <strong>${forwarderAgentsCount}</strong>
-          </div>
-        </div>
-      </div>
-
+    <div class="ptx-page">
       <!-- Toolbar -->
-      <div class="amis-toolbar-wrap">
-        <div class="amis-toolbar-left">
-          <button type="button" id="btnFwAdd" class="amis-btn amis-btn-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <div class="ptx-toolbar">
+        <div class="ptx-toolbar-left">
+          <button type="button" id="btnFwAdd" class="ptx-btn ptx-btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <line x1="12" y1="5" x2="12" y2="19"></line>
               <line x1="5" y1="12" x2="19" y2="12"></line>
             </svg>
-            <span>Thêm Hãng tàu / Forwarder</span>
+            <span>Thêm mới</span>
           </button>
 
-          <button type="button" id="btnFwEdit" class="amis-btn amis-btn-ghost" disabled>
+          <button type="button" id="btnFwEdit" class="ptx-btn ptx-btn-ghost" disabled>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -1768,52 +1659,47 @@ async function renderForwardersList(container) {
             <span>Sửa</span>
           </button>
 
-          <button type="button" id="btnFwDelete" class="amis-btn amis-btn-danger-ghost" disabled>
+          <button type="button" id="btnFwDelete" class="ptx-btn ptx-btn-danger" disabled>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
             </svg>
             <span id="btnFwDeleteLabel">Xóa</span>
           </button>
+        </div>
 
-          <div class="amis-toolbar-sep"></div>
+        <div class="ptx-toolbar-right">
+          <div class="ptx-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="fwSearchInput" placeholder="Tìm mã, tên hãng tàu, liên hệ..." value="${escapeHtml(fwSearchQuery)}" />
+          </div>
 
-          <button type="button" id="btnFwRefresh" class="amis-btn amis-btn-ghost">
+          <select id="fwTypeFilterSelect" class="ptx-select">
+            <option value="ALL" ${fwTypeFilter === 'ALL' ? 'selected' : ''}>Tất cả loại hình</option>
+            <option value="SHIPPING_LINE" ${fwTypeFilter === 'SHIPPING_LINE' ? 'selected' : ''}>Hãng tàu (Carrier)</option>
+            <option value="FORWARDER" ${fwTypeFilter === 'FORWARDER' ? 'selected' : ''}>Đại lý Forwarder</option>
+          </select>
+
+          <button type="button" id="btnFwRefresh" class="ptx-btn ptx-btn-ghost ptx-btn-icon" title="Nạp lại">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <polyline points="23 4 23 10 17 10"></polyline>
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
             </svg>
-            <span>Nạp</span>
           </button>
-        </div>
-
-        <div class="amis-toolbar-right">
-          <div class="amis-search-box" style="width: 240px;">
-            <svg class="amis-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="text" id="fwSearchInput" class="amis-search-input" placeholder="Tìm mã, tên hãng tàu, liên hệ..." value="${escapeHtml(fwSearchQuery)}" />
-          </div>
-
-          <select id="fwTypeFilterSelect" class="pt-filter-select">
-            <option value="ALL" ${fwTypeFilter === 'ALL' ? 'selected' : ''}>Tất cả loại hình</option>
-            <option value="SHIPPING_LINE" ${fwTypeFilter === 'SHIPPING_LINE' ? 'selected' : ''}>🚢 Hãng tàu (Shipping Line)</option>
-            <option value="FORWARDER" ${fwTypeFilter === 'FORWARDER' ? 'selected' : ''}>📦 Đại lý Forwarder</option>
-          </select>
         </div>
       </div>
 
       <!-- Table -->
-      <div class="amis-table-container">
-        <div class="amis-table-scroll">
-          <table class="amis-data-table">
-            <thead id="fwTableHead"></thead>
-            <tbody id="fwTableBody"></tbody>
-          </table>
-        </div>
-        <div class="amis-table-footer" id="fwTableFooter"></div>
+      <div class="ptx-table-wrap">
+        <table class="ptx-table">
+          <thead id="fwTableHead"></thead>
+          <tbody id="fwTableBody"></tbody>
+        </table>
       </div>
+      <div class="ptx-footer" id="fwTableFooter"></div>
     </div>
   `;
 
@@ -1852,14 +1738,14 @@ async function renderForwardersList(container) {
     if (thead) {
       thead.innerHTML = `
         <tr>
-          <th class="amis-th-check"><input type="checkbox" id="checkAllFw" ${allSelected ? 'checked' : ''} /></th>
-          <th style="width:130px;">Mã đơn vị</th>
-          <th style="min-width:240px;">Tên Hãng tàu / Đại lý Forwarder</th>
-          <th style="width:170px;">Phân loại</th>
+          <th class="ptx-col-check"><input type="checkbox" id="checkAllFw" ${allSelected ? 'checked' : ''} /></th>
+          <th style="width:120px;">Mã đơn vị</th>
+          <th style="min-width:230px;">Tên Hãng tàu / Đại lý Forwarder</th>
+          <th style="width:155px;">Phân loại</th>
           <th style="width:220px;">Người liên hệ (Booking / Docs)</th>
-          <th style="width:190px;">Website Tra cứu (Tracking)</th>
+          <th style="width:170px;">Website tra cứu</th>
           <th>Ghi chú tuyến vận chuyển</th>
-          <th class="amis-th-actions" style="width:100px;">Thao tác</th>
+          <th class="ptx-col-actions" style="width:96px;">Thao tác</th>
         </tr>
       `;
       document.getElementById('checkAllFw')?.addEventListener('change', (e) => {
@@ -1876,40 +1762,36 @@ async function renderForwardersList(container) {
       } else {
         tbody.innerHTML = pageRows.map(f => {
           const isChecked = selectedForwarderIds.has(f.id);
+          const contactMeta = [f.phone, f.email].filter(Boolean).join(' · ');
           return `
             <tr data-id="${f.id}" class="${isChecked ? 'amis-row-selected' : ''}">
-              <td class="amis-td-check" onclick="event.stopPropagation()">
+              <td class="ptx-col-check" onclick="event.stopPropagation()">
                 <input type="checkbox" class="fw-row-check" data-id="${f.id}" ${isChecked ? 'checked' : ''} />
               </td>
-              <td><span class="amis-sku-badge">${escapeHtml(f.code)}</span></td>
-              <td style="font-weight:600; color:var(--text-main);">${escapeHtml(f.name)}</td>
+              <td><span class="ptx-code-link" style="cursor:default;">${escapeHtml(f.code)}</span></td>
+              <td style="font-weight:600; color:#0f172a;">${escapeHtml(f.name)}</td>
               <td>
-                <span class="pt-country-tag ${f.type === 'SHIPPING_LINE' ? 'is-intl' : ''}">
-                  ${f.type === 'SHIPPING_LINE' ? '🚢 Hãng tàu (Carrier)' : '📦 Đại lý Forwarder'}
+                <span class="ptx-incoterm-code">
+                  ${f.type === 'SHIPPING_LINE' ? 'Hãng tàu' : 'Forwarder'}
                 </span>
               </td>
               <td>
-                <div class="pt-contact-box">
-                  <span class="pt-contact-name">${escapeHtml(f.contactPerson || '---')}</span>
-                  <div class="pt-contact-sub">
-                    ${f.phone ? `<span>📞 ${escapeHtml(f.phone)}</span>` : ''}
-                    ${f.email ? `<span>✉️ ${escapeHtml(f.email)}</span>` : ''}
-                  </div>
-                </div>
+                <div style="font-weight:500;">${escapeHtml(f.contactPerson || '—')}</div>
+                ${contactMeta ? `<div class="ptx-subline">${escapeHtml(contactMeta)}</div>` : ''}
               </td>
               <td>
-                ${f.trackingUrl ? `<a href="${escapeHtml(f.trackingUrl)}" target="_blank" style="color:#0266b3; font-size:12px; font-weight:500;">🔗 Tra cứu cont/bill ↗</a>` : '<span class="amis-td-muted">---</span>'}
+                ${f.trackingUrl ? `<a href="${escapeHtml(f.trackingUrl)}" target="_blank" style="color:#0266b3; font-size:12.5px; font-weight:500; text-decoration:none;">Tra cứu cont/bill</a>` : '<span style="color:#94a3b8;">—</span>'}
               </td>
-              <td class="amis-td-notes">${escapeHtml(f.notes || '---')}</td>
-              <td class="amis-td-actions" onclick="event.stopPropagation()">
-                <div class="amis-row-actions" style="opacity:1;">
-                  <button type="button" class="amis-icon-btn" title="Sửa" onclick="window.openForwarderModal('${f.id}')">
+              <td><div class="ptx-subline" style="font-size:12.5px;" title="${escapeHtml(f.notes || '')}">${escapeHtml(f.notes || '—')}</div></td>
+              <td class="ptx-col-actions" onclick="event.stopPropagation()">
+                <div class="ptx-row-actions">
+                  <button type="button" class="ptx-action-btn" title="Sửa" onclick="window.openForwarderModal('${f.id}')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
                   </button>
-                  <button type="button" class="amis-icon-btn amis-icon-btn-danger" title="Xóa" onclick="window.deleteForwarderRecord('${f.id}', '${escapeHtml(f.code)}')">
+                  <button type="button" class="ptx-action-btn ptx-action-btn-danger" title="Xóa" onclick="window.deleteForwarderRecord('${f.id}', '${escapeHtml(f.code)}')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                       <polyline points="3 6 5 6 21 6"></polyline>
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -2016,8 +1898,8 @@ window.openForwarderModal = async (id = null) => {
           <div class="pt-field-wrap">
             <label class="form-label required">Loại hình đơn vị</label>
             <select id="f_type" class="form-select">
-              <option value="SHIPPING_LINE" ${fw.type === 'SHIPPING_LINE' ? 'selected' : ''}>🚢 Hãng Tàu Biển (Shipping Line / Carrier)</option>
-              <option value="FORWARDER" ${fw.type === 'FORWARDER' ? 'selected' : ''}>📦 Đại Lý Giao Nhận (Freight Forwarder)</option>
+              <option value="SHIPPING_LINE" ${fw.type === 'SHIPPING_LINE' ? 'selected' : ''}>Hãng Tàu Biển (Shipping Line / Carrier)</option>
+              <option value="FORWARDER" ${fw.type === 'FORWARDER' ? 'selected' : ''}>Đại Lý Giao Nhận (Freight Forwarder)</option>
             </select>
           </div>
         </div>

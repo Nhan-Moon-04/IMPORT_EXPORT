@@ -126,13 +126,13 @@ const ICON = {
 
 // ─── Status mapping ───────────────────────────────────────────────────────────
 const STATUS_CLASS = {
-  Draft: 'chip chip-slate',
-  PendingPayment: 'chip chip-amber',
-  Paid30: 'chip chip-amber',
-  Paid70: 'chip chip-amber',
-  PendingImport: 'chip chip-blue',
-  Completed: 'chip chip-green',
-  Cancelled: 'chip chip-red',
+  Draft: 'sdx-st-slate',
+  PendingPayment: 'sdx-st-amber',
+  Paid30: 'sdx-st-amber',
+  Paid70: 'sdx-st-amber',
+  PendingImport: 'sdx-st-blue',
+  Completed: 'sdx-st-green',
+  Cancelled: 'sdx-st-red',
 };
 const STATUS_LABEL = {
   Draft: 'Bản nháp',
@@ -144,14 +144,23 @@ const STATUS_LABEL = {
   Cancelled: 'Đã hủy',
 };
 
+function formatSdMoney(val, curr = 'USD') {
+  const num = Number(val || 0);
+  const c = String(curr || 'USD').toUpperCase().trim();
+  if (c === 'VND') return `${num.toLocaleString('vi-VN')} ₫`;
+  return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export async function renderShipmentDetail(container, shipmentId, activePane = null) {
   const currentPane = activePane || container.querySelector('.sd-tab.active')?.dataset?.pane || 'items';
 
   container.innerHTML = `
-    <div class="sd-misa-page">
-      <div style="padding:40px;text-align:center;">
-        <div class="spinner"></div>
-        <p style="margin-top:10px;color:#64748b;font-size:13px;">Đang tải chi tiết lô hàng...</p>
+    <div class="sdx-page">
+      <div class="sdx-topbar" style="justify-content:center; padding:48px 16px;">
+        <div style="text-align:center;">
+          <div class="spinner"></div>
+          <p style="margin-top:10px;color:#64748b;font-size:13px;">Đang tải hồ sơ lô hàng...</p>
+        </div>
       </div>
     </div>
   `;
@@ -204,11 +213,12 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 
     if (!shipment) {
       container.innerHTML = `
-        <div class="sd-misa-page" style="padding:48px;text-align:center;">
-          <div style="font-size:40px;margin-bottom:12px;">📁</div>
-          <h3 style="color:var(--amis-red);margin-bottom:8px;">Không tìm thấy lô hàng</h3>
-          <p style="color:#64748b;font-size:13px;margin-bottom:20px;">Mã lô hàng không tồn tại hoặc đã bị xóa.</p>
-          <button class="btn btn-secondary" onclick="window.appNavigateTo('shipments')">← Quay lại danh sách</button>
+        <div class="sdx-page">
+          <div class="sdx-summary-card" style="padding:48px 24px; text-align:center;">
+            <h3 style="color:#dc2626; margin-bottom:8px; font-size:16px;">Không tìm thấy lô hàng</h3>
+            <p style="color:#64748b; font-size:13px; margin-bottom:18px;">Mã lô hàng không tồn tại hoặc đã bị xóa khỏi hệ thống.</p>
+            <button class="sdx-btn sdx-btn-ghost" onclick="window.appNavigateTo('shipments')">Quay lại danh sách lô hàng</button>
+          </div>
         </div>`;
       return;
     }
@@ -342,10 +352,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     const containers = shipment.containers || [];
 
     const isCompleted = shipment.status === 'Completed';
-    const statusClass = STATUS_CLASS[shipment.status] || 'chip chip-slate';
-    const statusLabel = STATUS_LABEL[shipment.status] || shipment.status || 'Đã thông quan';
+    const statusClass = STATUS_CLASS[shipment.status] || 'sdx-st-slate';
+    const statusLabel = STATUS_LABEL[shipment.status] || shipment.status || 'Bản nháp';
     const typeLabel = shipment.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu';
-    const typeClass = shipment.type === 'Export' ? 'chip chip-purple' : 'chip chip-blue';
+    const typeClass = shipment.type === 'Export' ? 'sdx-pill sdx-pill-export' : 'sdx-pill sdx-pill-import';
 
     const currency = (shipment.currency || 'USD').toUpperCase();
     const isVnd = currency === 'VND';
@@ -383,9 +393,9 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     const podDisplay = shipment.portOfDischarge || '---';
     const incotermDisplay = shipment.deliveryTerm || shipment.incoterms || '---';
     const blNumberDisplay = primaryBL?.blNumber || shipment.blNumber || shipment.bLNumber || '---';
-    const etaDisplay = shipment.expectedDate ? new Date(shipment.expectedDate).toLocaleDateString('vi-VN') : '---';
-    const etdDisplay = shipment.etd ? new Date(shipment.etd).toLocaleDateString('vi-VN') : '---';
-    const createdDisplay = shipment.createdAt ? new Date(shipment.createdAt).toLocaleDateString('vi-VN') : '24/09/2026';
+    const etaDisplay = shipment.expectedDate ? new Date(shipment.expectedDate).toLocaleDateString('vi-VN') : '—';
+    const etdDisplay = shipment.etd ? new Date(shipment.etd).toLocaleDateString('vi-VN') : '—';
+    const createdDisplay = shipment.createdAt ? new Date(shipment.createdAt).toLocaleDateString('vi-VN') : '—';
     const supplierCodeLine = `Mã: ${partnerCodeDisplay}`;
 
     const docCounts = {
@@ -681,313 +691,320 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     const hasCustoms = customs.length > 0;
     const primaryPackingListNumber = packingLists[0]?.invoiceNumber || packingLists[0]?.packingListNumber || '---';
 
-    // Mặc định mở khung Master chuẩn MISA AMIS (người dùng có thể thu gọn nếu muốn)
     const isDetailsCollapsed = localStorage.getItem('xnk_sd_amis_collapsed') === 'true';
     const readyDocsCount = [salesContracts.length > 0, trueInvoices.length > 0, packingLists.length > 0, blList.length > 0, hasCustoms, hasCO].filter(Boolean).length;
 
-    container.innerHTML = `
-      <div class="sd-misa-page amis-2026-voucher">
+    const tlEntries = tlLoad(shipmentId);
 
-        <!-- 1. THANH TIÊU ĐỀ CHỨNG TỪ MISA AMIS 2026 (1 DÒNG NGANG DUY NHẤT) -->
-        <div class="amis-header-bar">
-          <div class="amis-header-left">
-            <button class="sd-misa-back-btn" id="sd-back-link" title="Quay lại danh sách lô hàng">
+    // Real milestone history built from actual shipment & document records + timeline notes
+    const realHistoryRows = [];
+    if (shipment.createdAt) {
+      realHistoryRows.push({
+        date: new Date(shipment.createdAt).toLocaleString('vi-VN'),
+        user: shipment.createdBy || 'Hệ thống',
+        action: 'Khởi tạo lô hàng',
+        desc: `Tạo hồ sơ lô hàng <strong>${escapeHtml(shpCode)}</strong> (${escapeHtml(typeLabel)})`
+      });
+    }
+    salesContracts.forEach(c => {
+      const dt = c.invoiceDate || c.issueDate || c.createdAt;
+      realHistoryRows.push({
+        date: dt ? new Date(dt).toLocaleDateString('vi-VN') : '—',
+        user: c.createdBy || 'Hệ thống',
+        action: 'Hợp đồng ngoại thương',
+        desc: `Ghi nhận Sales Contract <strong>${escapeHtml(c.invoiceNumber || '—')}</strong>`
+      });
+    });
+    trueInvoices.forEach(inv => {
+      const dt = inv.invoiceDate || inv.issueDate || inv.createdAt;
+      realHistoryRows.push({
+        date: dt ? new Date(dt).toLocaleDateString('vi-VN') : '—',
+        user: inv.createdBy || 'Hệ thống',
+        action: 'Hóa đơn thương mại',
+        desc: `Ghi nhận Invoice <strong>${escapeHtml(inv.invoiceNumber || '—')}</strong> · ${formatSdMoney(inv.totalValue ?? inv.totalAmount ?? totalVal, inv.currency || currency)}`
+      });
+    });
+    blList.forEach(b => {
+      realHistoryRows.push({
+        date: b.issueDate ? new Date(b.issueDate).toLocaleDateString('vi-VN') : '—',
+        user: 'Hệ thống',
+        action: 'Vận đơn B/L',
+        desc: `Liên kết vận đơn <strong>${escapeHtml(b.blNumber || '—')}</strong> (${escapeHtml(b.shippingLine || '—')})`
+      });
+    });
+    customs.forEach(cd => {
+      realHistoryRows.push({
+        date: cd.declarationDate ? new Date(cd.declarationDate).toLocaleDateString('vi-VN') : '—',
+        user: 'Hệ thống',
+        action: 'Tờ khai Hải quan',
+        desc: `Đăng ký tờ khai <strong>${escapeHtml(cd.declarationNumber || '—')}</strong> (${escapeHtml(cd.declarationType || 'A11')})`
+      });
+    });
+    tlEntries.forEach(e => {
+      realHistoryRows.push({
+        date: e.ts || '—',
+        user: e.by || 'admin',
+        action: 'Ghi chú tiến độ',
+        desc: escapeHtml(e.text)
+      });
+    });
+
+    const quickAttachHtml = combinedDocs.length ? combinedDocs.slice(0, 5).map(doc => {
+      const fName = doc.originalFileName || doc.fileName || 'Chung_tu.pdf';
+      const fSize = doc.fileSize
+        ? (doc.fileSize >= 1024 * 1024 ? `${(doc.fileSize / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(doc.fileSize / 1024))} KB`)
+        : '';
+      return `
+        <div class="sdx-quick-file-row">
+          <span class="sdx-quick-file-name" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để tải tệp">${escapeHtml(fName)}</span>
+          ${fSize ? `<span class="sdx-quick-file-meta">${fSize}</span>` : ''}
+          <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" style="height:24px; padding:0 8px; font-size:11.5px;" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')">Tải</button>
+        </div>
+      `;
+    }).join('') : `
+      <div style="text-align:center; padding:26px 12px; color:#94a3b8; font-size:12.5px;">
+        Chưa có tệp đính kèm nào. Nhấn <strong>Tải tệp lên</strong> để lưu chứng từ (Hợp đồng, Invoice, B/L, C/O...).
+      </div>
+    `;
+
+    const polShortHdr = polDisplay !== '---' ? polDisplay.split(',')[0] : '—';
+    const podShortHdr = podDisplay !== '---' ? podDisplay.split(',')[0] : '—';
+
+    container.innerHTML = `
+      <div class="sdx-page">
+
+        <!-- 1. TOP ACTION HEADER -->
+        <div class="sdx-topbar">
+          <div class="sdx-topbar-left">
+            <button type="button" class="sdx-back-btn" id="sd-back-link" title="Quay lại danh sách lô hàng">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             </button>
-            <div class="amis-voucher-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <div class="sdx-title-block">
+              <h1 class="sdx-title">Lô hàng ${escapeHtml(shpCode)}</h1>
+              <button type="button" class="sdx-copy-btn" id="sd-btn-copy" title="Sao chép mã lô hàng">
+                ${ICON.copy}
+              </button>
+              <span class="${typeClass}">${escapeHtml(typeLabel)}</span>
+              <span class="sdx-pill ${statusClass}">
+                <span class="sdx-dot"></span>${escapeHtml(statusLabel)}
+              </span>
             </div>
-            <h1 class="sd-misa-title">Chứng từ lô hàng ${escapeHtml(shpCode)}</h1>
-            <button class="sd-misa-btn-copy" id="sd-btn-copy" title="Sao chép mã lô hàng">
-              ${ICON.copy}
-            </button>
-            <span class="amis-voucher-type-pill ${shipment.type === 'Export' ? 'is-export' : 'is-import'}">
-              ${shipment.type === 'Export' ? '2. Xuất khẩu hàng hóa' : '1. Mua hàng nhập khẩu'}
-            </span>
-            <span class="erp-status-tag ${isCompleted ? 'tag-green' : 'tag-blue'}">
-              <span class="erp-dot"></span>${escapeHtml(statusLabel)}
-            </span>
           </div>
 
-          <div class="amis-header-right">
-            <button class="sd-misa-toolbar-btn" id="sd-btn-crosscheck" title="Kiểm tra đối chiếu chéo Hợp đồng - Invoice - Packing List - Vận đơn">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0266b3" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <div class="sdx-topbar-right">
+            <button type="button" class="sdx-btn sdx-btn-ghost" id="sd-btn-crosscheck" title="Kiểm tra đối chiếu chéo hồ sơ">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
               Đối chiếu hồ sơ
+              <span class="sdx-badge-count">${readyDocsCount}/6</span>
             </button>
-            <button class="sd-misa-toolbar-btn" id="sd-btn-print" title="In phiếu chứng từ lô hàng">
-              ${ICON.print} In chứng từ
+            <button type="button" class="sdx-btn sdx-btn-ghost" id="sd-btn-print" title="In hồ sơ lô hàng">
+              ${ICON.print} In hồ sơ
             </button>
-            <button class="sd-misa-primary-btn" id="sd-btn-edit" ${isCompleted ? 'disabled' : ''} title="Chỉnh sửa thông tin lô hàng">
+            <button type="button" class="sdx-btn sdx-btn-primary" id="sd-btn-edit" ${isCompleted ? 'disabled' : ''} title="Chỉnh sửa thông tin lô hàng">
               ${ICON.edit} Chỉnh sửa
             </button>
           </div>
         </div>
 
-        <!-- 2. KHỐI MASTER CHỨNG TỪ MISA AMIS 2026 (3 VÙNG ĐỒNG BỘ 3 HÀNG: THÔNG TIN CHUNG | CHỨNG TỪ | TỔNG TIỀN) -->
-        <div class="amis-master-card ${isDetailsCollapsed ? 'is-collapsed' : ''}" id="sd-general-panel">
-          <div class="amis-master-body" id="sd-general-body">
-
-            <!-- Vùng 1 (Trái): THÔNG TIN CHUNG (3 hàng lưới chuẩn MISA AMIS) -->
-            <div class="amis-zone-general">
-              <div class="amis-zone-title">Thông tin chung</div>
-              <div class="amis-rows-stack">
-                <!-- Hàng 1: Mã NCC | Tên Nhà cung cấp | Điều kiện mua -->
-                <div class="amis-field-row amis-row-general-1">
-                  <div class="amis-field">
-                    <label class="amis-field-label">Mã đối tác</label>
-                    <div class="amis-field-box amis-mono amis-text-blue">${escapeHtml(partnerCodeDisplay)}</div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">${shipment.type === 'Export' ? 'Khách hàng / Người nhận (Consignee)' : 'Nhà cung cấp (Shipper / Exporter)'}</label>
-                    <div class="amis-field-box amis-text-bold" title="${escapeHtml(supplierTitle)}">${escapeHtml(supplierTitle)}</div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Điều kiện Incoterms</label>
-                    <div class="amis-field-box amis-text-bold">${escapeHtml(incotermDisplay)} (${escapeHtml(currency)})</div>
-                  </div>
+        <!-- 2. EXECUTIVE SUMMARY STRIP -->
+        <div class="sdx-summary-card ${isDetailsCollapsed ? 'is-collapsed' : ''}" id="sd-general-panel">
+          <div class="sdx-summary-body" id="sd-general-body">
+            <div class="sdx-summary-grid">
+              <!-- Col 1: Đối tác -->
+              <div class="sdx-summary-col">
+                <span class="sdx-col-kicker">${shipment.type === 'Export' ? 'Khách hàng (Consignee)' : 'Nhà cung cấp (Shipper)'}</span>
+                <div class="sdx-col-main" title="${escapeHtml(supplierTitle)}">${escapeHtml(supplierTitle)}</div>
+                <div class="sdx-col-sub">Mã đối tác: <strong style="color:#334155;">${escapeHtml(partnerCodeDisplay)}</strong></div>
+                <div class="sdx-col-sub" title="${escapeHtml(contactPerson)} · ${escapeHtml(contactPhone)}">
+                  ${contactPerson !== '---' ? `${escapeHtml(contactPerson)}${contactPhone !== '---' ? ` · ${escapeHtml(contactPhone)}` : ''}` : (contactEmail ? escapeHtml(contactEmail) : `MST: ${escapeHtml(shipment.partnerTaxCode || '—')}`)}
                 </div>
+              </div>
 
-                <!-- Hàng 2: Người liên hệ & SĐT | Email / MST | Phương thức vận tải -->
-                <div class="amis-field-row amis-row-general-2">
-                  <div class="amis-field">
-                    <label class="amis-field-label">Người liên hệ & Điện thoại</label>
-                    <div class="amis-field-box" title="${escapeHtml(contactPerson)} · ${escapeHtml(contactPhone)}">
-                      ${contactPerson !== '---' ? `${escapeHtml(contactPerson)} · ${escapeHtml(contactPhone)}` : `MST: ${escapeHtml(shipment.partnerTaxCode || '---')}`}
-                    </div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Email / Địa chỉ đối tác</label>
-                    <div class="amis-field-box" title="${escapeHtml(contactEmail !== '---' ? contactEmail : (shipment.partnerAddress || '---'))}">
-                      ${escapeHtml(contactEmail !== '---' ? contactEmail : (shipment.partnerAddress || '---'))}
-                    </div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Phương thức vận tải</label>
-                    <div class="amis-field-box">${escapeHtml(shipment.transportType || 'Đường biển (Sea FCL)')}</div>
-                  </div>
+              <!-- Col 2: Tuyến & Lịch trình -->
+              <div class="sdx-summary-col">
+                <span class="sdx-col-kicker">Tuyến vận tải &amp; Incoterms</span>
+                <div class="sdx-col-main" title="${escapeHtml(`${polDisplay} → ${podDisplay}`)}">${escapeHtml(polShortHdr)} → ${escapeHtml(podShortHdr)}</div>
+                <div class="sdx-col-sub">${escapeHtml(incotermDisplay)} (${escapeHtml(currency)}) · ${escapeHtml(shipment.transportType || 'Đường biển (Sea FCL)')}</div>
+                <div class="sdx-col-sub">ETD: ${etdDisplay} · ETA: <strong style="color:#0266b3;">${etaDisplay}</strong></div>
+              </div>
+
+              <!-- Col 3: Vận đơn & Hải quan -->
+              <div class="sdx-summary-col">
+                <span class="sdx-col-kicker">Vận đơn &amp; Tờ khai HQ</span>
+                <div class="sdx-col-main">
+                  <span class="sdx-col-link sd-ref-clickable" data-goto-pane="logistics" title="Mở tab Vận tải & B/L">
+                    ${blNumberDisplay !== '---' ? escapeHtml(blNumberDisplay) : 'Chưa có vận đơn'}
+                  </span>
                 </div>
+                <div class="sdx-col-sub" title="${escapeHtml(`${primaryBL?.containerNo || '—'} / ${primaryBL?.sealNo || '—'}`)}">
+                  ${primaryBL?.containerNo && primaryBL.containerNo !== '---' ? `Cont: ${escapeHtml(primaryBL.containerNo)} · Seal: ${escapeHtml(primaryBL.sealNo || '—')}` : (primaryBL?.shippingLine && primaryBL.shippingLine !== '---' ? escapeHtml(primaryBL.shippingLine) : 'Chưa cập nhật Container')}
+                </div>
+                <div class="sdx-col-sub">
+                  Tờ khai: <span class="sdx-col-link sd-ref-clickable" data-goto-pane="customs" style="font-size:12px;">${primaryDeclarationNumber !== '---' ? escapeHtml(primaryDeclarationNumber) : 'Chưa mở TK'}${primaryCD?.declarationType ? ` (${escapeHtml(primaryCD.declarationType)})` : ''}</span>
+                </div>
+              </div>
 
-                <!-- Hàng 3: Cảng bốc (POL) | Cảng dỡ (POD) | Hãng tàu / Tàu | Container / Seal -->
-                <div class="amis-field-row amis-row-general-3">
-                  <div class="amis-field">
-                    <label class="amis-field-label">Cảng bốc hàng (POL)</label>
-                    <div class="amis-field-box" title="${escapeHtml(polDisplay)}">${escapeHtml(polDisplay)}</div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Cảng dỡ hàng (POD)</label>
-                    <div class="amis-field-box" title="${escapeHtml(podDisplay)}">${escapeHtml(podDisplay)}</div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Hãng tàu & Tàu/Chuyến</label>
-                    <div class="amis-field-box" title="${escapeHtml(primaryBL?.shippingLine || '---')} / ${escapeHtml(primaryBL?.vesselVoyage || '---')}">
-                      ${escapeHtml(primaryBL?.shippingLine || '---')} / ${escapeHtml(primaryBL?.vesselVoyage || '---')}
-                    </div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Container / Số chì</label>
-                    <div class="amis-field-box amis-mono">${escapeHtml(primaryBL?.containerNo || '---')} / ${escapeHtml(primaryBL?.sealNo || '---')}</div>
-                  </div>
+              <!-- Col 4: Bộ chứng từ (Single source of truth) -->
+              <div class="sdx-summary-col">
+                <span class="sdx-col-kicker">Bộ chứng từ (${readyDocsCount}/6)</span>
+                <div class="sdx-doc-checklist">
+                  <span class="sdx-doc-item sd-ref-clickable ${salesContracts.length ? 'is-ok' : ''}" data-goto-pane="contracts" title="${primaryContractNumber !== '---' ? escapeHtml(primaryContractNumber) : 'Chưa lập Hợp đồng'}">
+                    <span class="sdx-doc-dot"></span>Hợp đồng
+                  </span>
+                  <span class="sdx-doc-item sd-ref-clickable ${trueInvoices.length ? 'is-ok' : ''}" data-goto-pane="invoices" title="${primaryInvoiceNumber !== '---' ? escapeHtml(primaryInvoiceNumber) : 'Chưa lập Invoice'}">
+                    <span class="sdx-doc-dot"></span>Invoice
+                  </span>
+                  <span class="sdx-doc-item sd-ref-clickable ${packingLists.length ? 'is-ok' : ''}" data-goto-pane="packing" title="${primaryPackingListNumber !== '---' ? escapeHtml(primaryPackingListNumber) : 'Chưa lập Packing List'}">
+                    <span class="sdx-doc-dot"></span>Packing List
+                  </span>
+                  <span class="sdx-doc-item sd-ref-clickable ${blList.length ? 'is-ok' : ''}" data-goto-pane="logistics" title="${blNumberDisplay !== '---' ? escapeHtml(blNumberDisplay) : 'Chưa có B/L'}">
+                    <span class="sdx-doc-dot"></span>Vận đơn B/L
+                  </span>
+                  <span class="sdx-doc-item sd-ref-clickable ${hasCustoms ? 'is-ok' : ''}" data-goto-pane="customs" title="${primaryDeclarationNumber !== '---' ? escapeHtml(primaryDeclarationNumber) : 'Chưa mở Tờ khai HQ'}">
+                    <span class="sdx-doc-dot"></span>Tờ khai HQ
+                  </span>
+                  <span class="sdx-doc-item sd-ref-clickable ${hasCO ? 'is-ok' : ''}" data-goto-pane="documents" title="Mở tab Tài liệu đính kèm">
+                    <span class="sdx-doc-dot"></span>C/O
+                  </span>
                 </div>
               </div>
             </div>
 
-            <!-- Vùng 2 (Giữa): CHỨNG TỪ & LỊCH TRÌNH (3 hàng thẳng hàng ngang với Vùng 1) -->
-            <div class="amis-zone-refs">
-              <div class="amis-zone-title">Chứng từ & Lịch trình</div>
-              <div class="amis-rows-stack">
-                <!-- Hàng 1: Số chứng từ | Ngày chứng từ -->
-                <div class="amis-field-row amis-row-refs-1">
-                  <div class="amis-field">
-                    <label class="amis-field-label">Số chứng từ</label>
-                    <div class="amis-field-box amis-mono amis-text-blue amis-text-bold">${escapeHtml(shpCode)}</div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Ngày chứng từ</label>
-                    <div class="amis-field-box amis-mono">${createdDisplay}</div>
-                  </div>
-                </div>
-
-                <!-- Hàng 2: Số hợp đồng | Số Invoice | Số Packing List -->
-                <div class="amis-field-row amis-row-refs-2">
-                  <div class="amis-field">
-                    <label class="amis-field-label">Số hợp đồng</label>
-                    <div class="amis-field-box amis-field-link sd-ref-clickable" data-goto-pane="contracts" title="Nhấn để mở tab Hợp đồng">
-                      ${escapeHtml(primaryContractNumber)}
-                    </div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Số Invoice</label>
-                    <div class="amis-field-box amis-field-link sd-ref-clickable" data-goto-pane="invoices" title="Nhấn để mở tab Hóa đơn">
-                      ${escapeHtml(primaryInvoiceNumber)}
-                    </div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Số Packing List</label>
-                    <div class="amis-field-box amis-field-link sd-ref-clickable" data-goto-pane="packing" title="Nhấn để mở tab Packing List">
-                      ${escapeHtml(primaryPackingListNumber)}
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Hàng 3: Số vận đơn (B/L) | Số tờ khai HQ | ETD - ETA -->
-                <div class="amis-field-row amis-row-refs-3">
-                  <div class="amis-field">
-                    <label class="amis-field-label">Số vận đơn (B/L)</label>
-                    <div class="amis-field-box amis-field-link sd-ref-clickable" data-goto-pane="logistics" title="Nhấn để mở tab Vận tải & B/L">
-                      ${escapeHtml(blNumberDisplay)}
-                    </div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">Số tờ khai HQ</label>
-                    <div class="amis-field-box amis-field-link sd-ref-clickable" data-goto-pane="customs" title="Nhấn để mở tab Hải quan & Thuế">
-                      ${primaryDeclarationNumber !== '---' ? escapeHtml(primaryDeclarationNumber) : 'Chưa mở TK'}${primaryCD?.declarationType ? ` (${escapeHtml(primaryCD.declarationType)})` : ''}
-                    </div>
-                  </div>
-                  <div class="amis-field">
-                    <label class="amis-field-label">ETD → ETA</label>
-                    <div class="amis-field-box amis-mono">${etdDisplay} → ${etaDisplay}</div>
-                  </div>
-                </div>
+            <!-- Right Financial Summary -->
+            <div class="sdx-kpi-box">
+              <div>
+                <div class="sdx-kpi-caption">Tổng giá trị (${escapeHtml(currency)})</div>
+                <div class="sdx-kpi-amount">${formatSdMoney(totalVal, currency)}</div>
               </div>
-            </div>
-
-            <!-- Vùng 3 (Phải): TỔNG TIỀN THANH TOÁN & THUẾ HQ (Chuẩn góc phải MISA AMIS) -->
-            <div class="amis-zone-total">
-              <div class="amis-total-top">
-                <div class="amis-total-caption">Tổng tiền thanh toán (${escapeHtml(currency)})</div>
-                <div class="amis-total-number">
-                  ${isVnd ? `${Number(totalVal).toLocaleString('vi-VN')} ₫` : `$${Number(totalVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
+              <div class="sdx-kpi-rows">
+                <div class="sdx-kpi-row">
+                  <span>Sản lượng:</span>
+                  <strong>${Number(totalQty).toLocaleString('vi-VN')} kg${totalPackages ? ` (${totalPackages.toLocaleString('vi-VN')} kiện)` : ''}</strong>
                 </div>
-              </div>
-              <div class="amis-total-breakdown">
-                <div class="amis-bd-row">
-                  <span>Tổng sản lượng:</span>
-                  <strong>${Number(totalQty).toLocaleString('vi-VN')} kg ${totalPackages ? `(${totalPackages.toLocaleString('vi-VN')} kiện)` : ''}</strong>
-                </div>
-                <div class="amis-bd-row">
+                <div class="sdx-kpi-row">
                   <span>Trị giá tính thuế:</span>
-                  <strong>${customsTaxableVal ? `${Number(customsTaxableVal).toLocaleString('vi-VN')} ₫` : '---'}</strong>
+                  <strong>${customsTaxableVal ? `${Number(customsTaxableVal).toLocaleString('vi-VN')} ₫` : '—'}</strong>
                 </div>
-                <div class="amis-bd-row">
-                  <span>Tổng thuế Hải quan:</span>
-                  <strong class="amis-bd-tax">${customsTaxAmount ? `${Number(customsTaxAmount).toLocaleString('vi-VN')} ₫` : '0 ₫'}</strong>
+                <div class="sdx-kpi-row">
+                  <span>Thuế Hải quan:</span>
+                  <strong class="${customsTaxAmount ? 'is-tax' : ''}">${customsTaxAmount ? `${Number(customsTaxAmount).toLocaleString('vi-VN')} ₫` : '0 ₫'}</strong>
                 </div>
               </div>
             </div>
-
           </div>
 
-          <!-- Thanh Tham chiếu bộ chứng từ gốc (Dòng Tham chiếu chuẩn MISA AMIS dưới chân Master Card) -->
-          <div class="amis-master-topbar" id="sd-general-toggle">
-            <div class="amis-doc-strip">
-              <span class="amis-doc-strip-label">Tham chiếu chứng từ (${readyDocsCount}/6):</span>
-              <span class="erp-doc-chip sd-ref-clickable ${salesContracts.length ? 'is-ok' : 'is-missing'}" data-goto-pane="contracts" title="Chuyển tới tab Hợp đồng">
-                <span class="erp-chip-dot"></span>Hợp đồng${primaryContractNumber !== '---' ? `: <b>${escapeHtml(primaryContractNumber)}</b>` : ''}
-              </span>
-              <span class="erp-doc-chip sd-ref-clickable ${trueInvoices.length ? 'is-ok' : 'is-missing'}" data-goto-pane="invoices" title="Chuyển tới tab Hóa đơn">
-                <span class="erp-chip-dot"></span>Invoice${primaryInvoiceNumber !== '---' ? `: <b>${escapeHtml(primaryInvoiceNumber)}</b>` : ''}
-              </span>
-              <span class="erp-doc-chip sd-ref-clickable ${packingLists.length ? 'is-ok' : 'is-missing'}" data-goto-pane="packing" title="Chuyển tới tab Packing List">
-                <span class="erp-chip-dot"></span>Packing List${primaryPackingListNumber !== '---' ? `: <b>${escapeHtml(primaryPackingListNumber)}</b>` : ''}
-              </span>
-              <span class="erp-doc-chip sd-ref-clickable ${blList.length ? 'is-ok' : 'is-missing'}" data-goto-pane="logistics" title="Chuyển tới tab Vận tải & B/L">
-                <span class="erp-chip-dot"></span>Vận đơn B/L${blNumberDisplay !== '---' ? `: <b>${escapeHtml(blNumberDisplay)}</b>` : ''}
-              </span>
-              <span class="erp-doc-chip sd-ref-clickable ${hasCustoms ? 'is-ok' : 'is-missing'}" data-goto-pane="customs" title="Chuyển tới tab Hải quan & Thuế">
-                <span class="erp-chip-dot"></span>Tờ khai HQ${primaryDeclarationNumber !== '---' ? `: <b>${escapeHtml(primaryDeclarationNumber)}</b>` : ''}
-              </span>
-              <span class="erp-doc-chip sd-ref-clickable ${hasCO ? 'is-ok' : 'is-missing'}" data-goto-pane="documents" title="Chuyển tới tab Đính kèm (C/O)">
-                <span class="erp-chip-dot"></span>C/O
-              </span>
+          <div class="sdx-summary-bar" id="sd-general-toggle">
+            <div class="sdx-expanded-meta">
+              Ngày lập hồ sơ: <strong style="color:#334155;">${createdDisplay}</strong>
+              ${shipment.notes ? ` · Ghi chú: ${escapeHtml(shipment.notes)}` : ''}
             </div>
-
-            <div class="amis-master-topbar-right">
-              <span class="amis-collapsed-quick-info">
-                <strong>${escapeHtml(supplierTitle)}</strong> · Tổng tiền: <b class="amis-collapsed-total">${isVnd ? `${Number(totalVal).toLocaleString('vi-VN')} ₫` : `$${Number(totalVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</b> · Thuế HQ: <b style="color:#dc2626;">${customsTaxAmount ? `${Number(customsTaxAmount).toLocaleString('vi-VN')} ₫` : '0 ₫'}</b>
-              </span>
-              <button type="button" class="erp-toggle-text-btn" id="sd-general-toggle-btn">
-                ${isDetailsCollapsed ? 'Mở rộng thông tin chung ▾' : 'Thu gọn ▴'}
-              </button>
+            <div class="sdx-collapsed-summary">
+              <strong>${escapeHtml(supplierTitle)}</strong>
+              <span>·</span>
+              <span>${escapeHtml(polShortHdr)} → ${escapeHtml(podShortHdr)}</span>
+              <span>·</span>
+              <strong style="color:#00a152;">${formatSdMoney(totalVal, currency)}</strong>
+              <span>·</span>
+              <span>Hồ sơ: <strong>${readyDocsCount}/6</strong></span>
             </div>
+            <button type="button" class="erp-toggle-text-btn" id="sd-general-toggle-btn">
+              ${isDetailsCollapsed ? 'Mở rộng tóm tắt ▾' : 'Thu gọn ▴'}
+            </button>
           </div>
         </div>
 
-        <!-- 3. KHỐI CHI TIẾT CHỨNG TỪ MISA AMIS 2026 (9 TABS + BẢNG DỮ LIỆU) -->
-        <div class="erp-workspace-card amis-detail-card">
-          <div class="sd-misa-tabs-bar erp-tabs-bar">
-            <div class="sd-misa-tab-list">
+        <!-- 3. WORKSPACE TABS -->
+        <div class="sdx-workspace">
+          <div class="sdx-tabbar">
+            <div class="sdx-tablist">
               <button class="sd-tab ${currentPane === 'items' ? 'active' : ''}" data-pane="items">
-                1. Hàng tiền <span class="sd-tab-count">${displayItems.length}</span>
+                Hàng hóa <span class="sdx-tab-count">${displayItems.length}</span>
               </button>
               <button class="sd-tab ${currentPane === 'logistics' ? 'active' : ''}" data-pane="logistics">
-                2. Vận tải & B/L <span class="sd-tab-count">${docCounts.bl}/1</span>
+                Vận tải &amp; B/L <span class="sdx-tab-count">${docCounts.bl}/1</span>
               </button>
               <button class="sd-tab ${currentPane === 'contracts' ? 'active' : ''}" data-pane="contracts">
-                3. Hợp đồng <span class="sd-tab-count">${docCounts.contracts}/1</span>
+                Hợp đồng <span class="sdx-tab-count">${docCounts.contracts}/1</span>
               </button>
               <button class="sd-tab ${currentPane === 'invoices' ? 'active' : ''}" data-pane="invoices">
-                4. Hóa đơn <span class="sd-tab-count">${docCounts.invoices}/1</span>
+                Hóa đơn <span class="sdx-tab-count">${docCounts.invoices}/1</span>
               </button>
               <button class="sd-tab ${currentPane === 'packing' ? 'active' : ''}" data-pane="packing">
-                5. Packing List <span class="sd-tab-count">${docCounts.packingLists}/1</span>
+                Packing List <span class="sdx-tab-count">${docCounts.packingLists}/1</span>
               </button>
               <button class="sd-tab ${currentPane === 'customs' ? 'active' : ''}" data-pane="customs">
-                6. Hải quan & Thuế <span class="sd-tab-count">${docCounts.customs}/1</span>
+                Hải quan &amp; Thuế <span class="sdx-tab-count">${docCounts.customs}/1</span>
               </button>
               <button class="sd-tab ${currentPane === 'costs' ? 'active' : ''}" data-pane="costs">
-                7. Chi phí
+                Chi phí
               </button>
               <button class="sd-tab ${currentPane === 'documents' ? 'active' : ''}" data-pane="documents">
-                8. Đính kèm <span class="sd-tab-count">${combinedDocs.length}</span>
+                Tài liệu <span class="sdx-tab-count">${combinedDocs.length}</span>
               </button>
               <button class="sd-tab ${currentPane === 'history' ? 'active' : ''}" data-pane="history">
-                9. Nhật ký
+                Nhật ký <span class="sdx-tab-count">${realHistoryRows.length}</span>
               </button>
             </div>
 
-            <!-- Thanh Loại tiền & Tỷ giá chuẩn MISA AMIS bên phải thanh Tab -->
-            <div class="amis-currency-bar">
-              <span class="amis-curr-item">Loại tiền: <strong>${escapeHtml(currency)}</strong></span>
-              ${customsExchangeRate && !isVnd ? `
-                <span class="amis-curr-sep">|</span>
-                <span class="amis-curr-item">Tỷ giá: <strong>${Number(customsExchangeRate).toLocaleString('vi-VN')}</strong></span>
-              ` : ''}
+            <div class="sdx-currency-meta">
+              <span>Tiền tệ: <strong>${escapeHtml(currency)}</strong></span>
+              ${customsExchangeRate && !isVnd ? `<span>| Tỷ giá: <strong>${Number(customsExchangeRate).toLocaleString('vi-VN')}</strong></span>` : ''}
             </div>
           </div>
 
-          <div class="sd-pane-wrap erp-pane-wrap">
+          <div class="sdx-pane-wrap">
 
-            <!-- ═══ TAB 1: HÀNG TIỀN ═══ -->
+            <!-- ═══ TAB 1: HÀNG HÓA ═══ -->
             <div class="sd-pane ${currentPane === 'items' ? 'active' : ''}" id="sd-pane-items">
-              <div class="sd-table-wrap">
-                <table class="sd-table erp-grid-table">
+              <div class="sdx-pane-toolbar">
+                <div class="sdx-pane-toolbar-left">
+                  <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-item" ${isCompleted ? 'disabled' : ''}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Thêm dòng hàng
+                  </button>
+                  <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-export-items">
+                    ${ICON.excel} Xuất Excel
+                  </button>
+                  <button type="button" class="sdx-btn sdx-btn-danger sdx-btn-sm" id="sd-btn-clear-items" ${isCompleted ? 'disabled' : ''}>
+                    Xóa hết dòng
+                  </button>
+                </div>
+                <div class="sdx-pane-toolbar-right">
+                  <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-focus-note">
+                    Ghi chú tiến độ
+                  </button>
+                </div>
+              </div>
+
+              <div class="sdx-table-wrap">
+                <table class="sdx-table">
                   <thead>
                     <tr>
-                      <th style="width:38px; text-align:center;">#</th>
-                      <th style="width:11.5%;">Mã hàng</th>
-                      <th style="width:21%;">Tên hàng hóa / Quy cách</th>
-                      <th style="width:8%;">Mã HS</th>
-                      <th style="width:7%;">Xuất xứ</th>
-                      <th style="width:4.5%; text-align:center;">ĐVT</th>
-                      <th style="width:7.5%; text-align:right;">Số lượng</th>
-                      <th style="width:6%; text-align:right;">Số kiện</th>
-                      <th style="width:7.5%; text-align:right;">Đơn giá</th>
-                      <th style="width:9.5%; text-align:right;">Thành tiền</th>
-                      <th style="width:7.5%; text-align:right;">TL Tịnh (kg)</th>
-                      <th style="width:7.5%; text-align:right;">TL Cả bì (kg)</th>
-                      <th style="width:68px; text-align:center;">Thao tác</th>
+                      <th style="width:40px; text-align:center;">#</th>
+                      <th style="min-width:110px;">Mã hàng</th>
+                      <th style="min-width:190px;">Tên hàng hóa / Quy cách</th>
+                      <th style="width:95px;">Mã HS</th>
+                      <th style="width:85px;">Xuất xứ</th>
+                      <th style="width:54px; text-align:center;">ĐVT</th>
+                      <th style="width:90px; text-align:right;">Số lượng</th>
+                      <th style="width:74px; text-align:right;">Số kiện</th>
+                      <th style="width:90px; text-align:right;">Đơn giá</th>
+                      <th style="width:110px; text-align:right;">Thành tiền</th>
+                      <th style="width:90px; text-align:right;">TL Tịnh (kg)</th>
+                      <th style="width:90px; text-align:right;">TL Cả bì (kg)</th>
+                      <th style="width:72px; text-align:center;">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${productRowsItems}
                   </tbody>
                   <tfoot>
-                    <tr class="sd-total-row">
-                      <td colspan="6" style="text-align:right; color:#334155;">Tổng cộng (${displayItems.length} dòng):</td>
+                    <tr>
+                      <td colspan="6" style="text-align:right; color:#475569;">Tổng cộng (${displayItems.length} dòng):</td>
                       <td class="erp-td-num" style="color:#0266b3;">${Number(totalQty).toLocaleString('vi-VN')}</td>
                       <td class="erp-td-num" style="color:#0266b3;">${totalPackages ? totalPackages.toLocaleString('vi-VN') : '0'}</td>
                       <td></td>
-                      <td class="erp-td-num" style="color:#00a152; font-size:13.5px;">${isVnd ? `${Number(totalVal).toLocaleString('vi-VN')} ₫` : `$${Number(totalVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</td>
+                      <td class="erp-td-num" style="color:#008a45; font-size:13.5px;">${formatSdMoney(totalVal, currency)}</td>
                       <td class="erp-td-num">${Number(totalNetWeight).toLocaleString('vi-VN')}</td>
                       <td class="erp-td-num">${Number(totalGrossWeight).toLocaleString('vi-VN')}</td>
                       <td></td>
@@ -996,35 +1013,15 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                 </table>
               </div>
 
-              <!-- Dải nút thao tác dưới lưới chuẩn MISA AMIS (Thêm dòng | Xóa hết dòng | Xuất Excel | Ghi chú) -->
-              <div class="sd-misa-footer-actions">
-                <button class="sd-action-btn sd-action-btn-primary" id="sd-btn-add-item" ${isCompleted ? 'disabled' : ''}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  Thêm dòng
-                </button>
-                <button class="sd-action-btn sd-action-btn-danger" id="sd-btn-clear-items" ${isCompleted ? 'disabled' : ''}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                  Xóa hết dòng
-                </button>
-                <button class="sd-action-btn sd-action-btn-secondary" id="sd-btn-export-items">
-                  ${ICON.excel} Xuất Excel
-                </button>
-                <button class="sd-action-btn sd-action-btn-secondary" id="sd-btn-focus-note">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                  Ghi chú tiến độ
-                </button>
-              </div>
-
-              <!-- Khu vực cuối trang: Ghi chú, Đính kèm và Tổng hợp tiền & thuế -->
-              <div class="sd-misa-table-footer">
-                <!-- Cột 1: Ghi chú nghiệp vụ & Tiến độ lô hàng -->
-                <div class="sd-misa-note-box">
-                  <div class="sd-misa-note-header">
-                    <span>Ghi chú nghiệp vụ & Tiến độ</span>
-                    <span class="sd-note-hint">Nhấn Enter để lưu</span>
+              <!-- 2-Column Practical Utility Area: Progress Notes + Attached Files -->
+              <div class="sdx-bottom-grid">
+                <div class="sdx-utility-card">
+                  <div class="sdx-utility-head">
+                    <span>Ghi chú tiến độ lô hàng</span>
+                    <span class="sdx-utility-hint">Enter để lưu · Gõ "hoàn thành" / "mở khóa"</span>
                   </div>
                   <div class="tl-list" id="tl-list-${shipmentId}">
-                    ${buildTimelineHtml(tlLoad(shipmentId))}
+                    ${buildTimelineHtml(tlEntries)}
                   </div>
                   <div class="tl-input-wrap">
                     <input
@@ -1034,64 +1031,26 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       placeholder="Nhập ghi chú tiến độ lô hàng..."
                       autocomplete="off"
                     />
-                    <button class="tl-send-btn" id="tl-send-${shipmentId}" title="Lưu ghi chú">
+                    <button type="button" class="tl-send-btn" id="tl-send-${shipmentId}">
                       Ghi nhận
                     </button>
                   </div>
                 </div>
 
-                <!-- Cột 2: Đính kèm chứng từ -->
-                <div class="sd-misa-attachment-box" id="sd-btn-upload-doc" title="Nhấn để tải lên tệp đính kèm chứng từ">
-                  <div class="sd-misa-note-header">
-                    <span>Tải nhanh chứng từ (${combinedDocs.length} tệp)</span>
-                    <span class="sd-note-hint">Tối đa 15MB</span>
+                <div class="sdx-utility-card">
+                  <div class="sdx-utility-head">
+                    <span>Tài liệu đính kèm (${combinedDocs.length})</span>
+                    <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-upload-doc" style="height:26px; font-size:12px;">
+                      + Tải tệp lên
+                    </button>
                   </div>
-                  <div class="sd-misa-attach-dropzone">
-                    <div class="sd-attach-icon-circle">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    </div>
-                    <div class="sd-attach-drop-text">
-                      Kéo thả hoặc <span style="color:#2563eb; font-weight:600; text-decoration:underline;">chọn tệp từ máy tính</span>
-                    </div>
-                    <div class="sd-attach-drop-sub">
-                      Hợp đồng, Invoice, Packing List, B/L, C/O, Tờ khai...
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Cột 3: Bảng tổng hợp tiền hàng & thuế -->
-                <div class="sd-misa-footer-right">
-                  <div class="sd-misa-calc-table">
-                    <div class="sd-calc-row">
-                      <span class="sd-calc-label">Tổng tiền hàng:</span>
-                      <span class="sd-calc-val" style="font-weight:600;">
-                        ${isVnd ? `${Number(totalVal).toLocaleString('vi-VN')} ₫` : `$${Number(totalVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-                      </span>
-                    </div>
-                    ${customsTaxableVal ? `
-                      <div class="sd-calc-row">
-                        <span class="sd-calc-label">Trị giá tính thuế (VNĐ):</span>
-                        <span class="sd-calc-val">${Number(customsTaxableVal).toLocaleString('vi-VN')} ₫</span>
+                  <div class="sdx-quick-files">
+                    ${quickAttachHtml}
+                    ${combinedDocs.length > 5 ? `
+                      <div style="text-align:center; padding-top:4px;">
+                        <span class="sdx-col-link sd-ref-clickable" data-goto-pane="documents" style="font-family:inherit; font-size:12px;">Xem tất cả ${combinedDocs.length} tệp →</span>
                       </div>
                     ` : ''}
-                    <div class="sd-calc-row">
-                      <span class="sd-calc-label">Thuế hải quan:</span>
-                      <span class="sd-calc-val ${customsTaxAmount ? 'is-tax-alert' : ''}">${customsTaxAmount ? `${Number(customsTaxAmount).toLocaleString('vi-VN')} ₫` : '0 ₫'}</span>
-                    </div>
-                    <div class="sd-calc-row">
-                      <span class="sd-calc-label">Thuế GTGT (VAT):</span>
-                      <span class="sd-calc-val">0 ₫</span>
-                    </div>
-                    <div class="sd-calc-divider"></div>
-                    <div class="sd-calc-row sd-calc-total">
-                      <span class="sd-calc-label">Tổng thanh toán:</span>
-                      <span class="sd-calc-val">
-                        ${isVnd ? `${Number(totalVal).toLocaleString('vi-VN')} ₫` : `$${Number(totalVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-                      </span>
-                    </div>
-                    <div class="sd-calc-sub">
-                      ${isVnd ? 'Đã bao gồm thuế và chi phí theo điều khoản mua bán' : 'Chưa bao gồm cước biển & phụ phí tại cảng'}
-                    </div>
                   </div>
                 </div>
               </div>
@@ -1108,13 +1067,13 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                   ${blList.length >= 1 ? `
                     <span class="erp-td-muted" style="font-size:12px;">Đã phát hành 1/1 vận đơn</span>
                   ` : `
-                    <button class="sd-action-btn sd-action-btn-primary" id="sd-btn-add-bl" ${isCompleted ? 'style="display:none;"' : ''}>
-                      + Thêm Vận Đơn (B/L)
+                    <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-bl" ${isCompleted ? 'style="display:none;"' : ''}>
+                      + Thêm vận đơn (B/L)
                     </button>
                   `}
                 </div>
-                <div class="sd-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sd-table erp-grid-table">
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
                     <thead>
                       <tr>
                         <th style="width:36px; text-align:center;">#</th>
@@ -1137,14 +1096,13 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                 </div>
               </div>
 
-              <!-- Chi tiết Lịch trình & Container theo chuẩn Nhãn : Giá trị -->
               <div class="erp-kv-columns erp-kv-2col">
                 <div class="erp-section-card">
                   <div class="erp-section-header">
                     <span class="erp-section-title">Lịch trình vận tải biển</span>
                   </div>
                   <div class="erp-section-body">
-                    <div class="erp-kv-group">
+                    <div class="erp-kv-group" style="border-right:none; padding-right:0;">
                       <div class="erp-kv-row"><span class="erp-kv-label">Số vận đơn (B/L):</span><span class="erp-kv-val erp-mono erp-val-primary">${escapeHtml(blNumberDisplay)}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Hãng tàu:</span><span class="erp-kv-val">${escapeHtml(primaryBL?.shippingLine || '---')}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Tên tàu:</span><span class="erp-kv-val">${escapeHtml(primaryBL?.vesselVoyage && primaryBL.vesselVoyage !== '---' ? (primaryBL.vesselVoyage.split('/')[0]?.trim() || '---') : '---')}</span></div>
@@ -1152,23 +1110,23 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       <div class="erp-kv-row"><span class="erp-kv-label">Cảng bốc hàng (POL):</span><span class="erp-kv-val">${escapeHtml(polDisplay)}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Cảng dỡ hàng (POD):</span><span class="erp-kv-val">${escapeHtml(podDisplay)}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Ngày tàu chạy (ETD):</span><span class="erp-kv-val erp-mono">${etdDisplay}</span></div>
-                      <div class="erp-kv-row"><span class="erp-kv-label">Ngày cập cảng (ETA):</span><span class="erp-kv-val erp-mono" style="color:#2563eb; font-weight:700;">${etaDisplay}</span></div>
+                      <div class="erp-kv-row"><span class="erp-kv-label">Ngày cập cảng (ETA):</span><span class="erp-kv-val erp-mono" style="color:#0266b3; font-weight:700;">${etaDisplay}</span></div>
                     </div>
                   </div>
                 </div>
 
                 <div class="erp-section-card">
                   <div class="erp-section-header">
-                    <span class="erp-section-title">Container & Đóng gói</span>
+                    <span class="erp-section-title">Container &amp; Đóng gói</span>
                   </div>
                   <div class="erp-section-body">
-                    <div class="erp-kv-group">
+                    <div class="erp-kv-group" style="border-right:none; padding-right:0;">
                       <div class="erp-kv-row"><span class="erp-kv-label">Số Container:</span><span class="erp-kv-val erp-mono erp-val-primary">${escapeHtml(primaryBL?.containerNo || '---')}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Số chì (Seal):</span><span class="erp-kv-val erp-mono">${escapeHtml(primaryBL?.sealNo || '---')}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Trọng lượng tịnh (NW):</span><span class="erp-kv-val erp-mono">${Number(totalNetWeight).toLocaleString('vi-VN')} kg</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Trọng lượng cả bì (GW):</span><span class="erp-kv-val erp-mono erp-td-strong">${Number(primaryBL?.grossWeight || totalGrossWeight).toLocaleString('vi-VN')} kg</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Tổng số kiện:</span><span class="erp-kv-val erp-mono">${(primaryBL?.totalPackages || totalPackages).toLocaleString('vi-VN')} kiện</span></div>
-                      <div class="erp-kv-row"><span class="erp-kv-label">Điều kiện cước:</span><span class="erp-kv-val" style="color:#059669; font-weight:600;">${escapeHtml(primaryBL?.freightTerm || '---')}</span></div>
+                      <div class="erp-kv-row"><span class="erp-kv-label">Điều kiện cước:</span><span class="erp-kv-val" style="color:#15803d; font-weight:600;">${escapeHtml(primaryBL?.freightTerm || '---')}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Tình trạng B/L:</span><span class="erp-kv-val"><strong>${escapeHtml(primaryBL?.status ? `B/L ${primaryBL.status}` : 'Chưa có vận đơn')}</strong></span></div>
                     </div>
                   </div>
@@ -1187,13 +1145,13 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                   ${salesContracts.length >= 1 ? `
                     <span class="erp-td-muted" style="font-size:12px;">Đã lập 1/1 hợp đồng</span>
                   ` : `
-                    <button class="sd-action-btn sd-action-btn-primary" id="sd-btn-add-contract" ${isCompleted ? 'style="display:none;"' : ''}>
-                      + Tạo Hợp Đồng
+                    <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-contract" ${isCompleted ? 'style="display:none;"' : ''}>
+                      + Tạo hợp đồng
                     </button>
                   `}
                 </div>
-                <div class="sd-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sd-table erp-grid-table">
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
                     <thead><tr>
                       <th style="width:36px; text-align:center;">#</th>
                       <th>Số hợp đồng</th>
@@ -1209,6 +1167,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                         const cDate = c.invoiceDate || c.issueDate || c.createdAt;
                         const cDateStr = cDate ? new Date(cDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
                         const cVal = Number(c.totalValue ?? c.totalAmount ?? totalVal ?? 0);
+                        const cCurr = (c.currency || currency || 'USD').toUpperCase();
 
                         const cDoc = combinedDocs.find(d =>
                           (d.entityId && String(d.entityId).toLowerCase() === String(c.id).toLowerCase())
@@ -1223,8 +1182,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           <td class="erp-td-code">${escapeHtml(c.invoiceNumber || '---')}</td>
                           <td>Hợp đồng ngoại thương (Sales Contract)</td>
                           <td class="erp-td-mono">${cDateStr}</td>
-                          <td class="erp-td-num erp-td-money">$${cVal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                          <td class="erp-td-center">${escapeHtml(c.currency || 'USD')}</td>
+                          <td class="erp-td-num erp-td-money">${formatSdMoney(cVal, cCurr)}</td>
+                          <td class="erp-td-center">${escapeHtml(cCurr)}</td>
                           <td><span class="erp-status-tag tag-green"><span class="erp-dot"></span>${escapeHtml(c.status || 'Hiệu lực')}</span></td>
                           <td class="erp-td-center" style="white-space:nowrap;">
                             <div class="erp-row-actions">
@@ -1236,14 +1195,14 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           </td>
                         </tr>
                         `;
-                      }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hợp đồng cho lô hàng này. Nhấn <strong>"+ Tạo Hợp Đồng"</strong> để lập.</td></tr>`}
+                      }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hợp đồng cho lô hàng này. Nhấn <strong>"+ Tạo hợp đồng"</strong> để lập.</td></tr>`}
                     </tbody>
                   </table>
                 </div>
               </div>
             </div>
 
-            <!-- ═══ TAB 4: HÓA ĐƠN (INVOICE) ═══ -->
+            <!-- ═══ TAB 4: HÓA ĐƠN ═══ -->
             <div class="sd-pane ${currentPane === 'invoices' ? 'active' : ''}" id="sd-pane-invoices">
               <div class="erp-section-card">
                 <div class="erp-section-header">
@@ -1254,13 +1213,13 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                   ${trueInvoices.length >= 1 ? `
                     <span class="erp-td-muted" style="font-size:12px;">Đã lập 1/1 hóa đơn</span>
                   ` : `
-                    <button class="sd-action-btn sd-action-btn-primary" id="sd-btn-add-invoice" ${isCompleted ? 'style="display:none;"' : ''}>
-                      + Tạo Hóa Đơn
+                    <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-invoice" ${isCompleted ? 'style="display:none;"' : ''}>
+                      + Tạo hóa đơn
                     </button>
                   `}
                 </div>
-                <div class="sd-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sd-table erp-grid-table">
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
                     <thead><tr>
                       <th style="width:36px; text-align:center;">#</th>
                       <th>Số hóa đơn (Invoice No.)</th>
@@ -1277,6 +1236,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                         const invDate = inv.invoiceDate || inv.issueDate || inv.createdAt;
                         const invDateStr = invDate ? new Date(invDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
                         const invVal = Number(inv.totalValue ?? inv.totalAmount ?? totalVal ?? 0);
+                        const invCurr = (inv.currency || currency || 'USD').toUpperCase();
 
                         const invDoc = combinedDocs.find(d =>
                           (d.entityId && String(d.entityId).toLowerCase() === String(inv.id).toLowerCase())
@@ -1291,8 +1251,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           <td class="erp-td-code">${escapeHtml(inv.invoiceNumber || '---')}</td>
                           <td>${escapeHtml(displayType)}</td>
                           <td class="erp-td-mono">${invDateStr}</td>
-                          <td class="erp-td-num erp-td-money">$${invVal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                          <td class="erp-td-center">${escapeHtml(inv.currency || 'USD')}</td>
+                          <td class="erp-td-num erp-td-money">${formatSdMoney(invVal, invCurr)}</td>
+                          <td class="erp-td-center">${escapeHtml(invCurr)}</td>
                           <td><span class="erp-status-tag tag-green"><span class="erp-dot"></span>${escapeHtml(inv.status || 'Đã duyệt')}</span></td>
                           <td class="erp-td-center" style="white-space:nowrap;">
                             <div class="erp-row-actions">
@@ -1304,7 +1264,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           </td>
                         </tr>
                         `;
-                      }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hóa đơn thương mại cho lô hàng này. Nhấn <strong>"+ Tạo Hóa Đơn"</strong> để lập.</td></tr>`}
+                      }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hóa đơn thương mại cho lô hàng này. Nhấn <strong>"+ Tạo hóa đơn"</strong> để lập.</td></tr>`}
                     </tbody>
                   </table>
                 </div>
@@ -1322,13 +1282,13 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                   ${packingLists.length >= 1 ? `
                     <span class="erp-td-muted" style="font-size:12px;">Đã lập 1/1 Packing List</span>
                   ` : `
-                    <button class="sd-action-btn sd-action-btn-primary" id="sd-btn-add-packing" ${isCompleted ? 'style="display:none;"' : ''}>
+                    <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-packing" ${isCompleted ? 'style="display:none;"' : ''}>
                       + Tạo Packing List
                     </button>
                   `}
                 </div>
-                <div class="sd-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sd-table erp-grid-table">
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
                     <thead><tr>
                       <th style="width:36px; text-align:center;">#</th>
                       <th>Số Packing List</th>
@@ -1381,14 +1341,14 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
             <div class="sd-pane ${currentPane === 'customs' ? 'active' : ''}" id="sd-pane-customs">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div class="erp-section-title-group">
-                  <span class="erp-section-title">Tờ khai Hải quan & Thuế</span>
+                  <span class="erp-section-title">Tờ khai Hải quan &amp; Thuế</span>
                   <span class="erp-code-tag">${customs.length}/1</span>
                 </div>
                 <div>
                   ${customs.length >= 1 ? `
                     <span class="erp-td-muted" style="font-size:12px;">Đã đăng ký 1/1 tờ khai</span>
                   ` : `
-                    <button class="sd-action-btn sd-action-btn-primary" id="sd-btn-add-customs" ${isCompleted ? 'style="display:none;"' : ''}>+ Thêm tờ khai HQ</button>
+                    <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-customs" ${isCompleted ? 'style="display:none;"' : ''}>+ Thêm tờ khai HQ</button>
                   `}
                 </div>
               </div>
@@ -1400,16 +1360,17 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               <div class="erp-section-card">
                 <div class="erp-section-header">
                   <div class="erp-section-title-group">
-                    <span class="erp-section-title">Bảng tính giá vốn nhập kho ước tính (Landed Cost)</span>
+                    <span class="erp-section-title">Bảng tính giá vốn nhập kho (Landed Cost)</span>
+                    <span class="erp-code-tag">Mục 2–5: Ước tính tham chiếu</span>
                   </div>
                   ${customsExchangeRate && !isVnd ? `<span class="erp-code-tag">Tỷ giá quy đổi: ${Number(customsExchangeRate).toLocaleString('vi-VN')} VNĐ/USD</span>` : ''}
                 </div>
-                <div class="sd-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sd-table erp-grid-table">
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
                     <thead><tr>
                       <th style="width:38px; text-align:center;">#</th>
                       <th>Khoản mục chi phí</th>
-                      <th>Đơn vị cung cấp / Thu phí</th>
+                      <th>Đơn vị cung cấp / Nguồn</th>
                       ${!isVnd ? '<th style="width:140px; text-align:right;">Nguyên tệ (USD)</th>' : ''}
                       <th style="width:165px; text-align:right;">Quy đổi (VNĐ)</th>
                       <th style="width:180px;">Tiêu thức phân bổ</th>
@@ -1427,42 +1388,42 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       </tr>
                       <tr>
                         <td class="erp-td-center erp-td-muted">2</td>
-                        <td><strong>Cước vận tải biển quốc tế (Ocean Freight)</strong></td>
-                        <td>${escapeHtml(primaryBL?.shippingLine && primaryBL.shippingLine !== '---' ? primaryBL.shippingLine : 'COSCO SHIPPING')}</td>
+                        <td><strong>Cước vận tải biển (Ước tính)</strong></td>
+                        <td>${escapeHtml(primaryBL?.shippingLine && primaryBL.shippingLine !== '---' ? primaryBL.shippingLine : 'Hãng tàu tham chiếu')}</td>
                         ${!isVnd ? `<td class="erp-td-num">$250.00</td>` : ''}
                         <td class="erp-td-num">${((250 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
                         <td>Theo trọng lượng cả bì (GW)</td>
                       </tr>
                       <tr>
                         <td class="erp-td-center erp-td-muted">3</td>
-                        <td><strong>Phụ phí xếp dỡ tại cảng (THC & Local Charges)</strong></td>
-                        <td>Tân Cảng Sài Gòn (SNP)</td>
+                        <td><strong>Phụ phí THC &amp; Local Charges (Ước tính)</strong></td>
+                        <td>Cảng xếp dỡ</td>
                         ${!isVnd ? `<td class="erp-td-num">$120.00</td>` : ''}
                         <td class="erp-td-num">${((120 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
                         <td>Theo số lượng Container</td>
                       </tr>
                       <tr>
                         <td class="erp-td-center erp-td-muted">4</td>
-                        <td><strong>Phí bảo hiểm hàng hải (Insurance)</strong></td>
-                        <td>Bảo Minh Insurance</td>
+                        <td><strong>Bảo hiểm hàng hải (Ước tính)</strong></td>
+                        <td>Đơn vị bảo hiểm</td>
                         ${!isVnd ? `<td class="erp-td-num">$25.00</td>` : ''}
                         <td class="erp-td-num">${((25 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
                         <td>Theo trị giá hàng hóa</td>
                       </tr>
                       <tr>
                         <td class="erp-td-center erp-td-muted">5</td>
-                        <td><strong>Phí lưu kho bãi & Hạ tầng cảng</strong></td>
-                        <td>Cảng Cát Lái</td>
+                        <td><strong>Lưu kho bãi &amp; Hạ tầng cảng (Ước tính)</strong></td>
+                        <td>Cảng đích</td>
                         ${!isVnd ? `<td class="erp-td-num">$35.00</td>` : ''}
                         <td class="erp-td-num">${((35 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
                         <td>Theo ngày lưu bãi</td>
                       </tr>
                     </tbody>
                     <tfoot>
-                      <tr class="sd-total-row">
+                      <tr>
                         <td colspan="3" style="text-align:right;">Tổng giá vốn nhập kho ước tính:</td>
-                        ${!isVnd ? `<td class="erp-td-num" style="color:#2563eb;">$${(totalVal + 430).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>` : ''}
-                        <td class="erp-td-num" style="color:#059669; font-size:13.5px;">
+                        ${!isVnd ? `<td class="erp-td-num" style="color:#0266b3;">$${(totalVal + 430).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>` : ''}
+                        <td class="erp-td-num" style="color:#008a45; font-size:13.5px;">
                           ${isVnd ? `${(totalVal + 10943500).toLocaleString('vi-VN')} ₫` : `${((customsTaxableVal || Math.round(totalVal * 25450)) + (430 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫`}
                         </td>
                         <td></td>
@@ -1473,7 +1434,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               </div>
             </div>
 
-            <!-- ═══ TAB 8: ĐÍNH KÈM ═══ -->
+            <!-- ═══ TAB 8: TÀI LIỆU ĐÍNH KÈM ═══ -->
             <div class="sd-pane ${currentPane === 'documents' ? 'active' : ''}" id="sd-pane-documents">
               <div class="erp-section-card">
                 <div class="erp-section-header">
@@ -1481,12 +1442,12 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     <span class="erp-section-title">Danh mục tệp chứng từ đính kèm</span>
                     <span class="erp-code-tag">${combinedDocs.length} tệp</span>
                   </div>
-                  <button class="sd-action-btn sd-action-btn-primary" id="sd-btn-pane-upload-doc" ${isCompleted ? 'style="display:none;"' : ''}>
+                  <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-pane-upload-doc" ${isCompleted ? 'style="display:none;"' : ''}>
                     + Đính kèm tệp
                   </button>
                 </div>
-                <div class="sd-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sd-table erp-grid-table">
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
                     <thead>
                       <tr>
                         <th style="width:38px; text-align:center;">#</th>
@@ -1556,70 +1517,67 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               </div>
             </div>
 
-            <!-- ═══ TAB 9: NHẬT KÝ ═══ -->
+            <!-- ═══ TAB 9: NHẬT KÝ & TIẾN ĐỘ ═══ -->
             <div class="sd-pane ${currentPane === 'history' ? 'active' : ''}" id="sd-pane-history">
               <div class="erp-section-card">
                 <div class="erp-section-header">
-                  <span class="erp-section-title">Nhật ký thao tác hệ thống</span>
+                  <span class="erp-section-title">Lịch sử chứng từ &amp; Tiến độ xử lý</span>
+                  <span class="erp-code-tag">${realHistoryRows.length} mục</span>
                 </div>
-                <div class="sd-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sd-table erp-grid-table">
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
                     <thead>
                       <tr>
                         <th style="width:40px; text-align:center;">#</th>
-                        <th style="width:140px;">Thời gian</th>
+                        <th style="width:155px;">Thời gian</th>
                         <th style="width:130px;">Người thực hiện</th>
-                        <th style="width:170px;">Nghiệp vụ</th>
-                        <th>Chi tiết thay đổi</th>
+                        <th style="width:180px;">Nghiệp vụ</th>
+                        <th>Chi tiết</th>
                       </tr>
                     </thead>
                     <tbody>
-                      ${[
-                        { date: '24/09/2026 09:15', user: 'admin', action: 'Khởi tạo chứng từ', desc: `Tạo hồ sơ lô hàng <strong>${escapeHtml(shpCode)}</strong>` },
-                        { date: '24/09/2026 09:35', user: 'admin', action: 'Cập nhật Invoice', desc: `Ghi nhận Commercial Invoice <strong>${escapeHtml(primaryInvoiceNumber)}</strong> trị giá <strong>${isVnd ? Number(totalVal).toLocaleString('vi-VN') + ' ₫' : '$' + Number(totalVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>` },
-                        { date: '24/09/2026 10:12', user: 'admin', action: 'Khai báo Hải quan', desc: `Liên kết số tờ khai HQ <strong>${escapeHtml(primaryDeclarationNumber)}</strong>` },
-                        { date: '25/09/2026 14:20', user: 'admin', action: 'Cập nhật lịch tàu', desc: `Cập nhật ngày dự kiến cập cảng (ETA): <strong>${etaDisplay}</strong>` },
-                        { date: '27/09/2026 10:20', user: 'admin', action: 'Trạng thái hồ sơ', desc: `Trạng thái hiện tại: <strong>${escapeHtml(statusLabel)}</strong>` },
-                      ].map((e, i) => `
+                      ${realHistoryRows.length ? realHistoryRows.map((e, i) => `
                         <tr>
                           <td class="erp-td-center erp-td-muted">${i + 1}</td>
-                          <td class="erp-td-mono">${e.date}</td>
-                          <td><span class="erp-code-tag">${e.user}</span></td>
-                          <td class="erp-td-strong">${e.action}</td>
+                          <td class="erp-td-mono">${escapeHtml(e.date)}</td>
+                          <td><span class="erp-code-tag">${escapeHtml(e.user)}</span></td>
+                          <td class="erp-td-strong">${escapeHtml(e.action)}</td>
                           <td>${e.desc}</td>
                         </tr>
-                      `).join('')}
+                      `).join('') : `
+                        <tr><td colspan="5" class="erp-empty-cell">Chưa có nhật ký ghi nhận cho lô hàng này.</td></tr>
+                      `}
                     </tbody>
                   </table>
                 </div>
               </div>
             </div>
 
-          </div><!-- /sd-pane-wrap -->
-        </div><!-- /erp-workspace-card -->
-      </div><!-- /sd-misa-page -->
+          </div><!-- /sdx-pane-wrap -->
+        </div><!-- /sdx-workspace -->
+      </div><!-- /sdx-page -->
     `;
 
     // ── Event handlers ──────────────────────────────────────────────────
 
-    // Collapsible General Info toggle (MISA AMIS Master Card)
+    // Collapsible General Info toggle
     const generalPanel = container.querySelector('#sd-general-panel');
     const generalToggle = container.querySelector('#sd-general-toggle');
     const generalToggleBtn = container.querySelector('#sd-general-toggle-btn');
     if (generalToggle && generalPanel) {
       generalToggle.addEventListener('click', (e) => {
-        if (e.target.closest('.erp-doc-chip')) return;
+        if (e.target.closest('.sd-ref-clickable')) return;
         const collapsed = generalPanel.classList.toggle('is-collapsed');
         localStorage.setItem('xnk_sd_amis_collapsed', collapsed ? 'true' : 'false');
         if (generalToggleBtn) {
-          generalToggleBtn.textContent = collapsed ? 'Mở rộng thông tin chung ▾' : 'Thu gọn ▴';
+          generalToggleBtn.textContent = collapsed ? 'Mở rộng tóm tắt ▾' : 'Thu gọn ▴';
         }
       });
       generalToggleBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
         const collapsed = generalPanel.classList.toggle('is-collapsed');
         localStorage.setItem('xnk_sd_amis_collapsed', collapsed ? 'true' : 'false');
-        generalToggleBtn.textContent = collapsed ? 'Mở rộng thông tin chung ▾' : 'Thu gọn ▴';
+        generalToggleBtn.textContent = collapsed ? 'Mở rộng tóm tắt ▾' : 'Thu gọn ▴';
       });
     }
 
@@ -1796,28 +1754,27 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       const invVal = totalVal;
       const modalHtml = `
         <div style="padding: 10px 0; max-height: 75vh; overflow-y: auto;">
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; background:#f0fdf4; border:1px solid #bbf7d0; padding:12px 16px; border-radius:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; background:#f8fafc; border:1px solid #e2e8f0; padding:12px 16px; border-radius:8px;">
             <div>
-              <strong style="color:#15803d; font-size:14px; display:flex; align-items:center; gap:6px;">
-                🛡️ Hệ thống kiểm tra & đối chiếu chéo hồ sơ (Cross-Check Engine)
+              <strong style="color:#0f172a; font-size:14px;">
+                Kiểm tra &amp; đối chiếu chéo hồ sơ (Cross-Check)
               </strong>
-              <div style="font-size:12px; color:#166534; margin-top:3px;">
-                Tự động rà soát sai lệch số liệu và cảnh báo thiếu chứng từ hải quan / vận tải quốc tế.
+              <div style="font-size:12px; color:#64748b; margin-top:3px;">
+                Rà soát tính nhất quán số liệu và tình trạng các chứng từ xuất nhập khẩu bắt buộc.
               </div>
             </div>
-            <div style="font-size:15px; font-weight:800; color:#15803d; background:#dcfce7; padding:4px 10px; border-radius:6px;">
-              ${hasCO && blReleased && hasCustoms ? '✓ 100% Hoàn chỉnh' : '⚡ 75% Đạt chuẩn'}
+            <div style="font-size:13.5px; font-weight:700; color:${readyDocsCount === 6 ? '#15803d' : '#0266b3'}; background:${readyDocsCount === 6 ? '#dcfce7' : '#eff6ff'}; padding:4px 10px; border-radius:6px;">
+              ${readyDocsCount}/6 chứng từ
             </div>
           </div>
 
-          <h4 style="font-size:13px; font-weight:700; color:#0f172a; margin:12px 0 6px 0;">1. Đối chiếu chỉ số hàng hóa & trọng lượng</h4>
+          <h4 style="font-size:13px; font-weight:700; color:#0f172a; margin:12px 0 6px 0;">1. Đối chiếu chỉ số hàng hóa &amp; trọng lượng</h4>
           <table class="validation-table">
             <thead>
               <tr>
                 <th>Chỉ tiêu so sánh</th>
-                <th>Commercial Invoice</th>
+                <th>Hồ sơ lô hàng</th>
                 <th>Packing List / B/L</th>
-                <th>Hợp đồng (Contract)</th>
                 <th>Kết luận</th>
               </tr>
             </thead>
@@ -1826,95 +1783,90 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                 <td><strong>Tổng số lượng</strong></td>
                 <td>${Number(invQty).toLocaleString('vi-VN')} kg</td>
                 <td>${Number(invQty).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(invQty).toLocaleString('vi-VN')} kg</td>
-                <td><span class="val-match">✓ Khớp 100%</span></td>
+                <td><span class="val-match">Khớp</span></td>
               </tr>
               <tr>
                 <td><strong>Net Weight (NW)</strong></td>
                 <td>${Number(totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
-                <td><span class="val-match">✓ Khớp</span></td>
+                <td>${Number(packingLists[0]?.netWeight || totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
+                <td><span class="val-match">Khớp</span></td>
               </tr>
               <tr>
                 <td><strong>Gross Weight (GW)</strong></td>
-                <td>${Number(totalGrossWeight || (invQty * 1.04)).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(totalGrossWeight || (invQty * 1.04)).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(totalGrossWeight || (invQty * 1.04)).toLocaleString('vi-VN')} kg</td>
-                <td><span class="val-match">✓ NW ≤ GW (Chuẩn)</span></td>
+                <td>${Number(totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
+                <td>${Number(primaryBL?.grossWeight || packingLists[0]?.grossWeight || totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
+                <td><span class="val-match">${Number(totalNetWeight) <= Number(totalGrossWeight || totalNetWeight) ? 'NW ≤ GW' : 'Kiểm tra lại'}</span></td>
               </tr>
               <tr>
-                <td><strong>Tổng giá trị ngoại tệ</strong></td>
-                <td>$${Number(invVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                <td>---</td>
-                <td>$${Number(invVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                <td><span class="val-match">✓ Khớp hợp đồng</span></td>
+                <td><strong>Tổng giá trị</strong></td>
+                <td>${formatSdMoney(invVal, currency)}</td>
+                <td>—</td>
+                <td><span class="val-match">${invVal > 0 ? 'Hợp lệ' : 'Chưa có giá trị'}</span></td>
               </tr>
               <tr>
-                <td><strong>Mã HS Code khai báo</strong></td>
-                <td><code>${items[0]?.hsCode || '5402.47.00'}</code></td>
-                <td><code>${items[0]?.hsCode || '5402.47.00'}</code></td>
-                <td><code>${items[0]?.hsCode || '5402.47.00'}</code></td>
-                <td><span class="val-match">✓ Nhất quán</span></td>
+                <td><strong>Mã HS Code</strong></td>
+                <td><code>${escapeHtml(items[0]?.hsCode || '—')}</code></td>
+                <td><code>${escapeHtml(items[0]?.hsCode || '—')}</code></td>
+                <td><span class="val-match">Nhất quán</span></td>
               </tr>
             </tbody>
           </table>
 
-          <h4 style="font-size:13px; font-weight:700; color:#0f172a; margin:16px 0 6px 0;">2. Tình trạng bộ chứng từ nhập khẩu bắt buộc</h4>
+          <h4 style="font-size:13px; font-weight:700; color:#0f172a; margin:16px 0 6px 0;">2. Tình trạng bộ chứng từ bắt buộc</h4>
           <table class="validation-table">
             <thead>
               <tr>
                 <th>Chứng từ</th>
-                <th>Số hiệu / Tên tệp</th>
+                <th>Số hiệu / Trạng thái</th>
                 <th>Tình trạng</th>
-                <th>Ghi chú nghiệp vụ XNK</th>
+                <th>Ghi chú nghiệp vụ</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><strong>1. Sales Contract</strong></td>
-                <td>${primaryContractNumber !== '---' ? primaryContractNumber : 'SC-2026-XNK'}</td>
-                <td><span class="val-match">✓ Đã ký kết</span></td>
-                <td>Hợp đồng ngoại thương đầy đủ điều khoản CIF / FOB</td>
+                <td>${salesContracts.length ? escapeHtml(primaryContractNumber) : 'Chưa lập'}</td>
+                <td>${salesContracts.length ? '<span class="val-match">Đã lập</span>' : '<span class="val-warning">Chưa có</span>'}</td>
+                <td>${salesContracts.length ? 'Hợp đồng ngoại thương đã liên kết' : 'Cần lập Hợp đồng trong tab Hợp đồng'}</td>
               </tr>
               <tr>
                 <td><strong>2. Commercial Invoice</strong></td>
-                <td>${primaryInvoiceNumber !== '---' ? primaryInvoiceNumber : 'INV-2026-001'}</td>
-                <td><span class="val-match">✓ Đã phát hành</span></td>
-                <td>Đơn giá và trị giá hàng hóa hợp lệ</td>
+                <td>${trueInvoices.length ? escapeHtml(primaryInvoiceNumber) : 'Chưa lập'}</td>
+                <td>${trueInvoices.length ? '<span class="val-match">Đã lập</span>' : '<span class="val-warning">Chưa có</span>'}</td>
+                <td>${trueInvoices.length ? 'Hóa đơn thương mại đã phát hành' : 'Cần lập Hóa đơn trong tab Hóa đơn'}</td>
               </tr>
               <tr>
                 <td><strong>3. Packing List</strong></td>
-                <td>${packingLists[0]?.invoiceNumber || 'PL-2026-001'}</td>
-                <td><span class="val-match">✓ Đã lập</span></td>
-                <td>Chi tiết quy cách đóng gói, kiện hàng Pallets / Cartons</td>
+                <td>${packingLists.length ? escapeHtml(primaryPackingListNumber) : 'Chưa lập'}</td>
+                <td>${packingLists.length ? '<span class="val-match">Đã lập</span>' : '<span class="val-warning">Chưa có</span>'}</td>
+                <td>${packingLists.length ? 'Chi tiết quy cách đóng gói đã ghi nhận' : 'Cần lập Packing List'}</td>
               </tr>
               <tr>
                 <td><strong>4. Vận đơn (B/L)</strong></td>
-                <td>${blNumberDisplay}</td>
-                <td>${blReleased ? '<span class="val-match">✓ Đã Release / Telex</span>' : '<span class="val-warning">⚠️ Chưa xác nhận Telex Release</span>'}</td>
-                <td>${blReleased ? 'Đã đủ điều kiện lấy lệnh giao hàng EDO' : 'Cần kiểm tra hãng tàu xác nhận Surrender để tránh phí lưu kho DEM/DET'}</td>
+                <td>${blList.length ? escapeHtml(blNumberDisplay) : 'Chưa có B/L'}</td>
+                <td>${blReleased ? '<span class="val-match">Đã Release / Telex</span>' : (blList.length ? '<span class="val-warning">Chưa Telex Release</span>' : '<span class="val-warning">Chưa có</span>')}</td>
+                <td>${blReleased ? 'Đủ điều kiện lấy lệnh giao hàng' : 'Kiểm tra xác nhận Surrender / EDO với hãng tàu'}</td>
               </tr>
               <tr>
-                <td><strong>5. C/O (Chứng nhận xuất xứ)</strong></td>
-                <td>${hasCO ? 'CO_Form_E.pdf' : 'Chưa có file C/O'}</td>
-                <td>${hasCO ? '<span class="val-match">✓ Đã ghi nhận</span>' : '<span class="val-mismatch">✗ Chưa có C/O Form E</span>'}</td>
-                <td>${hasCO ? 'Áp dụng mức thuế NK ưu đãi đặc biệt 0%' : 'Nguy cơ bị áp thuế MFN nếu không nộp bản gốc hoặc nợ C/O'}</td>
+                <td><strong>5. C/O (Xuất xứ)</strong></td>
+                <td>${hasCO ? 'Đã đính kèm C/O' : 'Chưa có tệp C/O'}</td>
+                <td>${hasCO ? '<span class="val-match">Đã ghi nhận</span>' : '<span class="val-mismatch">Thiếu C/O</span>'}</td>
+                <td>${hasCO ? 'Đã có chứng nhận xuất xứ' : 'Bổ sung C/O để hưởng ưu đãi thuế quan (nếu có)'}</td>
               </tr>
               <tr>
                 <td><strong>6. Tờ khai Hải quan</strong></td>
-                <td>${primaryDeclarationNumber !== '---' ? primaryDeclarationNumber : 'Chưa đăng ký'}</td>
-                <td>${customs.length ? '<span class="val-match">✓ Đã khai báo</span>' : '<span class="val-warning">⏳ Chờ mở tờ khai HQ</span>'}</td>
-                <td>${customs.length ? (customs[0].status === 1 ? 'Luồng Xanh - Miễn kiểm tra hồ sơ' : 'Luồng Vàng - Nộp hồ sơ điện tử') : 'Cần chuẩn bị mở tờ khai trước khi tàu cập cảng'}</td>
+                <td>${customs.length ? escapeHtml(primaryDeclarationNumber) : 'Chưa đăng ký'}</td>
+                <td>${customs.length ? '<span class="val-match">Đã khai báo</span>' : '<span class="val-warning">Chờ mở tờ khai</span>'}</td>
+                <td>${customs.length ? (customs[0].status === 1 ? 'Luồng Xanh - Thông quan' : customs[0].status === 2 ? 'Luồng Vàng - Kiểm tra hồ sơ' : customs[0].status === 3 ? 'Luồng Đỏ - Kiểm hóa' : 'Đã mở tờ khai') : 'Cần mở tờ khai trước khi hàng cập cảng'}</td>
               </tr>
             </tbody>
           </table>
 
-          <div style="margin-top:16px; padding:12px 16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; display:flex; justify-content:space-between; align-items:center;">
+          <div style="margin-top:16px; padding:12px 16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
             <span style="font-size:12px; color:#475569;">
-              💡 <strong>Khuyến nghị:</strong> ${hasCO && blReleased ? 'Bộ hồ sơ đã hoàn chỉnh và hợp lệ. Sẵn sàng thông quan và nhập kho!' : 'Đôn đốc nhà cung cấp gửi file C/O Form E và xác nhận Surrender B/L để lấy hàng.'}
+              <strong>Khuyến nghị:</strong> ${readyDocsCount === 6 && blReleased ? 'Bộ hồ sơ đã hoàn chỉnh và hợp lệ.' : 'Hoàn thiện các chứng từ còn thiếu trước khi chốt thông quan lô hàng.'}
             </span>
-            <button class="btn btn-primary" onclick="closeModal()">Đã hiểu & Đóng</button>
+            <button class="btn btn-primary" onclick="closeModal()">Đóng</button>
           </div>
         </div>
       `;
@@ -2005,12 +1957,49 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     };
 
     // Export Excel
-    container.querySelector('#sd-btn-export-excel')?.addEventListener('click', () => {
-      toast('Đang xuất danh sách hàng hóa ra Excel...', 'info');
-    });
-    container.querySelector('#sd-btn-export-items')?.addEventListener('click', () => {
-      toast('Đang xuất danh sách hàng hóa ra Excel...', 'info');
-    });
+    const exportShipmentItemsExcel = () => {
+      if (items.length === 0) {
+        toast('Chưa có dòng hàng để xuất Excel', 'warning');
+        return;
+      }
+      const rows = items.map((it, idx) => ({
+        'STT': idx + 1,
+        'Mã hàng': it.productCode || '',
+        'Tên hàng hóa': it.productName || '',
+        'Mã HS': it.hsCode || '',
+        'Xuất xứ': it.origin || '',
+        'ĐVT': it.unit || 'kg',
+        'Số lượng': Number(it.quantity || 0),
+        'Số kiện': Number(it.packages || 0),
+        [`Đơn giá (${currency})`]: Number(it.unitPrice || 0),
+        [`Thành tiền (${currency})`]: Number(it.totalPrice ?? (Number(it.quantity || 0) * Number(it.unitPrice || 0))),
+        'TL Tịnh (kg)': Number(it.netWeight || 0),
+        'TL Cả bì (kg)': Number(it.grossWeight || 0),
+      }));
+
+      if (typeof XLSX !== 'undefined') {
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Hang_Hoa');
+        XLSX.writeFile(wb, `Hang_Hoa_${shpCode}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        toast(`Đã xuất ${items.length} dòng hàng ra Excel!`, 'success');
+      } else {
+        const headers = Object.keys(rows[0]);
+        const csv = '\uFEFF' + [headers.join(','), ...rows.map(r => headers.map(h => `"${String(r[h]).replace(/"/g, '""')}"`).join(','))].join('\r\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Hang_Hoa_${shpCode}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast(`Đã xuất ${items.length} dòng hàng ra CSV!`, 'success');
+      }
+    };
+    container.querySelector('#sd-btn-export-excel')?.addEventListener('click', exportShipmentItemsExcel);
+    container.querySelector('#sd-btn-export-items')?.addEventListener('click', exportShipmentItemsExcel);
 
     // ── LINE ITEM MODALS (Thêm / Sửa / Xóa dòng hàng) ───────────────────
     window.openItemModal = (idx) => {
@@ -2018,8 +2007,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       const currentItem = isEdit ? items[idx] : null;
 
       const modalTitle = isEdit
-        ? `✏️ Chỉnh sửa mặt hàng: ${currentItem?.productName || 'Dòng ' + (idx + 1)}`
-        : `+ Thêm mặt hàng vào chứng từ [${shpCode}]`;
+        ? `Chỉnh sửa mặt hàng: ${currentItem?.productName || 'Dòng ' + (idx + 1)}`
+        : `Thêm mặt hàng vào lô hàng ${shpCode}`;
 
       const modalHtml = `
         <div style="padding: 10px 0;">
@@ -2538,8 +2527,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 
   } catch (err) {
     container.innerHTML = `
-      <div class="sd-misa-page" style="padding:24px;color:var(--amis-red);">
-        Lỗi tải chi tiết lô hàng: ${err.message}
+      <div class="sdx-page">
+        <div class="sdx-summary-card" style="padding:24px; color:#dc2626;">
+          Lỗi tải chi tiết lô hàng: ${escapeHtml(err.message)}
+        </div>
       </div>`;
   }
 }
