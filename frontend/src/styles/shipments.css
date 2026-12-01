@@ -326,7 +326,37 @@
   background-color: #f8fafc !important;
 }
 
-.modern-shipment-table tbody tr.shipment-main-row.selected td {
+/* Lô hàng CHƯA hoàn thành: tô nền vàng ấm nhẹ + thanh nhấn trái để phân biệt ngay */
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete td,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-1,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-2,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-actions {
+  background-color: #fffbeb !important;
+  color: #78350f;
+}
+
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-1 {
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete .partner-name,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete .product-cell,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete .qty-cell,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete .eta-plain {
+  color: #78350f;
+}
+
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td.shipment-freeze-1,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td.shipment-freeze-2,
+.modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td.shipment-freeze-actions {
+  background-color: #fef3c7 !important;
+}
+
+.modern-shipment-table tbody tr.shipment-main-row.selected td,
+.modern-shipment-table tbody tr.shipment-main-row.selected td.shipment-freeze-1,
+.modern-shipment-table tbody tr.shipment-main-row.selected td.shipment-freeze-2,
+.modern-shipment-table tbody tr.shipment-main-row.selected td.shipment-freeze-actions {
   background-color: #eff6ff !important;
 }
 
@@ -1089,7 +1119,32 @@ thead th.shipment-freeze-actions {
 [data-theme="dark"] .modern-shipment-table thead th { background: #0f172a; color: #cbd5e1; border-color: #334155; }
 [data-theme="dark"] .modern-shipment-table tbody td { background: #1e293b; color: #f1f5f9; border-bottom-color: #334155; border-right-color: #1e293b; }
 [data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row:hover td { background: #263548 !important; }
-[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.selected td { background: #1e3a5f !important; }
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete td,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-1,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-2,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-actions {
+  background: #2b2314 !important;
+  color: #fde68a;
+}
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete td.shipment-freeze-1 {
+  box-shadow: inset 3px 0 0 #fbbf24;
+}
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete .partner-name,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete .product-cell,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete .qty-cell,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete .eta-plain {
+  color: #fde68a;
+}
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td.shipment-freeze-1,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td.shipment-freeze-2,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.is-incomplete:hover td.shipment-freeze-actions {
+  background: #362a16 !important;
+}
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.selected td,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.selected td.shipment-freeze-1,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.selected td.shipment-freeze-2,
+[data-theme="dark"] .modern-shipment-table tbody tr.shipment-main-row.selected td.shipment-freeze-actions { background: #1e3a5f !important; }
 [data-theme="dark"] .shipment-freeze-1,
 [data-theme="dark"] .shipment-freeze-2,
 [data-theme="dark"] .shipment-freeze-actions { background: #1e293b !important; border-color: #334155 !important; }

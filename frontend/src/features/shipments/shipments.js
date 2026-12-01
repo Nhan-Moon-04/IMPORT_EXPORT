@@ -600,8 +600,13 @@ function renderShipmentsTable(items) {
       etaBadge = `<span class="eta-plain" title="${escapeHtml(etaWarn.hint)}">${etaWarn.dateStr}</span>`;
     }
 
+    const rawSt = String(s.status || '').trim();
+    const isCompletedRow = rawSt === 'Completed' || rawSt === '8';
+    const isCancelledRow = rawSt === 'Cancelled' || rawSt === '9';
+    const isIncompleteRow = !isCompletedRow && !isCancelledRow;
+
     let rowHtml = `
-    <tr data-id="${s.id}" class="shipment-main-row ${selectedIds.has(s.id) ? 'selected' : ''}">
+    <tr data-id="${s.id}" class="shipment-main-row ${isIncompleteRow ? 'is-incomplete' : 'is-completed'} ${selectedIds.has(s.id) ? 'selected' : ''}">
       <!-- Cột 1 cố định: Checkbox -->
       <td class="shipment-freeze-1" style="text-align:center;">
         <input type="checkbox" class="row-checkbox" value="${s.id}" ${selectedIds.has(s.id) ? 'checked' : ''} style="cursor:pointer;accent-color:#2563eb" onclick="event.stopPropagation();">
@@ -680,8 +685,6 @@ function renderShipmentsTable(items) {
         </span>
       </td>`;
     }
-
-    const isCompletedRow = String(s.status || '').trim() === 'Completed' || String(s.status || '').trim() === '8';
 
     rowHtml += `
       <td class="shipment-freeze-actions" style="text-align:center;">
