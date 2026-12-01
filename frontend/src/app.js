@@ -72,7 +72,7 @@ const ROUTE_TITLES = {
   'profile': 'Hồ Sơ Cá Nhân & Tài Khoản',
   'user-profile': 'Hồ Sơ Cá Nhân & Tài Khoản',
   'change-password': 'Đổi Mật Khẩu & Bảo Mật',
-  'search': '🔎 Tra Cứu Tổng Hợp Toàn Hệ Thống',
+  'search': 'Tra Cứu Tổng Hợp Toàn Hệ Thống',
   'search-products': 'Tra Cứu Sản Phẩm',
   'search-suppliers': 'Tra Cứu Nhà Cung Cấp',
   'search-customers': 'Tra Cứu Khách Hàng',
@@ -132,11 +132,17 @@ function initGlobalEvents() {
     });
   });
 
-  // Nav Items click handler
+  // Nav Items click handler + auto tooltip for collapsed rail
   document.querySelectorAll('.nav-item').forEach(item => {
+    const label = item.querySelector('.nav-text')?.textContent?.trim();
+    if (label && !item.getAttribute('title')) {
+      item.setAttribute('title', label);
+    }
     item.addEventListener('click', (e) => {
       e.preventDefault();
       const tab = item.getAttribute('data-tab');
+      document.querySelector('.amis-sidebar')?.classList.remove('mobile-open');
+      document.getElementById('sidebar-mobile-backdrop')?.classList.remove('show');
       if (tab) navigateTo(tab, true);
     });
   });
@@ -147,14 +153,34 @@ function initGlobalEvents() {
     navigateTo(route.tab, false, route.param);
   });
 
-  // Sidebar toggle
+  // Sidebar toggle (supports desktop mini-rail persistence & mobile overlay drawer)
   const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+  const btnFooterCollapse = document.getElementById('btn-sidebar-collapse-footer');
+  const sidebarBackdrop = document.getElementById('sidebar-mobile-backdrop');
   const sidebar = document.querySelector('.amis-sidebar');
-  if (btnToggleSidebar && sidebar) {
-    btnToggleSidebar.addEventListener('click', () => {
-      sidebar.classList.toggle('collapsed');
-    });
+
+  const toggleSidebarHandler = () => {
+    if (!sidebar) return;
+    if (window.innerWidth <= 960) {
+      const opening = !sidebar.classList.contains('mobile-open');
+      sidebar.classList.toggle('mobile-open', opening);
+      sidebarBackdrop?.classList.toggle('show', opening);
+    } else {
+      const isCollapsed = sidebar.classList.toggle('collapsed');
+      localStorage.setItem('xnk_sidebar_collapsed', isCollapsed ? '1' : '0');
+    }
+  };
+
+  if (sidebar && localStorage.getItem('xnk_sidebar_collapsed') === '1' && window.innerWidth > 960) {
+    sidebar.classList.add('collapsed');
   }
+
+  btnToggleSidebar?.addEventListener('click', toggleSidebarHandler);
+  btnFooterCollapse?.addEventListener('click', toggleSidebarHandler);
+  sidebarBackdrop?.addEventListener('click', () => {
+    sidebar?.classList.remove('mobile-open');
+    sidebarBackdrop.classList.remove('show');
+  });
 
   // Quick Create Dropdown toggle
   const btnQuickCreate = document.getElementById('btn-quick-create');
@@ -173,12 +199,18 @@ function initGlobalEvents() {
     if (quickMenu) quickMenu.style.display = 'none';
   };
 
-  // Global search input
+  // Global search input with clear button, Enter shortcut & click-to-close
   const searchInput = document.getElementById('global-search-input');
   const searchResults = document.getElementById('global-search-results');
+  const clearSearchBtn = document.getElementById('btn-clear-global-search');
   if (searchInput && searchResults) {
     let debounceTimer;
+    const syncClearBtn = () => {
+      if (clearSearchBtn) clearSearchBtn.classList.toggle('visible', searchInput.value.trim().length > 0);
+    };
+
     searchInput.addEventListener('input', (e) => {
+      syncClearBtn();
       clearTimeout(debounceTimer);
       const query = e.target.value.trim();
       if (query.length < 2) {
@@ -192,7 +224,32 @@ function initGlobalEvents() {
         } catch {
           searchResults.style.display = 'none';
         }
-      }, 300);
+      }, 260);
+    });
+
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        searchResults.style.display = 'none';
+        searchInput.blur();
+      } else if (e.key === 'Enter') {
+        const q = searchInput.value.trim();
+        if (q) {
+          searchResults.style.display = 'none';
+          navigateTo('search', true, q);
+        }
+      }
+    });
+
+    clearSearchBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      searchInput.value = '';
+      syncClearBtn();
+      searchResults.style.display = 'none';
+      searchInput.focus();
+    });
+
+    searchResults.addEventListener('click', () => {
+      searchResults.style.display = 'none';
     });
 
     document.addEventListener('click', (e) => {
@@ -207,6 +264,7 @@ function initGlobalEvents() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       searchInput?.focus();
+      searchInput?.select();
     }
   });
 
@@ -219,24 +277,34 @@ function initGlobalEvents() {
       langToggle.textContent = next;
       localStorage.setItem('lang', next);
       toast(`Đã chuyển đổi sang ngôn ngữ: ${next === 'VN' ? 'Tiếng Việt' : 'English'}`, 'success');
-      // Later: Implement actual translation update logic here
     });
     const savedLang = localStorage.getItem('lang');
     if (savedLang) langToggle.textContent = savedLang;
   }
 
-  // Theme toggle
+  // Theme toggle (sync Sun / Moon icon cleanly)
   const themeToggle = document.getElementById('btn-theme-toggle');
+  const updateThemeIcon = (mode) => {
+    const iconEl = document.getElementById('theme-toggle-icon');
+    if (!iconEl) return;
+    if (mode === 'dark') {
+      iconEl.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
+    } else {
+      iconEl.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+    }
+  };
   if (themeToggle) {
     themeToggle.addEventListener('click', () => {
       const current = document.documentElement.getAttribute('data-theme') || 'light';
       const next = current === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('theme', next);
+      updateThemeIcon(next);
       toast(`Đã chuyển sang giao diện ${next === 'dark' ? 'Tối' : 'Sáng'}`, 'info');
     });
-    const savedTheme = localStorage.getItem('theme');
-    if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    updateThemeIcon(savedTheme);
   }
 
   // Login Form New
@@ -427,7 +495,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   const displayTitle = ROUTE_TITLES[tab] || 'Hệ Thống XNK';
   if (breadcrumbCurrentNav) breadcrumbCurrentNav.textContent = displayTitle;
 
-  // Try to find the group name from sidebar active item
+  // Try to find the group name from sidebar active item or route fallback
   const activeNavItem = document.querySelector('.nav-item.active');
   if (activeNavItem && breadcrumbGroup) {
     const groupHeader = activeNavItem.closest('.nav-group')?.querySelector('.group-title');
@@ -437,8 +505,16 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   } else if (breadcrumbGroup) {
     if (tab === 'profile' || tab === 'user-profile' || tab === 'change-password') {
       breadcrumbGroup.textContent = 'TÀI KHOẢN & CÁ NHÂN';
+    } else if (tab.startsWith('shipment') || tab === 'orders') {
+      breadcrumbGroup.textContent = 'XUẤT NHẬP KHẨU';
+    } else if (tab.startsWith('search')) {
+      breadcrumbGroup.textContent = 'TRA CỨU';
+    } else if (tab.startsWith('reports') || tab === 'excel') {
+      breadcrumbGroup.textContent = 'BÁO CÁO';
     } else if (tab === 'settings' || tab === 'system-settings' || tab === 'users' || tab === 'audit-logs' || tab === 'backup' || tab === 'system-notifications') {
       breadcrumbGroup.textContent = 'HỆ THỐNG';
+    } else {
+      breadcrumbGroup.textContent = 'TỔNG QUAN';
     }
   }
 
@@ -597,41 +673,42 @@ export function navigateTo(tab, updateHistory = true, param = null) {
 
 function renderSearchResults(data, container) {
   if (!data || ((!data.products || data.products.length === 0) && (!data.shipments || data.shipments.length === 0) && (!data.suppliers || data.suppliers.length === 0))) {
-    container.innerHTML = '<div style="padding:12px; font-size:12px; color:#6b7280;">Không tìm thấy kết quả phù hợp</div>';
+    container.innerHTML = '<div class="search-empty-hint">Không tìm thấy kết quả phù hợp — nhấn Enter để mở Tra cứu nâng cao</div>';
     container.style.display = 'block';
     return;
   }
 
-  let html = '<div style="max-height:360px; overflow-y:auto; padding:6px 0;">';
+  let html = '<div class="search-dropdown-body">';
 
   if (data.shipments && data.shipments.length > 0) {
-    html += '<div style="padding:4px 12px; font-size:11px; font-weight:700; color:#6b7280; text-transform:uppercase;">Lô hàng</div>';
+    html += '<div class="search-group-label">Lô hàng</div>';
     data.shipments.slice(0, 4).forEach(s => {
       html += `
-        <div class="search-item" style="padding:8px 12px; cursor:pointer; font-size:12px; border-bottom:1px solid #f1f5f9;" onclick="window.appNavigateTo('shipment-detail', '${s.id}')">
-          <strong style="color:var(--amis-blue);">${s.code}</strong> (B/L: ${s.blNumber || '---'}) - <span class="status-chip chip-transit">${s.status}</span>
+        <div class="search-item" onclick="window.appNavigateTo('shipment-detail', '${s.id}')">
+          <span><strong style="color:#2563eb;">${s.code}</strong> <span style="color:var(--amis-text-muted);">(B/L: ${s.blNumber || '---'})</span></span>
+          <span class="status-chip chip-transit">${s.status}</span>
         </div>
       `;
     });
   }
 
   if (data.products && data.products.length > 0) {
-    html += '<div style="padding:4px 12px; font-size:11px; font-weight:700; color:#6b7280; text-transform:uppercase; margin-top:6px;">Sản phẩm sợi</div>';
+    html += '<div class="search-group-label">Sản phẩm sợi</div>';
     data.products.slice(0, 4).forEach(p => {
       html += `
-        <div class="search-item" style="padding:8px 12px; cursor:pointer; font-size:12px; border-bottom:1px solid #f1f5f9;" onclick="window.appNavigateTo('products')">
-          <strong style="color:var(--amis-blue);">${p.code}</strong> - ${p.name}
+        <div class="search-item" onclick="window.appNavigateTo('products')">
+          <span><strong style="color:#2563eb;">${p.code}</strong> — ${p.name}</span>
         </div>
       `;
     });
   }
 
   if (data.suppliers && data.suppliers.length > 0) {
-    html += '<div style="padding:4px 12px; font-size:11px; font-weight:700; color:#6b7280; text-transform:uppercase; margin-top:6px;">Nhà cung cấp</div>';
+    html += '<div class="search-group-label">Nhà cung cấp</div>';
     data.suppliers.slice(0, 4).forEach(sp => {
       html += `
-        <div class="search-item" style="padding:8px 12px; cursor:pointer; font-size:12px; border-bottom:1px solid #f1f5f9;" onclick="window.appNavigateTo('partners-suppliers')">
-          <strong style="color:var(--amis-blue);">${sp.code}</strong> - ${sp.name}
+        <div class="search-item" onclick="window.appNavigateTo('partners-suppliers')">
+          <span><strong style="color:#2563eb;">${sp.code}</strong> — ${sp.name}</span>
         </div>
       `;
     });

@@ -1,99 +1,117 @@
 /* =========================================================
-   SIDEBAR (IMEX N - MODERN CLEAN ACCORDION STYLE)
+   SIDEBAR (IMEX N — POLISHED ENTERPRISE NAVIGATION)
+   Aligned height (56px header) + Full Light/Dark theme +
+   Mini-rail collapsed mode + Mobile responsive drawer
    ========================================================= */
 
 .amis-sidebar {
   width: var(--sidebar-width, 240px);
-  background-color: #ffffff;
-  color: #334155;
+  background-color: var(--amis-sidebar-bg, #ffffff);
+  color: var(--amis-text, #334155);
   display: flex;
   flex-direction: column;
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  overflow-y: auto;
-  overflow-x: hidden;
+  height: 100vh;
+  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
   flex-shrink: 0;
-  border-right: 1px solid #f1f5f9;
+  border-right: 1px solid var(--amis-border, #e2e8f0);
   z-index: 100;
   user-select: none;
 }
 
-/* Subtle, polished scrollbar */
-.amis-sidebar::-webkit-scrollbar {
-  width: 4px;
-}
-
-.amis-sidebar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.amis-sidebar::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  border-radius: 4px;
-  transition: background-color 0.2s;
-}
-
-.amis-sidebar:hover::-webkit-scrollbar-thumb {
-  background-color: #e2e8f0;
-}
-
-/* Brand Header */
+/* Sticky Brand Header aligned pixel-for-pixel with 56px Topbar */
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
-  border-bottom: 1px solid #f1f5f9;
+  gap: 11px;
+  padding: 0 16px;
+  height: var(--header-height, 56px);
+  min-height: var(--header-height, 56px);
+  border-bottom: 1px solid var(--amis-border, #e2e8f0);
   cursor: pointer;
-  min-height: 64px;
-  background: #ffffff;
-  transition: background-color 0.15s;
+  background: var(--amis-sidebar-bg, #ffffff);
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
 }
 
 .sidebar-brand:hover {
-  background-color: #f8fafc;
+  background-color: var(--amis-row-hover, #f8fafc);
 }
 
 .brand-icon-box {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   background: #2563eb;
   color: #ffffff;
   font-weight: 800;
-  font-size: 15px;
-  border-radius: 9px;
+  font-size: 13.5px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   flex-shrink: 0;
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.24);
 }
 
 .brand-text {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
 }
 
 .brand-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
-  color: #1e293b;
-  line-height: 1.25;
+  color: var(--amis-text, #0f172a);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .brand-sub {
-  font-size: 12px;
-  color: #64748b;
-  font-weight: 400;
-  margin-top: 2px;
+  font-size: 11px;
+  color: var(--amis-text-muted, #64748b);
+  font-weight: 500;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Sidebar Accordion Container */
+/* Scrollable Accordion Nav Body */
 .sidebar-accordion {
-  padding: 8px 0 24px 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 0 16px 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.sidebar-accordion:hover {
+  scrollbar-color: var(--amis-border, #cbd5e1) transparent;
+}
+
+.sidebar-accordion::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-accordion::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-accordion::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 4px;
+}
+
+.sidebar-accordion:hover::-webkit-scrollbar-thumb {
+  background-color: var(--amis-border, #cbd5e1);
 }
 
 /* Nav Group */
@@ -102,61 +120,52 @@
   flex-direction: column;
 }
 
-/* Group Header */
 .nav-group-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 16px 3px 16px;
+  padding: 9px 14px 4px 16px;
   cursor: pointer;
   user-select: none;
+  color: var(--amis-text-muted, #64748b);
   transition: color 0.15s ease;
 }
 
 .nav-group-header:hover {
-  color: #0f172a;
+  color: var(--amis-text, #0f172a);
 }
 
 .group-title {
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
-  color: #64748b;
-  letter-spacing: 0.6px;
+  color: inherit;
+  letter-spacing: 0.05em;
   line-height: 1;
-  transition: color 0.15s ease;
-}
-
-.nav-group-header:hover .group-title {
-  color: #0f172a;
 }
 
 .group-chevron {
   width: 14px;
   height: 14px;
-  color: #94a3b8;
+  color: var(--amis-text-muted, #94a3b8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transform: rotate(-90deg); /* Collapsed: points right > */
-  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s ease;
+  transform: rotate(-90deg);
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s ease;
   flex-shrink: 0;
 }
 
 .nav-group.open .group-chevron {
-  transform: rotate(0deg); /* Expanded: points down v */
-  color: #64748b;
+  transform: rotate(0deg);
+  color: var(--amis-text-muted, #64748b);
 }
 
-.nav-group-header:hover .group-chevron {
-  color: #1e293b;
-}
-
-/* Collapsible Body with Butter-Smooth CSS Grid Animation */
+/* Collapsible Body */
 .nav-group-body {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: grid-template-rows 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .nav-group.open .nav-group-body {
@@ -168,42 +177,43 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 2px 0 6px 0;
+  padding: 2px 0 4px 0;
 }
 
 /* Nav Items */
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8.5px 12px;
-  margin: 1px 8px;
+  gap: 10px;
+  height: 35px;
+  padding: 0 12px 0 14px;
+  margin: 0 8px;
   border-radius: 8px;
-  color: #334155;
+  color: var(--amis-text-muted, #475569);
   text-decoration: none;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   position: relative;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
   cursor: pointer;
 }
 
 .nav-item:hover {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--amis-sidebar-hover, #f1f5f9);
+  color: var(--amis-text, #0f172a);
 }
 
 .nav-item svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
-  color: #64748b;
-  stroke-width: 1.8;
-  transition: color 0.15s ease, stroke 0.15s ease;
+  color: var(--amis-text-muted, #64748b);
+  stroke-width: 1.85;
+  transition: color 0.14s ease;
 }
 
 .nav-item:hover svg {
-  color: #0f172a;
+  color: var(--amis-text, #0f172a);
 }
 
 .nav-text {
@@ -213,63 +223,172 @@
   line-height: 1.25;
 }
 
-/* Active Nav Item */
+/* Active Nav Item with clean inner left pill indicator (never clipped) */
 .nav-item.active {
-  background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);
-  color: #1d4ed8;
+  background-color: #eff6ff;
+  color: #2563eb;
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
 }
 
 .nav-item.active svg {
-  color: #1d4ed8;
-  stroke: #1d4ed8;
+  color: #2563eb;
+  stroke: #2563eb;
 }
 
-/* Left Indicator Pill on Active Item */
 .nav-item.active::before {
   content: "";
   position: absolute;
-  left: -8px;
+  left: 0;
   top: 50%;
   transform: translateY(-50%);
-  width: 4px;
-  height: 22px;
+  width: 3px;
+  height: 18px;
   background-color: #2563eb;
-  border-radius: 0 4px 4px 0;
-  box-shadow: 0 0 8px rgba(37, 99, 235, 0.4);
+  border-radius: 0 3px 3px 0;
+}
+
+/* Sticky Compact Footer */
+.sidebar-footer {
+  padding: 8px 10px;
+  border-top: 1px solid var(--amis-border, #e2e8f0);
+  background: var(--amis-sidebar-bg, #ffffff);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar-collapse-btn {
+  width: 100%;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--amis-border, #e2e8f0);
+  background: var(--amis-row-hover, #f8fafc);
+  color: var(--amis-text-muted, #64748b);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.sidebar-collapse-btn:hover {
+  background: var(--amis-sidebar-hover, #e2e8f0);
+  color: var(--amis-text, #0f172a);
+}
+
+.sidebar-collapse-btn svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.22s ease;
+}
+
+/* Dark Theme Sidebar */
+[data-theme="dark"] .nav-item.active {
+  background-color: rgba(59, 130, 246, 0.16);
+  color: #60a5fa;
+}
+
+[data-theme="dark"] .nav-item.active svg {
+  color: #60a5fa;
+  stroke: #60a5fa;
+}
+
+[data-theme="dark"] .nav-item.active::before {
+  background-color: #60a5fa;
 }
 
 /* =========================================================
-   COLLAPSED SIDEBAR STATE (Optional compact mode)
+   COLLAPSED MINI-RAIL SIDEBAR STATE
    ========================================================= */
 .amis-sidebar.collapsed {
-  width: 68px;
+  width: var(--sidebar-collapsed-width, 64px);
 }
 
 .amis-sidebar.collapsed .brand-text,
 .amis-sidebar.collapsed .group-title,
 .amis-sidebar.collapsed .group-chevron,
-.amis-sidebar.collapsed .nav-text {
+.amis-sidebar.collapsed .nav-text,
+.amis-sidebar.collapsed .sidebar-collapse-label {
   display: none !important;
 }
 
 .amis-sidebar.collapsed .sidebar-brand {
   justify-content: center;
-  padding: 16px 0;
+  padding: 0;
 }
 
 .amis-sidebar.collapsed .nav-group-header {
-  justify-content: center;
-  padding: 10px 0;
+  height: 1px;
+  padding: 0;
+  margin: 6px 14px;
+  background: var(--amis-border, #e2e8f0);
+  pointer-events: none;
+}
+
+.amis-sidebar.collapsed .nav-group:first-child .nav-group-header {
+  display: none;
+}
+
+/* Keep all icons accessible in mini-rail mode regardless of open state */
+.amis-sidebar.collapsed .nav-group-body {
+  grid-template-rows: 1fr;
 }
 
 .amis-sidebar.collapsed .nav-item {
   justify-content: center;
-  padding: 10px 0;
-  margin: 2px 8px;
+  padding: 0;
+  margin: 1px 10px;
+  height: 36px;
 }
 
 .amis-sidebar.collapsed .nav-item.active::before {
-  left: -8px;
+  left: -10px;
+}
+
+.amis-sidebar.collapsed .sidebar-collapse-btn svg {
+  transform: rotate(180deg);
+}
+
+/* Mobile Responsive Drawer */
+.sidebar-mobile-backdrop {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .amis-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 256px !important;
+    transform: translateX(-100%);
+    box-shadow: 4px 0 24px rgba(15, 23, 42, 0.18);
+    z-index: 1200;
+  }
+
+  .amis-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .amis-sidebar.collapsed .brand-text,
+  .amis-sidebar.collapsed .group-title,
+  .amis-sidebar.collapsed .group-chevron,
+  .amis-sidebar.collapsed .nav-text,
+  .amis-sidebar.collapsed .sidebar-collapse-label {
+    display: flex !important;
+  }
+
+  .sidebar-mobile-backdrop.show {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.42);
+    z-index: 1190;
+  }
 }
