@@ -19,6 +19,11 @@ let selectedId = null;
 let selectedIds = new Set();
 let currentShipmentFilter = 'All';
 let currentStatusTab = 'ALL';
+let filterDateField = 'auto'; // 'auto' | 'eta' | 'etd' | 'created'
+let filterYear = '';
+let filterMonth = '';
+let filterDateFrom = '';
+let filterDateTo = '';
 let currentPage = 1;
 let pageSize = (() => {
   const n = parseInt(localStorage.getItem('xnk_shipment_page_size_v2') || '20', 10);
@@ -113,18 +118,43 @@ function formatShipmentValue(value, currency = 'USD') {
   </div>`;
 }
 
-function getFilteredShipments() {
+function toLocalYmd(val) {
+  if (!val) return '';
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return val.trim();
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getShipmentEffectiveDateYmd(s, mode = filterDateField) {
+  const storedEtd = localStorage.getItem(`xnk_shipment_etd_${s.id}`);
+  const etdVal = storedEtd || s.bookings?.[0]?.etd || s.etd || null;
+  const etaVal = s.expectedDate || s.bookings?.[0]?.eta || null;
+  if (mode === 'eta') return toLocalYmd(etaVal);
+  if (mode === 'etd') return toLocalYmd(etdVal);
+  if (mode === 'created') return toLocalYmd(s.createdAt);
+  return toLocalYmd(etaVal || etdVal || s.customsDeclarations?.[0]?.declarationDate || s.createdAt);
+}
+
+function getFilteredShipments({ skipStatusTab = false } = {}) {
   let list = shipmentsList;
 
-  // 1. Filter by quick status tab
-  if (currentStatusTab !== 'ALL') {
+  // 1. Filter by Date (Year / Month / Range Date)
+  if (filterDateFrom || filterDateTo || filterYear || filterMonth) {
     list = list.filter(s => {
-      const st = String(s.status ?? '').trim();
-      if (currentStatusTab === 'DRAFT') return ['Draft', '0'].includes(st);
-      if (currentStatusTab === 'PAYMENT') return ['PendingPayment', 'Paid30', 'Paid70', '10', '11', '12'].includes(st);
-      if (currentStatusTab === 'TRANSIT') return ['BookingRequested', 'BookingConfirmed', 'InTransit', 'PreparingDocuments', '1', '2', '3', '4'].includes(st);
-      if (currentStatusTab === 'ARRIVED') return ['Arrived', 'CustomsProcessing', '5', '6'].includes(st);
-      if (currentStatusTab === 'COMPLETED') return ['CustomsCleared', 'WarehouseStored', 'Completed', '7', '8'].includes(st);
+      const ymd = getShipmentEffectiveDateYmd(s, filterDateField);
+      if (!ymd) return false;
+      if (filterDateFrom || filterDateTo) {
+        if (filterDateFrom && ymd < filterDateFrom) return false;
+        if (filterDateTo && ymd > filterDateTo) return false;
+        return true;
+      }
+      const [yy, mm] = ymd.split('-');
+      if (filterYear && yy !== filterYear) return false;
+      if (filterMonth && mm !== filterMonth) return false;
       return true;
     });
   }
@@ -143,7 +173,82 @@ function getFilteredShipments() {
     });
   }
 
+  // 3. Filter by quick status tab
+  if (!skipStatusTab && currentStatusTab !== 'ALL') {
+    list = list.filter(s => {
+      const st = String(s.status ?? '').trim();
+      if (currentStatusTab === 'DRAFT') return ['Draft', '0'].includes(st);
+      if (currentStatusTab === 'PAYMENT') return ['PendingPayment', 'Paid30', 'Paid70', '10', '11', '12'].includes(st);
+      if (currentStatusTab === 'TRANSIT') return ['BookingRequested', 'BookingConfirmed', 'InTransit', 'PreparingDocuments', '1', '2', '3', '4'].includes(st);
+      if (currentStatusTab === 'ARRIVED') return ['Arrived', 'CustomsProcessing', '5', '6'].includes(st);
+      if (currentStatusTab === 'COMPLETED') return ['CustomsCleared', 'WarehouseStored', 'Completed', '7', '8'].includes(st);
+      return true;
+    });
+  }
+
   return list;
+}
+
+function updateShipmentTabCounts(items) {
+  const counts = { ALL: items.length, DRAFT: 0, PAYMENT: 0, TRANSIT: 0, ARRIVED: 0, COMPLETED: 0 };
+  items.forEach(s => {
+    const st = String(s.status ?? '').trim();
+    if (['Draft', '0'].includes(st)) counts.DRAFT++;
+    else if (['PendingPayment', 'Paid30', 'Paid70', '10', '11', '12'].includes(st)) counts.PAYMENT++;
+    else if (['BookingRequested', 'BookingConfirmed', 'InTransit', 'PreparingDocuments', '1', '2', '3', '4'].includes(st)) counts.TRANSIT++;
+    else if (['Arrived', 'CustomsProcessing', '5', '6'].includes(st)) counts.ARRIVED++;
+    else if (['CustomsCleared', 'WarehouseStored', 'Completed', '7', '8'].includes(st)) counts.COMPLETED++;
+  });
+  ['ALL', 'DRAFT', 'PAYMENT', 'TRANSIT', 'ARRIVED', 'COMPLETED'].forEach(tab => {
+    const el = document.getElementById(`tab-count-${tab}`);
+    if (el) el.textContent = counts[tab] || 0;
+  });
+}
+
+function populateShipmentYearOptions() {
+  const sel = document.getElementById('shipmentYearFilter');
+  if (!sel) return;
+  const nowYear = new Date().getFullYear();
+  const years = new Set([String(nowYear - 1), String(nowYear), String(nowYear + 1)]);
+  shipmentsList.forEach(s => {
+    const ymd = getShipmentEffectiveDateYmd(s, 'auto');
+    if (ymd && ymd.length >= 4) years.add(ymd.slice(0, 4));
+  });
+  const sorted = Array.from(years).sort((a, b) => Number(b) - Number(a));
+  sel.innerHTML = `<option value="">Tất cả năm</option>` +
+    sorted.map(y => `<option value="${y}" ${filterYear === y ? 'selected' : ''}>Năm ${y}</option>`).join('');
+}
+
+function updateShipmentDateMeta(baseFilteredCount) {
+  const metaEl = document.getElementById('shipmentDateFilterMeta');
+  const resetBtn = document.getElementById('btnShipmentResetDate');
+  const hasFilter = !!(filterDateFrom || filterDateTo || filterYear || filterMonth);
+  if (resetBtn) resetBtn.style.display = hasFilter ? 'inline-flex' : 'none';
+  if (!metaEl) return;
+
+  metaEl.classList.toggle('is-filtered', hasFilter);
+  if (!hasFilter) {
+    metaEl.textContent = `Toàn bộ thời gian (${shipmentsList.length} lô)`;
+    return;
+  }
+  const parts = [];
+  if (filterMonth && filterYear) parts.push(`Tháng ${Number(filterMonth)}/${filterYear}`);
+  else if (filterMonth) parts.push(`Tháng ${Number(filterMonth)} (mọi năm)`);
+  else if (filterYear) parts.push(`Năm ${filterYear}`);
+  else if (filterDateFrom || filterDateTo) {
+    const f = filterDateFrom ? filterDateFrom.split('-').reverse().join('/') : '…';
+    const t = filterDateTo ? filterDateTo.split('-').reverse().join('/') : '…';
+    parts.push(`${f} → ${t}`);
+  }
+  metaEl.textContent = `Đang lọc: ${parts.join(' ')} · ${baseFilteredCount} lô`;
+}
+
+function applyShipmentFilters({ resetPage = false } = {}) {
+  if (resetPage) currentPage = 1;
+  const baseList = getFilteredShipments({ skipStatusTab: true });
+  updateShipmentTabCounts(baseList);
+  updateShipmentDateMeta(baseList.length);
+  renderShipmentsTable(getFilteredShipments());
 }
 
 function updateKpiCards(items) {
@@ -288,6 +393,11 @@ export async function renderShipments(container, filterType = 'All') {
   selectedIds.clear();
   currentShipmentFilter = filterType;
   currentStatusTab = 'ALL';
+  filterDateField = 'auto';
+  filterYear = '';
+  filterMonth = '';
+  filterDateFrom = '';
+  filterDateTo = '';
   currentPage = 1;
 
   let title = "Tất Cả Lô Hàng Xuất Nhập Khẩu";
@@ -335,6 +445,50 @@ export async function renderShipments(container, filterType = 'All') {
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
             Nạp lại
           </button>
+        </div>
+
+        <!-- Date Range / Year / Month Filter Row -->
+        <div class="shipments-date-filter-row">
+          <div class="shipments-date-filter-controls">
+            <span class="shipments-date-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              Thời gian:
+            </span>
+            <select id="shipmentDateField" class="shipments-filter-select" title="Chọn mốc ngày lọc">
+              <option value="auto" selected>ETA / Tạo lô</option>
+              <option value="eta">Ngày cập cảng (ETA)</option>
+              <option value="etd">Ngày tàu chạy (ETD)</option>
+              <option value="created">Ngày tạo lô</option>
+            </select>
+            <select id="shipmentYearFilter" class="shipments-filter-select" title="Chọn năm">
+              <option value="">Tất cả năm</option>
+            </select>
+            <select id="shipmentMonthFilter" class="shipments-filter-select" title="Chọn tháng">
+              <option value="">Tất cả tháng</option>
+              <option value="01">Tháng 1</option>
+              <option value="02">Tháng 2</option>
+              <option value="03">Tháng 3</option>
+              <option value="04">Tháng 4</option>
+              <option value="05">Tháng 5</option>
+              <option value="06">Tháng 6</option>
+              <option value="07">Tháng 7</option>
+              <option value="08">Tháng 8</option>
+              <option value="09">Tháng 9</option>
+              <option value="10">Tháng 10</option>
+              <option value="11">Tháng 11</option>
+              <option value="12">Tháng 12</option>
+            </select>
+            <div class="shipments-range-group" title="Khoảng ngày (Từ ngày — Đến ngày)">
+              <span>Từ</span>
+              <input type="date" id="shipmentDateFrom" class="shipments-filter-date">
+              <span>—</span>
+              <span>Đến</span>
+              <input type="date" id="shipmentDateTo" class="shipments-filter-date">
+            </div>
+            <button type="button" id="btnShipmentThisMonth" class="shipments-date-chip-btn" title="Lọc nhanh tháng hiện tại">Tháng này</button>
+            <button type="button" id="btnShipmentResetDate" class="shipments-date-chip-btn is-reset" style="display:none;" title="Xóa bộ lọc ngày">Xóa lọc</button>
+          </div>
+          <div class="shipments-date-meta" id="shipmentDateFilterMeta">Toàn bộ thời gian</div>
         </div>
       </div>
 
@@ -406,7 +560,8 @@ async function loadShipmentsData(filterType = currentShipmentFilter) {
 
     updateKpiCards(shipmentsList);
     updateEtaAlertBar(shipmentsList);
-    renderShipmentsTable(getFilteredShipments());
+    populateShipmentYearOptions();
+    applyShipmentFilters();
   } catch (err) {
     // Handled
   }
@@ -957,8 +1112,83 @@ function setupShipmentEvents() {
 
   // Real-time table search filtering
   document.getElementById("shipmentSearchInput")?.addEventListener("input", () => {
-    currentPage = 1;
-    renderShipmentsTable(getFilteredShipments());
+    applyShipmentFilters({ resetPage: true });
+  });
+
+  // Date Field / Year / Month / Range Date Filters
+  const dateFieldEl = document.getElementById("shipmentDateField");
+  const yearEl = document.getElementById("shipmentYearFilter");
+  const monthEl = document.getElementById("shipmentMonthFilter");
+  const fromEl = document.getElementById("shipmentDateFrom");
+  const toEl = document.getElementById("shipmentDateTo");
+
+  const syncRangeFromYearMonth = () => {
+    if (filterYear && filterMonth) {
+      const lastDay = new Date(Number(filterYear), Number(filterMonth), 0).getDate();
+      filterDateFrom = `${filterYear}-${filterMonth}-01`;
+      filterDateTo = `${filterYear}-${filterMonth}-${String(lastDay).padStart(2, '0')}`;
+    } else if (filterYear) {
+      filterDateFrom = `${filterYear}-01-01`;
+      filterDateTo = `${filterYear}-12-31`;
+    } else {
+      filterDateFrom = '';
+      filterDateTo = '';
+    }
+    if (fromEl) fromEl.value = filterDateFrom;
+    if (toEl) toEl.value = filterDateTo;
+  };
+
+  dateFieldEl?.addEventListener("change", (e) => {
+    filterDateField = e.target.value || 'auto';
+    applyShipmentFilters({ resetPage: true });
+  });
+
+  yearEl?.addEventListener("change", (e) => {
+    filterYear = e.target.value || '';
+    syncRangeFromYearMonth();
+    applyShipmentFilters({ resetPage: true });
+  });
+
+  monthEl?.addEventListener("change", (e) => {
+    filterMonth = e.target.value || '';
+    syncRangeFromYearMonth();
+    applyShipmentFilters({ resetPage: true });
+  });
+
+  const onManualRangeChange = () => {
+    filterDateFrom = fromEl?.value || '';
+    filterDateTo = toEl?.value || '';
+    filterYear = '';
+    filterMonth = '';
+    if (yearEl) yearEl.value = '';
+    if (monthEl) monthEl.value = '';
+    applyShipmentFilters({ resetPage: true });
+  };
+  fromEl?.addEventListener("change", onManualRangeChange);
+  toEl?.addEventListener("change", onManualRangeChange);
+
+  document.getElementById("btnShipmentThisMonth")?.addEventListener("click", () => {
+    const now = new Date();
+    filterYear = String(now.getFullYear());
+    filterMonth = String(now.getMonth() + 1).padStart(2, '0');
+    if (yearEl) yearEl.value = filterYear;
+    if (monthEl) monthEl.value = filterMonth;
+    syncRangeFromYearMonth();
+    applyShipmentFilters({ resetPage: true });
+  });
+
+  document.getElementById("btnShipmentResetDate")?.addEventListener("click", () => {
+    filterDateField = 'auto';
+    filterYear = '';
+    filterMonth = '';
+    filterDateFrom = '';
+    filterDateTo = '';
+    if (dateFieldEl) dateFieldEl.value = 'auto';
+    if (yearEl) yearEl.value = '';
+    if (monthEl) monthEl.value = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    applyShipmentFilters({ resetPage: true });
   });
 
   // Page size selector
