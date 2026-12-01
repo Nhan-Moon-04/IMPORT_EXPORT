@@ -11,3 +11,9 @@ D:\CODE\XNK\backend\XNK.Core\obj\Debug\net8.0\refint\XNK.Core.dll
 D:\CODE\XNK\backend\XNK.Core\obj\Debug\net8.0\XNK.Core.pdb
 D:\CODE\XNK\backend\XNK.Core\obj\Debug\net8.0\ref\XNK.Core.dll
 D:\CODE\XNK\backend\XNK.Core\obj\Debug\net8.0\XNK.Core.csproj.Up2Date
+C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck\XNK.Core.deps.json
+C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck\XNK.Core.dll
+C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck\XNK.Core.pdb
+C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck2\XNK.Core.deps.json
+C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck2\XNK.Core.dll
+C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck2\XNK.Core.pdb

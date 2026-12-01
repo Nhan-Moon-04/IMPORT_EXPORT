@@ -46,6 +46,13 @@ public class DocumentsController : ControllerBase
         if (file.Length > 50 * 1024 * 1024) // 50MB
             return BadRequest(ApiResponse<object>.Error("File không được vượt quá 50MB"));
 
+        if (request.ShipmentId.HasValue)
+        {
+            var shp = await _uow.Shipments.GetByIdAsync(request.ShipmentId.Value);
+            if (shp?.Status == ShipmentStatus.Completed)
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể tải lên chứng từ mới."));
+        }
+
         var cat = Enum.TryParse<DocumentCategory>(request.Category, true, out var dc) ? dc : DocumentCategory.Other;
         var filePath = await _fileService.SaveFileAsync(file.OpenReadStream(), file.FileName, cat.ToString());
 
@@ -85,6 +92,12 @@ public class DocumentsController : ControllerBase
         var doc = await _uow.Documents.GetByIdAsync(id);
         if (doc != null)
         {
+            if (doc.ShipmentId.HasValue)
+            {
+                var shp = await _uow.Shipments.GetByIdAsync(doc.ShipmentId.Value);
+                if (shp?.Status == ShipmentStatus.Completed)
+                    return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tệp đính kèm."));
+            }
             await _fileService.DeleteFileAsync(doc.FilePath);
             await _uow.Documents.DeleteAsync(id);
             await _uow.SaveChangesAsync();

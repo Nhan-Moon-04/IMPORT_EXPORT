@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using XNK.Core.DTOs;
 using XNK.Core.Entities;
+using XNK.Core.Enums;
 using XNK.Core.Interfaces;
+using XNK.Infrastructure.Data;
 
 namespace XNK.API.Controllers;
 
@@ -12,10 +15,23 @@ namespace XNK.API.Controllers;
 public class CustomsDeclarationsController : ControllerBase
 {
     private readonly IUnitOfWork _uow;
+    private readonly AppDbContext _db;
 
-    public CustomsDeclarationsController(IUnitOfWork uow)
+    public CustomsDeclarationsController(IUnitOfWork uow, AppDbContext db)
     {
         _uow = uow;
+        _db = db;
+    }
+
+    private static DateTime? ToUtcDate(DateTime? dt)
+    {
+        if (!dt.HasValue) return null;
+        return dt.Value.Kind switch
+        {
+            DateTimeKind.Utc => dt.Value,
+            DateTimeKind.Local => dt.Value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc)
+        };
     }
 
     [HttpGet]
@@ -68,23 +84,64 @@ public class CustomsDeclarationsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCustomsDeclarationDto dto)
     {
-        if (await _uow.CustomsDeclarations.DeclarationNumberExistsAsync(dto.DeclarationNumber))
-            return BadRequest(ApiResponse<object>.Error("Số tờ khai đã tồn tại"));
+        var declNumber = (dto.DeclarationNumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(declNumber))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập số tờ khai"));
+        if (declNumber.Length > 50) declNumber = declNumber[..50];
+
+        var linkedShipment = await _db.Shipments.FirstOrDefaultAsync(s => s.Id == dto.ShipmentId && !s.IsDeleted);
+        if (linkedShipment == null)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng liên kết không tồn tại"));
+        if (linkedShipment.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm tờ khai hải quan."));
+
+        if (await _uow.CustomsDeclarations.DeclarationNumberExistsAsync(declNumber))
+            return BadRequest(ApiResponse<object>.Error($"Số tờ khai \"{declNumber}\" đã tồn tại"));
+
+        // Release unique index if a soft-deleted record holds the same declaration number
+        var deletedDuplicates = await _db.CustomsDeclarations
+            .IgnoreQueryFilters()
+            .Where(x => x.IsDeleted && x.DeclarationNumber == declNumber)
+            .ToListAsync();
+        foreach (var old in deletedDuplicates)
+        {
+            var suffix = $"_DEL_{old.Id.ToString()[..8]}";
+            var maxBase = Math.Max(0, 50 - suffix.Length);
+            var prefix = old.DeclarationNumber.Length > maxBase ? old.DeclarationNumber[..maxBase] : old.DeclarationNumber;
+            old.DeclarationNumber = prefix + suffix;
+        }
+
+        var declType = string.IsNullOrWhiteSpace(dto.DeclarationType) ? null : dto.DeclarationType.Trim();
+        if (declType != null && declType.Length > 50) declType = declType[..50];
+
+        var branch = string.IsNullOrWhiteSpace(dto.CustomsBranch) ? null : dto.CustomsBranch.Trim();
+        if (branch != null && branch.Length > 200) branch = branch[..200];
+
+        var notes = dto.Notes;
+        if (notes != null && notes.Length > 4000) notes = notes[..4000];
 
         var entity = new CustomsDeclaration
         {
-            DeclarationNumber = dto.DeclarationNumber,
-            DeclarationDate = dto.DeclarationDate,
-            DeclarationType = dto.DeclarationType,
-            CustomsBranch = dto.CustomsBranch,
+            DeclarationNumber = declNumber,
+            DeclarationDate = ToUtcDate(dto.DeclarationDate),
+            DeclarationType = declType,
+            CustomsBranch = branch,
             Status = dto.Status,
-            Notes = dto.Notes,
+            Notes = notes,
             ShipmentId = dto.ShipmentId,
             CreatedBy = User.Identity?.Name
         };
 
-        await _uow.CustomsDeclarations.AddAsync(entity);
-        await _uow.SaveChangesAsync();
+        try
+        {
+            await _uow.CustomsDeclarations.AddAsync(entity);
+            await _uow.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            var detail = ex.InnerException?.Message ?? ex.Message;
+            return BadRequest(ApiResponse<object>.Error($"Không thể lưu tờ khai: {detail}"));
+        }
 
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, ApiResponse<CustomsDeclarationDto>.Ok(new CustomsDeclarationDto { Id = entity.Id }, "Tạo tờ khai thành công"));
     }
@@ -95,20 +152,58 @@ public class CustomsDeclarationsController : ControllerBase
         var entity = await _uow.CustomsDeclarations.GetByIdAsync(id);
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tờ khai"));
 
-        if (await _uow.CustomsDeclarations.DeclarationNumberExistsAsync(dto.DeclarationNumber, id))
-            return BadRequest(ApiResponse<object>.Error("Số tờ khai đã tồn tại"));
+        var linkedShipment = await _db.Shipments.FirstOrDefaultAsync(s => s.Id == entity.ShipmentId && !s.IsDeleted);
+        if (linkedShipment?.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa tờ khai."));
 
-        entity.DeclarationNumber = dto.DeclarationNumber;
-        entity.DeclarationDate = dto.DeclarationDate;
-        entity.DeclarationType = dto.DeclarationType;
-        entity.CustomsBranch = dto.CustomsBranch;
+        var declNumber = (dto.DeclarationNumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(declNumber))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập số tờ khai"));
+        if (declNumber.Length > 50) declNumber = declNumber[..50];
+
+        if (await _uow.CustomsDeclarations.DeclarationNumberExistsAsync(declNumber, id))
+            return BadRequest(ApiResponse<object>.Error($"Số tờ khai \"{declNumber}\" đã tồn tại"));
+
+        var deletedDuplicates = await _db.CustomsDeclarations
+            .IgnoreQueryFilters()
+            .Where(x => x.IsDeleted && x.Id != id && x.DeclarationNumber == declNumber)
+            .ToListAsync();
+        foreach (var old in deletedDuplicates)
+        {
+            var suffix = $"_DEL_{old.Id.ToString()[..8]}";
+            var maxBase = Math.Max(0, 50 - suffix.Length);
+            var prefix = old.DeclarationNumber.Length > maxBase ? old.DeclarationNumber[..maxBase] : old.DeclarationNumber;
+            old.DeclarationNumber = prefix + suffix;
+        }
+
+        var declType = string.IsNullOrWhiteSpace(dto.DeclarationType) ? null : dto.DeclarationType.Trim();
+        if (declType != null && declType.Length > 50) declType = declType[..50];
+
+        var branch = string.IsNullOrWhiteSpace(dto.CustomsBranch) ? null : dto.CustomsBranch.Trim();
+        if (branch != null && branch.Length > 200) branch = branch[..200];
+
+        var notes = dto.Notes;
+        if (notes != null && notes.Length > 4000) notes = notes[..4000];
+
+        entity.DeclarationNumber = declNumber;
+        entity.DeclarationDate = ToUtcDate(dto.DeclarationDate);
+        entity.DeclarationType = declType;
+        entity.CustomsBranch = branch;
         entity.Status = dto.Status;
-        entity.Notes = dto.Notes;
+        entity.Notes = notes;
         entity.ShipmentId = dto.ShipmentId;
         entity.UpdatedBy = User.Identity?.Name;
 
-        await _uow.CustomsDeclarations.UpdateAsync(entity);
-        await _uow.SaveChangesAsync();
+        try
+        {
+            await _uow.CustomsDeclarations.UpdateAsync(entity);
+            await _uow.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            var detail = ex.InnerException?.Message ?? ex.Message;
+            return BadRequest(ApiResponse<object>.Error($"Không thể cập nhật tờ khai: {detail}"));
+        }
 
         return Ok(ApiResponse<object>.Ok(null, "Cập nhật tờ khai thành công"));
     }
@@ -118,6 +213,10 @@ public class CustomsDeclarationsController : ControllerBase
     {
         var entity = await _uow.CustomsDeclarations.GetByIdAsync(id);
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tờ khai"));
+
+        var linkedShipment = await _db.Shipments.FirstOrDefaultAsync(s => s.Id == entity.ShipmentId && !s.IsDeleted);
+        if (linkedShipment?.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tờ khai."));
 
         await _uow.CustomsDeclarations.DeleteAsync(id);
         await _uow.SaveChangesAsync();

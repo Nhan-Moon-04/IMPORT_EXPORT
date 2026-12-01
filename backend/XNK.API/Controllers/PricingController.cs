@@ -75,23 +75,49 @@ public class PricingController : ControllerBase
         if (product == null)
             return BadRequest(ApiResponse<object>.Error("Sản phẩm không tồn tại"));
 
-        // Deactivate all previous active prices for this product
-        var prevPrices = await _db.ProductPurchasePrices
+        Supplier? supplier = null;
+        if (dto.SupplierId.HasValue)
+        {
+            supplier = await _db.Suppliers.FirstOrDefaultAsync(s => s.Id == dto.SupplierId.Value && !s.IsDeleted);
+            if (supplier == null)
+                return BadRequest(ApiResponse<object>.Error("Nhà cung cấp không tồn tại"));
+        }
+
+        string? supplierName = !string.IsNullOrWhiteSpace(dto.SupplierName)
+            ? dto.SupplierName.Trim()
+            : supplier?.CompanyName?.Trim();
+
+        // Validate supplier country == product country of origin
+        if (supplier != null
+            && !string.IsNullOrWhiteSpace(supplier.Country)
+            && !string.IsNullOrWhiteSpace(product.CountryOfOrigin)
+            && NormalizeCountryKey(supplier.Country) != NormalizeCountryKey(product.CountryOfOrigin))
+        {
+            return BadRequest(ApiResponse<object>.Error(
+                $"Quốc gia của nhà cung cấp ({supplier.Country}) phải trùng với nước xuất xứ của sản phẩm ({product.CountryOfOrigin})."));
+        }
+
+        // Scope active check / deactivation strictly to the same (ProductId + Supplier)
+        var activeForProduct = await _db.ProductPurchasePrices
             .Where(p => p.ProductId == dto.ProductId && p.IsActive && !p.IsDeleted)
             .ToListAsync();
 
-        foreach (var prev in prevPrices)
+        var matchingSupplierPrices = activeForProduct.Where(p => IsSameSupplier(p, dto.SupplierId, supplierName)).ToList();
+
+        if (!dto.IsPriceAdjustment && matchingSupplierPrices.Count > 0)
         {
-            prev.IsActive = false;
-            prev.UpdatedAt = DateTime.UtcNow;
-            prev.UpdatedBy = User.Identity?.Name;
+            return BadRequest(ApiResponse<object>.Error(
+                $"Nhà cung cấp \"{supplierName ?? "---"}\" đã có giá mua vào cho sản phẩm [{product.SKU}]. Vui lòng dùng chức năng Điều chỉnh giá."));
         }
 
-        string? supplierName = dto.SupplierName;
-        if (dto.SupplierId.HasValue && string.IsNullOrWhiteSpace(supplierName))
+        if (dto.IsPriceAdjustment)
         {
-            var sup = await _db.Suppliers.FindAsync(dto.SupplierId.Value);
-            supplierName = sup?.CompanyName;
+            foreach (var prev in matchingSupplierPrices)
+            {
+                prev.IsActive = false;
+                prev.UpdatedAt = DateTime.UtcNow;
+                prev.UpdatedBy = User.Identity?.Name;
+            }
         }
 
         var entry = new ProductPurchasePrice
@@ -129,14 +155,15 @@ public class PricingController : ControllerBase
         item.UpdatedAt = DateTime.UtcNow;
         item.UpdatedBy = User.Identity?.Name;
 
-        // If this was the active price, find and activate the most recent previous price
+        // If this was the active price, reactivate the most recent previous price for the same supplier
         if (item.IsActive)
         {
             item.IsActive = false;
-            var prev = await _db.ProductPurchasePrices
+            var candidates = await _db.ProductPurchasePrices
                 .Where(p => p.ProductId == item.ProductId && !p.IsDeleted && p.Id != id)
                 .OrderByDescending(p => p.EffectiveDate)
-                .FirstOrDefaultAsync();
+                .ToListAsync();
+            var prev = candidates.FirstOrDefault(p => IsSameSupplier(p, item.SupplierId, item.SupplierName));
             if (prev != null)
             {
                 prev.IsActive = true;
@@ -161,7 +188,7 @@ public class PricingController : ControllerBase
                 .ThenInclude(pp => pp.Product)
             .Include(s => s.PurchasePrice)
                 .ThenInclude(pp => pp.Supplier)
-            .Where(s => s.IsActive && !s.IsDeleted && s.PurchasePrice.IsActive);
+            .Where(s => s.IsActive && !s.IsDeleted && !s.PurchasePrice.IsDeleted);
 
         if (purchasePriceId.HasValue)
             query = query.Where(s => s.PurchasePriceId == purchasePriceId.Value);
@@ -226,27 +253,36 @@ public class PricingController : ControllerBase
         if (purchasePrice == null)
             return BadRequest(ApiResponse<object>.Error("Giá mua vào không tồn tại"));
 
-        // Deactivate previous active sale prices for same PurchasePriceId + OutputSku + Customer
-        var prevSales = await _db.ProductSalePrices
-            .Where(s => s.PurchasePriceId == dto.PurchasePriceId
-                     && s.OutputSku == dto.OutputSku
-                     && (s.CustomerName == dto.CustomerName || (s.CustomerId.HasValue && s.CustomerId == dto.CustomerId))
-                     && s.IsActive
-                     && !s.IsDeleted)
-            .ToListAsync();
-
-        foreach (var prev in prevSales)
-        {
-            prev.IsActive = false;
-            prev.UpdatedAt = DateTime.UtcNow;
-            prev.UpdatedBy = User.Identity?.Name;
-        }
-
-        string? customerName = dto.CustomerName;
+        string? customerName = !string.IsNullOrWhiteSpace(dto.CustomerName) ? dto.CustomerName.Trim() : null;
         if (dto.CustomerId.HasValue && string.IsNullOrWhiteSpace(customerName))
         {
             var cust = await _db.Customers.FindAsync(dto.CustomerId.Value);
-            customerName = cust?.CompanyName;
+            customerName = cust?.CompanyName?.Trim();
+        }
+
+        // Composite primary key: (PurchasePriceId + Customer + CustomerType + DestinationCountry)
+        var activeForPurchase = await _db.ProductSalePrices
+            .Where(s => s.PurchasePriceId == dto.PurchasePriceId && s.IsActive && !s.IsDeleted)
+            .ToListAsync();
+
+        var matchingComposite = activeForPurchase
+            .Where(s => IsSameSaleCompositeKey(s, dto.CustomerId, customerName, dto.CustomerType, dto.DestinationCountry))
+            .ToList();
+
+        if (!dto.IsPriceAdjustment && matchingComposite.Count > 0)
+        {
+            return BadRequest(ApiResponse<object>.Error(
+                "Đã tồn tại giá bán ra cho cặp (Giá mua vào + Khách hàng + Phân loại + Thị trường xuất bán) này. Vui lòng dùng chức năng Điều chỉnh giá."));
+        }
+
+        if (dto.IsPriceAdjustment)
+        {
+            foreach (var prev in matchingComposite)
+            {
+                prev.IsActive = false;
+                prev.UpdatedAt = DateTime.UtcNow;
+                prev.UpdatedBy = User.Identity?.Name;
+            }
         }
 
         var entry = new ProductSalePrice
@@ -256,8 +292,8 @@ public class PricingController : ControllerBase
             OutputProductName = dto.OutputProductName,
             CustomerId = dto.CustomerId,
             CustomerName = customerName,
-            CustomerType = dto.CustomerType,
-            DestinationCountry = dto.DestinationCountry,
+            CustomerType = dto.CustomerType?.Trim(),
+            DestinationCountry = dto.DestinationCountry?.Trim(),
             Currency = dto.Currency,
             UnitPrice = dto.UnitPrice,
             ExchangeRate = dto.ExchangeRate,
@@ -310,6 +346,56 @@ public class PricingController : ControllerBase
 
         await _db.SaveChangesAsync();
         return Ok(ApiResponse<object>.Ok(null!, "Xóa giá bán ra thành công"));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Key & Country Helpers
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private static string NormalizeTextKey(string? val) =>
+        (val ?? string.Empty).Trim().ToLowerInvariant();
+
+    private static string NormalizeCountryKey(string? country)
+    {
+        if (string.IsNullOrWhiteSpace(country)) return string.Empty;
+        var c = country.Trim().ToLowerInvariant();
+        if (c.Contains("taiwan") || c.Contains("đài loan") || c.Contains("dai loan") || c == "tw") return "TW";
+        if (c.Contains("china") || c.Contains("trung quốc") || c.Contains("trung quoc") || c == "cn") return "CN";
+        if (c.Contains("vietnam") || c.Contains("việt nam") || c.Contains("viet nam") || c == "vn") return "VN";
+        if (c.Contains("korea") || c.Contains("hàn quốc") || c.Contains("han quoc") || c == "kr") return "KR";
+        if (c.Contains("japan") || c.Contains("nhật bản") || c.Contains("nhat ban") || c == "jp") return "JP";
+        if (c.Contains("usa") || c.Contains("united states") || c.Contains("hoa kỳ") || c.Contains("hoa ky") || c == "mỹ" || c == "my" || c == "us") return "US";
+        if (c.Contains("thailand") || c.Contains("thái lan") || c.Contains("thai lan") || c == "th") return "TH";
+        if (c.Contains("indonesia") || c == "id") return "ID";
+        if (c.Contains("india") || c.Contains("ấn độ") || c.Contains("an do") || c == "in") return "IN";
+        return c.ToUpperInvariant();
+    }
+
+    private static bool IsSameSupplier(ProductPurchasePrice p, Guid? supplierId, string? supplierName)
+    {
+        if (supplierId.HasValue && p.SupplierId.HasValue)
+            return p.SupplierId.Value == supplierId.Value;
+
+        var normTarget = NormalizeTextKey(supplierName);
+        var normExisting = NormalizeTextKey(p.SupplierName);
+        return !string.IsNullOrEmpty(normTarget) && normExisting == normTarget;
+    }
+
+    private static bool IsSameSaleCompositeKey(
+        ProductSalePrice s,
+        Guid? customerId,
+        string? customerName,
+        string? customerType,
+        string? destinationCountry)
+    {
+        bool sameCustomer = (customerId.HasValue && s.CustomerId.HasValue)
+            ? s.CustomerId.Value == customerId.Value
+            : (!string.IsNullOrEmpty(NormalizeTextKey(customerName)) && NormalizeTextKey(s.CustomerName) == NormalizeTextKey(customerName));
+
+        if (!sameCustomer) return false;
+        if (NormalizeTextKey(s.CustomerType) != NormalizeTextKey(customerType)) return false;
+
+        return NormalizeCountryKey(s.DestinationCountry) == NormalizeCountryKey(destinationCountry);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

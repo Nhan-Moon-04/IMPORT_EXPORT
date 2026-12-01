@@ -25,6 +25,7 @@ let formItems = []; // [{ productId, productName, sku, unit, quantity, unitPrice
 let allProducts = []; // cache danh sách sản phẩm
 let purchasePrices = []; // danh sách giá mua vào đang áp dụng
 let salePrices = []; // danh sách giá bán ra đang áp dụng
+let selectedPickerCandidate = null; // sản phẩm đang chọn trong bộ chọn tìm kiếm
 
 // Cấu hình các cột hiển thị theo chuẩn nghiệp vụ người dùng
 const COLUMN_CONFIG = [
@@ -432,12 +433,13 @@ function renderShipmentsTable(items) {
     const curr = isVnd ? 'VND' : 'USD';
     const stMeta = getShipmentStatusMeta(s.status);
 
-    // Read latest timeline note
+    // Read latest timeline note; ưu tiên trạng thái thực tế trong DB khi đã cập nhật khỏi Bản nháp
     const tlEntries = (() => {
       try { return JSON.parse(localStorage.getItem(`xnk_timeline_${s.id}`) || '[]'); } catch { return []; }
     })();
     const latestText = tlEntries.length > 0 ? tlEntries[tlEntries.length - 1].text : null;
-    const statusLabel = latestText || stMeta.label;
+    const isDraftStatus = !s.status || s.status === 'Draft' || s.status === '0';
+    const statusLabel = (!isDraftStatus || !latestText) ? stMeta.label : latestText;
     const statusDisplay = statusLabel.length > 22 ? statusLabel.slice(0, 22) + '…' : statusLabel;
 
     const partnerName = s.supplierName || s.customerName || '---';
@@ -466,7 +468,9 @@ function renderShipmentsTable(items) {
     }
 
     // ETD
-    const etdText = s.bookings?.[0]?.etd ? new Date(s.bookings[0].etd).toLocaleDateString('vi-VN') : '---';
+    const storedEtd = localStorage.getItem(`xnk_shipment_etd_${s.id}`);
+    const effectiveEtd = storedEtd || s.bookings?.[0]?.etd || s.etd || null;
+    const etdText = effectiveEtd ? new Date(effectiveEtd).toLocaleDateString('vi-VN') : '---';
 
     // ETA (ngày dự kiến cập cảng - hiển thị đơn giản)
     let etaBadge = `<span class="doc-empty">---</span>`;
@@ -565,7 +569,7 @@ function renderShipmentsTable(items) {
           <button class="action-btn action-view" title="Xem chi tiết lô hàng" onclick="window.appNavigateTo('shipment-detail', '${s.id}')">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
-          <button class="action-btn action-edit" title="Sửa lô hàng" onclick="window.xnkEditShipment('${s.id}')">
+          <button class="action-btn action-edit" title="${s.status === 'Completed' ? 'Lô hàng đã chốt sổ (khóa sửa)' : 'Sửa lô hàng'}" onclick="window.xnkEditShipment('${s.id}')" ${s.status === 'Completed' ? 'disabled style="opacity:0.45; cursor:not-allowed;"' : ''}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
           </button>
           <button class="action-btn action-download" title="Tải tất cả file chứng từ" onclick="window.xnkDownloadAllShipmentDocs('${s.id}')">
@@ -842,89 +846,248 @@ function generateUniqueShipmentCode() {
   return `SHP-${todayStr}-${Date.now().toString().slice(-4)}`;
 }
 
-function renderProductPickerHtml(type, selectedCustName = '') {
+function normalizePartnerNameKey(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+function getAvailablePartnerProducts(type, partnerId = '', partnerName = '') {
   const isImport = type === 'Import';
+  const normId = String(partnerId || '').trim().toLowerCase();
+  const normName = normalizePartnerNameKey(partnerName);
+  const hasPartner = Boolean(normId || (normName && normName !== 'chưa chọn đối tác'));
+
+  if (!hasPartner) {
+    return { hasPartner: false, totalForPartner: 0, available: [] };
+  }
+
+  const addedProdIds = new Set(
+    formItems.map(i => String(i.productId || '').trim().toLowerCase()).filter(Boolean)
+  );
+  const addedSkus = new Set(
+    formItems.map(i => String(i.sku || i.productCode || '').trim().toUpperCase()).filter(Boolean)
+  );
+  const addedSaleIds = new Set(
+    formItems.map(i => String(i.salePriceId || '').trim().toLowerCase()).filter(Boolean)
+  );
+
   if (isImport) {
-    return `
-      <select id="productPickerSelect" class="sd-form-select" style="min-width:360px; height:32px; font-size:13px;">
-        <option value="">-- Chọn sản phẩm nhập khẩu (có sẵn giá mua vào) --</option>
-        ${purchasePrices.length > 0 ? `
-          <optgroup label="Sản phẩm có bảng giá mua vào (${purchasePrices.length})">
-            ${purchasePrices.map(p => {
-              const matchedProd = allProducts.find(x => x.id === p.productId || x.sku === p.productSku);
-              const hs = matchedProd?.hsCode || '---';
-              const origin = p.countryOfOrigin || matchedProd?.countryOfOrigin || '---';
-              const nameVi = matchedProd?.nameVi || '';
-              const unit = matchedProd?.unit || 'kg';
-              const priceFormatted = p.currency === 'VND'
-                ? `${Number(p.unitPrice).toLocaleString('vi-VN')} ₫/kg`
-                : `$${Number(p.unitPrice).toFixed(2)}/kg`;
-              const supTag = p.supplierName ? ` • ${p.supplierName}` : '';
-              return `
-                <option value="${p.id}" data-type="purchase" data-productid="${p.productId}" data-sku="${escapeHtml(p.productSku)}" data-name="${escapeHtml(p.productName)}" data-namevi="${escapeHtml(nameVi)}" data-hscode="${escapeHtml(hs)}" data-origin="${escapeHtml(origin)}" data-price="${p.unitPrice}" data-curr="${p.currency || 'USD'}" data-rate="25450" data-unit="${escapeHtml(unit)}" data-notes="${escapeHtml(p.notes || '')}">
-                  [${escapeHtml(p.productSku)}] ${escapeHtml(p.productName)}${escapeHtml(supTag)} — ${priceFormatted}
-                </option>
-              `;
-            }).join('')}
-          </optgroup>
-        ` : ''}
-        ${allProducts.length > 0 ? `
-          <optgroup label="Danh mục sản phẩm khác (${allProducts.length})">
-            ${allProducts.map(p => `
-              <option value="${p.id}" data-type="product" data-productid="${p.id}" data-sku="${escapeHtml(p.sku)}" data-name="${escapeHtml(p.name)}" data-namevi="${escapeHtml(p.nameVi || '')}" data-hscode="${escapeHtml(p.hsCode || '---')}" data-origin="${escapeHtml(p.countryOfOrigin || '---')}" data-price="" data-curr="" data-rate="25450" data-unit="${escapeHtml(p.unit || 'kg')}">
-                [${escapeHtml(p.sku)}] ${escapeHtml(p.name)} (${p.unit || 'kg'})
-              </option>
-            `).join('')}
-          </optgroup>
-        ` : ''}
-      </select>
-    `;
-  } else {
-    const sortedSales = [...salePrices].sort((a, b) => {
-      if (selectedCustName && selectedCustName !== 'Chưa chọn đối tác') {
-        const matchA = (a.customerName || '').toLowerCase().includes(selectedCustName.toLowerCase());
-        const matchB = (b.customerName || '').toLowerCase().includes(selectedCustName.toLowerCase());
-        if (matchA && !matchB) return -1;
-        if (!matchA && matchB) return 1;
+    const partnerList = purchasePrices.filter(p => {
+      if (normId && p.supplierId) {
+        return String(p.supplierId).trim().toLowerCase() === normId;
       }
-      return 0;
+      return normName && normalizePartnerNameKey(p.supplierName) === normName;
     });
 
+    const mapped = partnerList.map(p => {
+      const matchedProd = allProducts.find(x => x.id === p.productId || x.sku === p.productSku);
+      const priceFormatted = p.currency === 'VND'
+        ? `${Number(p.unitPrice).toLocaleString('vi-VN')} ₫/kg`
+        : `$${Number(p.unitPrice).toFixed(2)}/kg`;
+      return {
+        id: p.id,
+        dataType: 'purchase',
+        purchasePriceId: p.id,
+        productId: p.productId,
+        sku: p.productSku || '---',
+        name: p.productName || '---',
+        nameVi: matchedProd?.nameVi || '',
+        hsCode: matchedProd?.hsCode || '---',
+        origin: p.countryOfOrigin || matchedProd?.countryOfOrigin || '---',
+        unit: matchedProd?.unit || 'kg',
+        unitPrice: p.unitPrice,
+        currency: p.currency || 'USD',
+        exchangeRate: 25450,
+        notes: p.notes || '',
+        priceFormatted,
+        subLabel: [
+          p.supplierName ? `NCC: ${p.supplierName}` : '',
+          p.countryOfOrigin ? `Xuất xứ: ${p.countryOfOrigin}` : '',
+          matchedProd?.hsCode ? `HS: ${matchedProd.hsCode}` : ''
+        ].filter(Boolean).join(' • ')
+      };
+    });
+
+    const available = mapped.filter(it => {
+      const pid = String(it.productId || '').trim().toLowerCase();
+      const skuKey = String(it.sku || '').trim().toUpperCase();
+      return !addedProdIds.has(pid) && !addedSkus.has(skuKey);
+    });
+
+    return { hasPartner: true, totalForPartner: mapped.length, available };
+  } else {
+    const partnerList = salePrices.filter(sp => {
+      if (normId && sp.customerId) {
+        return String(sp.customerId).trim().toLowerCase() === normId;
+      }
+      return normName && normalizePartnerNameKey(sp.customerName) === normName;
+    });
+
+    const mapped = partnerList.map(sp => {
+      const matchedPur = purchasePrices.find(p => p.id === sp.purchasePriceId);
+      const matchedProd = allProducts.find(x => x.id === matchedPur?.productId || x.sku === sp.inputProductSku);
+      const priceFormatted = sp.currency === 'VND'
+        ? `${Number(sp.unitPrice).toLocaleString('vi-VN')} ₫/kg`
+        : `$${Number(sp.unitPrice).toFixed(2)}/kg`;
+      return {
+        id: sp.id,
+        dataType: 'sale',
+        salePriceId: sp.id,
+        purchasePriceId: sp.purchasePriceId,
+        productId: matchedProd?.id || matchedPur?.productId || '',
+        sku: sp.outputSku || '---',
+        name: sp.outputProductName || sp.outputSku || '---',
+        nameVi: matchedProd?.nameVi || '',
+        hsCode: matchedProd?.hsCode || '---',
+        origin: 'Việt Nam',
+        unit: 'kg',
+        unitPrice: sp.unitPrice,
+        currency: sp.currency || 'USD',
+        exchangeRate: sp.exchangeRate || 25450,
+        notes: sp.notes || (sp.inputProductSku ? `Gia công từ ${sp.inputProductSku}` : ''),
+        priceFormatted,
+        subLabel: [
+          sp.inputProductSku ? `Đầu vào: ${sp.inputProductSku}` : '',
+          sp.destinationCountry ? `Thị trường: ${sp.destinationCountry}` : '',
+          sp.customerName ? `KH: ${sp.customerName}` : ''
+        ].filter(Boolean).join(' • ')
+      };
+    });
+
+    const available = mapped.filter(it => {
+      const sid = String(it.salePriceId || '').trim().toLowerCase();
+      const skuKey = String(it.sku || '').trim().toUpperCase();
+      return !addedSaleIds.has(sid) && !addedSkus.has(skuKey);
+    });
+
+    return { hasPartner: true, totalForPartner: mapped.length, available };
+  }
+}
+
+function buildPickerOptionsListHtml(available, keyword = '', isImport = true, totalForPartner = 0, partnerName = '') {
+  const q = String(keyword || '').trim().toLowerCase();
+  const filtered = q
+    ? available.filter(it =>
+        [it.sku, it.name, it.nameVi, it.origin, it.subLabel, it.notes]
+          .filter(Boolean).join(' ').toLowerCase().includes(q)
+      )
+    : available;
+
+  if (totalForPartner === 0) {
     return `
-      <select id="productPickerSelect" class="sd-form-select" style="min-width:360px; height:32px; font-size:13px;">
-        <option value="">-- Chọn sản phẩm xuất khẩu (có sẵn giá bán ra) --</option>
-        ${sortedSales.length > 0 ? `
-          <optgroup label="Sản phẩm có bảng giá bán ra (${sortedSales.length})">
-            ${sortedSales.map(sp => {
-              const matchedPur = purchasePrices.find(p => p.id === sp.purchasePriceId);
-              const matchedProd = allProducts.find(x => x.id === matchedPur?.productId || x.sku === sp.inputProductSku);
-              const hs = matchedProd?.hsCode || '---';
-              const nameVi = matchedProd?.nameVi || '';
-              const origin = 'Việt Nam';
-              const priceFormatted = sp.currency === 'VND'
-                ? `${Number(sp.unitPrice).toLocaleString('vi-VN')} ₫/kg`
-                : `$${Number(sp.unitPrice).toFixed(2)}/kg`;
-              const custTag = sp.customerName ? ` • ${sp.customerName}` : '';
-              return `
-                <option value="${sp.id}" data-type="sale" data-purchaseid="${sp.purchasePriceId}" data-productid="${matchedProd?.id || ''}" data-sku="${escapeHtml(sp.outputSku)}" data-name="${escapeHtml(sp.outputProductName || sp.outputSku)}" data-namevi="${escapeHtml(nameVi)}" data-hscode="${escapeHtml(hs)}" data-origin="${origin}" data-price="${sp.unitPrice}" data-curr="${sp.currency || 'USD'}" data-rate="${sp.exchangeRate || 25450}" data-unit="kg" data-notes="${escapeHtml(sp.notes || `Gia công từ ${sp.inputProductSku}`)}" data-customer="${escapeHtml(sp.customerName || '')}">
-                  [${escapeHtml(sp.outputSku)}] ${escapeHtml(sp.outputProductName || sp.outputSku)}${escapeHtml(custTag)} — ${priceFormatted}
-                </option>
-              `;
-            }).join('')}
-          </optgroup>
-        ` : ''}
-        ${allProducts.length > 0 ? `
-          <optgroup label="Danh mục sản phẩm khác (${allProducts.length})">
-            ${allProducts.map(p => `
-              <option value="${p.id}" data-type="product" data-productid="${p.id}" data-sku="${escapeHtml(p.sku)}" data-name="${escapeHtml(p.name)}" data-namevi="${escapeHtml(p.nameVi || '')}" data-hscode="${escapeHtml(p.hsCode || '---')}" data-origin="Việt Nam" data-price="" data-curr="" data-rate="25450" data-unit="${escapeHtml(p.unit || 'kg')}">
-                [${escapeHtml(p.sku)}] ${escapeHtml(p.name)} (${p.unit || 'kg'})
-              </option>
-            `).join('')}
-          </optgroup>
-        ` : ''}
-      </select>
+      <div class="sf-picker-empty">
+        <div style="font-weight:600; color:#334155; margin-bottom:4px;">
+          ${isImport ? 'Nhà cung cấp' : 'Khách hàng'} <strong>${escapeHtml(partnerName || 'này')}</strong> chưa có bảng giá ${isImport ? 'mua vào' : 'bán ra'} nào.
+        </div>
+        <div style="margin-bottom:10px;">Vui lòng thêm sản phẩm vào bảng giá ${isImport ? 'Mua vào' : 'Bán ra'} trước khi chọn vào lô hàng.</div>
+        <button type="button" class="sf-picker-add-new-btn js-jump-add-price">
+          + Thêm sản phẩm mới
+        </button>
+      </div>
     `;
   }
+
+  if (available.length === 0) {
+    return `
+      <div class="sf-picker-empty">
+        <div style="font-weight:600; color:#15803d; margin-bottom:4px;">
+          Đã thêm hết ${totalForPartner}/${totalForPartner} sản phẩm của đối tác này vào lô hàng.
+        </div>
+        <div style="margin-bottom:10px;">Không thể thêm trùng sản phẩm đã có trong lô.</div>
+        <button type="button" class="sf-picker-add-new-btn js-jump-add-price">
+          + Thêm sản phẩm mới cho đối tác này
+        </button>
+      </div>
+    `;
+  }
+
+  if (filtered.length === 0) {
+    return `
+      <div class="sf-picker-empty">
+        <div style="margin-bottom:8px;">
+          Không tìm thấy sản phẩm nào khớp từ khóa "<strong>${escapeHtml(keyword)}</strong>"
+        </div>
+        <button type="button" class="sf-picker-add-new-btn js-jump-add-price">
+          + Thêm sản phẩm mới
+        </button>
+      </div>
+    `;
+  }
+
+  const MAX_RENDER = 100;
+  const visible = filtered.slice(0, MAX_RENDER);
+  const selectedId = selectedPickerCandidate?.id || '';
+
+  return visible.map(it => `
+    <div class="sf-picker-option ${selectedId === it.id ? 'selected' : ''}" data-item-id="${escapeHtml(it.id)}" title="Nhấn để chọn hoặc nhấn đúp để thêm ngay">
+      <div class="sf-picker-opt-main">
+        <div class="sf-picker-opt-title">
+          <span class="sf-picker-sku">${escapeHtml(it.sku)}</span>
+          <span>${escapeHtml(it.name)}</span>
+        </div>
+        <div class="sf-picker-opt-sub">${escapeHtml(it.subLabel || it.origin || '—')}</div>
+      </div>
+      <div class="sf-picker-opt-price">${escapeHtml(it.priceFormatted)}</div>
+    </div>
+  `).join('') + (filtered.length > MAX_RENDER ? `
+    <div style="padding:7px 10px; font-size:11.5px; color:#64748b; background:#f8fafc; text-align:center;">
+      Đang hiển thị ${MAX_RENDER} / ${filtered.length} kết quả khớp — gõ thêm từ khóa để thu hẹp tìm kiếm
+    </div>
+  ` : '');
+}
+
+function renderProductPickerHtml(type, partnerId = '', partnerName = '') {
+  const isImport = type === 'Import';
+  const { hasPartner, totalForPartner, available } = getAvailablePartnerProducts(type, partnerId, partnerName);
+
+  const placeholder = !hasPartner
+    ? (isImport ? 'Chọn Nhà cung cấp trước để hiện danh sách mua vào...' : 'Chọn Khách hàng trước để hiện danh sách bán ra...')
+    : (isImport ? `Tìm trong ${available.length} SP mua vào của NCC...` : `Tìm trong ${available.length} SP bán ra của KH...`);
+
+  const badgeText = !hasPartner
+    ? 'Chưa chọn đối tác'
+    : `Tìm (${available.length}/${totalForPartner})`;
+
+  const displayVal = selectedPickerCandidate
+    ? `[${selectedPickerCandidate.sku}] ${selectedPickerCandidate.name} — ${selectedPickerCandidate.priceFormatted}`
+    : '';
+
+  return `
+    <div class="sf-picker-wrap" id="sfPickerRoot" data-type="${escapeHtml(type)}" data-partner-id="${escapeHtml(partnerId || '')}" data-partner-name="${escapeHtml(partnerName || '')}">
+      <div class="sf-picker-input-box ${!hasPartner ? 'disabled' : ''}">
+        <span class="sf-picker-search-icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        </span>
+        <input type="text" id="productPickerSearch" class="sf-picker-input" autocomplete="off"
+          placeholder="${escapeHtml(placeholder)}"
+          value="${escapeHtml(displayVal)}"
+          ${!hasPartner ? 'disabled' : ''}>
+        <button type="button" id="btnPickerClear" class="sf-picker-clear" title="Xóa chọn / tìm mới" style="${displayVal ? '' : 'display:none;'}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+        <button type="button" id="btnTogglePickerDropdown" class="sf-picker-search-btn" ${!hasPartner ? 'disabled' : ''} title="Mở danh sách tìm kiếm sản phẩm">
+          ${escapeHtml(badgeText)}
+        </button>
+      </div>
+
+      ${hasPartner ? `
+        <div class="sf-picker-dropdown" id="productPickerDropdown">
+          <div class="sf-picker-header">
+            <span>${isImport ? 'Bảng giá mua vào của NCC' : 'Bảng giá bán ra của KH'}: <strong>${escapeHtml(partnerName || '---')}</strong></span>
+            <span>Còn <strong>${available.length}</strong> / ${totalForPartner} SP</span>
+          </div>
+          <div class="sf-picker-list" id="productPickerList">
+            ${buildPickerOptionsListHtml(available, '', isImport, totalForPartner, partnerName)}
+          </div>
+          <div class="sf-picker-footer">
+            <span>Không thấy sản phẩm cần tìm?</span>
+            <button type="button" class="sf-picker-add-new-btn js-jump-add-price">
+              + Thêm sản phẩm mới
+            </button>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
 }
 
 export async function renderShipmentForm(container, id) {
@@ -947,9 +1110,9 @@ export async function renderShipmentForm(container, id) {
 
   // Load master data song song (kèm danh sách lô hàng nếu chưa nạp để tránh trùng mã)
   const [supRes, cusRes, prodRes, purRes, saleRes, invRes] = await Promise.all([
-    api.get("/api/suppliers?pageSize=200"),
-    api.get("/api/customers?pageSize=200"),
-    api.get("/api/products?pageSize=500"),
+    api.get("/api/suppliers?pageSize=1000"),
+    api.get("/api/customers?pageSize=1000"),
+    api.get("/api/products?pageSize=1000"),
     api.get("/api/purchase-prices"),
     api.get("/api/sale-prices"),
     isEdit ? api.get(`/api/invoices?shipmentId=${id}`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
@@ -1046,16 +1209,41 @@ export async function renderShipmentForm(container, id) {
     formItems = [];
   }
 
-  const currentType = s?.type || (currentShipmentFilter === 'Export' ? 'Export' : 'Import');
-  const isEditTitle = isEdit ? 'Chỉnh sửa lô hàng' : 'Thêm mới lô hàng';
-  const partnerTitle = s?.supplierName || s?.customerName || 'Chưa chọn đối tác';
+  let draft = null;
+  try {
+    const rawDraft = sessionStorage.getItem('xnk_shipment_draft');
+    if (rawDraft) {
+      const parsed = JSON.parse(rawDraft);
+      if ((parsed?.shipmentId || null) === (id || null)) {
+        draft = parsed;
+        if (Array.isArray(draft.formItems)) {
+          formItems = draft.formItems;
+        }
+      }
+      sessionStorage.removeItem('xnk_shipment_draft');
+    }
+  } catch {}
 
-  const createdAtVal = s?.createdAt ? s.createdAt.split('T')[0] : new Date().toISOString().split('T')[0];
-  const etaVal = s?.expectedDate ? s.expectedDate.split('T')[0] : '';
-  const etdVal = s?.etd ? s.etd.split('T')[0] : '';
+  selectedPickerCandidate = null;
+
+  const currentType = draft?.type || s?.type || (currentShipmentFilter === 'Export' ? 'Export' : 'Import');
+  const activeSupplierId = draft ? (draft.supplierId || '') : (s?.supplierId || '');
+  const activeCustomerId = draft ? (draft.customerId || '') : (s?.customerId || '');
+  const activeSupObj = suppliers.find(x => String(x.id).toLowerCase() === String(activeSupplierId).toLowerCase());
+  const activeCusObj = customers.find(x => String(x.id).toLowerCase() === String(activeCustomerId).toLowerCase());
+  const initialPartnerId = currentType === 'Import' ? activeSupplierId : activeCustomerId;
+  const initialPartnerName = currentType === 'Import'
+    ? (activeSupObj?.companyName || s?.supplierName || '')
+    : (activeCusObj?.companyName || s?.customerName || '');
+
+  const isEditTitle = isEdit ? 'Chỉnh sửa lô hàng' : 'Thêm mới lô hàng';
+
+  const createdAtVal = draft?.createdAt || (s?.createdAt ? s.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]);
+  const etaVal = draft?.expectedDate || (s?.expectedDate ? s.expectedDate.split('T')[0] : '');
+  const etdVal = draft?.etd || (s?.etd ? s.etd.split('T')[0] : '');
 
   let initialPartnerCode = s?.supplierCode || s?.customerCode || '---';
-  let initialContact = s?.contactPerson || '';
+  let initialContact = draft?.contactPerson ?? (s?.contactPerson || '');
 
   const initQty = formItems.reduce((acc, it) => acc + (Number(it.quantity) || 0), 0) || Number(s?.totalQuantity || 0);
   const initGw = formItems.reduce((acc, it) => acc + (Number(it.grossWeight) || 0), 0) || Number(s?.totalGrossWeight || 0);
@@ -1075,7 +1263,7 @@ export async function renderShipmentForm(container, id) {
         <div class="sd-header-row1">
           <div class="sd-title-group" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <label style="font-size:12.5px; color:#6b7280; font-weight:500;">Mã lô hàng *</label>
-            <input type="text" id="sCode" class="sd-form-input" style="font-size:14px; font-weight:600; width: 210px; height: 32px; color:#111827;" required value="${escapeHtml(s?.shipmentCode || autoGenCode)}" placeholder="Nhập mã lô hàng">
+            <input type="text" id="sCode" class="sd-form-input" style="font-size:14px; font-weight:600; width: 210px; height: 32px; color:#111827;" required value="${escapeHtml(draft?.shipmentCode || s?.shipmentCode || autoGenCode)}" placeholder="Nhập mã lô hàng">
             <button type="button" id="btnAutoCode" class="misa-btn misa-btn-default" title="Tự động sinh mã lô hàng mới">
               ${FORM_ICON.refresh} Tạo mã
             </button>
@@ -1103,8 +1291,8 @@ export async function renderShipmentForm(container, id) {
         <div class="sd-field">
           <div class="sd-field-label">Tiền tệ *</div>
           <select id="sCurrency" class="sd-form-select">
-            <option value="USD" ${(s?.currency || 'USD') === 'USD' ? 'selected' : ''}>USD</option>
-            <option value="VND" ${s?.currency === 'VND' ? 'selected' : ''}>VND</option>
+            <option value="USD" ${(draft?.currency || s?.currency || 'USD') === 'USD' ? 'selected' : ''}>USD</option>
+            <option value="VND" ${(draft?.currency || s?.currency) === 'VND' ? 'selected' : ''}>VND</option>
           </select>
         </div>
 
@@ -1115,7 +1303,7 @@ export async function renderShipmentForm(container, id) {
             ${suppliers.map(sup => {
               const code = sup.code || sup.tradeName || sup.taxCode || (sup.id ? 'NCC-' + sup.id.substring(0, 5).toUpperCase() : '');
               const contactParts = [sup.contactPerson || sup.contactName, sup.phone, sup.email].filter(Boolean);
-              return `<option value="${sup.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(sup.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${s?.supplierId === sup.id ? 'selected' : ''}>${escapeHtml(sup.companyName)} (${sup.country || 'VN'})</option>`;
+              return `<option value="${sup.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(sup.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${String(activeSupplierId).toLowerCase() === String(sup.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(sup.companyName)} (${sup.country || 'VN'})</option>`;
             }).join('')}
           </select>
         </div>
@@ -1127,7 +1315,7 @@ export async function renderShipmentForm(container, id) {
             ${customers.map(c => {
               const code = c.code || c.tradeName || c.taxCode || (c.id ? 'KH-' + c.id.substring(0, 5).toUpperCase() : '');
               const contactParts = [c.contactPerson || c.contactName, c.phone, c.email].filter(Boolean);
-              return `<option value="${c.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(c.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${s?.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`;
+              return `<option value="${c.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(c.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${String(activeCustomerId).toLowerCase() === String(c.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`;
             }).join('')}
           </select>
         </div>
@@ -1145,13 +1333,10 @@ export async function renderShipmentForm(container, id) {
         <div class="sd-field">
           <div class="sd-field-label">Incoterm</div>
           <select id="sTerm" class="sd-form-select">
-            <option value="CIF" ${(!s || s?.deliveryTerm === 'CIF') ? 'selected' : ''}>CIF</option>
-            <option value="FOB" ${s?.deliveryTerm === 'FOB' ? 'selected' : ''}>FOB</option>
-            <option value="EXW" ${s?.deliveryTerm === 'EXW' ? 'selected' : ''}>EXW</option>
-            <option value="CFR" ${s?.deliveryTerm === 'CFR' ? 'selected' : ''}>CFR</option>
-            <option value="DDP" ${s?.deliveryTerm === 'DDP' ? 'selected' : ''}>DDP</option>
-            <option value="DAP" ${s?.deliveryTerm === 'DAP' ? 'selected' : ''}>DAP</option>
-            <option value="FCA" ${s?.deliveryTerm === 'FCA' ? 'selected' : ''}>FCA</option>
+            ${['CIF', 'FOB', 'EXW', 'CFR', 'DDP', 'DAP', 'FCA'].map(term => {
+              const selectedTerm = draft?.deliveryTerm || s?.deliveryTerm || 'CIF';
+              return `<option value="${term}" ${selectedTerm === term ? 'selected' : ''}>${term}</option>`;
+            }).join('')}
           </select>
         </div>
 
@@ -1172,17 +1357,17 @@ export async function renderShipmentForm(container, id) {
 
         <div class="sd-field">
           <div class="sd-field-label">Cảng xếp hàng (POL)</div>
-          <input type="text" id="sPol" class="sd-form-input" value="${escapeHtml(s?.portOfLoading || (currentType === 'Export' ? 'Cat Lai Port, Ho Chi Minh City' : 'Shanghai Port, China'))}">
+          <input type="text" id="sPol" class="sd-form-input" value="${escapeHtml(draft?.portOfLoading ?? (s?.portOfLoading || (currentType === 'Export' ? 'Cat Lai Port, Ho Chi Minh City' : 'Shanghai Port, China')))}">
         </div>
 
         <div class="sd-field">
           <div class="sd-field-label">Cảng dỡ hàng (POD)</div>
-          <input type="text" id="sPod" class="sd-form-input" value="${escapeHtml(s?.portOfDischarge || (currentType === 'Export' ? 'Tokyo Port, Japan' : 'Cat Lai Port, Ho Chi Minh City'))}">
+          <input type="text" id="sPod" class="sd-form-input" value="${escapeHtml(draft?.portOfDischarge ?? (s?.portOfDischarge || (currentType === 'Export' ? 'Tokyo Port, Japan' : 'Cat Lai Port, Ho Chi Minh City')))}">
         </div>
 
         <div class="sd-field">
           <div class="sd-field-label">Số vận đơn (B/L)</div>
-          <input type="text" id="sBlNumber" class="sd-form-input" value="${escapeHtml(existingBl?.invoiceNumber || s?.blNumber || s?.bLNumber || '')}" placeholder="VD: COSU63289104">
+          <input type="text" id="sBlNumber" class="sd-form-input" value="${escapeHtml(draft?.blNumber ?? (existingBl?.invoiceNumber || s?.blNumber || s?.bLNumber || ''))}" placeholder="VD: COSU63289104">
         </div>
       </div>
 
@@ -1207,11 +1392,15 @@ export async function renderShipmentForm(container, id) {
                 </div>
                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                   <div id="productPickerContainer">
-                    ${renderProductPickerHtml(currentType, partnerTitle)}
+                    ${renderProductPickerHtml(currentType, initialPartnerId, initialPartnerName)}
                   </div>
                   <button type="button" id="btnAddProduct" class="misa-btn misa-btn-primary">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     Thêm vào lô
+                  </button>
+                  <button type="button" id="btnJumpNewProductPrice" class="misa-btn misa-btn-default" style="${initialPartnerId ? '' : 'display:none;'}" title="Mở trang thêm mới bảng giá cho đối tác đang chọn">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    Thêm sản phẩm mới
                   </button>
                 </div>
               </div>
@@ -1315,118 +1504,81 @@ export async function renderShipmentForm(container, id) {
     showToast(`Đã tạo mã lô hàng mới: ${newCode}`, "info");
   });
 
-  function updateProductPicker(type, custName = '') {
-    const pickerEl = document.getElementById("productPickerContainer");
-    if (pickerEl) pickerEl.innerHTML = renderProductPickerHtml(type, custName);
-  }
-
-  document.getElementById("sType")?.addEventListener("change", function () {
-    const type = this.value;
-    const supField = document.getElementById("supplierField");
-    const cusField = document.getElementById("customerField");
-
-    let currentCust = '';
-    if (type === 'Export') {
-      const cusSel = document.getElementById("sCustomerId");
-      const opt = cusSel?.options[cusSel.selectedIndex];
-      currentCust = opt ? (opt.getAttribute("data-name") || '') : '';
-    }
-    updateProductPicker(type, currentCust);
-
-    if (type === 'Import') {
-      supField.style.display = '';
-      cusField.style.display = 'none';
-      document.getElementById("sPol").value = 'Shanghai Port, China';
-      document.getElementById("sPod").value = 'Cat Lai Port, Ho Chi Minh City';
-      document.getElementById("sSupplierId")?.dispatchEvent(new Event('change'));
-    } else {
-      supField.style.display = 'none';
-      cusField.style.display = '';
-      document.getElementById("sPol").value = 'Cat Lai Port, Ho Chi Minh City';
-      document.getElementById("sPod").value = 'Tokyo Port, Japan';
-      document.getElementById("sCustomerId")?.dispatchEvent(new Event('change'));
-    }
-  });
-
-  document.getElementById("sCurrency")?.addEventListener("change", function () {
-    refreshFormItemsTable();
-    updateCalculations();
-  });
-
-  const onPartnerSelect = (e) => {
-    const sel = e.target;
-    const opt = sel.options[sel.selectedIndex];
-    if (opt && opt.value) {
-      const code = opt.getAttribute("data-code") || '---';
-      const name = opt.getAttribute("data-name") || '---';
-      const contact = opt.getAttribute("data-contact") || '';
-
-      const dispCodeInp = document.getElementById("dispPartnerCodeInput");
-      if (dispCodeInp) dispCodeInp.value = code;
-
-      const contactInp = document.getElementById("sContactPerson");
-      if (contactInp && !contactInp.value) contactInp.value = contact;
-
-      if (document.getElementById("sType")?.value === 'Export') {
-        updateProductPicker('Export', name);
-      }
-    }
-  };
-  document.getElementById("sSupplierId")?.addEventListener("change", onPartnerSelect);
-  document.getElementById("sCustomerId")?.addEventListener("change", onPartnerSelect);
-
-  if (currentType === 'Import') {
-    document.getElementById("sSupplierId")?.dispatchEvent(new Event('change'));
-  } else {
-    document.getElementById("sCustomerId")?.dispatchEvent(new Event('change'));
-  }
-
-  document.getElementById("btnAddProduct")?.addEventListener("click", () => {
-    const sel = document.getElementById("productPickerSelect");
+  function getPartnerFromForm(type) {
+    const sel = document.getElementById(type === 'Import' ? 'sSupplierId' : 'sCustomerId');
     const opt = sel?.options[sel.selectedIndex];
-    if (!opt || !opt.value) {
-      showToast("Vui lòng chọn một sản phẩm từ danh sách", "warning");
+    const partnerId = opt?.value || '';
+    const partnerName = opt?.value ? (opt.getAttribute('data-name') || opt.text.trim()) : '';
+    return { partnerId, partnerName };
+  }
+
+  function jumpToCreatePartnerPrice(keyword = '') {
+    const sTypeVal = document.getElementById("sType")?.value || 'Import';
+    const { partnerId, partnerName } = getPartnerFromForm(sTypeVal);
+    if (!partnerId) {
+      showToast(sTypeVal === 'Import' ? 'Vui lòng chọn Nhà cung cấp trước' : 'Vui lòng chọn Khách hàng trước', 'warning');
       return;
     }
 
-    const dataType = opt.getAttribute("data-type");
-    const sku = opt.getAttribute("data-sku") || '---';
-    const name = opt.getAttribute("data-name") || '---';
-    const nameVi = opt.getAttribute("data-namevi") || '';
-    const rawPriceAttr = opt.getAttribute("data-price");
-    const itemCurrency = opt.getAttribute("data-curr") || '';
-    const origin = opt.getAttribute("data-origin") || (document.getElementById("sType")?.value === 'Export' ? 'Việt Nam' : '---');
-    const unit = opt.getAttribute("data-unit") || 'kg';
-    const hsCode = opt.getAttribute("data-hscode") || '---';
-    const notes = opt.getAttribute("data-notes") || '';
-    const exRate = parseFloat(opt.getAttribute("data-rate")) || 25450;
-    let prodId = opt.getAttribute("data-productid");
+    const draftPayload = {
+      shipmentId: currentSavedId || null,
+      shipmentCode: document.getElementById("sCode")?.value.trim() || '',
+      type: sTypeVal,
+      currency: document.getElementById("sCurrency")?.value || 'USD',
+      supplierId: document.getElementById("sSupplierId")?.value || '',
+      customerId: document.getElementById("sCustomerId")?.value || '',
+      contactPerson: document.getElementById("sContactPerson")?.value || '',
+      deliveryTerm: document.getElementById("sTerm")?.value || 'CIF',
+      createdAt: document.getElementById("sCreatedAt")?.value || '',
+      etd: document.getElementById("sEtd")?.value || '',
+      expectedDate: document.getElementById("sExpectedDate")?.value || '',
+      portOfLoading: document.getElementById("sPol")?.value || '',
+      portOfDischarge: document.getElementById("sPod")?.value || '',
+      blNumber: document.getElementById("sBlNumber")?.value || '',
+      formItems: [...formItems]
+    };
+    sessionStorage.setItem('xnk_shipment_draft', JSON.stringify(draftPayload));
+    sessionStorage.setItem('xnk_pending_price_context', JSON.stringify({
+      mode: sTypeVal === 'Import' ? 'purchase' : 'sale',
+      partnerId,
+      partnerName,
+      keyword: String(keyword || '').trim(),
+      returnToShipment: true,
+      shipmentId: currentSavedId || null
+    }));
 
-    if (dataType === 'sale') {
-      const purchaseId = opt.getAttribute("data-purchaseid");
-      const matchedPur = purchasePrices.find(p => p.id === purchaseId);
-      prodId = prodId || matchedPur?.productId || allProducts[0]?.id;
+    window.appNavigateTo?.(sTypeVal === 'Import' ? 'purchase-prices' : 'sale-prices');
+  }
+
+  function addCandidateToFormItems(candidate) {
+    if (!candidate) {
+      showToast("Vui lòng chọn một sản phẩm từ danh sách của đối tác", "warning");
+      return false;
     }
 
-    const already = formItems.find(i => (i.productCode === sku || i.sku === sku));
+    const sku = candidate.sku || '---';
+    const already = formItems.find(i =>
+      (candidate.productId && i.productId && String(i.productId).toLowerCase() === String(candidate.productId).toLowerCase()) ||
+      String(i.sku || i.productCode || '').trim().toUpperCase() === String(sku).trim().toUpperCase() ||
+      (candidate.salePriceId && i.salePriceId === candidate.salePriceId)
+    );
     if (already) {
       showToast(`Mã sản phẩm [${sku}] đã có trong danh sách lô hàng`, "warning");
-      return;
+      return false;
     }
 
     const curInp = document.getElementById("sCurrency");
     let shipmentCurrency = curInp?.value || 'USD';
-
     let unitPrice = '';
-    const hasPrice = rawPriceAttr !== null && rawPriceAttr !== '' && !isNaN(parseFloat(rawPriceAttr)) && parseFloat(rawPriceAttr) > 0;
+    const rawPrice = parseFloat(candidate.unitPrice);
+    const itemCurrency = candidate.currency || '';
+    const exRate = parseFloat(candidate.exchangeRate) || 25450;
 
-    if (hasPrice) {
-      const rawPrice = parseFloat(rawPriceAttr);
+    if (!isNaN(rawPrice) && rawPrice > 0) {
       if (formItems.length === 0 && itemCurrency && curInp) {
         shipmentCurrency = itemCurrency;
         curInp.value = itemCurrency;
       }
-
       if (itemCurrency && shipmentCurrency && itemCurrency !== shipmentCurrency) {
         if (shipmentCurrency === 'VND' && itemCurrency === 'USD') {
           unitPrice = Math.round(rawPrice * exRate);
@@ -1441,26 +1593,255 @@ export async function renderShipmentForm(container, id) {
     }
 
     formItems.push({
-      productId: prodId || allProducts[0]?.id,
+      productId: candidate.productId || allProducts[0]?.id,
+      salePriceId: candidate.salePriceId || null,
+      purchasePriceId: candidate.purchasePriceId || null,
       productCode: sku,
-      productName: name,
-      nameVi: nameVi,
+      productName: candidate.name || '---',
+      nameVi: candidate.nameVi || '',
       sku: sku,
-      hsCode: hsCode,
-      origin: origin,
-      unit: unit,
+      hsCode: candidate.hsCode || '---',
+      origin: candidate.origin || (document.getElementById("sType")?.value === 'Export' ? 'Việt Nam' : '---'),
+      unit: candidate.unit || 'kg',
       quantity: '',
       packages: '',
       unitPrice: unitPrice,
       currency: shipmentCurrency,
       netWeight: '',
       grossWeight: '',
-      notes: notes
+      notes: candidate.notes || ''
     });
 
-    sel.value = "";
+    selectedPickerCandidate = null;
     refreshFormItemsTable();
     updateCalculations();
+    updateProductPickerFromForm();
+    return true;
+  }
+
+  function updateProductPickerFromForm() {
+    const type = document.getElementById("sType")?.value || 'Import';
+    const { partnerId, partnerName } = getPartnerFromForm(type);
+    const pickerEl = document.getElementById("productPickerContainer");
+    if (pickerEl) {
+      pickerEl.innerHTML = renderProductPickerHtml(type, partnerId, partnerName);
+      bindPickerEvents();
+    }
+    const jumpBtn = document.getElementById("btnJumpNewProductPrice");
+    if (jumpBtn) {
+      jumpBtn.style.display = partnerId ? '' : 'none';
+    }
+  }
+
+  function bindPickerEvents() {
+    const root = document.getElementById("sfPickerRoot");
+    if (!root) return;
+    const type = root.getAttribute("data-type") || 'Import';
+    const partnerId = root.getAttribute("data-partner-id") || '';
+    const partnerName = root.getAttribute("data-partner-name") || '';
+    const isImport = type === 'Import';
+
+    const searchInp = document.getElementById("productPickerSearch");
+    const clearBtn = document.getElementById("btnPickerClear");
+    const toggleBtn = document.getElementById("btnTogglePickerDropdown");
+    const dropdown = document.getElementById("productPickerDropdown");
+    const listEl = document.getElementById("productPickerList");
+
+    const openDropdownWithFilter = (keyword) => {
+      if (!dropdown || !listEl) return;
+      const { totalForPartner, available } = getAvailablePartnerProducts(type, partnerId, partnerName);
+      listEl.innerHTML = buildPickerOptionsListHtml(available, keyword, isImport, totalForPartner, partnerName);
+      dropdown.classList.add("open");
+    };
+
+    searchInp?.addEventListener("focus", () => {
+      if (searchInp.disabled) return;
+      const q = selectedPickerCandidate ? '' : searchInp.value;
+      openDropdownWithFilter(q);
+    });
+
+    searchInp?.addEventListener("input", () => {
+      selectedPickerCandidate = null;
+      if (clearBtn) clearBtn.style.display = searchInp.value ? '' : 'none';
+      openDropdownWithFilter(searchInp.value);
+    });
+
+    searchInp?.addEventListener("keydown", (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (selectedPickerCandidate) {
+          addCandidateToFormItems(selectedPickerCandidate);
+          return;
+        }
+        const { available } = getAvailablePartnerProducts(type, partnerId, partnerName);
+        const q = searchInp.value.trim().toLowerCase();
+        const matches = q
+          ? available.filter(it => [it.sku, it.name, it.nameVi, it.origin].filter(Boolean).join(' ').toLowerCase().includes(q))
+          : available;
+        if (matches.length === 1) {
+          addCandidateToFormItems(matches[0]);
+        } else {
+          openDropdownWithFilter(searchInp.value);
+        }
+      } else if (e.key === 'Escape') {
+        dropdown?.classList.remove("open");
+      }
+    });
+
+    clearBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectedPickerCandidate = null;
+      if (searchInp) {
+        searchInp.value = '';
+        searchInp.focus();
+      }
+      clearBtn.style.display = 'none';
+      openDropdownWithFilter('');
+    });
+
+    toggleBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!dropdown) return;
+      if (dropdown.classList.contains("open")) {
+        dropdown.classList.remove("open");
+      } else {
+        openDropdownWithFilter(selectedPickerCandidate ? '' : (searchInp?.value || ''));
+        searchInp?.focus();
+      }
+    });
+
+    dropdown?.addEventListener("click", (e) => {
+      const jumpEl = e.target.closest(".js-jump-add-price");
+      if (jumpEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        const kw = selectedPickerCandidate ? '' : (searchInp?.value || '');
+        jumpToCreatePartnerPrice(kw);
+        return;
+      }
+
+      const optEl = e.target.closest(".sf-picker-option");
+      if (optEl) {
+        const itemId = optEl.getAttribute("data-item-id");
+        const { available } = getAvailablePartnerProducts(type, partnerId, partnerName);
+        const found = available.find(x => x.id === itemId);
+        if (found) {
+          selectedPickerCandidate = found;
+          if (searchInp) searchInp.value = `[${found.sku}] ${found.name} — ${found.priceFormatted}`;
+          if (clearBtn) clearBtn.style.display = '';
+          dropdown.classList.remove("open");
+        }
+      }
+    });
+
+    dropdown?.addEventListener("dblclick", (e) => {
+      const optEl = e.target.closest(".sf-picker-option");
+      if (optEl) {
+        const itemId = optEl.getAttribute("data-item-id");
+        const { available } = getAvailablePartnerProducts(type, partnerId, partnerName);
+        const found = available.find(x => x.id === itemId);
+        if (found) addCandidateToFormItems(found);
+      }
+    });
+  }
+
+  document.getElementById("btnJumpNewProductPrice")?.addEventListener("click", () => {
+    const searchVal = selectedPickerCandidate ? '' : (document.getElementById("productPickerSearch")?.value || '');
+    jumpToCreatePartnerPrice(searchVal);
+  });
+
+  if (!window.__sfPickerOutsideListenerAttached) {
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#productPickerContainer")) {
+        document.getElementById("productPickerDropdown")?.classList.remove("open");
+      }
+    });
+    window.__sfPickerOutsideListenerAttached = true;
+  }
+
+  bindPickerEvents();
+
+  document.getElementById("sType")?.addEventListener("change", function () {
+    const type = this.value;
+    const supField = document.getElementById("supplierField");
+    const cusField = document.getElementById("customerField");
+    selectedPickerCandidate = null;
+
+    if (type === 'Import') {
+      supField.style.display = '';
+      cusField.style.display = 'none';
+      document.getElementById("sPol").value = 'Shanghai Port, China';
+      document.getElementById("sPod").value = 'Cat Lai Port, Ho Chi Minh City';
+      document.getElementById("sSupplierId")?.dispatchEvent(new Event('change'));
+    } else {
+      supField.style.display = 'none';
+      cusField.style.display = '';
+      document.getElementById("sPol").value = 'Cat Lai Port, Ho Chi Minh City';
+      document.getElementById("sPod").value = 'Tokyo Port, Japan';
+      document.getElementById("sCustomerId")?.dispatchEvent(new Event('change'));
+    }
+    updateProductPickerFromForm();
+  });
+
+  document.getElementById("sCurrency")?.addEventListener("change", function () {
+    refreshFormItemsTable();
+    updateCalculations();
+  });
+
+  const onPartnerSelect = (e) => {
+    const sel = e.target;
+    const opt = sel.options[sel.selectedIndex];
+    selectedPickerCandidate = null;
+    if (opt && opt.value) {
+      const code = opt.getAttribute("data-code") || '---';
+      const contact = opt.getAttribute("data-contact") || '';
+
+      const dispCodeInp = document.getElementById("dispPartnerCodeInput");
+      if (dispCodeInp) dispCodeInp.value = code;
+
+      const contactInp = document.getElementById("sContactPerson");
+      if (contactInp && !contactInp.value) contactInp.value = contact;
+    } else {
+      const dispCodeInp = document.getElementById("dispPartnerCodeInput");
+      if (dispCodeInp) dispCodeInp.value = '---';
+    }
+    updateProductPickerFromForm();
+  };
+  document.getElementById("sSupplierId")?.addEventListener("change", onPartnerSelect);
+  document.getElementById("sCustomerId")?.addEventListener("change", onPartnerSelect);
+
+  if (currentType === 'Import') {
+    document.getElementById("sSupplierId")?.dispatchEvent(new Event('change'));
+  } else {
+    document.getElementById("sCustomerId")?.dispatchEvent(new Event('change'));
+  }
+
+  document.getElementById("btnAddProduct")?.addEventListener("click", () => {
+    const type = document.getElementById("sType")?.value || 'Import';
+    const { partnerId, partnerName } = getPartnerFromForm(type);
+    if (!partnerId) {
+      showToast(type === 'Import' ? "Vui lòng chọn Nhà cung cấp (NCC) trước" : "Vui lòng chọn Khách hàng (KH) trước", "warning");
+      return;
+    }
+
+    if (!selectedPickerCandidate) {
+      const searchVal = (document.getElementById("productPickerSearch")?.value || '').trim().toLowerCase();
+      const { available } = getAvailablePartnerProducts(type, partnerId, partnerName);
+      if (searchVal) {
+        const matches = available.filter(it =>
+          [it.sku, it.name, it.nameVi, it.origin].filter(Boolean).join(' ').toLowerCase().includes(searchVal)
+        );
+        if (matches.length === 1) {
+          addCandidateToFormItems(matches[0]);
+          return;
+        }
+      }
+      document.getElementById("productPickerDropdown")?.classList.add("open");
+      showToast("Vui lòng chọn một sản phẩm từ danh sách tìm kiếm của đối tác", "warning");
+      return;
+    }
+
+    addCandidateToFormItems(selectedPickerCandidate);
   });
 
   document.getElementById("shipmentItemsContainer")?.addEventListener("click", (e) => {
@@ -1470,32 +1851,8 @@ export async function renderShipmentForm(container, id) {
       formItems.splice(idx, 1);
       refreshFormItemsTable();
       updateCalculations();
+      updateProductPickerFromForm();
       return;
-    }
-
-    const btnBlank = e.target.closest("#btnQuickAddBlank");
-    if (btnBlank) {
-      const defProd = allProducts[0];
-      const isExport = document.getElementById("sType")?.value === 'Export';
-      formItems.push({
-        productId: defProd?.id || `custom-${Date.now()}`,
-        productCode: '',
-        productName: '',
-        nameVi: '',
-        sku: '',
-        hsCode: '',
-        origin: isExport ? 'Việt Nam' : '',
-        unit: 'kg',
-        quantity: '',
-        packages: '',
-        unitPrice: '',
-        currency: document.getElementById("sCurrency")?.value || 'USD',
-        netWeight: '',
-        grossWeight: '',
-        notes: ''
-      });
-      refreshFormItemsTable();
-      updateCalculations();
     }
   });
 
@@ -1786,11 +2143,8 @@ function renderFormItemsTable() {
       </tbody>
     </table>
     <div class="sd-table-toolbar">
-      <div class="sd-table-toolbar-left">
-        <button type="button" class="misa-btn misa-btn-default" id="btnQuickAddBlank">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          Thêm dòng trống
-        </button>
+      <div class="sd-table-toolbar-left" style="font-size:12px; color:#64748b;">
+        Danh sách chỉ lấy theo bảng giá của đối tác đang chọn và tự động loại trừ các mã hàng đã thêm vào lô.
       </div>
     </div>
   `;

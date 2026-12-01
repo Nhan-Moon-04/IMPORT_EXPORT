@@ -719,12 +719,17 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
         return;
       }
       tb.innerHTML = its.map(si => {
-        const qty = +si.quantity || 0, gross = +si.grossWeight || 0, price = +si.unitPrice || 0;
+        const qty = +si.quantity || 0, gross = +si.grossWeight || 0, net = +(si.netWeight ?? qty) || 0, price = +si.unitPrice || 0;
+        let pkgs = +(si.packages || si.numberOfPackages || 0);
+        if (!pkgs && si.notes) {
+          const m = String(si.notes).match(/(\d+)\s*kiện/i);
+          if (m) pkgs = parseInt(m[1], 10);
+        }
         const pName = si.productName || si.product?.name || 'Sợi';
         const pSku = si.sku || si.product?.sku || si.productCode || '';
         const pUnit = si.unit || si.product?.unit || 'KG';
         const pId = si.productId || si.id;
-        return `<tr data-productid="${pId}" data-productname="${pName}" data-sku="${pSku}" data-qty="${qty}" data-unit="${pUnit}" data-price="${price}">
+        return `<tr data-productid="${pId}" data-productname="${pName}" data-sku="${pSku}" data-qty="${qty}" data-net="${net}" data-gross="${gross}" data-packages="${pkgs}" data-unit="${pUnit}" data-price="${price}">
           <td><strong>${pSku}</strong>${pSku ? ' – ' : ''}${pName}</td>
           <td style="text-align:right">${qty.toLocaleString()} ${pUnit}</td>
           <td style="text-align:right">${gross.toLocaleString()} ${pUnit}</td>
@@ -771,8 +776,8 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
       return;
     }
 
-    const rows  = document.querySelectorAll('#inv-items-body tr[data-productid]');
-    const items = Array.from(rows).map(r => ({
+    const rowArr = Array.from(rows);
+    const items = rowArr.map(r => ({
       productId: r.dataset.productid,
       productName: r.dataset.productname,
       productCode: r.dataset.sku,
@@ -787,12 +792,23 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
       return;
     }
 
+    const totalNetSnapshot = rowArr.reduce((s, r) => s + (+r.dataset.net || +r.dataset.qty || 0), 0);
+    const totalGrossSnapshot = rowArr.reduce((s, r) => s + (+r.dataset.gross || 0), 0);
+    const totalPkgsSnapshot = rowArr.reduce((s, r) => s + (+r.dataset.packages || 0), 0);
+
     const payload = {
       invoiceNumber: document.getElementById('inv-num').value.trim(),
       invoiceDate:   new Date(document.getElementById('inv-date').value).toISOString(),
       type:          chosenType,
       currency:      ship?.currency || 'USD',
       shipmentId:    selectedShipId,
+      notes:         chosenType === 'PackingList'
+        ? JSON.stringify({
+            totalPackages: totalPkgsSnapshot || ship?.totalPackages || 0,
+            netWeight: totalNetSnapshot,
+            grossWeight: totalGrossSnapshot || ship?.totalGrossWeight || totalNetSnapshot
+          })
+        : null,
       items,
     };
 

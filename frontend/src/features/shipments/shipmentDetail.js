@@ -127,6 +127,13 @@ const ICON = {
 // ─── Status mapping ───────────────────────────────────────────────────────────
 const STATUS_CLASS = {
   Draft: 'sdx-st-slate',
+  PreparingDocuments: 'sdx-st-amber',
+  BookingRequested: 'sdx-st-blue',
+  BookingConfirmed: 'sdx-st-blue',
+  InTransit: 'sdx-st-blue',
+  Arrived: 'sdx-st-blue',
+  CustomsProcessing: 'sdx-st-amber',
+  CustomsCleared: 'sdx-st-green',
   PendingPayment: 'sdx-st-amber',
   Paid30: 'sdx-st-amber',
   Paid70: 'sdx-st-amber',
@@ -136,11 +143,18 @@ const STATUS_CLASS = {
 };
 const STATUS_LABEL = {
   Draft: 'Bản nháp',
+  PreparingDocuments: 'Chuẩn bị chứng từ',
+  BookingRequested: 'Yêu cầu Booking',
+  BookingConfirmed: 'Đã xác nhận Booking',
+  InTransit: 'Đang vận chuyển',
+  Arrived: 'Đã cập cảng',
+  CustomsProcessing: 'Đang làm thủ tục HQ',
+  CustomsCleared: 'Đã thông quan',
   PendingPayment: 'Chờ thanh toán',
   Paid30: 'Đã thanh toán 30%',
   Paid70: 'Đã thanh toán 70%',
   PendingImport: 'Chờ nhập hàng',
-  Completed: 'Đã thông quan',
+  Completed: 'Đã hoàn thành',
   Cancelled: 'Đã hủy',
 };
 
@@ -169,14 +183,19 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     // ── Fetch data ──────────────────────────────────────────────────────
     let shipment = null, invoices = [], documents = [];
 
-    const [shpRes, invRes, docRes, prodRes, invDocsRes, blDocsRes] = await Promise.all([
+    const [shpRes, invRes, docRes, prodRes, invDocsRes, blDocsRes, purPriceRes, salePriceRes] = await Promise.all([
       api.get(`/api/shipments/${shipmentId}`).catch(() => null),
       api.get(`/api/invoices?shipmentId=${shipmentId}&pageSize=100`).catch(() => ({ data: [] })),
       api.get(`/api/documents?shipmentId=${shipmentId}&pageSize=100`).catch(() => ({ data: [] })),
-      api.get(`/api/products?pageSize=500`).catch(() => ({ data: { items: [] } })),
+      api.get(`/api/products?pageSize=1000`).catch(() => ({ data: { items: [] } })),
       api.get(`/api/documents?entityType=Invoice&pageSize=500`).catch(() => ({ data: [] })),
       api.get(`/api/documents?category=BillOfLading&pageSize=200`).catch(() => ({ data: [] })),
+      api.get(`/api/purchase-prices`).catch(() => ({ data: [] })),
+      api.get(`/api/sale-prices`).catch(() => ({ data: [] })),
     ]);
+
+    const purchasePrices = purPriceRes?.data || [];
+    const salePrices = salePriceRes?.data || [];
 
     shipment = shpRes?.data;
     const shipmentIdStr = String(shipmentId).toLowerCase();
@@ -252,11 +271,17 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         packages: Number(pkgs || 0)
       };
     });
-    const totalQty = shipment.totalQuantity || items.reduce((s, i) => s + (i.quantity || 0), 0) || 0;
-    const totalNetWeight = items.reduce((s, i) => s + (i.netWeight || 0), 0) || 0;
-    const totalGrossWeight = shipment.totalGrossWeight || items.reduce((s, i) => s + (i.grossWeight || 0), 0) || 0;
-    const totalPackages = shipment.totalPackages || items.reduce((s, i) => s + (i.packages || 0), 0) || 0;
-    const totalVal = shipment.totalValue || items.reduce((s, i) => s + (i.totalPrice || (i.quantity * i.unitPrice) || 0), 0) || 0;
+    const sumItemQty = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+    const sumItemNw = items.reduce((s, i) => s + (Number(i.netWeight ?? i.quantity) || 0), 0);
+    const sumItemGw = items.reduce((s, i) => s + (Number(i.grossWeight) || 0), 0);
+    const sumItemPkgs = items.reduce((s, i) => s + (Number(i.packages) || 0), 0);
+    const sumItemVal = items.reduce((s, i) => s + (Number(i.totalPrice) || (Number(i.quantity || 0) * Number(i.unitPrice || 0))), 0);
+
+    const totalQty = items.length > 0 ? sumItemQty : 0;
+    const totalNetWeight = items.length > 0 ? sumItemNw : 0;
+    const totalGrossWeight = items.length > 0 ? (sumItemGw || Number(shipment.totalGrossWeight || 0)) : 0;
+    const totalPackages = items.length > 0 ? (sumItemPkgs || Number(shipment.totalPackages || 0)) : 0;
+    const totalVal = items.length > 0 ? sumItemVal : 0;
 
     let partnerContactPerson = shipment.contactPerson || '';
     let partnerContactPhone = shipment.contactPhone || '';
@@ -394,7 +419,9 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     const incotermDisplay = shipment.deliveryTerm || shipment.incoterms || '---';
     const blNumberDisplay = primaryBL?.blNumber || shipment.blNumber || shipment.bLNumber || '---';
     const etaDisplay = shipment.expectedDate ? new Date(shipment.expectedDate).toLocaleDateString('vi-VN') : '—';
-    const etdDisplay = shipment.etd ? new Date(shipment.etd).toLocaleDateString('vi-VN') : '—';
+    const storedEtd = localStorage.getItem(`xnk_shipment_etd_${shipmentId}`);
+    const effectiveEtd = storedEtd || shipment.etd || bookings[0]?.etd || null;
+    const etdDisplay = effectiveEtd ? new Date(effectiveEtd).toLocaleDateString('vi-VN') : '—';
     const createdDisplay = shipment.createdAt ? new Date(shipment.createdAt).toLocaleDateString('vi-VN') : '—';
     const supplierCodeLine = `Mã: ${partnerCodeDisplay}`;
 
@@ -503,7 +530,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         </td>
       </tr>
       `;
-    }).join('') : `<tr><td colspan="13" class="erp-empty-cell">Chưa có mặt hàng nào. Nhấn <strong>"+ Thêm dòng"</strong> để thêm mặt hàng vào lô hàng.</td></tr>`;
+    }).join('') : `<tr class="sdx-empty-row"><td colspan="13" class="erp-empty-cell">Chưa có mặt hàng nào. Nhấn <strong>"+ Thêm dòng hàng"</strong> để nhập trực tiếp trên bảng.</td></tr>`;
 
     // ── Build customs rows (Key-Value & Tax Breakdown) ─────────
     const customsHtml = customs.length === 0 ? `
@@ -807,6 +834,14 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         </div>
 
         <!-- 2. EXECUTIVE SUMMARY STRIP -->
+        ${isCompleted ? `
+          <div style="margin-bottom:10px; padding:9px 14px; background:#f0fdf4; border:1px solid #86efac; border-radius:7px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12.5px; color:#166534;">
+            <div>
+              <strong>Đã hoàn thành &amp; chốt sổ lô hàng:</strong> Mọi thao tác thêm/sửa/xóa hàng hóa, hóa đơn, hợp đồng, packing list, vận đơn, tờ khai và tệp đính kèm đều đã được khóa.
+            </div>
+            <span style="font-size:11.5px; color:#15803d; white-space:nowrap;">Gõ <strong>"mở khóa"</strong> ở Ghi chú tiến độ để mở lại</span>
+          </div>
+        ` : ''}
         <div class="sdx-summary-card ${isDetailsCollapsed ? 'is-collapsed' : ''}" id="sd-general-panel">
           <div class="sdx-summary-body" id="sd-general-body">
             <div class="sdx-summary-grid">
@@ -962,6 +997,9 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     Thêm dòng hàng
                   </button>
+                  <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-save-drafts" style="display:none; background:#059669; border-color:#059669;">
+                    ✓ Lưu dòng mới
+                  </button>
                   <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-export-items">
                     ${ICON.excel} Xuất Excel
                   </button>
@@ -981,44 +1019,45 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                   <thead>
                     <tr>
                       <th style="width:40px; text-align:center;">#</th>
-                      <th style="min-width:110px;">Mã hàng</th>
-                      <th style="min-width:190px;">Tên hàng hóa / Quy cách</th>
+                      <th style="min-width:130px;">Mã hàng</th>
+                      <th style="min-width:200px;">Tên hàng hóa / Quy cách</th>
                       <th style="width:95px;">Mã HS</th>
                       <th style="width:85px;">Xuất xứ</th>
                       <th style="width:54px; text-align:center;">ĐVT</th>
-                      <th style="width:90px; text-align:right;">Số lượng</th>
-                      <th style="width:74px; text-align:right;">Số kiện</th>
-                      <th style="width:90px; text-align:right;">Đơn giá</th>
+                      <th style="width:96px; text-align:right;">Số lượng</th>
+                      <th style="width:80px; text-align:right;">Số kiện</th>
+                      <th style="width:96px; text-align:right;">Đơn giá</th>
                       <th style="width:110px; text-align:right;">Thành tiền</th>
-                      <th style="width:90px; text-align:right;">TL Tịnh (kg)</th>
-                      <th style="width:90px; text-align:right;">TL Cả bì (kg)</th>
-                      <th style="width:72px; text-align:center;">Thao tác</th>
+                      <th style="width:96px; text-align:right;">TL Tịnh (kg)</th>
+                      <th style="width:96px; text-align:right;">TL Cả bì (kg)</th>
+                      <th style="width:76px; text-align:center;">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody id="sd-items-tbody">
                     ${productRowsItems}
                   </tbody>
-                  <tfoot>
+                  <tfoot id="sd-items-tfoot">
                     <tr>
                       <td colspan="6" style="text-align:right; color:#475569;">Tổng cộng (${displayItems.length} dòng):</td>
-                      <td class="erp-td-num" style="color:#0266b3;">${Number(totalQty).toLocaleString('vi-VN')}</td>
-                      <td class="erp-td-num" style="color:#0266b3;">${totalPackages ? totalPackages.toLocaleString('vi-VN') : '0'}</td>
+                      <td class="erp-td-num" style="color:#0266b3;" id="sd-foot-qty">${Number(totalQty).toLocaleString('vi-VN')}</td>
+                      <td class="erp-td-num" style="color:#0266b3;" id="sd-foot-pkgs">${totalPackages ? totalPackages.toLocaleString('vi-VN') : '0'}</td>
                       <td></td>
-                      <td class="erp-td-num" style="color:#008a45; font-size:13.5px;">${formatSdMoney(totalVal, currency)}</td>
-                      <td class="erp-td-num">${Number(totalNetWeight).toLocaleString('vi-VN')}</td>
-                      <td class="erp-td-num">${Number(totalGrossWeight).toLocaleString('vi-VN')}</td>
+                      <td class="erp-td-num" style="color:#008a45; font-size:13.5px;" id="sd-foot-val">${formatSdMoney(totalVal, currency)}</td>
+                      <td class="erp-td-num" id="sd-foot-nw">${Number(totalNetWeight).toLocaleString('vi-VN')}</td>
+                      <td class="erp-td-num" id="sd-foot-gw">${Number(totalGrossWeight).toLocaleString('vi-VN')}</td>
                       <td></td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
+              <div id="sdx-inline-suggest" class="sdx-inline-suggest"></div>
 
               <!-- 2-Column Practical Utility Area: Progress Notes + Attached Files -->
               <div class="sdx-bottom-grid">
                 <div class="sdx-utility-card">
                   <div class="sdx-utility-head">
                     <span>Ghi chú tiến độ lô hàng</span>
-                    <span class="sdx-utility-hint">Enter để lưu · Gõ "hoàn thành" / "mở khóa"</span>
+                    <span class="sdx-utility-hint">${isCompleted ? 'Đã chốt sổ · Gõ "mở khóa" để mở lại' : 'Enter để lưu · Gõ: đã tt 30%, ETA 20/11, hoàn thành...'}</span>
                   </div>
                   <div class="tl-list" id="tl-list-${shipmentId}">
                     ${buildTimelineHtml(tlEntries)}
@@ -1028,7 +1067,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       id="tl-input-${shipmentId}"
                       class="tl-input"
                       type="text"
-                      placeholder="Nhập ghi chú tiến độ lô hàng..."
+                      placeholder="${isCompleted ? 'Lô hàng đã chốt sổ. Nhập \'mở khóa\' để mở lại...' : 'VD: Đã tt 30%, ETA 20/11, hoàn thành...'}"
                       autocomplete="off"
                     />
                     <button type="button" class="tl-send-btn" id="tl-send-${shipmentId}">
@@ -1040,7 +1079,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                 <div class="sdx-utility-card">
                   <div class="sdx-utility-head">
                     <span>Tài liệu đính kèm (${combinedDocs.length})</span>
-                    <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-upload-doc" style="height:26px; font-size:12px;">
+                    <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-upload-doc" style="height:26px; font-size:12px; ${isCompleted ? 'display:none;' : ''}">
                       + Tải tệp lên
                     </button>
                   </div>
@@ -1166,7 +1205,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       ${salesContracts.length ? salesContracts.map((c, i) => {
                         const cDate = c.invoiceDate || c.issueDate || c.createdAt;
                         const cDateStr = cDate ? new Date(cDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
-                        const cVal = Number(c.totalValue ?? c.totalAmount ?? totalVal ?? 0);
+                        const cItemsSum = Array.isArray(c.items) && c.items.length > 0
+                          ? c.items.reduce((s, x) => s + (Number(x.amount) || (Number(x.quantity || 0) * Number(x.unitPrice || 0))), 0)
+                          : null;
+                        const cVal = Number(c.totalValue ?? c.totalAmount ?? cItemsSum ?? totalVal ?? 0);
                         const cCurr = (c.currency || currency || 'USD').toUpperCase();
 
                         const cDoc = combinedDocs.find(d =>
@@ -1235,7 +1277,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                         const displayType = inv.type === 'ProformaInvoice' ? 'Proforma Invoice' : inv.type === 'CommercialInvoice' ? 'Commercial Invoice' : inv.type === 'TaxInvoice' ? 'Tax Invoice' : (inv.type || 'Commercial Invoice');
                         const invDate = inv.invoiceDate || inv.issueDate || inv.createdAt;
                         const invDateStr = invDate ? new Date(invDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
-                        const invVal = Number(inv.totalValue ?? inv.totalAmount ?? totalVal ?? 0);
+                        const invItemsSum = Array.isArray(inv.items) && inv.items.length > 0
+                          ? inv.items.reduce((s, x) => s + (Number(x.amount) || (Number(x.quantity || 0) * Number(x.unitPrice || 0))), 0)
+                          : null;
+                        const invVal = Number(inv.totalValue ?? inv.totalAmount ?? invItemsSum ?? totalVal ?? 0);
                         const invCurr = (inv.currency || currency || 'USD').toUpperCase();
 
                         const invDoc = combinedDocs.find(d =>
@@ -1303,6 +1348,14 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       ${packingLists.length ? packingLists.map((p, i) => {
                         const pDate = p.invoiceDate || p.packingListDate || p.issueDate || p.createdAt;
                         const pDateStr = pDate ? new Date(pDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
+                        let pMeta = {};
+                        try { if (p.notes && String(p.notes).trim().startsWith('{')) pMeta = JSON.parse(p.notes); } catch {}
+                        const pItemsQty = Array.isArray(p.items) && p.items.length > 0
+                          ? p.items.reduce((s, x) => s + (Number(x.quantity) || 0), 0)
+                          : 0;
+                        const plPkgs = Number(p.totalPackages || pMeta.totalPackages || totalPackages || 0);
+                        const plNw = Number(p.netWeight || pMeta.netWeight || pItemsQty || totalNetWeight || 0);
+                        const plGw = Number(p.grossWeight || pMeta.grossWeight || totalGrossWeight || 0);
 
                         const pDoc = combinedDocs.find(d =>
                           (d.entityId && String(d.entityId).toLowerCase() === String(p.id).toLowerCase())
@@ -1316,9 +1369,9 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           <td class="erp-td-center erp-td-muted">${i + 1}</td>
                           <td class="erp-td-code">${escapeHtml(p.invoiceNumber || '---')}</td>
                           <td class="erp-td-mono">${pDateStr}</td>
-                          <td class="erp-td-num erp-td-strong">${Number(p.totalPackages || totalPackages).toLocaleString('vi-VN')} kiện</td>
-                          <td class="erp-td-num">${Number(p.netWeight || totalNetWeight).toLocaleString('vi-VN')} kg</td>
-                          <td class="erp-td-num erp-td-strong">${Number(p.grossWeight || totalGrossWeight).toLocaleString('vi-VN')} kg</td>
+                          <td class="erp-td-num erp-td-strong">${plPkgs.toLocaleString('vi-VN')} kiện</td>
+                          <td class="erp-td-num">${plNw.toLocaleString('vi-VN')} kg</td>
+                          <td class="erp-td-num erp-td-strong">${plGw.toLocaleString('vi-VN')} kg</td>
                           <td>${escapeHtml(p.packagingType || 'Đóng kiện tiêu chuẩn')}</td>
                           <td class="erp-td-center" style="white-space:nowrap;">
                             <div class="erp-row-actions">
@@ -1888,6 +1941,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 
     // Upload document
     const handleUpload = () => {
+      if (isCompleted) {
+        toast('Lô hàng đã hoàn thành (đã chốt sổ), không thể tải thêm chứng từ!', 'warning');
+        return;
+      }
       if (openUploadDocumentModal) {
         openUploadDocumentModal(shipment.id, () => renderShipmentDetail(container, shipmentId, 'documents'));
       } else {
@@ -1923,6 +1980,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     };
 
     window.deleteShipmentDoc = async (docId, fileName) => {
+      if (isCompleted) {
+        toast('Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tài liệu!', 'warning');
+        return;
+      }
       const confirmed = await showConfirm({
         title: 'Xóa tệp đính kèm?',
         message: `Bạn có chắc chắn muốn xóa tệp "${fileName || 'này'}" khỏi lô hàng?`,
@@ -1940,6 +2001,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     };
 
     window.deleteShipmentInvoice = async (invId, invNum, docLabel = 'Chứng từ', pane = 'invoices') => {
+      if (isCompleted) {
+        toast('Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa chứng từ!', 'warning');
+        return;
+      }
       const confirmed = await showConfirm({
         title: `Xóa ${docLabel}?`,
         message: `Bạn có chắc chắn muốn xóa ${docLabel} số "${invNum || ''}" khỏi lô hàng này?`,
@@ -2203,6 +2268,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           toast('Số lượng mặt hàng phải lớn hơn 0', 'warning');
           return;
         }
+        if (!isEdit && pSku && items.some(it => String(it.productCode || it.sku || '').trim().toUpperCase() === pSku.toUpperCase())) {
+          toast(`Mã sản phẩm [${pSku}] đã tồn tại trong lô hàng này`, 'warning');
+          return;
+        }
 
         const validGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         let selectedProdId = sel?.value || currentItem?.productId;
@@ -2341,13 +2410,467 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       }
     };
 
-    // Attach line item actions
-    container.querySelector('#sd-btn-add-item')?.addEventListener('click', () => {
-      window.openItemModal(null);
-    });
-    container.querySelector('#sd-btn-add-row')?.addEventListener('click', () => {
-      window.openItemModal(null);
-    });
+    // ── MISA AMIS Inline Add Row + Partner-Scoped Autocomplete ────────────
+    const draftRows = [];
+    const itemsTbody = container.querySelector('#sd-items-tbody');
+    const suggestBox = container.querySelector('#sdx-inline-suggest');
+    const saveDraftsBtn = container.querySelector('#sd-btn-save-drafts');
+    const isExportShipment = shipment.type === 'Export';
+
+    const convertPriceToShipmentCurrency = (rawPrice, fromCurr, exRate = 25450) => {
+      const val = Number(rawPrice || 0);
+      const src = String(fromCurr || currency || 'USD').toUpperCase().trim();
+      if (!val || src === currency) return val;
+      if (currency === 'VND' && src === 'USD') return Math.round(val * exRate);
+      if (currency === 'USD' && src === 'VND') return +(val / exRate).toFixed(4);
+      return val;
+    };
+
+    const getPartnerCatalogCandidates = (excludeDraftId = null) => {
+      const addedProdIds = new Set(items.map(i => String(i.productId || '').toLowerCase()).filter(Boolean));
+      const addedSkus = new Set(items.map(i => String(i.productCode || i.sku || '').trim().toUpperCase()).filter(Boolean));
+      draftRows.forEach(d => {
+        if (excludeDraftId && d.draftId === excludeDraftId) return;
+        if (d.productId) addedProdIds.add(String(d.productId).toLowerCase());
+        if (d.productCode) addedSkus.add(String(d.productCode).trim().toUpperCase());
+      });
+
+      const normPartnerName = String(supplierTitle || '').trim().toLowerCase();
+      if (!isExportShipment) {
+        const supId = String(shipment.supplierId || '').toLowerCase();
+        return purchasePrices
+          .filter(p => {
+            if (supId && p.supplierId) return String(p.supplierId).toLowerCase() === supId;
+            return normPartnerName && normPartnerName !== '---' && String(p.supplierName || '').trim().toLowerCase() === normPartnerName;
+          })
+          .map(p => {
+            const matchedProd = allProducts.find(x => x.id === p.productId || x.sku === p.productSku);
+            const convertedPrice = convertPriceToShipmentCurrency(p.unitPrice, p.currency, 25450);
+            const priceLabel = p.currency === 'VND'
+              ? `${Number(p.unitPrice).toLocaleString('vi-VN')} ₫/kg`
+              : `$${Number(p.unitPrice).toFixed(2)}/kg`;
+            return {
+              id: p.id,
+              productId: p.productId,
+              sku: p.productSku || '---',
+              name: p.productName || '---',
+              hsCode: matchedProd?.hsCode || '5402.47.00',
+              origin: p.countryOfOrigin || matchedProd?.countryOfOrigin || '---',
+              unit: matchedProd?.unit || 'kg',
+              unitPrice: convertedPrice,
+              priceLabel,
+              notes: p.notes || '',
+              subLabel: [p.supplierName ? `NCC: ${p.supplierName}` : '', p.countryOfOrigin || ''].filter(Boolean).join(' • ')
+            };
+          })
+          .filter(c => !addedProdIds.has(String(c.productId || '').toLowerCase()) && !addedSkus.has(String(c.sku || '').toUpperCase()));
+      } else {
+        const cusId = String(shipment.customerId || '').toLowerCase();
+        return salePrices
+          .filter(sp => {
+            if (cusId && sp.customerId) return String(sp.customerId).toLowerCase() === cusId;
+            return normPartnerName && normPartnerName !== '---' && String(sp.customerName || '').trim().toLowerCase() === normPartnerName;
+          })
+          .map(sp => {
+            const matchedPur = purchasePrices.find(p => p.id === sp.purchasePriceId);
+            const matchedProd = allProducts.find(x => x.id === matchedPur?.productId || x.sku === sp.inputProductSku);
+            const convertedPrice = convertPriceToShipmentCurrency(sp.unitPrice, sp.currency, sp.exchangeRate || 25450);
+            const priceLabel = sp.currency === 'VND'
+              ? `${Number(sp.unitPrice).toLocaleString('vi-VN')} ₫/kg`
+              : `$${Number(sp.unitPrice).toFixed(2)}/kg`;
+            return {
+              id: sp.id,
+              productId: matchedProd?.id || matchedPur?.productId || '',
+              sku: sp.outputSku || '---',
+              name: sp.outputProductName || sp.outputSku || '---',
+              hsCode: matchedProd?.hsCode || '5402.47.00',
+              origin: 'Việt Nam',
+              unit: matchedProd?.unit || 'kg',
+              unitPrice: convertedPrice,
+              priceLabel,
+              notes: sp.notes || (sp.inputProductSku ? `Gia công từ ${sp.inputProductSku}` : ''),
+              subLabel: [sp.inputProductSku ? `Đầu vào: ${sp.inputProductSku}` : '', sp.destinationCountry ? `Thị trường: ${sp.destinationCountry}` : ''].filter(Boolean).join(' • ')
+            };
+          })
+          .filter(c => !addedSkus.has(String(c.sku || '').toUpperCase()));
+      }
+    };
+
+    const updateFooterTotalsPreview = () => {
+      const fQty = container.querySelector('#sd-foot-qty');
+      const fPkgs = container.querySelector('#sd-foot-pkgs');
+      const fVal = container.querySelector('#sd-foot-val');
+      const fNw = container.querySelector('#sd-foot-nw');
+      const fGw = container.querySelector('#sd-foot-gw');
+      const dQty = draftRows.reduce((s, d) => s + (Number(d.quantity) || 0), 0);
+      const dPkgs = draftRows.reduce((s, d) => s + (Number(d.packages) || 0), 0);
+      const dVal = draftRows.reduce((s, d) => s + ((Number(d.quantity) || 0) * (Number(d.unitPrice) || 0)), 0);
+      const dNw = draftRows.reduce((s, d) => s + (Number(d.netWeight ?? d.quantity) || 0), 0);
+      const dGw = draftRows.reduce((s, d) => s + (Number(d.grossWeight) || 0), 0);
+      if (fQty) fQty.textContent = (totalQty + dQty).toLocaleString('vi-VN');
+      if (fPkgs) fPkgs.textContent = (totalPackages + dPkgs).toLocaleString('vi-VN');
+      if (fVal) fVal.textContent = formatSdMoney(totalVal + dVal, currency);
+      if (fNw) fNw.textContent = (totalNetWeight + dNw).toLocaleString('vi-VN');
+      if (fGw) fGw.textContent = (totalGrossWeight + dGw).toLocaleString('vi-VN');
+    };
+
+    const closeInlineSuggest = () => {
+      if (suggestBox) {
+        suggestBox.classList.remove('open');
+        suggestBox.innerHTML = '';
+      }
+    };
+
+    const showInlineSuggestFor = (inputEl, draft) => {
+      if (!suggestBox || !inputEl) return;
+      const keyword = (inputEl.value || '').trim().toLowerCase();
+      const candidates = getPartnerCatalogCandidates(draft.draftId);
+      const filtered = keyword
+        ? candidates.filter(c => [c.sku, c.name, c.subLabel, c.origin, c.hsCode].filter(Boolean).join(' ').toLowerCase().includes(keyword))
+        : candidates;
+
+      const partnerTypeLabel = isExportShipment ? 'Giá bán ra KH' : 'Giá mua vào NCC';
+      const visible = filtered.slice(0, 80);
+
+      const listHtml = visible.length > 0
+        ? visible.map(c => `
+            <div class="sdx-suggest-opt" data-cand-id="${escapeHtml(c.id)}">
+              <div style="min-width:0; flex:1;">
+                <div><span class="sdx-suggest-sku">${escapeHtml(c.sku)}</span><span class="sdx-suggest-name">${escapeHtml(c.name)}</span></div>
+                <div class="sdx-suggest-sub">${escapeHtml(c.subLabel || c.origin || '—')}</div>
+              </div>
+              <div class="sdx-suggest-price">${escapeHtml(c.priceLabel)}</div>
+            </div>
+          `).join('')
+        : `
+            <div class="sdx-suggest-empty">
+              <div style="margin-bottom:8px;">
+                ${candidates.length === 0
+                  ? `Không còn sản phẩm khả dụng trong bảng ${partnerTypeLabel} <strong>${escapeHtml(supplierTitle)}</strong>.`
+                  : `Không tìm thấy sản phẩm khớp "<strong>${escapeHtml(inputEl.value)}</strong>".`}
+              </div>
+              <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sdx-suggest-jump-add">+ Thêm sản phẩm mới</button>
+            </div>
+          `;
+
+      suggestBox.innerHTML = `
+        <div class="sdx-suggest-head">
+          <span>${partnerTypeLabel}: <strong>${escapeHtml(supplierTitle)}</strong></span>
+          <span>Khả dụng: ${candidates.length} SP</span>
+        </div>
+        <div class="sdx-suggest-list">${listHtml}</div>
+      `;
+
+      const rect = inputEl.getBoundingClientRect();
+      const left = Math.min(rect.left, Math.max(12, window.innerWidth - 456));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      if (spaceBelow < 240 && rect.top > 260) {
+        suggestBox.style.top = `${Math.max(8, rect.top - Math.min(290, spaceBelow + 240))}px`;
+      } else {
+        suggestBox.style.top = `${rect.bottom + 4}px`;
+      }
+      suggestBox.style.left = `${left}px`;
+      suggestBox.classList.add('open');
+
+      suggestBox.querySelector('#sdx-suggest-jump-add')?.addEventListener('click', () => {
+        sessionStorage.setItem('xnk_pending_price_context', JSON.stringify({
+          mode: isExportShipment ? 'sale' : 'purchase',
+          partnerId: isExportShipment ? (shipment.customerId || '') : (shipment.supplierId || ''),
+          partnerName: supplierTitle !== '---' ? supplierTitle : '',
+          keyword: inputEl.value.trim(),
+          returnToShipment: false
+        }));
+        closeInlineSuggest();
+        window.appNavigateTo?.(isExportShipment ? 'sale-prices' : 'purchase-prices');
+      });
+
+      suggestBox.querySelectorAll('.sdx-suggest-opt').forEach(optEl => {
+        optEl.addEventListener('mousedown', (ev) => {
+          ev.preventDefault(); // ngăn input blur trước khi chọn
+          const cid = optEl.getAttribute('data-cand-id');
+          const picked = candidates.find(x => x.id === cid);
+          if (!picked) return;
+          draft.productId = picked.productId;
+          draft.productCode = picked.sku;
+          draft.productName = picked.name;
+          draft.hsCode = picked.hsCode;
+          draft.origin = picked.origin;
+          draft.unit = picked.unit;
+          draft.unitPrice = picked.unitPrice;
+          draft.notes = picked.notes;
+
+          const tr = itemsTbody?.querySelector(`tr.sdx-inline-row[data-draft-id="${draft.draftId}"]`);
+          if (tr) {
+            const skuInp = tr.querySelector('.sdx-draft-sku');
+            const nameInp = tr.querySelector('.sdx-draft-name');
+            const hsCell = tr.querySelector('.sdx-draft-hs');
+            const oriCell = tr.querySelector('.sdx-draft-origin');
+            const unitCell = tr.querySelector('.sdx-draft-unit');
+            const priceInp = tr.querySelector('.sdx-draft-price');
+            const qtyInp = tr.querySelector('.sdx-draft-qty');
+            if (skuInp) skuInp.value = picked.sku;
+            if (nameInp) nameInp.value = picked.name;
+            if (hsCell) hsCell.textContent = picked.hsCode;
+            if (oriCell) oriCell.textContent = picked.origin;
+            if (unitCell) unitCell.textContent = picked.unit;
+            if (priceInp) priceInp.value = picked.unitPrice;
+            const rowTotalEl = tr.querySelector('.sdx-draft-total');
+            if (rowTotalEl) {
+              const tot = (Number(draft.quantity) || 0) * (Number(draft.unitPrice) || 0);
+              rowTotalEl.textContent = formatSdMoney(tot, currency);
+            }
+            updateFooterTotalsPreview();
+            closeInlineSuggest();
+            qtyInp?.focus();
+          }
+        });
+      });
+    };
+
+    const saveDraftRows = async (targetDraftId = null) => {
+      const toSave = targetDraftId ? draftRows.filter(d => d.draftId === targetDraftId) : [...draftRows];
+      if (toSave.length === 0) return;
+
+      for (const d of toSave) {
+        if (!d.productCode && !d.productName) {
+          toast('Vui lòng chọn mã hàng hoặc tên hàng từ danh sách của đối tác', 'warning');
+          return;
+        }
+        if (!d.productId) {
+          const matched = getPartnerCatalogCandidates(d.draftId).find(c =>
+            c.sku.toUpperCase() === String(d.productCode || '').trim().toUpperCase() ||
+            c.name.toLowerCase() === String(d.productName || '').trim().toLowerCase()
+          );
+          if (matched) {
+            d.productId = matched.productId;
+            d.productCode = matched.sku;
+            d.productName = matched.name;
+            d.hsCode = d.hsCode || matched.hsCode;
+            d.origin = d.origin || matched.origin;
+            d.unit = d.unit || matched.unit;
+            if (!d.unitPrice) d.unitPrice = matched.unitPrice;
+          } else {
+            toast(`Vui lòng chọn sản phẩm hợp lệ từ bảng giá của ${isExportShipment ? 'Khách hàng' : 'Nhà cung cấp'}`, 'warning');
+            return;
+          }
+        }
+        if (!(Number(d.quantity) > 0)) {
+          toast(`Số lượng cho mặt hàng [${d.productCode}] phải lớn hơn 0`, 'warning');
+          itemsTbody?.querySelector(`tr.sdx-inline-row[data-draft-id="${d.draftId}"] .sdx-draft-qty`)?.focus();
+          return;
+        }
+        if (items.some(it => String(it.productCode || it.sku || '').trim().toUpperCase() === String(d.productCode).trim().toUpperCase())) {
+          toast(`Mã sản phẩm [${d.productCode}] đã tồn tại trong lô hàng`, 'warning');
+          return;
+        }
+      }
+
+      const validGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const mergedItems = [
+        ...items,
+        ...toSave.map(d => ({
+          productId: d.productId,
+          productCode: d.productCode,
+          productName: d.productName,
+          hsCode: d.hsCode || '5402.47.00',
+          origin: d.origin || (isExportShipment ? 'Việt Nam' : 'Taiwan'),
+          unit: d.unit || 'kg',
+          quantity: Number(d.quantity || 0),
+          packages: Number(d.packages || 0),
+          unitPrice: Number(d.unitPrice || 0),
+          netWeight: Number(d.netWeight ?? d.quantity ?? 0),
+          grossWeight: Number(d.grossWeight || d.quantity || 0),
+          notes: d.packages ? `${d.packages} kiện${d.notes ? ' • ' + d.notes : ''}` : (d.notes || '')
+        }))
+      ];
+
+      const payloadItems = mergedItems.map(it => {
+        let pid = it.productId;
+        if (!pid || !validGuid.test(pid)) {
+          const m = allProducts.find(x => x.sku === it.productCode || x.name === it.productName);
+          pid = (m && validGuid.test(m.id)) ? m.id : allProducts[0]?.id;
+        }
+        return {
+          productId: pid,
+          quantity: Number(it.quantity || 0),
+          unitPrice: Number(it.unitPrice || 0),
+          grossWeight: Number(it.grossWeight || 0),
+          netWeight: Number(it.netWeight ?? it.quantity ?? 0),
+          notes: it.notes || (it.packages ? `${it.packages} kiện` : '')
+        };
+      });
+
+      const sumQty = mergedItems.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+      const sumGw = mergedItems.reduce((s, it) => s + (Number(it.grossWeight) || 0), 0);
+      const sumVal = mergedItems.reduce((s, it) => s + ((Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)), 0);
+
+      try {
+        await api.post(`/api/shipments/${shipmentId}/items`, { items: payloadItems });
+        await api.put(`/api/shipments/${shipmentId}`, {
+          shipmentCode: shipment.shipmentCode || shpCode,
+          type: shipment.type || 'Import',
+          expectedDate: shipment.expectedDate,
+          portOfLoading: shipment.portOfLoading,
+          portOfDischarge: shipment.portOfDischarge,
+          deliveryTerm: shipment.deliveryTerm,
+          totalQuantity: sumQty,
+          totalGrossWeight: sumGw,
+          totalValue: sumVal,
+          currency: shipment.currency || 'USD',
+          notes: shipment.notes,
+          supplierId: shipment.supplierId,
+          customerId: shipment.customerId
+        }).catch(() => {});
+
+        closeInlineSuggest();
+        toast(`Đã lưu ${toSave.length} dòng hàng vào lô hàng!`, 'success');
+        renderShipmentDetail(container, shipmentId, 'items');
+      } catch (err) {
+        if (!err?.message) toast('Lỗi khi lưu dòng hàng', 'error');
+      }
+    };
+
+    const appendInlineDraftRow = () => {
+      if (isCompleted) return;
+      const draftId = `draft-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const draft = {
+        draftId,
+        productId: '',
+        productCode: '',
+        productName: '',
+        hsCode: '---',
+        origin: isExportShipment ? 'Việt Nam' : '---',
+        unit: 'kg',
+        quantity: '',
+        packages: '',
+        unitPrice: '',
+        netWeight: '',
+        grossWeight: '',
+        notes: '',
+        nwTouched: false
+      };
+      draftRows.push(draft);
+
+      itemsTbody?.querySelector('.sdx-empty-row')?.remove();
+      if (saveDraftsBtn) saveDraftsBtn.style.display = 'inline-flex';
+
+      const tr = document.createElement('tr');
+      tr.className = 'sdx-inline-row';
+      tr.setAttribute('data-draft-id', draftId);
+      tr.innerHTML = `
+        <td class="erp-td-center"><span class="sdx-draft-badge">Mới</span></td>
+        <td><input type="text" class="sdx-cell-input sdx-draft-sku" placeholder="Nhập mã hàng..." autocomplete="off"></td>
+        <td><input type="text" class="sdx-cell-input sdx-draft-name" placeholder="Hoặc nhập tên hàng..." autocomplete="off"></td>
+        <td class="erp-td-mono sdx-draft-hs">---</td>
+        <td class="sdx-draft-origin">${escapeHtml(draft.origin)}</td>
+        <td class="erp-td-center sdx-draft-unit">kg</td>
+        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-qty" placeholder="0"></td>
+        <td><input type="number" step="1" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-pkgs" placeholder="0"></td>
+        <td><input type="number" step="any" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-price" placeholder="0"></td>
+        <td class="erp-td-num erp-td-money sdx-draft-total">0</td>
+        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-nw" placeholder="0"></td>
+        <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-gw" placeholder="0"></td>
+        <td class="erp-td-center">
+          <div class="erp-row-actions">
+            <button type="button" class="sd-row-btn sd-row-btn-icon sdx-draft-save" title="Lưu dòng hàng này" style="color:#15803d; border-color:#86efac;">✓</button>
+            <button type="button" class="sd-row-btn sd-row-btn-icon sd-row-btn-del sdx-draft-cancel" title="Hủy bỏ dòng này">✕</button>
+          </div>
+        </td>
+      `;
+      itemsTbody?.appendChild(tr);
+
+      const skuInp = tr.querySelector('.sdx-draft-sku');
+      const nameInp = tr.querySelector('.sdx-draft-name');
+      const qtyInp = tr.querySelector('.sdx-draft-qty');
+      const pkgsInp = tr.querySelector('.sdx-draft-pkgs');
+      const priceInp = tr.querySelector('.sdx-draft-price');
+      const nwInp = tr.querySelector('.sdx-draft-nw');
+      const gwInp = tr.querySelector('.sdx-draft-gw');
+      const totalEl = tr.querySelector('.sdx-draft-total');
+
+      const syncRowTotal = () => {
+        const tot = (Number(draft.quantity) || 0) * (Number(draft.unitPrice) || 0);
+        if (totalEl) totalEl.textContent = formatSdMoney(tot, currency);
+        updateFooterTotalsPreview();
+      };
+
+      skuInp?.addEventListener('focus', () => showInlineSuggestFor(skuInp, draft));
+      skuInp?.addEventListener('input', () => {
+        draft.productCode = skuInp.value;
+        draft.productId = '';
+        showInlineSuggestFor(skuInp, draft);
+      });
+      nameInp?.addEventListener('focus', () => showInlineSuggestFor(nameInp, draft));
+      nameInp?.addEventListener('input', () => {
+        draft.productName = nameInp.value;
+        draft.productId = '';
+        showInlineSuggestFor(nameInp, draft);
+      });
+
+      [skuInp, nameInp].forEach(inp => {
+        inp?.addEventListener('blur', () => {
+          setTimeout(() => {
+            if (!suggestBox?.contains(document.activeElement)) closeInlineSuggest();
+          }, 150);
+        });
+      });
+
+      qtyInp?.addEventListener('input', () => {
+        draft.quantity = qtyInp.value === '' ? '' : parseFloat(qtyInp.value);
+        if (!draft.nwTouched) {
+          draft.netWeight = draft.quantity;
+          if (nwInp) nwInp.value = draft.quantity === '' ? '' : draft.quantity;
+        }
+        syncRowTotal();
+      });
+      pkgsInp?.addEventListener('input', () => {
+        draft.packages = pkgsInp.value === '' ? '' : parseInt(pkgsInp.value, 10);
+        updateFooterTotalsPreview();
+      });
+      priceInp?.addEventListener('input', () => {
+        draft.unitPrice = priceInp.value === '' ? '' : parseFloat(priceInp.value);
+        syncRowTotal();
+      });
+      nwInp?.addEventListener('input', () => {
+        draft.nwTouched = true;
+        draft.netWeight = nwInp.value === '' ? '' : parseFloat(nwInp.value);
+        updateFooterTotalsPreview();
+      });
+      gwInp?.addEventListener('input', () => {
+        draft.grossWeight = gwInp.value === '' ? '' : parseFloat(gwInp.value);
+        updateFooterTotalsPreview();
+      });
+
+      [qtyInp, pkgsInp, priceInp, nwInp, gwInp].forEach(numInp => {
+        numInp?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            saveDraftRows(draftId);
+          }
+        });
+      });
+
+      tr.querySelector('.sdx-draft-save')?.addEventListener('click', () => saveDraftRows(draftId));
+      tr.querySelector('.sdx-draft-cancel')?.addEventListener('click', () => {
+        const idxToRemove = draftRows.findIndex(x => x.draftId === draftId);
+        if (idxToRemove >= 0) draftRows.splice(idxToRemove, 1);
+        tr.remove();
+        closeInlineSuggest();
+        if (saveDraftsBtn) saveDraftsBtn.style.display = draftRows.length > 0 ? 'inline-flex' : 'none';
+        if (items.length === 0 && draftRows.length === 0 && itemsTbody) {
+          itemsTbody.innerHTML = `<tr class="sdx-empty-row"><td colspan="13" class="erp-empty-cell">Chưa có mặt hàng nào. Nhấn <strong>"+ Thêm dòng hàng"</strong> để nhập trực tiếp trên bảng.</td></tr>`;
+        }
+        updateFooterTotalsPreview();
+      });
+
+      updateFooterTotalsPreview();
+      skuInp?.focus();
+    };
+
+    // Attach line item actions (MISA AMIS inline style)
+    container.querySelector('#sd-btn-add-item')?.addEventListener('click', appendInlineDraftRow);
+    container.querySelector('#sd-btn-add-row')?.addEventListener('click', appendInlineDraftRow);
+    saveDraftsBtn?.addEventListener('click', () => saveDraftRows(null));
 
     container.querySelector('#sd-btn-clear-items')?.addEventListener('click', async () => {
       if (items.length === 0) {
@@ -2397,6 +2920,94 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 
     // ── TIMELINE EVENT HANDLERS ─────────────────────────────────────────
 
+    function stripVnAccents(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase();
+    }
+
+    function detectStatusFromTimelineNote(text) {
+      const norm = stripVnAccents(text).replace(/\s+/g, ' ').trim();
+      if (!norm) return null;
+      if (/(mo khoa|unlock)/.test(norm)) {
+        return { status: 'PendingImport', label: 'Chờ nhập hàng (Đã mở khóa)' };
+      }
+      if (/(hoan thanh|chot so|khoa lo|\block\b)/.test(norm)) {
+        return { status: 'Completed', label: 'Đã hoàn thành (Chốt sổ)' };
+      }
+      if (/(da\s*tt|thanh\s*toan|da\s*tra|\btt\b).*70\s*%|\b70\s*%/.test(norm)) {
+        return { status: 'Paid70', label: 'Đã thanh toán 70%' };
+      }
+      if (/(da\s*tt|thanh\s*toan|da\s*tra|\btt\b).*30\s*%|\b30\s*%/.test(norm)) {
+        return { status: 'Paid30', label: 'Đã thanh toán 30%' };
+      }
+      if (/(cho thanh toan|cho tt)/.test(norm)) {
+        return { status: 'PendingPayment', label: 'Chờ thanh toán' };
+      }
+      if (/(cho nhap hang)/.test(norm)) {
+        return { status: 'PendingImport', label: 'Chờ nhập hàng' };
+      }
+      if (/(da thong quan|thong quan xong)/.test(norm) || (/thong quan/.test(norm) && !/dang|lam thu tuc/.test(norm))) {
+        return { status: 'CustomsCleared', label: 'Đã thông quan' };
+      }
+      if (/(thu tuc hq|thu tuc hai quan|khai hai quan|dang thong quan)/.test(norm)) {
+        return { status: 'CustomsProcessing', label: 'Đang làm thủ tục HQ' };
+      }
+      if (/(cap cang|den cang)/.test(norm)) {
+        return { status: 'Arrived', label: 'Đã cập cảng' };
+      }
+      if (/(dang van chuyen|dang di bien|xuat ben|in transit|on board)/.test(norm)) {
+        return { status: 'InTransit', label: 'Đang vận chuyển' };
+      }
+      if (/(xac nhan booking|booking confirmed)/.test(norm)) {
+        return { status: 'BookingConfirmed', label: 'Đã xác nhận Booking' };
+      }
+      if (/(yeu cau booking|dat booking|book tau)/.test(norm)) {
+        return { status: 'BookingRequested', label: 'Yêu cầu Booking' };
+      }
+      if (/(chuan bi chung tu|soan chung tu)/.test(norm)) {
+        return { status: 'PreparingDocuments', label: 'Chuẩn bị chứng từ' };
+      }
+      if (/(huy lo|da huy)/.test(norm)) {
+        return { status: 'Cancelled', label: 'Đã hủy' };
+      }
+      return null;
+    }
+
+    function parseScheduleFromTimelineNote(text) {
+      const results = [];
+      const regex = /\b(eta|etd)\s*(?:ng[aà]y)?\s*[:\-]?\s*(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/gi;
+      const now = new Date();
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let m;
+      while ((m = regex.exec(text)) !== null) {
+        const field = m[1].toUpperCase();
+        const day = parseInt(m[2], 10);
+        const month = parseInt(m[3], 10);
+        let year = m[4] ? parseInt(m[4], 10) : now.getFullYear();
+        if (year < 100) year += 2000;
+
+        const dt = new Date(year, month - 1, day);
+        const isValid = dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day;
+        if (!isValid) {
+          return { invalid: true, raw: m[0] };
+        }
+        const mm = String(month).padStart(2, '0');
+        const dd = String(day).padStart(2, '0');
+        results.push({
+          field,
+          date: dt,
+          isoDate: `${year}-${mm}-${dd}`,
+          displayDate: `${dd}/${mm}/${year}`,
+          isPast: dt < todayMidnight
+        });
+      }
+      return { invalid: false, items: results, todayMidnight };
+    }
+
     /** Re-render danh sách entries vào tl-list */
     function refreshTlList() {
       const listEl = document.getElementById(`tl-list-${shipmentId}`);
@@ -2411,35 +3022,104 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       const text = tlInput?.value?.trim();
       if (!text) return;
 
-      const lowerText = text.toLowerCase();
+      const statusChange = detectStatusFromTimelineNote(text);
 
-      // Kiểm tra đổi trạng thái qua keyword
-      try {
-        if (lowerText.includes('hoàn thành') || lowerText.includes('hoan thanh')) {
-          await api.patch(`/api/shipments/${shipmentId}/status`, { status: 'Completed' });
-          shipment.status = 'Completed';
-        } else if (lowerText.includes('mở khóa') || lowerText.includes('mở khoa') || lowerText.includes('mo khoa')) {
-          await api.patch(`/api/shipments/${shipmentId}/status`, { status: 'PendingImport' });
-          shipment.status = 'PendingImport';
+      // Khi lô hàng đã Hoàn thành (chốt sổ), chỉ cho phép gõ 'mở khóa'
+      if (shipment.status === 'Completed' && statusChange?.status !== 'PendingImport') {
+        toast('Lô hàng đã hoàn thành (đã chốt sổ). Hãy nhập "mở khóa" để mở lại nếu muốn cập nhật!', 'warning');
+        return;
+      }
+
+      // Kiểm tra ETA / ETD kèm ngày
+      const scheduleParse = parseScheduleFromTimelineNote(text);
+      if (scheduleParse.invalid) {
+        toast(`Ngày "${scheduleParse.raw}" không hợp lệ, vui lòng kiểm tra lại định dạng (dd/mm hoặc dd/mm/yyyy).`, 'warning');
+        return;
+      }
+
+      const pastSchedules = scheduleParse.items.filter(s => s.isPast);
+      if (pastSchedules.length > 0) {
+        const now = new Date();
+        const todayStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+        const descPast = pastSchedules.map(s => `${s.field} (${s.displayDate})`).join(', ');
+        const confirmed = await showConfirm({
+          title: 'Cảnh báo ngày đã quá hạn',
+          message: `Ngày hiện tại là ${todayStr}, đã quá ${descPast}. Ngày cập nhật không hợp lệ theo tiến độ thực tế — bạn có xác nhận vẫn muốn ghi nhận và cập nhật không?`,
+          confirmText: 'Xác nhận ghi',
+          cancelText: 'Hủy bỏ',
+          type: 'warning'
+        });
+        if (!confirmed) return;
+      }
+
+      let needReloadDetail = false;
+
+      // Cập nhật ETA / ETD nếu có trong ghi chú
+      for (const sch of scheduleParse.items) {
+        if (sch.field === 'ETA') {
+          try {
+            const utcIso = `${sch.isoDate}T00:00:00.000Z`;
+            await api.put(`/api/shipments/${shipmentId}`, {
+              shipmentCode: shipment.shipmentCode || shpCode,
+              type: shipment.type || 'Import',
+              expectedDate: utcIso,
+              portOfLoading: shipment.portOfLoading,
+              portOfDischarge: shipment.portOfDischarge,
+              deliveryTerm: shipment.deliveryTerm,
+              totalQuantity: shipment.totalQuantity ?? totalQty,
+              totalGrossWeight: shipment.totalGrossWeight ?? totalGrossWeight,
+              totalValue: shipment.totalValue ?? totalVal,
+              currency: shipment.currency || 'USD',
+              notes: shipment.notes,
+              supplierId: shipment.supplierId,
+              customerId: shipment.customerId
+            });
+            shipment.expectedDate = utcIso;
+            needReloadDetail = true;
+          } catch (err) {
+            if (!err?.message) toast('Lỗi khi cập nhật ETA', 'error');
+            return;
+          }
+        } else if (sch.field === 'ETD') {
+          localStorage.setItem(`xnk_shipment_etd_${shipmentId}`, sch.isoDate);
+          shipment.etd = sch.isoDate;
+          needReloadDetail = true;
         }
-      } catch (err) {
-        toast('Lỗi khi đổi trạng thái: ' + err.message, 'error');
+      }
+
+      // Cập nhật trạng thái lô hàng theo từ khóa tiến độ
+      if (statusChange) {
+        try {
+          await api.patch(`/api/shipments/${shipmentId}/status`, { status: statusChange.status });
+          shipment.status = statusChange.status;
+          needReloadDetail = true;
+        } catch (err) {
+          toast('Lỗi khi đổi trạng thái: ' + err.message, 'error');
+        }
       }
 
       tlAdd(shipmentId, text, currentUser);
       tlInput.value = '';
       refreshTlList();
 
-      // Reload the current UI to reflect new lock state if it changed
-      if (lowerText.includes('hoàn thành') || lowerText.includes('hoan thanh') ||
-        lowerText.includes('mở khóa') || lowerText.includes('mở khoa') || lowerText.includes('mo khoa')) {
-        setTimeout(() => renderShipmentDetail(container, shipmentId), 200);
+      const feedbackParts = [];
+      if (scheduleParse.items.length > 0) {
+        feedbackParts.push(scheduleParse.items.map(s => `${s.field}: ${s.displayDate}`).join(', '));
       }
+      if (statusChange) {
+        feedbackParts.push(`Trạng thái: ${statusChange.label}`);
+      }
+      toast(
+        feedbackParts.length > 0 ? `Đã cập nhật (${feedbackParts.join(' • ')})` : `Đã ghi nhận: "${text}"`,
+        'success'
+      );
 
-      // Scroll xuống cuối list
-      const listEl = document.getElementById(`tl-list-${shipmentId}`);
-      if (listEl) listEl.scrollTop = listEl.scrollHeight;
-      toast(`Đã ghi nhận: "${text}"`, 'success');
+      if (needReloadDetail) {
+        setTimeout(() => renderShipmentDetail(container, shipmentId), 150);
+      } else {
+        const listEl = document.getElementById(`tl-list-${shipmentId}`);
+        if (listEl) listEl.scrollTop = listEl.scrollHeight;
+      }
     };
 
     tlInput?.addEventListener('keydown', (e) => {

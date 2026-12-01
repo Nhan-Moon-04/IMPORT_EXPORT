@@ -906,6 +906,34 @@ function exportCustomsExcel() {
   toast('Đã xuất file Excel tờ khai hải quan thành công!', 'success');
 }
 
+function parseExcelNumber(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === '') return 0;
+  if (typeof rawVal === 'number') return Number.isFinite(rawVal) ? rawVal : 0;
+  let s = String(rawVal).trim().replace(/[^\d.,-]/g, '');
+  if (!s) return 0;
+  const hasDot = s.includes('.');
+  const hasComma = s.includes(',');
+  if (hasDot && hasComma) {
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+      s = s.replace(/\./g, '').replace(/,/g, '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    if (/^-?\d{1,3}(,\d{3})+$/.test(s)) {
+      s = s.replace(/,/g, '');
+    } else {
+      s = s.replace(/,/g, '.');
+    }
+  } else if (hasDot) {
+    if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+      s = s.replace(/\./g, '');
+    }
+  }
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : 0;
+}
+
 // ─── TỰ ĐỘNG PHÂN TÍCH TỜ KHAI HẢI QUAN TỪ FILE EXCEL (VNACCS/ECUS) ───────────
 export function parseCustomsDeclarationExcel(workbook) {
   let targetSheet = null;
@@ -1054,54 +1082,48 @@ export function parseCustomsDeclarationExcel(workbook) {
       // Tổng trị giá hóa đơn ($ USD)
       if (val.includes('Tổng trị giá hóa đơn') && result.valueUsd === null) {
         for (let k = cIdx + 1; k < Math.min(cIdx + 15, row.length); k++) {
-          const s = String(row[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-          const num = parseFloat(s);
-          if (!isNaN(num) && num > 0) { result.valueUsd = num; break; }
+          const num = parseExcelNumber(row[k]);
+          if (num > 0) { result.valueUsd = num; break; }
         }
       }
 
       // Tổng trị giá tính thuế (VND)
       if (val.includes('Tổng trị giá tính thuế') && result.taxableValueVnd === null) {
         for (let k = cIdx + 1; k < Math.min(cIdx + 15, row.length); k++) {
-          const s = String(row[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-          const num = parseFloat(s);
-          if (!isNaN(num) && num > 0) { result.taxableValueVnd = Math.round(num); break; }
+          const num = parseExcelNumber(row[k]);
+          if (num > 0) { result.taxableValueVnd = Math.round(num); break; }
         }
       }
 
       // Tỷ giá tính thuế
       if (val.includes('Tỷ giá tính thuế') && result.exchangeRate === null) {
         for (let k = cIdx + 1; k < Math.min(cIdx + 15, row.length); k++) {
-          const s = String(row[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-          const num = parseFloat(s);
-          if (!isNaN(num) && num >= 10000 && num <= 50000) { result.exchangeRate = Math.round(num); break; }
+          const num = parseExcelNumber(row[k]);
+          if (num >= 10000 && num <= 50000) { result.exchangeRate = Math.round(num); break; }
         }
       }
 
       // Tổng tiền thuế phải nộp
       if (val.includes('Tổng tiền thuế phải nộp') && result.totalTaxAmount === null) {
         for (let k = cIdx + 1; k < Math.min(cIdx + 15, row.length); k++) {
-          const s = String(row[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-          const num = parseFloat(s);
-          if (!isNaN(num) && num > 0) { result.totalTaxAmount = Math.round(num); break; }
+          const num = parseExcelNumber(row[k]);
+          if (num > 0) { result.totalTaxAmount = Math.round(num); break; }
         }
       }
 
       // Thuế NK
       if (val.includes('Thuế NK') && result.importTaxAmount === null) {
         for (let k = cIdx + 1; k < Math.min(cIdx + 10, row.length); k++) {
-          const s = String(row[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-          const num = parseFloat(s);
-          if (!isNaN(num) && num > 0) { result.importTaxAmount = Math.round(num); break; }
+          const num = parseExcelNumber(row[k]);
+          if (num > 0) { result.importTaxAmount = Math.round(num); break; }
         }
       }
 
       // Thuế GTGT
       if (val.includes('Thuế GTGT') && result.vatAmount === null) {
         for (let k = cIdx + 1; k < Math.min(cIdx + 10, row.length); k++) {
-          const s = String(row[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-          const num = parseFloat(s);
-          if (!isNaN(num) && num > 0) { result.vatAmount = Math.round(num); break; }
+          const num = parseExcelNumber(row[k]);
+          if (num > 0) { result.vatAmount = Math.round(num); break; }
         }
       }
 
@@ -1187,9 +1209,8 @@ export function parseCustomsDeclarationExcel(workbook) {
         // Số lượng (1)
         if (cell.includes('Số lượng (1)') && item.quantity === 0) {
           for (let k = c + 1; k < Math.min(c + 15, r.length); k++) {
-            const s = String(r[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-            const numVal = parseFloat(s);
-            if (!isNaN(numVal) && numVal > 0) {
+            const numVal = parseExcelNumber(r[k]);
+            if (numVal > 0) {
               item.quantity = numVal;
               for (let uk = k + 1; uk < Math.min(k + 12, r.length); uk++) {
                 const u = String(r[uk] || '').trim().toUpperCase();
@@ -1206,9 +1227,8 @@ export function parseCustomsDeclarationExcel(workbook) {
         // Đơn giá hóa đơn
         if (cell.includes('Đơn giá hóa đơn') && item.unitPrice === 0) {
           for (let k = c + 1; k < Math.min(c + 10, r.length); k++) {
-            const s = String(r[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-            const numVal = parseFloat(s);
-            if (!isNaN(numVal) && numVal > 0) {
+            const numVal = parseExcelNumber(r[k]);
+            if (numVal > 0) {
               item.unitPrice = numVal;
               break;
             }
@@ -1218,9 +1238,8 @@ export function parseCustomsDeclarationExcel(workbook) {
         // Trị giá hóa đơn
         if (cell.includes('Trị giá hóa đơn') && item.totalPrice === 0) {
           for (let k = c + 1; k < Math.min(c + 10, r.length); k++) {
-            const s = String(r[k] || '').trim().replace(/\./g, '').replace(/,/g, '.');
-            const numVal = parseFloat(s);
-            if (!isNaN(numVal) && numVal > 0) {
+            const numVal = parseExcelNumber(r[k]);
+            if (numVal > 0) {
               item.totalPrice = numVal;
               break;
             }
@@ -1248,22 +1267,22 @@ export function parseCustomsDeclarationExcel(workbook) {
   if (result.items.length === 0 && rows.length > 2) {
     for (let r = 1; r < rows.length; r++) {
       const row = rows[r];
-      const desc = String(row[1] || row[2] || '').trim();
-      const hs = String(row[0] || '').replace(/\D/g, '');
-      const q = parseFloat(String(row[3] || '').replace(/\./g, '').replace(/,/g, '.'));
-      if (desc && desc.length > 4 && !isNaN(q) && q > 0) {
-        result.items.push({
-          index: result.items.length + 1,
-          hsCode: hs || '5402.47.00',
-          customsName: desc,
-          quantity: q,
-          unit: 'kg',
-          unitPrice: parseFloat(String(row[4] || 0)) || 0,
-          totalPrice: parseFloat(String(row[5] || 0)) || 0,
-          importTaxRate: 0,
-          vatRate: 8
-        });
-      }
+        const desc = String(row[1] || row[2] || '').trim();
+        const hs = String(row[0] || '').replace(/\D/g, '');
+        const q = parseExcelNumber(row[3]);
+        if (desc && desc.length > 4 && q > 0) {
+          result.items.push({
+            index: result.items.length + 1,
+            hsCode: hs || '5402.47.00',
+            customsName: desc,
+            quantity: q,
+            unit: 'kg',
+            unitPrice: parseExcelNumber(row[4]),
+            totalPrice: parseExcelNumber(row[5]),
+            importTaxRate: 0,
+            vatRate: 8
+          });
+        }
     }
   }
 
@@ -1324,15 +1343,22 @@ export function findBestMatchingProduct(item, products) {
 }
 
 // ─── MODAL KHAI BÁO / CHỈNH SỬA TỜ KHAI (GIAO DIỆN ĐƠN GIẢN) ──────────────────
-async function ensureCustomsLookups() {
+async function ensureCustomsLookups(targetShipmentId = null) {
   const tasks = [
     api.get('/api/shipments?pageSize=200').then(r => { allShipments = r.data?.items || r.data || []; }).catch(() => {}),
     api.get('/api/customsDeclarations?pageSize=500').then(r => { allDeclarations = r.data?.items || r.data || []; }).catch(() => {})
   ];
   if (!allProducts || allProducts.length === 0) {
-    tasks.push(api.get('/api/products?pageSize=500').then(r => { allProducts = r.data?.items || r.data || []; }).catch(() => {}));
+    tasks.push(api.get('/api/products?pageSize=1000').then(r => { allProducts = r.data?.items || r.data || []; }).catch(() => {}));
   }
   await Promise.all(tasks);
+
+  if (targetShipmentId && !allShipments.some(s => String(s.id).toLowerCase() === String(targetShipmentId).toLowerCase())) {
+    try {
+      const shpRes = await api.get(`/api/shipments/${targetShipmentId}`);
+      if (shpRes?.data) allShipments.push(shpRes.data);
+    } catch (_) {}
+  }
 }
 
 export async function openCreateCustomsModal(defaultShipmentId = null, onSuccess = null, initialFile = null) {
@@ -1349,7 +1375,7 @@ window.editCustomsDeclaration = async function (id, onSuccess = null) {
 };
 
 async function openCustomsFormModal({ mode = 'create', record = null, defaultShipmentId = null, onSuccess = null, initialFile = null }) {
-  await ensureCustomsLookups();
+  await ensureCustomsLookups(defaultShipmentId || record?.shipmentId || null);
 
   const isEdit = mode === 'edit' && record;
   const hasExistingCustoms = (shipId) => {
@@ -1684,9 +1710,27 @@ async function openCustomsFormModal({ mode = 'create', record = null, defaultShi
     itemsSection.style.display = 'block';
   }
 
-  async function handleAutoParseFile(file) {
+  async function handleAutoParseFile(file, syncAttachInput = true) {
     if (!file) return;
     uploadedCustomsFile = file;
+
+    if (syncAttachInput) {
+      const attachInput = document.getElementById('cd-file');
+      if (attachInput && typeof DataTransfer !== 'undefined') {
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          attachInput.files = dt.files;
+        } catch (_) {}
+      }
+    }
+    const helpText = document.getElementById('cdFileHelpText');
+    if (helpText) {
+      helpText.style.color = '#15803d';
+      helpText.style.fontWeight = '600';
+      helpText.textContent = `Đã chọn tệp đính kèm: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    }
+
     const statusEl = document.getElementById('cdAutoParseStatus');
     if (statusEl) statusEl.textContent = 'Đang đọc file...';
 
@@ -1745,8 +1789,11 @@ async function openCustomsFormModal({ mode = 'create', record = null, defaultShi
       renderExtractedItemsTable(extracted.items || []);
 
       if (statusEl) statusEl.textContent = `Đã đọc: ${file.name} (${(extracted.items || []).length} dòng hàng)`;
-      const helpText = document.getElementById('cdFileHelpText');
-      if (helpText) helpText.textContent = `Sẽ đính kèm: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      if (helpText) {
+        helpText.style.color = '#15803d';
+        helpText.style.fontWeight = '600';
+        helpText.textContent = `Tệp đính kèm sẽ lưu: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      }
     } catch (err) {
       if (statusEl) statusEl.textContent = '';
       toast('Không thể đọc file Excel: ' + err.message, 'error');
@@ -1754,15 +1801,23 @@ async function openCustomsFormModal({ mode = 'create', record = null, defaultShi
   }
 
   document.getElementById('cdFileAutoParse')?.addEventListener('change', function () {
-    if (this.files?.[0]) handleAutoParseFile(this.files[0]);
+    if (this.files?.[0]) handleAutoParseFile(this.files[0], true);
   });
 
   document.getElementById('cd-file')?.addEventListener('change', function () {
     const file = this.files?.[0];
-    if (file && (file.name.endsWith('.xlsx') || file.name.endsWith('.xls'))) handleAutoParseFile(file);
+    if (!file) return;
+    uploadedCustomsFile = file;
+    const helpText = document.getElementById('cdFileHelpText');
+    if (helpText) {
+      helpText.style.color = '#15803d';
+      helpText.style.fontWeight = '600';
+      helpText.textContent = `Tệp đính kèm sẽ lưu: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    }
+    if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) handleAutoParseFile(file, false);
   });
 
-  if (initialFile) handleAutoParseFile(initialFile);
+  if (initialFile) handleAutoParseFile(initialFile, true);
   else if (currentExtractedItems.length > 0) renderExtractedItemsTable(currentExtractedItems);
   recalculateCustomsTaxes();
 
@@ -1862,15 +1917,31 @@ async function openCustomsFormModal({ mode = 'create', record = null, defaultShi
         }
       }
 
-      if (!isEdit) {
-        const validShipmentItems = finalItems.filter(it => it.productId).map(it => ({
-          productId: it.productId,
-          quantity: it.quantity,
-          unitPrice: it.unitPrice,
-          notes: it.customsName
-        }));
-        if (validShipmentItems.length > 0 && sid) {
-          try { await api.post(`/api/shipments/${sid}/items`, { items: validShipmentItems }); } catch (_) {}
+      // Chỉ đồng bộ hàng hóa từ TKHQ nếu lô hàng hiện chưa có dòng hàng nào;
+      // tuyệt đối không ghi đè/xóa các sản phẩm đã lập trước đó (Invoice/Packing/Contract).
+      if (!isEdit && sid) {
+        const validShipmentItems = finalItems
+          .filter(it => it.productId && Number(it.quantity) > 0)
+          .map(it => {
+            const q = Number(it.quantity) || 0;
+            const unitP = Number(it.unitPrice) || 0;
+            return {
+              productId: it.productId,
+              quantity: q,
+              netWeight: q,
+              grossWeight: Math.round(q * 1.04 * 100) / 100,
+              unitPrice: unitP,
+              notes: it.customsName || ''
+            };
+          });
+        if (validShipmentItems.length > 0) {
+          try {
+            const existingRes = await api.get(`/api/shipments/${sid}/items`);
+            const existingItems = existingRes?.data?.items || existingRes?.data || [];
+            if (!Array.isArray(existingItems) || existingItems.length === 0) {
+              await api.post(`/api/shipments/${sid}/items`, { items: validShipmentItems });
+            }
+          } catch (_) {}
         }
       }
 
@@ -1879,7 +1950,8 @@ async function openCustomsFormModal({ mode = 'create', record = null, defaultShi
       if (onSuccess) onSuccess();
       else fetchAllData();
     } catch (err) {
-      toast(err.message || 'Lỗi khi lưu tờ khai', 'error');
+      // api.js đã hiển thị toast lỗi từ server; chỉ bổ sung fallback nếu lỗi cục bộ
+      if (!err?.message) toast('Lỗi khi lưu tờ khai', 'error');
     }
   });
 }

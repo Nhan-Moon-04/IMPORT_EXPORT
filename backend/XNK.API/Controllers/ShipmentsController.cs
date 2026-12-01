@@ -44,6 +44,17 @@ public class ShipmentsController : ControllerBase
         return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(entity)));
     }
 
+    private static DateTime? ToUtcDate(DateTime? dt)
+    {
+        if (!dt.HasValue) return null;
+        return dt.Value.Kind switch
+        {
+            DateTimeKind.Utc => dt.Value,
+            DateTimeKind.Local => dt.Value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc)
+        };
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateShipmentDto dto)
     {
@@ -54,7 +65,7 @@ public class ShipmentsController : ControllerBase
         {
             ShipmentCode = dto.ShipmentCode,
             Type = Enum.TryParse<ShipmentType>(dto.Type, true, out var st) ? st : ShipmentType.Import,
-            ExpectedDate = dto.ExpectedDate, PortOfLoading = dto.PortOfLoading,
+            ExpectedDate = ToUtcDate(dto.ExpectedDate), PortOfLoading = dto.PortOfLoading,
             PortOfDischarge = dto.PortOfDischarge,
             DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt) ? dt : null,
             TotalQuantity = dto.TotalQuantity, TotalGrossWeight = dto.TotalGrossWeight,
@@ -74,12 +85,15 @@ public class ShipmentsController : ControllerBase
         var entity = await _uow.Shipments.GetByIdAsync(id);
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
 
+        if (entity.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa thông tin."));
+
         if (await _uow.Shipments.CodeExistsAsync(dto.ShipmentCode, id))
             return BadRequest(ApiResponse<object>.Error("Mã lô hàng đã tồn tại"));
 
         entity.ShipmentCode = dto.ShipmentCode;
         entity.Type = Enum.TryParse<ShipmentType>(dto.Type, true, out var st2) ? st2 : entity.Type;
-        entity.ExpectedDate = dto.ExpectedDate; entity.PortOfLoading = dto.PortOfLoading;
+        entity.ExpectedDate = ToUtcDate(dto.ExpectedDate); entity.PortOfLoading = dto.PortOfLoading;
         entity.PortOfDischarge = dto.PortOfDischarge;
         entity.DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt2) ? dt2 : null;
         entity.TotalQuantity = dto.TotalQuantity; entity.TotalGrossWeight = dto.TotalGrossWeight;
@@ -132,10 +146,14 @@ public class ShipmentsController : ControllerBase
         var entity = await _uow.Shipments.GetWithDetailsAsync(id);
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
 
+        if (entity.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm hoặc sửa hàng hóa."));
+
         // Remove old items
         _context.Set<ShipmentItem>().RemoveRange(entity.Items);
 
         // Add new items
+        var newItems = new List<ShipmentItem>();
         foreach (var itemDto in dto.Items)
         {
             var item = new ShipmentItem
@@ -150,8 +168,15 @@ public class ShipmentsController : ControllerBase
                 Notes = itemDto.Notes,
                 CreatedBy = User.Identity?.Name
             };
+            newItems.Add(item);
             await _context.Set<ShipmentItem>().AddAsync(item);
         }
+
+        // Keep shipment header totals in sync with actual line items
+        entity.TotalQuantity = newItems.Sum(i => i.Quantity ?? 0);
+        entity.TotalGrossWeight = newItems.Sum(i => i.GrossWeight ?? i.Quantity ?? 0);
+        entity.TotalValue = newItems.Sum(i => i.TotalValue ?? 0);
+        entity.UpdatedBy = User.Identity?.Name;
 
         await _uow.SaveChangesAsync();
         var updated = await _uow.Shipments.GetWithDetailsAsync(id);

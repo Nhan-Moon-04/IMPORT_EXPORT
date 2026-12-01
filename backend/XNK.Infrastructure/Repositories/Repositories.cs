@@ -381,7 +381,11 @@ public class InvoiceRepository : GenericRepository<Invoice>, IInvoiceRepository
 
     public async Task<PagedResultDto<Invoice>> GetPagedAsync(string? search, Guid? shipmentId, int page, int pageSize)
     {
-        var query = _dbSet.Include(i => i.Shipment).ThenInclude(s => s.Supplier).Include(i => i.Shipment).ThenInclude(s => s.Customer).AsQueryable();
+        var query = _dbSet
+            .Include(i => i.Items)
+            .Include(i => i.Shipment).ThenInclude(s => s.Supplier)
+            .Include(i => i.Shipment).ThenInclude(s => s.Customer)
+            .AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(i => i.InvoiceNumber.Contains(search));
         if (shipmentId.HasValue)

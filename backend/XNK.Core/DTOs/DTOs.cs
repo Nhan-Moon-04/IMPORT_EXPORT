@@ -778,6 +778,7 @@ public class CreateProductPurchasePriceDto
     public decimal UnitPrice { get; set; }
     public string? Notes { get; set; }
     public DateTime? EffectiveDate { get; set; }
+    public bool IsPriceAdjustment { get; set; } = false;
 }
 
 // ==================== PRODUCT SALE PRICE ====================
@@ -834,4 +835,5 @@ public class CreateProductSalePriceDto
     public decimal? ExchangeRate { get; set; }
     public string? Notes { get; set; }
     public DateTime? EffectiveDate { get; set; }
+    public bool IsPriceAdjustment { get; set; } = false;
 }

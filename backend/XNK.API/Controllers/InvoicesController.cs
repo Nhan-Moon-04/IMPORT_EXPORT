@@ -39,6 +39,12 @@ public class InvoicesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateInvoiceDto dto)
     {
+        var shp = await _uow.Shipments.GetByIdAsync(dto.ShipmentId);
+        if (shp == null)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng liên kết không tồn tại"));
+        if (shp.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm chứng từ mới."));
+
         var it = Enum.TryParse<InvoiceType>(dto.Type, true, out var parsedType) ? parsedType : InvoiceType.CommercialInvoice;
 
         if (await _uow.Invoices.NumberExistsAsync(dto.InvoiceNumber, it))
@@ -77,6 +83,13 @@ public class InvoicesController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(Guid id)
     {
+        var existing = await _uow.Invoices.GetByIdAsync(id);
+        if (existing != null)
+        {
+            var shp = await _uow.Shipments.GetByIdAsync(existing.ShipmentId);
+            if (shp?.Status == ShipmentStatus.Completed)
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa chứng từ."));
+        }
         await _uow.Invoices.DeleteAsync(id);
         await _uow.SaveChangesAsync();
         return Ok(ApiResponse<object>.Ok(null!, "Xóa Invoice thành công"));
@@ -134,6 +147,12 @@ public class PackingListsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreatePackingListDto dto)
     {
+        var shp = await _uow.Shipments.GetByIdAsync(dto.ShipmentId);
+        if (shp == null)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng liên kết không tồn tại"));
+        if (shp.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể lập Packing List mới."));
+
         var entity = new PackingList
         {
             PackingListNumber = dto.PackingListNumber, Date = dto.Date,
@@ -164,6 +183,13 @@ public class PackingListsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(Guid id)
     {
+        var existing = await _uow.PackingLists.GetByIdAsync(id);
+        if (existing != null)
+        {
+            var shp = await _uow.Shipments.GetByIdAsync(existing.ShipmentId);
+            if (shp?.Status == ShipmentStatus.Completed)
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa Packing List."));
+        }
         await _uow.PackingLists.DeleteAsync(id);
         await _uow.SaveChangesAsync();
         return Ok(ApiResponse<object>.Ok(null!, "Xóa Packing List thành công"));

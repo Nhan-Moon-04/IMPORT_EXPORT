@@ -64,13 +64,64 @@ function formatCleanMoney(amount, currency = 'USD', isEmphasis = false) {
 function formatCountryText(country) {
   if (!country || !country.trim()) return '—';
   const c = country.trim().toLowerCase();
-  if (c.includes('taiwan') || c.includes('đài loan') || c === 'tw') return 'Đài Loan';
+  if (c.includes('taiwan') || c.includes('đài loan') || c.includes('dai loan') || c === 'tw') return 'Đài Loan';
   if (c.includes('china') || c.includes('trung quốc') || c.includes('trung quoc') || c === 'cn') return 'Trung Quốc';
   if (c.includes('vietnam') || c.includes('việt nam') || c.includes('viet nam') || c === 'vn') return 'Việt Nam';
   if (c.includes('korea') || c.includes('hàn quốc') || c.includes('han quoc') || c === 'kr') return 'Hàn Quốc';
   if (c.includes('japan') || c.includes('nhật bản') || c.includes('nhat ban') || c === 'jp') return 'Nhật Bản';
-  if (c.includes('usa') || c.includes('mỹ') || c.includes('hoa kỳ') || c === 'us') return 'Hoa Kỳ';
+  if (c.includes('usa') || c.includes('united states') || c.includes('hoa kỳ') || c.includes('hoa ky') || c === 'mỹ' || c === 'us') return 'Hoa Kỳ';
+  if (c.includes('thailand') || c.includes('thái lan') || c.includes('thai lan') || c === 'th') return 'Thái Lan';
+  if (c.includes('indonesia') || c === 'id') return 'Indonesia';
+  if (c.includes('india') || c.includes('ấn độ') || c.includes('an do') || c === 'in') return 'Ấn Độ';
   return country.trim();
+}
+
+function normalizeCountryKey(country) {
+  if (!country || !String(country).trim()) return '';
+  const c = String(country).trim().toLowerCase();
+  if (c.includes('taiwan') || c.includes('đài loan') || c.includes('dai loan') || c === 'tw') return 'TW';
+  if (c.includes('china') || c.includes('trung quốc') || c.includes('trung quoc') || c === 'cn') return 'CN';
+  if (c.includes('vietnam') || c.includes('việt nam') || c.includes('viet nam') || c === 'vn') return 'VN';
+  if (c.includes('korea') || c.includes('hàn quốc') || c.includes('han quoc') || c === 'kr') return 'KR';
+  if (c.includes('japan') || c.includes('nhật bản') || c.includes('nhat ban') || c === 'jp') return 'JP';
+  if (c.includes('usa') || c.includes('united states') || c.includes('hoa kỳ') || c.includes('hoa ky') || c === 'mỹ' || c === 'us') return 'US';
+  if (c.includes('thailand') || c.includes('thái lan') || c.includes('thai lan') || c === 'th') return 'TH';
+  if (c.includes('indonesia') || c === 'id') return 'ID';
+  if (c.includes('india') || c.includes('ấn độ') || c.includes('an do') || c === 'in') return 'IN';
+  return c.toUpperCase();
+}
+
+function normalizeTextKey(val) {
+  return String(val || '').trim().toLowerCase();
+}
+
+function findDuplicatePurchasePrice({ productId, supplierId, supplierName }) {
+  if (!productId) return null;
+  const normSupName = normalizeTextKey(supplierName);
+  return purchasePricesList.find(p => {
+    if (String(p.productId || '').toLowerCase() !== String(productId).toLowerCase()) return false;
+    if (supplierId && p.supplierId) {
+      return String(p.supplierId).toLowerCase() === String(supplierId).toLowerCase();
+    }
+    return normSupName && normalizeTextKey(p.supplierName) === normSupName;
+  }) || null;
+}
+
+function findDuplicateSalePrice({ purchasePriceId, customerId, customerName, customerType, destinationCountry }) {
+  if (!purchasePriceId) return null;
+  const normCustName = normalizeTextKey(customerName);
+  const normType = normalizeTextKey(customerType);
+  const normDest = normalizeCountryKey(destinationCountry);
+
+  return salePricesList.find(s => {
+    if (String(s.purchasePriceId || '').toLowerCase() !== String(purchasePriceId).toLowerCase()) return false;
+    const sameCustomer = (customerId && s.customerId)
+      ? String(s.customerId).toLowerCase() === String(customerId).toLowerCase()
+      : (normCustName && normalizeTextKey(s.customerName) === normCustName);
+    if (!sameCustomer) return false;
+    if (normalizeTextKey(s.customerType) !== normType) return false;
+    return normalizeCountryKey(s.destinationCountry) === normDest;
+  }) || null;
 }
 
 function formatCustomerTypeLabel(type) {
@@ -264,6 +315,17 @@ export async function renderPurchasePrices(container) {
 
   setupPurchaseEvents();
   await loadPurchasePrices();
+
+  try {
+    const raw = sessionStorage.getItem('xnk_pending_price_context');
+    if (raw) {
+      const ctx = JSON.parse(raw);
+      if (ctx?.mode === 'purchase') {
+        sessionStorage.removeItem('xnk_pending_price_context');
+        await openAddPurchaseModal(ctx);
+      }
+    }
+  } catch {}
 }
 
 async function loadPurchasePrices() {
@@ -457,31 +519,65 @@ function exportPurchaseToExcel() {
 }
 
 // Modal Thêm Giá Mua Vào Mới
-async function openAddPurchaseModal() {
+async function openAddPurchaseModal(prefill = null) {
   let products = [];
   let suppliers = [];
   try {
     const [pRes, sRes] = await Promise.all([
-      api.get('/api/products?pageSize=200'),
-      api.get('/api/suppliers?pageSize=200')
+      api.get('/api/products?pageSize=1000'),
+      api.get('/api/suppliers?pageSize=1000')
     ]);
     products = pRes.data?.items || pRes.items || pRes.data || [];
     suppliers = sRes.data?.items || sRes.items || sRes.data || [];
   } catch { }
 
+  const prefillSup = prefill?.partnerId
+    ? suppliers.find(s => String(s.id).toLowerCase() === String(prefill.partnerId).toLowerCase())
+    : null;
+  const prefillSupCountryKey = prefillSup?.country ? normalizeCountryKey(prefillSup.country) : '';
+
+  const buildProductOptionsHtml = (keyword = '', supCountryKey = '') => {
+    const q = (keyword || '').toLowerCase().trim();
+    const filtered = products.filter(p => {
+      if (!q) return true;
+      return [p.sku, p.name, p.countryOfOrigin, p.manufacturer]
+        .filter(Boolean).join(' ').toLowerCase().includes(q);
+    });
+    if (filtered.length === 0) {
+      return `<option value="">-- Không tìm thấy sản phẩm khớp từ khóa --</option>`;
+    }
+    return `
+      <option value="">-- Chọn sản phẩm từ danh mục (${filtered.length} SP) --</option>
+      ${filtered.map(p => {
+        const pCountryKey = normalizeCountryKey(p.countryOfOrigin);
+        const isMismatch = Boolean(supCountryKey && pCountryKey && supCountryKey !== pCountryKey);
+        const countryText = p.countryOfOrigin ? formatCountryText(p.countryOfOrigin) : 'Chưa rõ nước nhập';
+        const suffix = isMismatch ? ' — Khác quốc gia NCC' : '';
+        return `
+          <option value="${p.id}" data-sku="${escapeHtml(p.sku)}" data-name="${escapeHtml(p.name)}" data-country="${escapeHtml(p.countryOfOrigin || '')}" data-manufacturer="${escapeHtml(p.manufacturer || '')}">
+            [${escapeHtml(p.sku)}] ${escapeHtml(p.name)} (${escapeHtml(countryText)})${suffix}
+          </option>
+        `;
+      }).join('')}
+    `;
+  };
+
   const content = `
     <div style="padding: 10px 0;">
+      ${prefill?.returnToShipment ? `
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; margin-bottom:12px; font-size:12px; color:#1e40af; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span>Đang bổ sung giá mua vào từ form Lô hàng${prefill.partnerName ? ` (NCC: <strong>${escapeHtml(prefill.partnerName)}</strong>)` : ''}.</span>
+          <button type="button" id="btnBackToShipmentFromPurchase" class="btn btn-default" style="height:26px; font-size:11.5px; padding:0 8px;">← Quay lại Lô hàng</button>
+        </div>
+      ` : ''}
+
       <div style="margin-bottom: 14px;">
         <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
           Chọn Sản Phẩm / Nguyên Liệu Mua Vào
         </label>
+        <input type="text" id="ppAddProductSearch" class="form-input" value="${escapeHtml(prefill?.keyword || '')}" placeholder="Tìm nhanh theo mã SKU, tên sản phẩm, nước xuất xứ..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-bottom:6px;">
         <select id="ppAddProductSelect" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
-          <option value="">-- Chọn sản phẩm từ danh mục --</option>
-          ${products.map(p => `
-            <option value="${p.id}" data-sku="${escapeHtml(p.sku)}" data-name="${escapeHtml(p.name)}" data-country="${escapeHtml(p.countryOfOrigin || '')}" data-manufacturer="${escapeHtml(p.manufacturer || '')}">
-              [${escapeHtml(p.sku)}] ${escapeHtml(p.name)} (${p.countryOfOrigin ? escapeHtml(p.countryOfOrigin) : 'Chưa rõ nước nhập'})
-            </option>
-          `).join('')}
+          ${buildProductOptionsHtml(prefill?.keyword || '', prefillSupCountryKey)}
         </select>
         <div id="ppAddProductPreview" style="margin-top:6px; font-size:12px; color:#475569; display:none;">
           <span style="font-weight:600;">Nước xuất xứ / nước nhập:</span> <span id="ppAddProductCountryBadge"></span>
@@ -496,17 +592,19 @@ async function openAddPurchaseModal() {
         <select id="ppAddSupplierSelect" class="form-select" style="width:100%; font-size:13px; padding:8px 10px;">
           <option value="">-- Chọn Nhà Cung Cấp từ danh mục Nhà Cung Cấp --</option>
           ${suppliers.map(s => `
-            <option value="${s.id}" data-name="${escapeHtml(s.companyName || s.name)}" data-country="${escapeHtml(s.country || '')}">
-              ${escapeHtml(s.companyName || s.name)} ${s.country ? `(${escapeHtml(s.country)})` : ''}
+            <option value="${s.id}" data-name="${escapeHtml(s.companyName || s.name)}" data-country="${escapeHtml(s.country || '')}" ${(prefill?.partnerId && String(s.id).toLowerCase() === String(prefill.partnerId).toLowerCase()) ? 'selected' : ''}>
+              ${escapeHtml(s.companyName || s.name)} ${s.country ? `(${escapeHtml(formatCountryText(s.country))})` : ''}
             </option>
           `).join('')}
           <option value="CUSTOM_OTHER">+ Nhà cung cấp khác (nhập tay)...</option>
         </select>
         <input type="text" id="ppAddSupplierName" class="form-input" placeholder="Nhập tên Nhà Cung Cấp..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-top:5px; display:none;">
         <div style="font-size:11.5px; color:#64748b; margin-top:3px;">
-          Sổ danh sách đối tác tự động từ mục <strong>Nhà Cung Cấp</strong>
+          Quốc gia của Nhà Cung Cấp phải trùng với <strong>Nước xuất xứ</strong> của sản phẩm và mỗi (SP + NCC) chỉ có 1 bảng giá đang áp dụng.
         </div>
       </div>
+
+      <div id="ppAddValidationAlert" style="display:none; margin-bottom:14px; border-radius:6px; padding:10px 12px; font-size:12.5px; line-height:1.45;"></div>
 
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom: 14px;">
         <div>
@@ -541,7 +639,7 @@ async function openAddPurchaseModal() {
       </div>
 
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
-        <strong>Quy tắc hệ thống:</strong> Giá này sẽ làm giá tham chiếu hiện hành khi tạo các lô hàng hoặc tờ khai mới. Các tờ khai và lô hàng trong quá khứ đã hoàn thành giữ nguyên giá lúc nhập, không bị ghi đè.
+        <strong>Quy tắc hệ thống:</strong> Quốc gia NCC phải trùng nước xuất xứ hàng hóa. Không thể tạo trùng giá cho cùng một (Sản phẩm + Nhà cung cấp); khi thay đổi đơn giá hãy dùng chức năng Điều chỉnh giá.
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
@@ -553,11 +651,107 @@ async function openAddPurchaseModal() {
 
   openModal('Thêm Giá Mua Vào Mới', content);
 
+  const searchInp = document.getElementById('ppAddProductSearch');
   const sel = document.getElementById('ppAddProductSelect');
   const previewDiv = document.getElementById('ppAddProductPreview');
   const countryBadge = document.getElementById('ppAddProductCountryBadge');
   const supSel = document.getElementById('ppAddSupplierSelect');
   const supCustomInp = document.getElementById('ppAddSupplierName');
+  const alertBox = document.getElementById('ppAddValidationAlert');
+  const confirmBtn = document.getElementById('btnConfirmAddPurchase');
+
+  document.getElementById('btnBackToShipmentFromPurchase')?.addEventListener('click', () => {
+    closeModal();
+    window.appNavigateTo?.('shipment-form', prefill?.shipmentId || null);
+  });
+
+  const getCurrentSupplierInfo = () => {
+    const isCustomSup = supSel?.value === 'CUSTOM_OTHER';
+    const supplierId = (!isCustomSup && supSel?.value) ? supSel.value : null;
+    const opt = supSel?.options[supSel.selectedIndex];
+    let supplierName = isCustomSup
+      ? (supCustomInp?.value.trim() || '')
+      : (opt?.getAttribute('data-name') || supCustomInp?.value.trim() || '');
+    if (!supplierName && opt && opt.value && opt.value !== 'CUSTOM_OTHER') {
+      supplierName = opt.text.trim();
+    }
+    const supplierCountry = (!isCustomSup && opt?.value) ? (opt.getAttribute('data-country') || '') : '';
+    return { isCustomSup, supplierId, supplierName, supplierCountry };
+  };
+
+  const validatePurchaseState = () => {
+    const prodOpt = sel?.options[sel.selectedIndex];
+    const productId = prodOpt?.value || '';
+    const prodCountry = prodOpt?.getAttribute('data-country') || '';
+    const prodSku = prodOpt?.getAttribute('data-sku') || '';
+    const { supplierId, supplierName, supplierCountry } = getCurrentSupplierInfo();
+
+    let errorMsg = '';
+    let dupRecord = null;
+
+    if (productId && supplierCountry && prodCountry) {
+      if (normalizeCountryKey(supplierCountry) !== normalizeCountryKey(prodCountry)) {
+        errorMsg = `Không hợp lệ: Quốc gia của NCC <strong>${escapeHtml(supplierName)}</strong> (${escapeHtml(formatCountryText(supplierCountry))}) phải trùng với nước xuất xứ sản phẩm (${escapeHtml(formatCountryText(prodCountry))}).`;
+      }
+    }
+
+    if (!errorMsg && productId && supplierName) {
+      dupRecord = findDuplicatePurchasePrice({ productId, supplierId, supplierName });
+      if (dupRecord) {
+        const curPrice = dupRecord.currency === 'VND'
+          ? `${Number(dupRecord.unitPrice).toLocaleString('vi-VN')} ₫`
+          : `$${Number(dupRecord.unitPrice).toFixed(2)}`;
+        errorMsg = `Đã tồn tại giá mua vào: Nhà cung cấp <strong>${escapeHtml(supplierName)}</strong> đã có đơn giá <strong>${curPrice}/kg</strong> cho sản phẩm <strong>${escapeHtml(prodSku || dupRecord.productSku)}</strong>. Không được tạo trùng.`;
+      }
+    }
+
+    if (alertBox) {
+      if (errorMsg) {
+        alertBox.style.display = 'block';
+        alertBox.style.background = '#fef2f2';
+        alertBox.style.border = '1px solid #fecaca';
+        alertBox.style.color = '#991b1b';
+        alertBox.innerHTML = `
+          <div>${errorMsg}</div>
+          ${dupRecord ? `
+            <div style="margin-top:8px;">
+              <button type="button" id="btnSwitchToUpdatePurchase" class="btn btn-default" style="height:26px; font-size:12px; padding:0 10px; border-color:#fca5a5; color:#991b1b; background:#fff;">
+                Mở Điều chỉnh giá cho bản ghi này
+              </button>
+            </div>
+          ` : ''}
+        `;
+        document.getElementById('btnSwitchToUpdatePurchase')?.addEventListener('click', () => {
+          closeModal();
+          window.xnkOpenUpdatePurchaseModal(dupRecord.id);
+        });
+      } else {
+        alertBox.style.display = 'none';
+        alertBox.innerHTML = '';
+      }
+    }
+
+    if (confirmBtn) {
+      confirmBtn.disabled = Boolean(errorMsg);
+      confirmBtn.style.opacity = errorMsg ? '0.55' : '1';
+      confirmBtn.style.cursor = errorMsg ? 'not-allowed' : 'pointer';
+    }
+
+    return { errorMsg, dupRecord };
+  };
+
+  searchInp?.addEventListener('input', () => {
+    const prevVal = sel?.value || '';
+    const { supplierCountry } = getCurrentSupplierInfo();
+    sel.innerHTML = buildProductOptionsHtml(searchInp.value, normalizeCountryKey(supplierCountry));
+    if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+      sel.value = prevVal;
+    } else if (sel.options.length === 2 && sel.options[1].value) {
+      sel.selectedIndex = 1;
+      sel.dispatchEvent(new Event('change'));
+    }
+    validatePurchaseState();
+  });
 
   sel?.addEventListener('change', () => {
     const opt = sel.options[sel.selectedIndex];
@@ -566,12 +760,15 @@ async function openAddPurchaseModal() {
       countryBadge.textContent = formatCountryText(country);
       previewDiv.style.display = 'block';
 
-      // Tự động gợi ý Nhà cung cấp nếu trùng tên nhà sản xuất
+      // Tự động gợi ý Nhà cung cấp nếu chưa chọn và trùng tên nhà sản xuất + cùng quốc gia
       const mfr = (opt.getAttribute('data-manufacturer') || '').toLowerCase().trim();
+      const prodCountryKey = normalizeCountryKey(country);
       if (mfr && supSel && !supSel.value) {
         for (let i = 0; i < supSel.options.length; i++) {
           const sName = (supSel.options[i].getAttribute('data-name') || '').toLowerCase();
-          if (sName && (sName.includes(mfr) || mfr.includes(sName))) {
+          const sCtry = normalizeCountryKey(supSel.options[i].getAttribute('data-country') || '');
+          const countryOk = !prodCountryKey || !sCtry || prodCountryKey === sCtry;
+          if (countryOk && sName && (sName.includes(mfr) || mfr.includes(sName))) {
             supSel.selectedIndex = i;
             if (supCustomInp) supCustomInp.style.display = 'none';
             break;
@@ -581,6 +778,7 @@ async function openAddPurchaseModal() {
     } else {
       previewDiv.style.display = 'none';
     }
+    validatePurchaseState();
   });
 
   supSel?.addEventListener('change', () => {
@@ -598,27 +796,32 @@ async function openAddPurchaseModal() {
         supCustomInp.value = '';
       }
     }
+    // Re-annotate product options based on selected supplier country
+    const prevProd = sel?.value || '';
+    const { supplierCountry } = getCurrentSupplierInfo();
+    sel.innerHTML = buildProductOptionsHtml(searchInp?.value || '', normalizeCountryKey(supplierCountry));
+    if (prevProd && Array.from(sel.options).some(o => o.value === prevProd)) {
+      sel.value = prevProd;
+    }
+    validatePurchaseState();
   });
 
+  supCustomInp?.addEventListener('input', validatePurchaseState);
+
+  // Trigger initial state if prefilled
+  if (prefill?.partnerId && supSel) {
+    const opt = supSel.options[supSel.selectedIndex];
+    if (opt && opt.value) supCustomInp.value = opt.getAttribute('data-name') || '';
+  }
+  validatePurchaseState();
+
   document.getElementById('btnConfirmAddPurchase')?.addEventListener('click', async () => {
-    const productId = document.getElementById('ppAddProductSelect').value;
+    const productId = sel.value;
     const currency = document.getElementById('ppAddCurrency').value;
     const unitPrice = parseFloat(document.getElementById('ppAddUnitPrice').value);
     const effectiveDate = document.getElementById('ppAddEffectiveDate').value;
     const notes = document.getElementById('ppAddNotes').value;
-
-    const isCustomSup = supSel?.value === 'CUSTOM_OTHER';
-    const supplierId = (!isCustomSup && supSel?.value) ? supSel.value : null;
-    let supplierName = isCustomSup 
-      ? supCustomInp?.value.trim() 
-      : (supSel?.options[supSel.selectedIndex]?.getAttribute('data-name') || supCustomInp?.value.trim());
-
-    if (!supplierName && supSel && supSel.selectedIndex > 0) {
-      const opt = supSel.options[supSel.selectedIndex];
-      if (opt && opt.value && opt.value !== 'CUSTOM_OTHER') {
-        supplierName = opt.getAttribute('data-name') || opt.text.trim();
-      }
-    }
+    const { isCustomSup, supplierId, supplierName } = getCurrentSupplierInfo();
 
     if (!productId) {
       showToast('Vui lòng chọn sản phẩm nguyên liệu', 'warning');
@@ -628,6 +831,11 @@ async function openAddPurchaseModal() {
       showToast('Vui lòng chọn hoặc nhập tên Đối Tác (Nhà Cung Cấp)', 'warning');
       if (isCustomSup) supCustomInp?.focus();
       else supSel?.focus();
+      return;
+    }
+    const { errorMsg } = validatePurchaseState();
+    if (errorMsg) {
+      showToast(errorMsg.replace(/<[^>]+>/g, ''), 'warning');
       return;
     }
     if (isNaN(unitPrice) || unitPrice < 0) {
@@ -643,13 +851,17 @@ async function openAddPurchaseModal() {
         currency,
         unitPrice,
         notes: notes.trim() || null,
-        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString()
+        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString(),
+        isPriceAdjustment: false
       });
       showToast('Đã tạo giá mua vào thành công!', 'success');
       closeModal();
       await loadPurchasePrices();
+      if (prefill?.returnToShipment) {
+        window.appNavigateTo?.('shipment-form', prefill.shipmentId || null);
+      }
     } catch {
-      showToast('Lỗi khi tạo giá mua vào', 'error');
+      // api.post đã hiển thị chi tiết lỗi từ server
     }
   });
 }
@@ -661,7 +873,7 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
   try {
     const [res, sRes] = await Promise.all([
       api.get(`/api/purchase-prices/${id}`),
-      api.get('/api/suppliers?pageSize=200').catch(() => ({ data: [] }))
+      api.get('/api/suppliers?pageSize=1000').catch(() => ({ data: [] }))
     ]);
     item = res.data;
     suppliers = sRes.data?.items || sRes.items || sRes.data || [];
@@ -694,8 +906,8 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
         <select id="ppUpdSupplierSelect" class="form-select" style="width:100%; font-size:13px; padding:8px 10px;">
           <option value="">-- Giữ nguyên (${escapeHtml(item.supplierName || 'Chưa thiết lập')}) --</option>
           ${suppliers.map(s => `
-            <option value="${s.id}" data-name="${escapeHtml(s.companyName || s.name)}" ${item.supplierId === s.id ? 'selected' : ''}>
-              ${escapeHtml(s.companyName || s.name)} ${s.country ? `(${escapeHtml(s.country)})` : ''}
+            <option value="${s.id}" data-name="${escapeHtml(s.companyName || s.name)}" data-country="${escapeHtml(s.country || '')}" ${item.supplierId === s.id ? 'selected' : ''}>
+              ${escapeHtml(s.companyName || s.name)} ${s.country ? `(${escapeHtml(formatCountryText(s.country))})` : ''}
             </option>
           `).join('')}
           <option value="CUSTOM_OTHER">+ Nhà cung cấp khác (nhập tay)...</option>
@@ -778,8 +990,14 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
       supplierId = null;
       supplierName = supUpdCustomInp?.value.trim() || item.supplierName;
     } else if (supUpdSel?.value) {
+      const supOpt = supUpdSel.options[supUpdSel.selectedIndex];
+      const supCountry = supOpt?.getAttribute('data-country') || '';
+      if (supCountry && item.countryOfOrigin && normalizeCountryKey(supCountry) !== normalizeCountryKey(item.countryOfOrigin)) {
+        showToast(`Quốc gia NCC (${formatCountryText(supCountry)}) phải trùng với nước xuất xứ sản phẩm (${formatCountryText(item.countryOfOrigin)})`, 'warning');
+        return;
+      }
       supplierId = supUpdSel.value;
-      supplierName = supUpdSel.options[supUpdSel.selectedIndex]?.getAttribute('data-name') || supUpdSel.options[supUpdSel.selectedIndex]?.text.trim();
+      supplierName = supOpt?.getAttribute('data-name') || supOpt?.text.trim();
     }
 
     if (isNaN(unitPrice) || unitPrice < 0) {
@@ -795,13 +1013,14 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
         currency,
         unitPrice,
         notes: notes.trim() || `Điều chỉnh từ ${item.unitPrice} sang ${unitPrice}`,
-        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString()
+        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString(),
+        isPriceAdjustment: true
       });
       showToast('Đã lưu mức giá mới và bảo lưu giá cũ vào lịch sử!', 'success');
       closeModal();
       await loadPurchasePrices();
     } catch {
-      showToast('Lỗi khi cập nhật giá mua vào', 'error');
+      // api.post đã hiển thị lỗi chi tiết
     }
   });
 };
@@ -1026,6 +1245,17 @@ export async function renderSalePrices(container) {
 
   setupSaleEvents();
   await loadSalePrices();
+
+  try {
+    const raw = sessionStorage.getItem('xnk_pending_price_context');
+    if (raw) {
+      const ctx = JSON.parse(raw);
+      if (ctx?.mode === 'sale') {
+        sessionStorage.removeItem('xnk_pending_price_context');
+        await openAddSaleModal(ctx);
+      }
+    }
+  } catch {}
 }
 
 async function loadSalePrices() {
@@ -1325,13 +1555,13 @@ function exportSaleToExcel() {
 }
 
 // Modal Thêm Thiết Lập Giá Bán Ra Mới
-async function openAddSaleModal() {
+async function openAddSaleModal(prefill = null) {
   let purchases = [];
   let customers = [];
   try {
     const [pRes, cRes] = await Promise.all([
       api.get('/api/purchase-prices'),
-      api.get('/api/customers?pageSize=200')
+      api.get('/api/customers?pageSize=1000')
     ]);
     purchases = pRes.data || [];
     customers = cRes.data?.items || cRes.items || cRes.data || [];
@@ -1342,20 +1572,43 @@ async function openAddSaleModal() {
     return;
   }
 
+  const buildPurchaseOptionsHtml = (keyword = '') => {
+    const q = (keyword || '').toLowerCase().trim();
+    const filtered = purchases.filter(p => {
+      if (!q) return true;
+      return [p.productSku, p.productName, p.supplierName, p.countryOfOrigin]
+        .filter(Boolean).join(' ').toLowerCase().includes(q);
+    });
+    if (filtered.length === 0) {
+      return `<option value="">-- Không tìm thấy nguyên liệu khớp từ khóa --</option>`;
+    }
+    return `
+      <option value="">-- Chọn sản phẩm mua vào đã có giá (${filtered.length} nguồn) --</option>
+      ${filtered.map(p => `
+        <option value="${p.id}" data-curr="${p.currency}" data-price="${p.unitPrice}" data-sku="${escapeHtml(p.productSku)}" data-name="${escapeHtml(p.productName)}" data-country="${escapeHtml(p.countryOfOrigin || '')}" data-supplier="${escapeHtml(p.supplierName || '')}">
+          [${escapeHtml(p.productSku)}] ${escapeHtml(p.productName)} ${p.supplierName ? `• NCC: ${escapeHtml(p.supplierName)}` : ''} ${p.countryOfOrigin ? `(${formatCountryText(p.countryOfOrigin)})` : ''} — Giá mua: ${p.currency === 'VND' ? `${Number(p.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(p.unitPrice).toFixed(2)}`}
+        </option>
+      `).join('')}
+    `;
+  };
+
   const content = `
     <div style="padding: 10px 0;">
+      ${prefill?.returnToShipment ? `
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; margin-bottom:12px; font-size:12px; color:#1e40af; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span>Đang bổ sung giá bán ra từ form Lô hàng xuất khẩu${prefill.partnerName ? ` (KH: <strong>${escapeHtml(prefill.partnerName)}</strong>)` : ''}.</span>
+          <button type="button" id="btnBackToShipmentFromSale" class="btn btn-default" style="height:26px; font-size:11.5px; padding:0 8px;">← Quay lại Lô hàng</button>
+        </div>
+      ` : ''}
+
       <!-- Step 1: Chọn SP mua vào -->
       <div style="margin-bottom: 14px;">
         <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
           1. Chọn Sản Phẩm Mua Vào Làm Nguồn Tham Chiếu
         </label>
+        <input type="text" id="spAddPurchaseSearch" class="form-input" placeholder="Tìm nhanh nguyên liệu theo SKU, tên, NCC hoặc nước nhập..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-bottom:6px;">
         <select id="spAddPurchaseSelect" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
-          <option value="">-- Chọn sản phẩm mua vào đã có giá --</option>
-          ${purchases.map(p => `
-            <option value="${p.id}" data-curr="${p.currency}" data-price="${p.unitPrice}" data-sku="${escapeHtml(p.productSku)}" data-name="${escapeHtml(p.productName)}" data-country="${escapeHtml(p.countryOfOrigin || '')}" data-supplier="${escapeHtml(p.supplierName || '')}">
-              [${escapeHtml(p.productSku)}] ${escapeHtml(p.productName)} ${p.supplierName ? `• NCC: ${escapeHtml(p.supplierName)}` : ''} ${p.countryOfOrigin ? `(${p.countryOfOrigin})` : ''} — Giá mua: ${p.currency === 'VND' ? `${Number(p.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(p.unitPrice).toFixed(2)}`}
-            </option>
-          `).join('')}
+          ${buildPurchaseOptionsHtml('')}
         </select>
         <div id="spAddInputInfo" style="margin-top:6px; font-size:12px; color:#475569; display:none; background:#f8fafc; padding:6px 10px; border-radius:4px; border:1px solid #e2e8f0;">
           <span id="spAddInputBadge"></span>
@@ -1368,7 +1621,7 @@ async function openAddSaleModal() {
           <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
             2. Mã Xuất Khẩu / Bán Ra (Output SKU)
           </label>
-          <input type="text" id="spAddOutputSku" class="form-input" placeholder="VD: VN905" style="width:100%; font-size:13.5px; padding:8px 10px; font-weight:700; color:#7c3aed; text-transform:uppercase;">
+          <input type="text" id="spAddOutputSku" class="form-input" value="${escapeHtml(prefill?.keyword || '')}" placeholder="VD: VN905" style="width:100%; font-size:13.5px; padding:8px 10px; font-weight:700; color:#7c3aed; text-transform:uppercase;">
           <div style="font-size:11.5px; color:#64748b; margin-top:3px;">
             Mã định danh khi bán hoặc xuất khẩu (VD: <strong>VN905</strong>)
           </div>
@@ -1394,8 +1647,8 @@ async function openAddSaleModal() {
             <select id="spAddCustomerSelect" class="form-select" style="width:100%; font-size:12.5px; padding:7px 8px;">
               <option value="">-- Chọn Khách Hàng từ danh mục Khách Hàng --</option>
               ${customers.map(c => `
-                <option value="${c.id}" data-name="${escapeHtml(c.companyName || c.name)}" data-country="${escapeHtml(c.country || 'Việt Nam')}">
-                  ${escapeHtml(c.companyName || c.name)} ${c.country ? `(${escapeHtml(c.country)})` : ''}
+                <option value="${c.id}" data-name="${escapeHtml(c.companyName || c.name)}" data-country="${escapeHtml(c.country || 'Việt Nam')}" ${(prefill?.partnerId && String(c.id).toLowerCase() === String(prefill.partnerId).toLowerCase()) ? 'selected' : ''}>
+                  ${escapeHtml(c.companyName || c.name)} ${c.country ? `(${escapeHtml(formatCountryText(c.country))})` : ''}
                 </option>
               `).join('')}
               <option value="CUSTOM_OTHER">+ Khách hàng khác (nhập tay)...</option>
@@ -1482,8 +1735,10 @@ async function openAddSaleModal() {
         <textarea id="spAddNotes" class="form-input" rows="2" placeholder="VD: Hợp đồng FOB xuất khẩu, điều khoản thanh toán LC..." style="width:100%; font-size:13px; padding:8px 10px;"></textarea>
       </div>
 
+      <div id="spAddValidationAlert" style="display:none; margin-bottom:14px; border-radius:6px; padding:10px 12px; font-size:12.5px; line-height:1.45;"></div>
+
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
-        <strong>Quy tắc ánh xạ:</strong> Mức giá này sẽ được áp dụng cho các lô hàng / tờ khai xuất khẩu mới. Các tờ khai xuất khẩu trong quá khứ đã chốt giữ nguyên giá lịch sử.
+        <strong>Quy tắc khóa chính giá bán:</strong> Tổ hợp <strong>(Giá mua vào + Khách hàng + Phân loại + Thị trường xuất bán)</strong> là duy nhất. Cho phép mua từ một quốc gia và xuất bán sang quốc gia khác.
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
@@ -1495,6 +1750,7 @@ async function openAddSaleModal() {
 
   openModal('Thiết Lập Giá Bán Ra & Ánh Xạ Xuất Khẩu', content);
 
+  const purchaseSearchInp = document.getElementById('spAddPurchaseSearch');
   const purchaseSel = document.getElementById('spAddPurchaseSelect');
   const inputInfo = document.getElementById('spAddInputInfo');
   const inputBadge = document.getElementById('spAddInputBadge');
@@ -1504,6 +1760,79 @@ async function openAddSaleModal() {
   const exchangeRateInp = document.getElementById('spAddExchangeRate');
   const convertedCostEl = document.getElementById('spAddConvertedCost');
   const marginPreviewEl = document.getElementById('spAddMarginPreview');
+  const saleAlertBox = document.getElementById('spAddValidationAlert');
+  const confirmSaleBtn = document.getElementById('btnConfirmAddSale');
+
+  document.getElementById('btnBackToShipmentFromSale')?.addEventListener('click', () => {
+    closeModal();
+    window.appNavigateTo?.('shipment-form', prefill?.shipmentId || null);
+  });
+
+  const custSel = document.getElementById('spAddCustomerSelect');
+  const custCustomInp = document.getElementById('spAddCustomerName');
+  const destInp = document.getElementById('spAddDestCountry');
+  const typeSel = document.getElementById('spAddCustomerType');
+
+  const getSaleKeyValues = () => {
+    const purchasePriceId = purchaseSel?.value || '';
+    const isCustomCust = custSel?.value === 'CUSTOM_OTHER';
+    const customerId = (!isCustomCust && custSel?.value) ? custSel.value : null;
+    let customerName = isCustomCust
+      ? (custCustomInp?.value.trim() || '')
+      : (custSel?.options[custSel.selectedIndex]?.getAttribute('data-name') || custCustomInp?.value.trim() || '');
+    if (!customerName && custSel && custSel.selectedIndex > 0) {
+      const opt = custSel.options[custSel.selectedIndex];
+      if (opt && opt.value && opt.value !== 'CUSTOM_OTHER') {
+        customerName = opt.getAttribute('data-name') || opt.text.trim();
+      }
+    }
+    const customerType = typeSel?.value || 'ForeignBuyer';
+    const destinationCountry = destInp?.value.trim() || '';
+    return { purchasePriceId, isCustomCust, customerId, customerName, customerType, destinationCountry };
+  };
+
+  const validateSaleState = () => {
+    const { purchasePriceId, customerId, customerName, customerType, destinationCountry } = getSaleKeyValues();
+    let dupSale = null;
+    if (purchasePriceId && customerName) {
+      dupSale = findDuplicateSalePrice({ purchasePriceId, customerId, customerName, customerType, destinationCountry });
+    }
+
+    if (saleAlertBox) {
+      if (dupSale) {
+        const curPrice = dupSale.currency === 'VND'
+          ? `${Number(dupSale.unitPrice).toLocaleString('vi-VN')} ₫`
+          : `$${Number(dupSale.unitPrice).toFixed(2)}`;
+        saleAlertBox.style.display = 'block';
+        saleAlertBox.style.background = '#fef2f2';
+        saleAlertBox.style.border = '1px solid #fecaca';
+        saleAlertBox.style.color = '#991b1b';
+        saleAlertBox.innerHTML = `
+          <div>Trùng khóa chính giá bán ra: Tổ hợp <strong>[${escapeHtml(dupSale.inputProductSku)}] → Khách hàng ${escapeHtml(customerName)} · ${escapeHtml(formatCustomerTypeLabel(customerType))} · ${escapeHtml(formatCountryText(destinationCountry))}</strong> đã tồn tại với mã bán <strong>${escapeHtml(dupSale.outputSku)}</strong> (${curPrice}/kg).</div>
+          <div style="margin-top:8px;">
+            <button type="button" id="btnSwitchToUpdateSale" class="btn btn-default" style="height:26px; font-size:12px; padding:0 10px; border-color:#fca5a5; color:#991b1b; background:#fff;">
+              Mở Điều chỉnh giá cho bản ghi này
+            </button>
+          </div>
+        `;
+        document.getElementById('btnSwitchToUpdateSale')?.addEventListener('click', () => {
+          closeModal();
+          window.xnkOpenUpdateSaleModal(dupSale.id);
+        });
+      } else {
+        saleAlertBox.style.display = 'none';
+        saleAlertBox.innerHTML = '';
+      }
+    }
+
+    if (confirmSaleBtn) {
+      confirmSaleBtn.disabled = Boolean(dupSale);
+      confirmSaleBtn.style.opacity = dupSale ? '0.55' : '1';
+      confirmSaleBtn.style.cursor = dupSale ? 'not-allowed' : 'pointer';
+    }
+
+    return dupSale;
+  };
 
   function updateRateVisibilityAndCalculation() {
     const opt = purchaseSel.options[purchaseSel.selectedIndex];
@@ -1557,10 +1886,17 @@ async function openAddSaleModal() {
     }
   }
 
-  const custSel = document.getElementById('spAddCustomerSelect');
-  const custCustomInp = document.getElementById('spAddCustomerName');
-  const destInp = document.getElementById('spAddDestCountry');
-  const typeSel = document.getElementById('spAddCustomerType');
+  purchaseSearchInp?.addEventListener('input', () => {
+    const prevVal = purchaseSel?.value || '';
+    purchaseSel.innerHTML = buildPurchaseOptionsHtml(purchaseSearchInp.value);
+    if (prevVal && Array.from(purchaseSel.options).some(o => o.value === prevVal)) {
+      purchaseSel.value = prevVal;
+    } else if (purchaseSel.options.length === 2 && purchaseSel.options[1].value) {
+      purchaseSel.selectedIndex = 1;
+      purchaseSel.dispatchEvent(new Event('change'));
+    }
+    validateSaleState();
+  });
 
   custSel?.addEventListener('change', () => {
     const val = custSel.value;
@@ -1591,35 +1927,28 @@ async function openAddSaleModal() {
         custCustomInp.value = '';
       }
     }
+    validateSaleState();
   });
 
-  purchaseSel?.addEventListener('change', updateRateVisibilityAndCalculation);
+  if (prefill?.partnerId && custSel && custSel.value) {
+    custSel.dispatchEvent(new Event('change'));
+  }
+
+  purchaseSel?.addEventListener('change', () => {
+    updateRateVisibilityAndCalculation();
+    validateSaleState();
+  });
   currencySel?.addEventListener('change', updateRateVisibilityAndCalculation);
   unitPriceInp?.addEventListener('input', updateRateVisibilityAndCalculation);
   exchangeRateInp?.addEventListener('input', updateRateVisibilityAndCalculation);
+  custCustomInp?.addEventListener('input', validateSaleState);
+  typeSel?.addEventListener('change', validateSaleState);
+  destInp?.addEventListener('input', validateSaleState);
 
   document.getElementById('btnConfirmAddSale')?.addEventListener('click', async () => {
-    const purchasePriceId = purchaseSel.value;
     const outputSku = document.getElementById('spAddOutputSku').value.trim();
     const outputProductName = document.getElementById('spAddOutputName').value.trim();
-
-    // Lấy khách hàng từ dropdown hoặc ô nhập tay
-    const isCustomCust = custSel?.value === 'CUSTOM_OTHER';
-    const customerId = (!isCustomCust && custSel?.value) ? custSel.value : null;
-    let customerName = isCustomCust 
-      ? custCustomInp?.value.trim() 
-      : (custSel?.options[custSel.selectedIndex]?.getAttribute('data-name') || custCustomInp?.value.trim());
-
-    // Fallback: nếu chưa trigger change nhưng dropdown đang chọn một khách hàng
-    if (!customerName && custSel && custSel.selectedIndex > 0) {
-      const opt = custSel.options[custSel.selectedIndex];
-      if (opt && opt.value && opt.value !== 'CUSTOM_OTHER') {
-        customerName = opt.getAttribute('data-name') || opt.text.trim();
-      }
-    }
-
-    const customerType = typeSel?.value || 'ForeignBuyer';
-    const destinationCountry = destInp?.value.trim() || '';
+    const { purchasePriceId, isCustomCust, customerId, customerName, customerType, destinationCountry } = getSaleKeyValues();
     const currency = currencySel.value;
     const unitPrice = parseFloat(unitPriceInp.value);
     const exchangeRate = rateRow.style.display !== 'none' ? parseFloat(exchangeRateInp.value) : null;
@@ -1641,6 +1970,11 @@ async function openAddSaleModal() {
       else custSel?.focus();
       return;
     }
+    const dupSale = validateSaleState();
+    if (dupSale) {
+      showToast('Đã tồn tại giá bán ra theo khóa chính này, vui lòng dùng Điều chỉnh giá!', 'warning');
+      return;
+    }
     if (isNaN(unitPrice) || unitPrice < 0) {
       showToast('Đơn giá bán ra không hợp lệ', 'warning');
       unitPriceInp?.focus();
@@ -1660,13 +1994,17 @@ async function openAddSaleModal() {
         unitPrice,
         exchangeRate,
         notes: notes.trim() || null,
-        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString()
+        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString(),
+        isPriceAdjustment: false
       });
       showToast('Đã thiết lập giá bán ra thành công!', 'success');
       closeModal();
       await loadSalePrices();
+      if (prefill?.returnToShipment) {
+        window.appNavigateTo?.('shipment-form', prefill.shipmentId || null);
+      }
     } catch {
-      showToast('Lỗi khi tạo giá bán ra', 'error');
+      // api.post đã hiển thị chi tiết lỗi từ server
     }
   });
 }
@@ -1790,6 +2128,7 @@ window.xnkOpenUpdateSaleModal = async function(id) {
         purchasePriceId: item.purchasePriceId,
         outputSku: item.outputSku,
         outputProductName: item.outputProductName,
+        customerId: item.customerId || null,
         customerName: item.customerName,
         customerType: item.customerType,
         destinationCountry: item.destinationCountry,
@@ -1797,13 +2136,14 @@ window.xnkOpenUpdateSaleModal = async function(id) {
         unitPrice,
         exchangeRate,
         notes: notes.trim() || `Điều chỉnh từ ${item.unitPrice} sang ${unitPrice}`,
-        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString()
+        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString(),
+        isPriceAdjustment: true
       });
       showToast('Đã lưu mức giá bán mới và bảo lưu giá cũ vào lịch sử!', 'success');
       closeModal();
       await loadSalePrices();
     } catch {
-      showToast('Lỗi khi cập nhật giá bán ra', 'error');
+      // api.post đã hiển thị lỗi chi tiết
     }
   });
 };
