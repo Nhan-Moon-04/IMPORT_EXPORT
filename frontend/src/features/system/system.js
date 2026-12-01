@@ -848,51 +848,517 @@ function renderBackupPage(container) {
 }
 
 // --- SUBPAGE: THÔNG BÁO TỰ ĐỘNG (NOTIFICATIONS) ---
-function renderNotificationsPage(container) {
-  const notifs = [
-    { id: 1, title: 'Lô hàng SHP-20260806-LCW dự kiến cập cảng (ETA) sau 2 ngày', type: 'shipment', time: '10 phút trước', read: false },
-    { id: 2, title: 'Tờ khai HQ 105492817290 đã được duyệt thông quan (Luồng Xanh)', type: 'customs', time: '1 giờ trước', read: false },
-    { id: 3, title: 'Hóa đơn INV-2026-004 đã đến hạn thanh toán đợt 2 (70%)', type: 'invoice', time: 'Hôm nay 09:30', read: true },
-    { id: 4, title: 'Bản sao lưu cơ sở dữ liệu đêm qua đã hoàn thành (14.8 MB)', type: 'system', time: 'Hôm nay 00:01', read: true },
-    { id: 5, title: 'Vận đơn COSU63289104 đã cập nhật tình trạng Telex Surrender', type: 'shipment', time: 'Hôm qua 15:40', read: true }
-  ];
+const READ_NOTIF_STORAGE_KEY = 'xnk_read_notif_ids';
 
+function escapeNotifHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function getReadNotifIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(READ_NOTIF_STORAGE_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveReadNotifIds(idSet) {
+  try {
+    const arr = Array.from(idSet).slice(-500);
+    localStorage.setItem(READ_NOTIF_STORAGE_KEY, JSON.stringify(arr));
+  } catch {}
+}
+
+function hasMatchedShipmentDoc(docs, entityIds, docNumbers, categories, shipmentId) {
+  const idSet = new Set((entityIds || []).filter(Boolean).map(x => String(x).toLowerCase()));
+  const numList = (docNumbers || []).filter(Boolean).map(n => String(n).trim().toLowerCase());
+  const catSet = new Set(categories || []);
+  const shpStr = String(shipmentId || '').toLowerCase();
+
+  return (docs || []).some(d => {
+    const dEnt = String(d.entityId || '').toLowerCase();
+    const dShp = String(d.shipmentId || '').toLowerCase();
+    if (dEnt && idSet.has(dEnt)) return true;
+    if (dShp === shpStr && d.category && catSet.has(d.category)) return true;
+    const fn = String(d.fileName || '').toLowerCase();
+    const ofn = String(d.originalFileName || '').toLowerCase();
+    const desc = String(d.description || '').toLowerCase();
+    return numList.some(num => fn.includes(num) || ofn.includes(num) || desc.includes(num));
+  });
+}
+
+export async function computeSystemNotifications() {
+  if (!localStorage.getItem('xnk_token')) return [];
+
+  const [shpRes, invRes, cdRes, docRes] = await Promise.all([
+    api.get('/api/shipments?pageSize=200').catch(() => ({ data: { items: [] } })),
+    api.get('/api/invoices?pageSize=500').catch(() => ({ data: { items: [] } })),
+    api.get('/api/customsDeclarations?pageSize=200').catch(() => ({ data: { items: [] } })),
+    api.get('/api/documents?pageSize=500').catch(() => ({ data: { items: [] } }))
+  ]);
+
+  const shipments = shpRes?.data?.items || shpRes?.data || [];
+  const allInvoices = invRes?.data?.items || invRes?.data || [];
+  const allCustoms = cdRes?.data?.items || cdRes?.data || [];
+  const allDocs = docRes?.data?.items || docRes?.data || [];
+  const readSet = getReadNotifIds();
+
+  const now = new Date();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const list = [];
+  const shipmentMap = new Map();
+
+  shipments.forEach(s => shipmentMap.set(String(s.id).toLowerCase(), s));
+
+  shipments.forEach(s => {
+    const st = String(s.status || '').trim();
+    if (st === 'Completed' || st === 'Cancelled' || st === '8' || st === '9') return;
+
+    const shpIdLower = String(s.id).toLowerCase();
+    const code = s.shipmentCode || '---';
+    const typeLabel = s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu';
+    const partner = s.type === 'Export' ? (s.customerName || 'Khách hàng') : (s.supplierName || 'Nhà cung cấp');
+
+    const shpInvoices = allInvoices.filter(i => String(i.shipmentId || '').toLowerCase() === shpIdLower);
+    const shpCustoms = allCustoms.filter(c => String(c.shipmentId || '').toLowerCase() === shpIdLower);
+    const shpDocEntityIds = new Set([
+      shpIdLower,
+      ...shpInvoices.map(i => String(i.id).toLowerCase()),
+      ...shpCustoms.map(c => String(c.id).toLowerCase()),
+      ...(s.bookings || []).map(b => String(b.id).toLowerCase())
+    ]);
+    const shpDocs = allDocs.filter(d => {
+      const ds = String(d.shipmentId || '').toLowerCase();
+      const de = String(d.entityId || '').toLowerCase();
+      return ds === shpIdLower || (de && shpDocEntityIds.has(de));
+    });
+
+    // 1. Cảnh báo ETA
+    let diffDays = null;
+    if (!s.expectedDate) {
+      const id = `missing-eta:${s.id}`;
+      list.push({
+        id,
+        shipmentId: s.id,
+        shipmentCode: code,
+        category: 'eta',
+        severity: 'warning',
+        severityLabel: 'Thiếu ETA',
+        title: `${code}: Chưa có ngày dự kiến cập cảng (ETA)`,
+        desc: `Lô hàng ${typeLabel} (${partner}) chưa cập nhật ETA. Cần bổ sung để hệ thống nhắc lịch tàu.`,
+        meta: `${typeLabel} · ${partner}`,
+        isRead: readSet.has(id),
+        sortDate: s.createdAt || ''
+      });
+    } else {
+      const eta = new Date(s.expectedDate);
+      if (!Number.isNaN(eta.getTime())) {
+        const etaMid = new Date(eta.getFullYear(), eta.getMonth(), eta.getDate());
+        diffDays = Math.round((etaMid.getTime() - todayMid.getTime()) / 86400000);
+        const dateStr = eta.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const etaIso = eta.toISOString().slice(0, 10);
+
+        if (diffDays < 0) {
+          const id = `overdue-eta:${s.id}:${etaIso}`;
+          list.push({
+            id,
+            shipmentId: s.id,
+            shipmentCode: code,
+            category: 'eta',
+            severity: 'danger',
+            severityLabel: `Quá ETA ${Math.abs(diffDays)} ngày`,
+            title: `${code}: Đã quá ngày dự kiến cập cảng (${dateStr}) ${Math.abs(diffDays)} ngày`,
+            desc: `Lô ${typeLabel} (${partner}) đã quá ETA — kiểm tra tình trạng cập cảng, D/O và thông quan.`,
+            meta: `ETA ${dateStr}`,
+            isRead: readSet.has(id),
+            sortDate: s.expectedDate
+          });
+        } else if (diffDays === 0) {
+          const id = `today-eta:${s.id}:${etaIso}`;
+          list.push({
+            id,
+            shipmentId: s.id,
+            shipmentCode: code,
+            category: 'eta',
+            severity: 'danger',
+            severityLabel: 'Cập cảng hôm nay',
+            title: `${code}: Tàu dự kiến cập cảng HÔM NAY (${dateStr})`,
+            desc: `Rà soát ngay chứng từ B/L (Telex/Original), tờ khai hải quan và lịch giao nhận cho lô ${partner}.`,
+            meta: `ETA ${dateStr}`,
+            isRead: readSet.has(id),
+            sortDate: s.expectedDate
+          });
+        } else if (diffDays <= 3) {
+          const id = `soon-eta:${s.id}:${etaIso}`;
+          const whenText = diffDays === 1 ? 'NGÀY MAI' : `sau ${diffDays} ngày`;
+          list.push({
+            id,
+            shipmentId: s.id,
+            shipmentCode: code,
+            category: 'eta',
+            severity: 'warning',
+            severityLabel: diffDays === 1 ? 'Cập cảng ngày mai' : `Còn ${diffDays} ngày`,
+            title: `${code}: Sắp cập cảng ${whenText} (${dateStr})`,
+            desc: `Lô ${typeLabel} (${partner}) sắp cập cảng — chuẩn bị hoàn thiện bộ chứng từ và kế hoạch thông quan.`,
+            meta: `ETA ${dateStr}`,
+            isRead: readSet.has(id),
+            sortDate: s.expectedDate
+          });
+        }
+      }
+    }
+
+    // 2. Cảnh báo thiếu dòng hàng
+    const itemCount = s.itemCount ?? (Array.isArray(s.items) ? s.items.length : 0);
+    if (itemCount === 0) {
+      const id = `missing-items:${s.id}`;
+      list.push({
+        id,
+        shipmentId: s.id,
+        shipmentCode: code,
+        category: 'docs',
+        severity: 'info',
+        severityLabel: 'Thiếu hàng hóa',
+        title: `${code}: Chưa có dòng hàng hóa`,
+        desc: `Lô hàng ${typeLabel} (${partner}) chưa có mặt hàng nào được kê khai.`,
+        meta: `${typeLabel} · ${partner}`,
+        isRead: readSet.has(id),
+        sortDate: s.createdAt || ''
+      });
+    }
+
+    // 3. Cảnh báo thiếu chứng từ / file đính kèm (bắt buộc trước khi chốt sổ)
+    const contracts = shpInvoices.filter(i => i.type === 'SalesContract');
+    const comInvoices = shpInvoices.filter(i => i.type === 'CommercialInvoice' || i.type === 'ProformaInvoice');
+    const packingLists = shpInvoices.filter(i => i.type === 'PackingList');
+    const blInvoices = shpInvoices.filter(i => i.type === 'BillOfLading');
+    const bookingsWithNum = (s.bookings || []).filter(b => b.bookingNumber);
+
+    const missingParts = [];
+    if (!contracts.length) missingParts.push('Hợp đồng');
+    else if (!hasMatchedShipmentDoc(shpDocs, contracts.map(c => c.id), contracts.map(c => c.invoiceNumber), ['Contract'], s.id)) {
+      missingParts.push('File Hợp đồng');
+    }
+
+    if (!comInvoices.length) missingParts.push('Invoice');
+    else if (!hasMatchedShipmentDoc(shpDocs, comInvoices.map(i => i.id), comInvoices.map(i => i.invoiceNumber), ['CommercialInvoice'], s.id)) {
+      missingParts.push('File Invoice');
+    }
+
+    if (!packingLists.length) missingParts.push('Packing List');
+    else if (!hasMatchedShipmentDoc(shpDocs, packingLists.map(p => p.id), packingLists.map(p => p.invoiceNumber), ['PackingList'], s.id)) {
+      missingParts.push('File Packing List');
+    }
+
+    if (!blInvoices.length && !s.blNumber) missingParts.push('Vận đơn B/L');
+    else if (!hasMatchedShipmentDoc(
+      shpDocs,
+      [...blInvoices.map(b => b.id), ...bookingsWithNum.map(b => b.id)],
+      [...blInvoices.map(b => b.invoiceNumber), ...bookingsWithNum.map(b => b.bookingNumber), s.blNumber],
+      ['BillOfLading', 'BookingConfirmation'],
+      s.id
+    )) {
+      missingParts.push('File B/L');
+    }
+
+    if (!shpCustoms.length) missingParts.push('Tờ khai HQ');
+    else if (!hasMatchedShipmentDoc(shpDocs, shpCustoms.map(c => c.id), shpCustoms.map(c => c.declarationNumber), ['CustomsDeclaration'], s.id)) {
+      missingParts.push('File TKHQ');
+    }
+
+    if (missingParts.length > 0) {
+      const sig = missingParts.join(',');
+      const id = `missing-docs:${s.id}:${sig}`;
+      const isUrgent = diffDays !== null && diffDays <= 3;
+      list.push({
+        id,
+        shipmentId: s.id,
+        shipmentCode: code,
+        category: 'docs',
+        severity: isUrgent ? 'danger' : 'warning',
+        severityLabel: `Thiếu ${missingParts.length} chứng từ/file`,
+        title: `${code}: Hồ sơ chứng từ chưa đủ để chốt sổ`,
+        desc: `Còn thiếu: ${missingParts.join(', ')}. Cần bổ sung đầy đủ bản ghi và file upload trước khi Hoàn thành.`,
+        meta: `${typeLabel} · ${partner}`,
+        isRead: readSet.has(id),
+        sortDate: s.expectedDate || s.createdAt || ''
+      });
+    }
+  });
+
+  // 4. Cảnh báo phân luồng Hải quan Vàng / Đỏ trên các lô đang xử lý
+  allCustoms.forEach(cd => {
+    const shp = shipmentMap.get(String(cd.shipmentId || '').toLowerCase());
+    if (!shp) return;
+    const st = String(shp.status || '').trim();
+    if (st === 'Completed' || st === 'Cancelled' || st === '8' || st === '9') return;
+
+    const cdStatus = cd.status;
+    const isYellow = cdStatus === 2 || String(cdStatus).toLowerCase() === 'yellow';
+    const isRed = cdStatus === 3 || String(cdStatus).toLowerCase() === 'red';
+    if (!isYellow && !isRed) return;
+
+    const id = `customs-channel:${cd.id}:${cdStatus}`;
+    list.push({
+      id,
+      shipmentId: shp.id,
+      shipmentCode: shp.shipmentCode || '---',
+      category: 'customs',
+      severity: isRed ? 'danger' : 'warning',
+      severityLabel: isRed ? 'Luồng Đỏ' : 'Luồng Vàng',
+      title: `${shp.shipmentCode || '---'}: Tờ khai ${cd.declarationNumber || '---'} phân ${isRed ? 'Luồng Đỏ (Kiểm hóa)' : 'Luồng Vàng (Kiểm tra hồ sơ)'}`,
+      desc: isRed
+        ? 'Hải quan yêu cầu kiểm tra thực tế hàng hóa — ưu tiên hoàn thiện chứng từ và phối hợp kiểm hóa.'
+        : 'Hải quan yêu cầu kiểm tra chi tiết hồ sơ giấy — kiểm tra lại Hợp đồng, Invoice, Packing List, C/O.',
+      meta: cd.declarationDate ? new Date(cd.declarationDate).toLocaleDateString('vi-VN') : 'Hải quan',
+      isRead: readSet.has(id),
+      sortDate: cd.declarationDate || ''
+    });
+  });
+
+  const severityRank = { danger: 0, warning: 1, info: 2 };
+  list.sort((a, b) => {
+    if (a.isRead !== b.isRead) return a.isRead ? 1 : -1;
+    const ra = severityRank[a.severity] ?? 9;
+    const rb = severityRank[b.severity] ?? 9;
+    if (ra !== rb) return ra - rb;
+    return String(a.shipmentCode || '').localeCompare(String(b.shipmentCode || ''));
+  });
+
+  return list;
+}
+
+let _lastNotifBadgeFetch = 0;
+export async function refreshNotificationBadge(force = false) {
+  const badge = document.getElementById('header-notif-badge') || document.querySelector('#btn-notif .notif-badge');
+  const btn = document.getElementById('btn-notif');
+  if (!badge) return;
+
+  if (!localStorage.getItem('xnk_token')) {
+    badge.style.display = 'none';
+    badge.textContent = '0';
+    return;
+  }
+
+  const now = Date.now();
+  if (!force && now - _lastNotifBadgeFetch < 8000) return;
+  _lastNotifBadgeFetch = now;
+
+  try {
+    const items = await computeSystemNotifications();
+    const unread = items.filter(n => !n.isRead).length;
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.style.display = unread > 0 ? 'flex' : 'none';
+    if (btn) {
+      btn.title = unread > 0
+        ? `Thông báo hệ thống (${unread} chưa đọc / ${items.length} cảnh báo)`
+        : 'Thông báo hệ thống (Không có cảnh báo mới)';
+    }
+  } catch {
+    // Ignore transient errors
+  }
+}
+window.refreshNotificationBadge = refreshNotificationBadge;
+
+async function renderNotificationsPage(container) {
   container.innerHTML = `
-    <div style="padding: 20px; max-width: 960px; margin: 0 auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-        <div>
-          <h2 style="font-size:18px; font-weight:700; color:var(--amis-text);">🔔 Trung Tâm Thông Báo Tự Động</h2>
-          <p style="font-size:13px; color:var(--amis-text-muted); margin-top:2px;">Cập nhật theo thời gian thực về tiến độ lô hàng, thông quan và cảnh báo hạn thanh toán.</p>
-        </div>
-        <button type="button" class="btn btn-default" id="btn-mark-all-read" style="gap:6px;">
-          ✓ Đánh Dấu Tất Cả Đã Đọc
-        </button>
-      </div>
-
-      <div class="profile-card">
-        <div style="padding: 8px 12px; border-bottom: 1px solid var(--border-color); display:flex; gap:8px;">
-          <button class="btn btn-primary btn-sm">Tất cả (5)</button>
-          <button class="btn btn-default btn-sm">Chưa đọc (2)</button>
-        </div>
-        <div style="padding: 6px;">
-          ${notifs.map(n => `
-            <div style="display:flex; align-items:center; gap:14px; padding:12px 14px; border-radius:var(--radius-md); margin:4px 0; background:${n.read ? 'transparent' : 'var(--amis-blue-light)'}; cursor:pointer; transition:all 0.15s ease;"
-              onclick="window.appNavigateTo('shipments')">
-              <div style="font-size:20px;">${n.type === 'shipment' ? '🚢' : n.type === 'customs' ? '📋' : n.type === 'invoice' ? '🧾' : '⚙️'}</div>
-              <div style="flex:1;">
-                <div style="font-size:13.5px; font-weight:${n.read ? '500' : '700'}; color:var(--amis-text);">${n.title}</div>
-                <div style="font-size:11.5px; color:var(--amis-text-muted); margin-top:2px;">${n.time}</div>
-              </div>
-              ${!n.read ? '<span style="width:8px; height:8px; border-radius:50%; background:var(--amis-blue); flex-shrink:0;"></span>' : ''}
-            </div>
-          `).join('')}
-        </div>
+    <div style="padding: 20px; max-width: 1040px; margin: 0 auto;">
+      <div style="padding: 36px; text-align:center; color: var(--amis-text-muted); background: var(--bg-card, #fff); border:1px solid var(--border-color); border-radius:10px;">
+        Đang tổng hợp cảnh báo ETA, chứng từ và thông quan từ dữ liệu thực tế...
       </div>
     </div>
   `;
 
-  document.getElementById('btn-mark-all-read')?.addEventListener('click', () => {
-    toast('Đã đánh dấu tất cả thông báo là đã đọc', 'success');
-    renderNotificationsPage(container);
-  });
+  let allNotifs = [];
+  try {
+    allNotifs = await computeSystemNotifications();
+  } catch (err) {
+    allNotifs = [];
+  }
+
+  let activeFilter = 'all';
+  let searchQuery = '';
+
+  const renderView = () => {
+    const readSet = getReadNotifIds();
+    allNotifs = allNotifs.map(n => ({ ...n, isRead: readSet.has(n.id) }));
+
+    const counts = {
+      all: allNotifs.length,
+      unread: allNotifs.filter(n => !n.isRead).length,
+      eta: allNotifs.filter(n => n.category === 'eta').length,
+      docs: allNotifs.filter(n => n.category === 'docs').length,
+      customs: allNotifs.filter(n => n.category === 'customs').length
+    };
+
+    // Đồng bộ badge header ngay lập tức
+    const badge = document.getElementById('header-notif-badge') || document.querySelector('#btn-notif .notif-badge');
+    if (badge) {
+      badge.textContent = counts.unread > 99 ? '99+' : String(counts.unread);
+      badge.style.display = counts.unread > 0 ? 'flex' : 'none';
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = allNotifs.filter(n => {
+      if (activeFilter === 'unread' && n.isRead) return false;
+      if (['eta', 'docs', 'customs'].includes(activeFilter) && n.category !== activeFilter) return false;
+      if (q) {
+        const hay = `${n.shipmentCode} ${n.title} ${n.desc} ${n.severityLabel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const catIcon = (cat) => {
+      if (cat === 'eta') {
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+      }
+      if (cat === 'customs') {
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+      }
+      return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+    };
+
+    const sevStyles = (sev) => {
+      if (sev === 'danger') return { bg: '#fef2f2', fg: '#b91c1c', bd: '#fecaca' };
+      if (sev === 'warning') return { bg: '#fffbeb', fg: '#b45309', bd: '#fcd34d' };
+      return { bg: '#eff6ff', fg: '#1d4ed8', bd: '#bfdbfe' };
+    };
+
+    container.innerHTML = `
+      <div style="padding: 20px; max-width: 1040px; margin: 0 auto;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+          <div>
+            <h2 style="font-size:18px; font-weight:700; color:var(--amis-text); margin:0;">Trung Tâm Thông Báo &amp; Cảnh Báo Lô Hàng</h2>
+            <p style="font-size:13px; color:var(--amis-text-muted); margin:4px 0 0 0;">
+              Theo dõi thời gian thực các lô hàng thiếu ETA, sắp cập cảng, thiếu chứng từ/file upload trước khi chốt sổ và phân luồng hải quan.
+            </p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-default" id="btn-refresh-notifs">Làm mới</button>
+            <button type="button" class="btn btn-default" id="btn-mark-all-read" ${counts.unread === 0 ? 'disabled' : ''}>
+              Đánh dấu tất cả đã đọc (${counts.unread})
+            </button>
+          </div>
+        </div>
+
+        <div class="profile-card" style="overflow:hidden;">
+          <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="notif-filter-tabs">
+              <button type="button" class="btn ${activeFilter === 'all' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="all">Tất cả (${counts.all})</button>
+              <button type="button" class="btn ${activeFilter === 'unread' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="unread">Chưa đọc (${counts.unread})</button>
+              <button type="button" class="btn ${activeFilter === 'eta' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="eta">Lịch tàu &amp; ETA (${counts.eta})</button>
+              <button type="button" class="btn ${activeFilter === 'docs' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="docs">Chứng từ &amp; Khóa sổ (${counts.docs})</button>
+              <button type="button" class="btn ${activeFilter === 'customs' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="customs">Hải quan (${counts.customs})</button>
+            </div>
+            <input type="text" id="notifSearchInput" value="${escapeNotifHtml(searchQuery)}" placeholder="Tìm mã lô, chứng từ..." style="padding:5px 10px; font-size:12.5px; border:1px solid var(--border-color); border-radius:6px; min-width:210px; background:var(--bg-input, #fff); color:var(--amis-text);">
+          </div>
+
+          <div style="padding: 8px 10px;">
+            ${filtered.length === 0 ? `
+              <div style="padding: 40px 20px; text-align:center; color:var(--amis-text-muted); font-size:13.5px;">
+                ${allNotifs.length === 0
+                  ? 'Không có cảnh báo nào — tất cả các lô hàng đang hoạt động đều đã có ETA và hồ sơ đầy đủ.'
+                  : 'Không tìm thấy thông báo nào phù hợp với bộ lọc hiện tại.'}
+              </div>
+            ` : filtered.map(n => {
+              const st = sevStyles(n.severity);
+              return `
+                <div class="notif-center-row" data-notif-id="${escapeNotifHtml(n.id)}" data-shipment-id="${escapeNotifHtml(n.shipmentId)}"
+                  style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:12px 14px; border-radius:8px; margin:6px 0; border:1px solid ${n.isRead ? 'var(--border-color)' : st.bd}; background:${n.isRead ? 'transparent' : 'var(--amis-blue-light, rgba(37,99,235,0.05))'}; cursor:pointer; transition:all 0.15s ease;">
+                  <div style="display:flex; align-items:flex-start; gap:12px; flex:1; min-width:0;">
+                    <div style="width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:${st.bg}; color:${st.fg}; border:1px solid ${st.bd};">
+                      ${catIcon(n.category)}
+                    </div>
+                    <div style="flex:1; min-width:0;">
+                      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="display:inline-flex; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:${st.bg}; color:${st.fg}; border:1px solid ${st.bd};">${escapeNotifHtml(n.severityLabel)}</span>
+                        <span style="font-size:13.5px; font-weight:${n.isRead ? '500' : '700'}; color:var(--amis-text);">${escapeNotifHtml(n.title)}</span>
+                      </div>
+                      <div style="font-size:12.5px; color:var(--amis-text-muted); margin-top:4px; line-height:1.45;">${escapeNotifHtml(n.desc)}</div>
+                      <div style="font-size:11.5px; color:var(--amis-text-muted); margin-top:4px;">${escapeNotifHtml(n.meta)}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    ${!n.isRead ? `<button type="button" class="btn btn-default btn-sm btn-mark-one-read" data-mark-id="${escapeNotifHtml(n.id)}" style="font-size:11.5px;">Đã đọc</button>` : `<span style="font-size:11.5px; color:var(--amis-text-muted);">Đã xem</span>`}
+                    <span style="font-size:12px; font-weight:600; color:var(--amis-blue, #2563eb); white-space:nowrap;">Mở lô →</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    container.querySelectorAll('#notif-filter-tabs button[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.getAttribute('data-filter') || 'all';
+        renderView();
+      });
+    });
+
+    const sInp = container.querySelector('#notifSearchInput');
+    sInp?.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      renderView();
+      const refreshedInp = container.querySelector('#notifSearchInput');
+      if (refreshedInp) {
+        refreshedInp.focus();
+        refreshedInp.setSelectionRange(pos, pos);
+      }
+    });
+
+    container.querySelector('#btn-refresh-notifs')?.addEventListener('click', () => {
+      renderNotificationsPage(container);
+    });
+
+    container.querySelector('#btn-mark-all-read')?.addEventListener('click', () => {
+      const nextRead = getReadNotifIds();
+      allNotifs.forEach(n => nextRead.add(n.id));
+      saveReadNotifIds(nextRead);
+      toast('Đã đánh dấu tất cả thông báo là đã đọc', 'success');
+      renderView();
+    });
+
+    container.querySelectorAll('.btn-mark-one-read').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-mark-id');
+        if (!id) return;
+        const nextRead = getReadNotifIds();
+        nextRead.add(id);
+        saveReadNotifIds(nextRead);
+        renderView();
+      });
+    });
+
+    container.querySelectorAll('.notif-center-row').forEach(row => {
+      row.addEventListener('click', () => {
+        const id = row.getAttribute('data-notif-id');
+        const shpId = row.getAttribute('data-shipment-id');
+        if (id) {
+          const nextRead = getReadNotifIds();
+          nextRead.add(id);
+          saveReadNotifIds(nextRead);
+        }
+        refreshNotificationBadge(true);
+        if (shpId) {
+          window.appNavigateTo('shipment-detail', shpId);
+        } else {
+          window.appNavigateTo('shipments');
+        }
+      });
+    });
+  };
+
+  renderView();
 }

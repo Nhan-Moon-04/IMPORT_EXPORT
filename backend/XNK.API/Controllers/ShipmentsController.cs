@@ -112,15 +112,113 @@ public class ShipmentsController : ControllerBase
         var entity = await _uow.Shipments.GetByIdAsync(id);
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
 
-        if (Enum.TryParse<ShipmentStatus>(dto.Status, true, out var newStatus))
+        if (!Enum.TryParse<ShipmentStatus>(dto.Status, true, out var newStatus))
+            return BadRequest(ApiResponse<object>.Error("Trạng thái không hợp lệ"));
+
+        if (newStatus == ShipmentStatus.Completed)
         {
-            entity.Status = newStatus;
-            entity.UpdatedBy = User.Identity?.Name;
-            await _uow.Shipments.UpdateAsync(entity);
-            await _uow.SaveChangesAsync();
-            return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(entity), "Cập nhật trạng thái thành công"));
+            var detail = await _uow.Shipments.GetWithDetailsAsync(id);
+            if (detail == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
+
+            var missing = ValidateShipmentCompletion(detail, await GetShipmentLinkedDocumentsAsync(id, detail));
+            if (missing.Count > 0)
+            {
+                return BadRequest(ApiResponse<object>.Error(
+                    "Chưa thể chốt sổ (Hoàn thành) vì lô hàng còn thiếu: " + string.Join("; ", missing)));
+            }
         }
-        return BadRequest(ApiResponse<object>.Error("Trạng thái không hợp lệ"));
+
+        entity.Status = newStatus;
+        entity.UpdatedBy = User.Identity?.Name;
+        await _uow.Shipments.UpdateAsync(entity);
+        await _uow.SaveChangesAsync();
+        return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(entity), "Cập nhật trạng thái thành công"));
+    }
+
+    private async Task<List<Document>> GetShipmentLinkedDocumentsAsync(Guid shipmentId, Shipment detail)
+    {
+        var invoiceIds = detail.Invoices.Where(i => !i.IsDeleted).Select(i => i.Id);
+        var packingIds = detail.PackingLists.Where(p => !p.IsDeleted).Select(p => p.Id);
+        var customsIds = detail.CustomsDeclarations.Where(c => !c.IsDeleted).Select(c => c.Id);
+        var bookingIds = detail.Bookings.Where(b => !b.IsDeleted).Select(b => b.Id);
+        var linkedEntityIds = invoiceIds.Concat(packingIds).Concat(customsIds).Concat(bookingIds).ToHashSet();
+
+        return await _context.Documents
+            .Where(d => !d.IsDeleted && (d.ShipmentId == shipmentId || (d.EntityId.HasValue && linkedEntityIds.Contains(d.EntityId.Value))))
+            .ToListAsync();
+    }
+
+    private static List<string> ValidateShipmentCompletion(Shipment detail, List<Document> docs)
+    {
+        var missing = new List<string>();
+        if (!detail.Items.Any(i => !i.IsDeleted))
+            missing.Add("Hàng hóa (chưa có dòng hàng)");
+        if (!detail.ExpectedDate.HasValue)
+            missing.Add("Ngày dự kiến cập cảng (ETA)");
+
+        var invoices = detail.Invoices.Where(i => !i.IsDeleted).ToList();
+        var contracts = invoices.Where(i => i.Type == InvoiceType.SalesContract).ToList();
+        var commercialInvoices = invoices.Where(i =>
+            i.Type == InvoiceType.CommercialInvoice || i.Type == InvoiceType.ProformaInvoice).ToList();
+        var packingListInvoices = invoices.Where(i => i.Type == InvoiceType.PackingList).ToList();
+        var packingListEntities = detail.PackingLists.Where(p => !p.IsDeleted).ToList();
+        var blInvoices = invoices.Where(i => i.Type == InvoiceType.BillOfLading).ToList();
+        var bookings = detail.Bookings.Where(b => !b.IsDeleted && !string.IsNullOrWhiteSpace(b.BookingNumber)).ToList();
+        var customs = detail.CustomsDeclarations.Where(c => !c.IsDeleted).ToList();
+
+        bool HasMatchingDoc(IEnumerable<Guid> entityIds, IEnumerable<string?> docNumbers, params DocumentCategory[] categories)
+        {
+            var idSet = entityIds.ToHashSet();
+            var numList = docNumbers
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!.Trim().ToLowerInvariant())
+                .ToList();
+            var catSet = categories.ToHashSet();
+
+            return docs.Any(d =>
+                (d.EntityId.HasValue && idSet.Contains(d.EntityId.Value))
+                || (d.ShipmentId == detail.Id && catSet.Contains(d.Category))
+                || (numList.Count > 0 && numList.Any(num =>
+                    (d.FileName ?? string.Empty).ToLowerInvariant().Contains(num)
+                    || (d.OriginalFileName ?? string.Empty).ToLowerInvariant().Contains(num)
+                    || (d.Description ?? string.Empty).ToLowerInvariant().Contains(num))));
+        }
+
+        if (!contracts.Any())
+            missing.Add("Chưa lập Hợp đồng ngoại thương (Sales Contract)");
+        else if (!HasMatchingDoc(contracts.Select(c => c.Id), contracts.Select(c => c.InvoiceNumber), DocumentCategory.Contract))
+            missing.Add("Hợp đồng ngoại thương thiếu file đính kèm");
+
+        if (!commercialInvoices.Any())
+            missing.Add("Chưa lập Invoice (Commercial/Proforma)");
+        else if (!HasMatchingDoc(commercialInvoices.Select(c => c.Id), commercialInvoices.Select(c => c.InvoiceNumber), DocumentCategory.CommercialInvoice))
+            missing.Add("Invoice thiếu file đính kèm");
+
+        if (!packingListInvoices.Any() && !packingListEntities.Any())
+            missing.Add("Chưa lập Packing List");
+        else if (!HasMatchingDoc(
+            packingListInvoices.Select(p => p.Id).Concat(packingListEntities.Select(p => p.Id)),
+            packingListInvoices.Select(p => p.InvoiceNumber).Concat(packingListEntities.Select(p => p.PackingListNumber)),
+            DocumentCategory.PackingList))
+            missing.Add("Packing List thiếu file đính kèm");
+
+        if (!blInvoices.Any())
+            missing.Add("Chưa lập Vận đơn (B/L)");
+        else if (!HasMatchingDoc(
+            blInvoices.Select(b => b.Id).Concat(bookings.Select(b => b.Id)),
+            blInvoices.Select(b => b.InvoiceNumber).Concat(bookings.Select(b => b.BookingNumber)),
+            DocumentCategory.BillOfLading, DocumentCategory.BookingConfirmation))
+            missing.Add("Vận đơn (B/L) thiếu file đính kèm");
+
+        if (!customs.Any())
+            missing.Add("Chưa lập Tờ khai Hải quan (TKHQ)");
+        else if (!HasMatchingDoc(
+            customs.Select(c => c.Id),
+            customs.Select(c => c.DeclarationNumber),
+            DocumentCategory.CustomsDeclaration))
+            missing.Add("Tờ khai Hải quan thiếu file đính kèm");
+
+        return missing;
     }
 
     [HttpDelete("{id}")]

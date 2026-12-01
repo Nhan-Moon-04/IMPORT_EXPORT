@@ -519,7 +519,7 @@ thead th.shipment-freeze-actions {
   font-size: 12px;
 }
 
-/* ── ETA / DATE CELLS ── */
+/* ── ETA / DATE CELLS & WARNINGS ── */
 .eta-plain {
   white-space: nowrap;
   color: #0f172a;
@@ -527,6 +527,166 @@ thead th.shipment-freeze-actions {
   font-size: 12.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+.eta-cell-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.eta-date-sub {
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 11.5px;
+  color: #334155;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.eta-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.eta-alert-pill.eta-missing {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.eta-alert-pill.eta-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+.eta-alert-pill.eta-danger {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.shipment-eta-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 14px;
+  margin-bottom: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #78350f;
+}
+
+.eta-banner-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.eta-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d97706;
+  flex-shrink: 0;
+}
+
+.eta-banner-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.eta-banner-chip {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  cursor: pointer;
+  background: #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.eta-banner-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.08);
+}
+
+.eta-banner-chip.is-danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.eta-banner-chip.is-warn {
+  color: #92400e;
+  border-color: #fcd34d;
+  background: #ffffff;
+}
+
+.eta-banner-chip.is-missing {
+  color: #475569;
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.eta-banner-link {
+  border: none;
+  background: transparent;
+  color: #b45309;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.eta-banner-link:hover {
+  text-decoration: underline;
+}
+
+[data-theme="dark"] .shipment-eta-banner {
+  background: rgba(180, 83, 9, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .eta-date-sub {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .eta-banner-chip.is-warn {
+  background: #1e293b;
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.4);
+}
+
+[data-theme="dark"] .eta-banner-chip.is-danger {
+  background: rgba(185, 28, 28, 0.22);
+  color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.4);
+}
+
+[data-theme="dark"] .eta-banner-chip.is-missing {
+  background: #1e293b;
+  color: #cbd5e1;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .eta-banner-link {
+  color: #fbbf24;
 }
 
 /* ── MONEY VALUE ── */
@@ -617,6 +777,7 @@ thead th.shipment-freeze-actions {
 
 .action-btn.action-view:hover     { background: #eff6ff; color: #2563eb; border-color: #bfdbfe; }
 .action-btn.action-edit:hover     { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+.action-btn.action-clone:hover    { background: #eef2ff; color: #4f46e5; border-color: #c7d2fe; }
 .action-btn.action-download:hover { background: #f5f3ff; color: #7c3aed; border-color: #ddd6fe; }
 .action-btn.action-status:hover   { background: #fff7ed; color: #ea580c; border-color: #fed7aa; }
 .action-btn.action-delete:hover   { background: #fef2f2; color: #dc2626; border-color: #fecaca; }

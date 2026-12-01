@@ -20,7 +20,7 @@ import { renderCustoms } from './features/customs/customs.js';
 import { renderShipping } from './features/shipping/shipping.js';
 import { renderFinance } from './features/finance/finance.js';
 import { renderReports } from './features/reports/reports.js';
-import { renderSystem, renderProfile, renderChangePassword } from './features/system/system.js';
+import { renderSystem, renderProfile, renderChangePassword, refreshNotificationBadge } from './features/system/system.js';
 import { renderSearchCenter } from './features/search/search.js';
 
 let currentTab = 'dashboard';
@@ -90,6 +90,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   } else {
     showAppLayout();
     updateUserUI();
+    refreshNotificationBadge(true);
     navigateTo(initial.tab, false, initial.param);
   }
 });
@@ -251,6 +252,7 @@ function initGlobalEvents() {
         // Login success
         showAppLayout();
         updateUserUI();
+        refreshNotificationBadge(true);
         
         const currentRoute = parseCurrentUrl();
         navigateTo(currentRoute.tab, true, currentRoute.param);
@@ -389,6 +391,7 @@ function initGlobalEvents() {
 export function navigateTo(tab, updateHistory = true, param = null) {
   currentTab = tab;
   currentParam = param;
+  refreshNotificationBadge(false);
 
   // Build target path
   let targetPath = `/${tab}`;

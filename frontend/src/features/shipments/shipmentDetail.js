@@ -158,6 +158,64 @@ const STATUS_LABEL = {
   Cancelled: 'Đã hủy',
 };
 
+function getEtaAlertMeta(expectedDate, status) {
+  if (status === 'Completed' || status === 'Cancelled') return null;
+  if (!expectedDate) {
+    return {
+      level: 'warning',
+      kind: 'missing-eta',
+      badge: 'Chưa có ETA',
+      title: 'Lô hàng chưa cập nhật ngày dự kiến cập cảng (ETA)',
+      message: 'Cập nhật ETA trong thông tin lô hàng hoặc gõ "ETA dd/mm" tại Ghi chú tiến độ để hệ thống theo dõi lịch tàu.'
+    };
+  }
+  const eta = new Date(expectedDate);
+  if (Number.isNaN(eta.getTime())) return null;
+  const now = new Date();
+  const etaMid = new Date(eta.getFullYear(), eta.getMonth(), eta.getDate());
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((etaMid.getTime() - todayMid.getTime()) / 86400000);
+  const dateStr = eta.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+  if (diffDays < 0) {
+    return {
+      level: 'danger',
+      kind: 'overdue-eta',
+      badge: `Quá ETA ${Math.abs(diffDays)} ngày`,
+      title: `Đã quá ETA (${dateStr}) ${Math.abs(diffDays)} ngày`,
+      message: 'Kiểm tra tình trạng tàu cập cảng, lệnh giao hàng hoặc cập nhật lại ETA mới.'
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      level: 'danger',
+      kind: 'arriving-today',
+      badge: 'Cập cảng hôm nay',
+      title: `Tàu dự kiến cập cảng HÔM NAY (${dateStr})`,
+      message: 'Kiểm tra ngay chứng từ gốc/Telex Release, tờ khai hải quan và kế hoạch giao nhận.'
+    };
+  }
+  if (diffDays === 1) {
+    return {
+      level: 'warning',
+      kind: 'arriving-tomorrow',
+      badge: 'Cập cảng ngày mai',
+      title: `Lô hàng sắp cập cảng NGÀY MAI (${dateStr})`,
+      message: 'Còn 1 ngày nữa tàu cập cảng — rà soát đầy đủ chứng từ thông quan và D/O.'
+    };
+  }
+  if (diffDays <= 3) {
+    return {
+      level: 'warning',
+      kind: 'arriving-soon',
+      badge: `Sắp cập cảng (${diffDays} ngày)`,
+      title: `Lô hàng sắp cập cảng sau ${diffDays} ngày (${dateStr})`,
+      message: 'Chuẩn bị bộ chứng từ thông quan và lịch nhận/giao hàng tại cảng.'
+    };
+  }
+  return null;
+}
+
 function formatSdMoney(val, curr = 'USD') {
   const num = Number(val || 0);
   const c = String(curr || 'USD').toUpperCase().trim();
@@ -724,6 +782,81 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 
     const isDetailsCollapsed = localStorage.getItem('xnk_sd_amis_collapsed') === 'true';
     const readyDocsCount = [salesContracts.length > 0, trueInvoices.length > 0, packingLists.length > 0, blList.length > 0, hasCustoms, hasCO].filter(Boolean).length;
+    const etaAlert = getEtaAlertMeta(shipment.expectedDate, shipment.status);
+
+    const hasMatchedFile = (entityIds = [], docNumbers = [], categories = []) => {
+      const idSet = new Set((entityIds || []).filter(Boolean).map(x => String(x).toLowerCase()));
+      const numList = (docNumbers || []).filter(Boolean).map(n => String(n).trim().toLowerCase());
+      const catSet = new Set(categories || []);
+      return combinedDocs.some(d => {
+        const dEnt = String(d.entityId || '').toLowerCase();
+        if (dEnt && idSet.has(dEnt)) return true;
+        if (d.category && catSet.has(d.category)) return true;
+        const fn = String(d.fileName || '').toLowerCase();
+        const ofn = String(d.originalFileName || '').toLowerCase();
+        const desc = String(d.description || '').toLowerCase();
+        return numList.some(num => fn.includes(num) || ofn.includes(num) || desc.includes(num));
+      });
+    };
+
+    const getShipmentCompletionChecklist = (hasPendingEta = false) => {
+      const checks = [
+        {
+          key: 'items',
+          label: 'Hàng hóa (tối thiểu 1 mặt hàng)',
+          ok: items.length > 0,
+          detail: items.length > 0 ? `${items.length} dòng hàng` : 'Chưa thêm mặt hàng nào',
+          tab: 'items'
+        },
+        {
+          key: 'eta',
+          label: 'Ngày dự kiến cập cảng (ETA)',
+          ok: Boolean(shipment.expectedDate) || hasPendingEta,
+          detail: shipment.expectedDate ? new Date(shipment.expectedDate).toLocaleDateString('vi-VN') : (hasPendingEta ? 'Đang cập nhật' : 'Chưa nhập ETA'),
+          action: 'edit'
+        },
+        {
+          key: 'contract',
+          label: 'Hợp đồng ngoại thương (Sales Contract) + tệp đính kèm',
+          ok: salesContracts.length > 0 && hasMatchedFile(salesContracts.map(c => c.id), salesContracts.map(c => c.invoiceNumber), ['Contract']),
+          detail: !salesContracts.length ? 'Chưa lập Sales Contract' : (hasMatchedFile(salesContracts.map(c => c.id), salesContracts.map(c => c.invoiceNumber), ['Contract']) ? 'Đã lập & có file' : 'Thiếu file đính kèm hợp đồng'),
+          tab: 'contracts'
+        },
+        {
+          key: 'invoice',
+          label: 'Hóa đơn thương mại (Invoice) + tệp đính kèm',
+          ok: trueInvoices.length > 0 && hasMatchedFile(trueInvoices.map(i => i.id), trueInvoices.map(i => i.invoiceNumber), ['CommercialInvoice']),
+          detail: !trueInvoices.length ? 'Chưa lập Invoice' : (hasMatchedFile(trueInvoices.map(i => i.id), trueInvoices.map(i => i.invoiceNumber), ['CommercialInvoice']) ? 'Đã lập & có file' : 'Thiếu file đính kèm Invoice'),
+          tab: 'invoices'
+        },
+        {
+          key: 'packing',
+          label: 'Packing List + tệp đính kèm',
+          ok: packingLists.length > 0 && hasMatchedFile(packingLists.map(p => p.id), packingLists.map(p => p.invoiceNumber || p.packingListNumber), ['PackingList']),
+          detail: !packingLists.length ? 'Chưa lập Packing List' : (hasMatchedFile(packingLists.map(p => p.id), packingLists.map(p => p.invoiceNumber || p.packingListNumber), ['PackingList']) ? 'Đã lập & có file' : 'Thiếu file đính kèm Packing List'),
+          tab: 'packing'
+        },
+        {
+          key: 'bl',
+          label: 'Vận đơn (B/L) + tệp đính kèm',
+          ok: blList.length > 0 && (blList.some(b => !!b.docId) || hasMatchedFile(blList.map(b => b.id), blList.map(b => b.blNumber), ['BillOfLading', 'BookingConfirmation'])),
+          detail: !blList.length ? 'Chưa lập Vận đơn B/L' : ((blList.some(b => !!b.docId) || hasMatchedFile(blList.map(b => b.id), blList.map(b => b.blNumber), ['BillOfLading', 'BookingConfirmation'])) ? 'Đã lập & có file' : 'Thiếu file đính kèm B/L'),
+          tab: 'logistics'
+        },
+        {
+          key: 'customs',
+          label: 'Tờ khai Hải quan (TKHQ) + tệp đính kèm',
+          ok: customs.length > 0 && hasMatchedFile(customs.map(c => c.id), customs.map(c => c.declarationNumber), ['CustomsDeclaration']),
+          detail: !customs.length ? 'Chưa lập Tờ khai Hải quan' : (hasMatchedFile(customs.map(c => c.id), customs.map(c => c.declarationNumber), ['CustomsDeclaration']) ? 'Đã lập & có file' : 'Thiếu file đính kèm TKHQ'),
+          tab: 'customs'
+        }
+      ];
+      return {
+        checks,
+        missing: checks.filter(c => !c.ok),
+        isReady: checks.every(c => c.ok)
+      };
+    };
 
     const tlEntries = tlLoad(shipmentId);
 
@@ -828,6 +961,10 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               Đối chiếu hồ sơ
               <span class="sdx-badge-count">${readyDocsCount}/6</span>
             </button>
+            <button type="button" class="sdx-btn sdx-btn-ghost" id="sd-btn-clone" title="Nhân bản thông tin lô hàng này sang lô hàng mới">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Nhân bản
+            </button>
             <button type="button" class="sdx-btn sdx-btn-ghost" id="sd-btn-print" title="In hồ sơ lô hàng">
               ${ICON.print} In hồ sơ
             </button>
@@ -844,6 +981,20 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               <strong>Đã hoàn thành &amp; chốt sổ lô hàng:</strong> Mọi thao tác thêm/sửa/xóa hàng hóa, hóa đơn, hợp đồng, packing list, vận đơn, tờ khai và tệp đính kèm đều đã được khóa.
             </div>
             <span style="font-size:11.5px; color:#15803d; white-space:nowrap;">Gõ <strong>"mở khóa"</strong> ở Ghi chú tiến độ để mở lại</span>
+          </div>
+        ` : ''}
+        ${etaAlert ? `
+          <div class="sdx-eta-alert sdx-eta-alert-${etaAlert.level}" style="margin-bottom:10px; padding:9px 14px; background:${etaAlert.level === 'danger' ? '#fef2f2' : '#fffbeb'}; border:1px solid ${etaAlert.level === 'danger' ? '#fca5a5' : '#fcd34d'}; border-radius:7px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12.5px; color:${etaAlert.level === 'danger' ? '#991b1b' : '#92400e'};">
+            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+              <span style="display:inline-flex; align-items:center; justify-content:center; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; background:${etaAlert.level === 'danger' ? '#dc2626' : '#d97706'}; color:#fff;">${escapeHtml(etaAlert.badge)}</span>
+              <div>
+                <strong>${escapeHtml(etaAlert.title)}:</strong>
+                <span>${escapeHtml(etaAlert.message)}</span>
+              </div>
+            </div>
+            <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-eta-quick-fix" style="white-space:nowrap; border-color:${etaAlert.level === 'danger' ? '#fca5a5' : '#fcd34d'}; color:${etaAlert.level === 'danger' ? '#991b1b' : '#92400e'}; background:#fff;">
+              ${etaAlert.kind === 'missing-eta' ? 'Cập nhật ETA ngay' : 'Ghi chú tiến độ'}
+            </button>
           </div>
         ` : ''}
         <div class="sdx-summary-card ${isDetailsCollapsed ? 'is-collapsed' : ''}" id="sd-general-panel">
@@ -1795,6 +1946,33 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 
     container.querySelector('#sd-btn-edit')?.addEventListener('click', () => {
       openShipmentForm(shipment.id);
+    });
+
+    container.querySelector('#sd-btn-clone')?.addEventListener('click', () => {
+      sessionStorage.setItem('xnk_shipment_clone', JSON.stringify({
+        sourceCode: shpCode,
+        type: shipment.type || 'Import',
+        currency: shipment.currency || 'USD',
+        supplierId: shipment.supplierId || '',
+        customerId: shipment.customerId || '',
+        contactPerson: shipment.contactPerson || '',
+        deliveryTerm: shipment.deliveryTerm || '',
+        portOfLoading: shipment.portOfLoading || '',
+        portOfDischarge: shipment.portOfDischarge || '',
+        notes: shipment.notes || ''
+      }));
+      toast(`Đang nhân bản thông tin từ lô ${shpCode}. Nhập mã lô mới và chọn sản phẩm!`, 'info');
+      openShipmentForm();
+    });
+
+    container.querySelector('#sd-btn-eta-quick-fix')?.addEventListener('click', () => {
+      if (etaAlert?.kind === 'missing-eta') {
+        openShipmentForm(shipment.id);
+      } else {
+        const inputEl = document.getElementById(`tl-input-${shipmentId}`);
+        inputEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        inputEl?.focus();
+      }
     });
 
     // Print
@@ -2876,6 +3054,58 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         return;
       }
 
+      // Chặn chốt sổ (Hoàn thành) nếu còn thiếu hàng hóa, ETA, chứng từ hoặc file đính kèm
+      if (statusChange?.status === 'Completed') {
+        const willSetEta = scheduleParse.items.some(s => s.field === 'ETA');
+        const checklist = getShipmentCompletionChecklist(willSetEta);
+        if (!checklist.isReady) {
+          toast(`Chưa thể chốt sổ (Hoàn thành): còn thiếu ${checklist.missing.length} hạng mục chứng từ/tệp đính kèm!`, 'warning');
+          openModal({
+            title: 'Chưa đủ điều kiện chốt sổ (Hoàn thành)',
+            width: '580px',
+            bodyHtml: `
+              <div style="font-size:13px; color:#334155; line-height:1.5;">
+                <div style="padding:10px 12px; background:#fffbeb; border:1px solid #fcd34d; border-radius:6px; color:#92400e; margin-bottom:12px;">
+                  Lô hàng <strong>${escapeHtml(shpCode)}</strong> cần đầy đủ <strong>Hàng hóa, ETA và toàn bộ 5 bộ chứng từ kèm file upload</strong> trước khi khóa sổ.
+                </div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  ${checklist.checks.map(chk => `
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:6px; border:1px solid ${chk.ok ? '#bbf7d0' : '#fecaca'}; background:${chk.ok ? '#f0fdf4' : '#fef2f2'};">
+                      <div>
+                        <div style="font-weight:600; color:${chk.ok ? '#166534' : '#991b1b'};">
+                          ${chk.ok ? '✓' : '✕'} ${escapeHtml(chk.label)}
+                        </div>
+                        <div style="font-size:11.5px; color:${chk.ok ? '#15803d' : '#b91c1c'}; margin-top:2px;">
+                          ${escapeHtml(chk.detail)}
+                        </div>
+                      </div>
+                      ${chk.ok ? '' : `<button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm sd-chk-jump" data-tab="${chk.tab || ''}" data-action="${chk.action || ''}" style="background:#fff; white-space:nowrap;">Bổ sung ngay</button>`}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `,
+            footerHtml: `<button type="button" class="sdx-btn sdx-btn-primary" id="sd-chk-close">Đã hiểu</button>`,
+            onMount: (modalEl) => {
+              modalEl.querySelector('#sd-chk-close')?.addEventListener('click', closeModal);
+              modalEl.querySelectorAll('.sd-chk-jump').forEach(btn => {
+                btn.addEventListener('click', () => {
+                  const targetTab = btn.dataset.tab;
+                  const targetAction = btn.dataset.action;
+                  closeModal();
+                  if (targetAction === 'edit') {
+                    openShipmentForm(shipment.id);
+                  } else if (targetTab) {
+                    container.querySelector(`.sd-tab[data-pane="${targetTab}"]`)?.click();
+                  }
+                });
+              });
+            }
+          });
+          return;
+        }
+      }
+
       const pastSchedules = scheduleParse.items.filter(s => s.isPast);
       if (pastSchedules.length > 0) {
         const now = new Date();
@@ -2933,13 +3163,15 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           shipment.status = statusChange.status;
           needReloadDetail = true;
         } catch (err) {
-          toast('Lỗi khi đổi trạng thái: ' + err.message, 'error');
+          toast('Không thể đổi trạng thái: ' + err.message, 'error');
+          return;
         }
       }
 
       tlAdd(shipmentId, text, currentUser);
       tlInput.value = '';
       refreshTlList();
+      window.refreshNotificationBadge?.();
 
       const feedbackParts = [];
       if (scheduleParse.items.length > 0) {

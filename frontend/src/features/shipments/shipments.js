@@ -344,6 +344,9 @@ export async function renderShipments(container, filterType = 'All') {
         </div>
       </div>
 
+      <!-- ETA Warning Strip -->
+      <div id="shipmentEtaAlertBar" class="shipment-eta-banner" style="display:none;"></div>
+
       <!-- Table Card -->
       <div class="shipments-table-card">
         <div class="shipments-table-container">
@@ -384,10 +387,122 @@ async function loadShipmentsData(filterType = currentShipmentFilter) {
     updateShipmentToolbarStates();
 
     updateKpiCards(shipmentsList);
+    updateEtaAlertBar(shipmentsList);
     renderShipmentsTable(getFilteredShipments());
   } catch (err) {
     // Handled
   }
+}
+
+function getShipmentEtaWarning(s) {
+  const st = String(s?.status ?? '').trim();
+  const isDone = st === 'Completed' || st === 'Cancelled' || st === '8' || st === '9';
+  if (!s?.expectedDate) {
+    if (isDone) return { level: 'normal', badge: '---', hint: '', dateStr: '' };
+    return {
+      level: 'missing',
+      badge: 'Chưa có ETA',
+      hint: 'Lô hàng chưa cập nhật ngày dự kiến cập cảng (ETA)',
+      dateStr: ''
+    };
+  }
+  const etaDate = new Date(s.expectedDate);
+  if (Number.isNaN(etaDate.getTime())) {
+    return { level: 'missing', badge: 'Chưa có ETA', hint: 'Ngày ETA không hợp lệ', dateStr: '' };
+  }
+  const dateStr = etaDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  if (isDone) {
+    return { level: 'normal', badge: dateStr, hint: 'Đã hoàn tất', dateStr };
+  }
+  const now = new Date();
+  const etaMid = new Date(etaDate.getFullYear(), etaDate.getMonth(), etaDate.getDate());
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((etaMid.getTime() - todayMid.getTime()) / 86400000);
+
+  if (diffDays < 0) {
+    return {
+      level: 'overdue',
+      diffDays,
+      badge: `Quá ETA ${Math.abs(diffDays)}N`,
+      hint: `Đã quá ETA (${dateStr}) ${Math.abs(diffDays)} ngày`,
+      dateStr
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      level: 'today',
+      diffDays,
+      badge: 'Cập cảng hôm nay',
+      hint: `Dự kiến cập cảng HÔM NAY (${dateStr})`,
+      dateStr
+    };
+  }
+  if (diffDays === 1) {
+    return {
+      level: 'soon',
+      diffDays,
+      badge: 'Cập cảng ngày mai',
+      hint: `Sắp cập cảng ngày mai (${dateStr})`,
+      dateStr
+    };
+  }
+  if (diffDays <= 3) {
+    return {
+      level: 'soon',
+      diffDays,
+      badge: `Còn ${diffDays} ngày`,
+      hint: `Sắp cập cảng sau ${diffDays} ngày (${dateStr})`,
+      dateStr
+    };
+  }
+  return { level: 'normal', diffDays, badge: dateStr, hint: `Còn ${diffDays} ngày (${dateStr})`, dateStr };
+}
+
+function updateEtaAlertBar(items) {
+  const bar = document.getElementById('shipmentEtaAlertBar');
+  if (!bar) return;
+  const missingList = [];
+  const urgentList = [];
+  (items || []).forEach(s => {
+    const meta = getShipmentEtaWarning(s);
+    if (meta.level === 'missing') missingList.push({ s, meta });
+    else if (meta.level === 'overdue' || meta.level === 'today' || meta.level === 'soon') urgentList.push({ s, meta });
+  });
+
+  if (missingList.length === 0 && urgentList.length === 0) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+
+  const chips = [
+    ...urgentList.slice(0, 6).map(({ s, meta }) => `
+      <button type="button" class="eta-banner-chip ${meta.level === 'overdue' || meta.level === 'today' ? 'is-danger' : 'is-warn'}" onclick="window.appNavigateTo('shipment-detail', '${s.id}')" title="${escapeHtml(meta.hint)}">
+        <strong>${escapeHtml(s.shipmentCode)}</strong> · ${escapeHtml(meta.badge)}
+      </button>
+    `),
+    ...missingList.slice(0, 4).map(({ s }) => `
+      <button type="button" class="eta-banner-chip is-missing" onclick="window.appNavigateTo('shipment-detail', '${s.id}')" title="Chưa nhập ngày ETA — bấm để mở lô hàng">
+        <strong>${escapeHtml(s.shipmentCode)}</strong> · Chưa có ETA
+      </button>
+    `)
+  ].join('');
+
+  const summaryParts = [];
+  if (urgentList.length > 0) summaryParts.push(`<strong>${urgentList.length}</strong> lô sắp cập cảng / quá ETA`);
+  if (missingList.length > 0) summaryParts.push(`<strong>${missingList.length}</strong> lô chưa cập nhật ETA`);
+
+  bar.style.display = 'flex';
+  bar.innerHTML = `
+    <div class="eta-banner-left">
+      <span class="eta-banner-dot"></span>
+      <span>Cảnh báo lịch tàu: ${summaryParts.join(' · ')}</span>
+    </div>
+    <div class="eta-banner-chips">
+      ${chips}
+      <button type="button" class="eta-banner-link" onclick="window.appNavigateTo('system-notifications')">Trung tâm thông báo →</button>
+    </div>
+  `;
 }
 
 function renderShipmentsTable(items) {
@@ -472,14 +587,17 @@ function renderShipmentsTable(items) {
     const effectiveEtd = storedEtd || s.bookings?.[0]?.etd || s.etd || null;
     const etdText = effectiveEtd ? new Date(effectiveEtd).toLocaleDateString('vi-VN') : '---';
 
-    // ETA (ngày dự kiến cập cảng - hiển thị đơn giản)
+    // ETA (cảnh báo thiếu ETA, sắp cập cảng, quá hạn)
+    const etaWarn = getShipmentEtaWarning(s);
     let etaBadge = `<span class="doc-empty">---</span>`;
-    if (s.expectedDate) {
-      const etaDate = new Date(s.expectedDate);
-      const dateStr = etaDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-      const diffDays = Math.ceil((etaDate.getTime() - Date.now()) / (1000 * 3600 * 24));
-      const hint = diffDays < 0 ? 'Đã cập cảng' : `Còn ${diffDays} ngày`;
-      etaBadge = `<span class="eta-plain" title="${hint}">${dateStr}</span>`;
+    if (etaWarn.level === 'missing') {
+      etaBadge = `<span class="eta-alert-pill eta-missing" title="${escapeHtml(etaWarn.hint)}">Chưa có ETA</span>`;
+    } else if (etaWarn.level === 'overdue' || etaWarn.level === 'today') {
+      etaBadge = `<div class="eta-cell-wrap" title="${escapeHtml(etaWarn.hint)}"><span class="eta-date-sub">${etaWarn.dateStr}</span><span class="eta-alert-pill eta-danger">${escapeHtml(etaWarn.badge)}</span></div>`;
+    } else if (etaWarn.level === 'soon') {
+      etaBadge = `<div class="eta-cell-wrap" title="${escapeHtml(etaWarn.hint)}"><span class="eta-date-sub">${etaWarn.dateStr}</span><span class="eta-alert-pill eta-warn">${escapeHtml(etaWarn.badge)}</span></div>`;
+    } else if (etaWarn.dateStr) {
+      etaBadge = `<span class="eta-plain" title="${escapeHtml(etaWarn.hint)}">${etaWarn.dateStr}</span>`;
     }
 
     let rowHtml = `
@@ -571,6 +689,9 @@ function renderShipmentsTable(items) {
           </button>
           <button class="action-btn action-edit" title="${s.status === 'Completed' ? 'Lô hàng đã chốt sổ (khóa sửa)' : 'Sửa lô hàng'}" onclick="window.xnkEditShipment('${s.id}')" ${s.status === 'Completed' ? 'disabled style="opacity:0.45; cursor:not-allowed;"' : ''}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+          </button>
+          <button class="action-btn action-clone" title="Nhân bản lô hàng (tạo lô mới cùng đối tác & tuyến)" onclick="window.xnkCloneShipment('${s.id}')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </button>
           <button class="action-btn action-download" title="Tải tất cả file chứng từ" onclick="window.xnkDownloadAllShipmentDocs('${s.id}')">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -803,6 +924,33 @@ export function openShipmentForm(id) {
   window.appNavigateTo('shipment-form', id);
 }
 window.xnkEditShipment = openShipmentForm;
+
+window.xnkCloneShipment = async function (id) {
+  let src = shipmentsList.find(x => x.id === id);
+  if (!src) {
+    try {
+      src = (await api.get(`/api/shipments/${id}`)).data;
+    } catch (e) {
+      showToast('Không thể tải thông tin lô hàng để nhân bản', 'error');
+      return;
+    }
+  }
+  if (!src) return;
+  sessionStorage.setItem('xnk_shipment_clone', JSON.stringify({
+    sourceCode: src.shipmentCode || '',
+    type: src.type || 'Import',
+    currency: src.currency || 'USD',
+    supplierId: src.supplierId || '',
+    customerId: src.customerId || '',
+    contactPerson: src.contactPerson || '',
+    deliveryTerm: src.deliveryTerm || '',
+    portOfLoading: src.portOfLoading || '',
+    portOfDischarge: src.portOfDischarge || '',
+    notes: src.notes || ''
+  }));
+  showToast(`Đang nhân bản thông tin từ lô ${src.shipmentCode}. Vui lòng nhập mã lô mới và chọn sản phẩm!`, 'info');
+  openShipmentForm();
+};
 
 // ─── SVG Icons & Timeline Helper for Shipment Form ────────────────────────
 const FORM_ICON = {
@@ -1210,6 +1358,7 @@ export async function renderShipmentForm(container, id) {
   }
 
   let draft = null;
+  let cloneInfo = null;
   try {
     const rawDraft = sessionStorage.getItem('xnk_shipment_draft');
     if (rawDraft) {
@@ -1223,6 +1372,34 @@ export async function renderShipmentForm(container, id) {
       sessionStorage.removeItem('xnk_shipment_draft');
     }
   } catch {}
+
+  if (!id && !draft) {
+    try {
+      const rawClone = sessionStorage.getItem('xnk_shipment_clone');
+      if (rawClone) {
+        cloneInfo = JSON.parse(rawClone);
+        sessionStorage.removeItem('xnk_shipment_clone');
+        formItems = [];
+        draft = {
+          shipmentCode: generateUniqueShipmentCode(),
+          type: cloneInfo.type || (currentShipmentFilter === 'Export' ? 'Export' : 'Import'),
+          currency: cloneInfo.currency || 'USD',
+          supplierId: cloneInfo.supplierId || '',
+          customerId: cloneInfo.customerId || '',
+          contactPerson: cloneInfo.contactPerson || '',
+          deliveryTerm: cloneInfo.deliveryTerm || 'CIF',
+          portOfLoading: cloneInfo.portOfLoading || '',
+          portOfDischarge: cloneInfo.portOfDischarge || '',
+          notes: cloneInfo.notes || '',
+          createdAt: new Date().toISOString().split('T')[0],
+          etd: '',
+          expectedDate: '',
+          blNumber: '',
+          formItems: []
+        };
+      }
+    } catch {}
+  }
 
   selectedPickerCandidate = null;
 
@@ -1260,6 +1437,11 @@ export async function renderShipmentForm(container, id) {
 
       <!-- HEADER -->
       <div class="sd-header">
+        ${cloneInfo ? `
+          <div style="margin-bottom:8px; padding:8px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; font-size:12.5px; color:#1e40af; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <span><strong>Nhân bản từ lô ${escapeHtml(cloneInfo.sourceCode)}:</strong> Đã sao chép đối tác, người liên hệ &amp; tuyến vận tải. Vui lòng nhập <strong>Mã lô hàng mới</strong> và chọn <strong>Sản phẩm / Số lượng</strong>.</span>
+          </div>
+        ` : ''}
         <div class="sd-header-row1">
           <div class="sd-title-group" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <label style="font-size:12.5px; color:#6b7280; font-weight:500;">Mã lô hàng *</label>
@@ -1486,6 +1668,13 @@ export async function renderShipmentForm(container, id) {
   const goBack = () => window.appNavigateTo('shipments');
   document.getElementById("form-back-link")?.addEventListener("click", (e) => { e.preventDefault(); goBack(); });
   document.getElementById("btnCancelShipment")?.addEventListener("click", goBack);
+  if (cloneInfo) {
+    setTimeout(() => {
+      const codeInp = document.getElementById("sCode");
+      codeInp?.focus();
+      codeInp?.select();
+    }, 30);
+  }
 
   container.querySelectorAll('.sd-tab').forEach(tab => {
     tab.addEventListener('click', () => {
@@ -2290,6 +2479,7 @@ async function openStatusModal(id) {
       showToast("Cập nhật trạng thái lô hàng thành công!");
       window.closeModal();
       await loadShipmentsData(currentShipmentFilter);
+      window.refreshNotificationBadge?.();
     } catch (err) {
       // Handled
     }
