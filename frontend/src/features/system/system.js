@@ -1,20 +1,60 @@
 // frontend/src/features/system/system.js
-import { api, toast, openModal, closeModal, showConfirm } from '../../core/api.js';
+import { api, API_BASE, getToken, toast, openModal, closeModal, showConfirm } from '../../core/api.js';
 import { auth } from '../../core/auth.js';
 
+function esc(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function fmtDateTimeVi(val) {
+  if (!val) return '---';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+}
+
+function prettyJson(raw) {
+  if (!raw) return '— Không có dữ liệu —';
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return String(raw);
+  }
+}
+
 // ============================================================================
-// 1. TRANG HỒ SƠ CÁ NHÂN (USER PROFILE PAGE)
+// 1. TRANG HỒ SƠ CÁ NHÂN (USER PROFILE PAGE — REAL DB API)
 // ============================================================================
-export function renderProfile(container) {
-  const user = auth.getUser() || {
+export async function renderProfile(container) {
+  let user = auth.getUser() || {
     username: 'admin',
-    fullName: 'Quản Trị Viên',
-    email: 'admin@xnk-logistics.vn',
-    phone: '0988 123 456',
+    fullName: 'System Admin',
+    email: 'admin@xnk.local',
+    phone: '',
     department: 'Phòng Xuất Nhập Khẩu',
-    position: 'Trưởng phòng Logistics',
-    roleName: 'Administrator'
+    position: 'Quản trị viên',
+    roleName: 'Admin'
   };
+
+  try {
+    const res = await api.get('/api/auth/me');
+    if (res?.data) {
+      user = { ...user, ...res.data, name: res.data.fullName || user.fullName };
+      localStorage.setItem('xnk_user', JSON.stringify(user));
+      if (typeof window.updateUserUI === 'function') window.updateUserUI();
+    }
+  } catch {
+    // Fallback to cached local user if offline
+  }
 
   const displayName = user.fullName || user.name || user.username || 'Quản trị viên';
   const initial = (displayName || 'A')[0].toUpperCase();
@@ -22,84 +62,66 @@ export function renderProfile(container) {
   container.innerHTML = `
     <div class="profile-page-container">
       <div class="profile-grid">
-        <!-- LEFT COLUMN: Profile Summary Card -->
-        <div style="display:flex; flex-direction:column; gap:20px;">
+        <!-- LEFT COLUMN -->
+        <div style="display:flex; flex-direction:column; gap:18px;">
           <div class="profile-card">
             <div class="profile-avatar-banner">
-              <div class="profile-big-avatar">${initial}</div>
-              <div class="profile-name">${displayName}</div>
-              <div class="profile-username">@${user.username || 'admin'}</div>
+              <div class="profile-big-avatar">${esc(initial)}</div>
+              <div class="profile-name">${esc(displayName)}</div>
+              <div class="profile-username">@${esc(user.username || 'admin')}</div>
               <span class="status-chip chip-delivered" style="margin-top:8px; display:inline-block;">
-                ${user.roleName || 'Administrator (Toàn quyền)'}
+                ${esc(user.roleName || 'Admin')}
               </span>
             </div>
 
             <div class="profile-meta-list">
               <div class="profile-meta-item">
-                <span class="profile-meta-label">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                  Email:
-                </span>
-                <span class="profile-meta-val">${user.email || 'admin@xnk-logistics.vn'}</span>
+                <span class="profile-meta-label">Email:</span>
+                <span class="profile-meta-val">${esc(user.email || '---')}</span>
               </div>
               <div class="profile-meta-item">
-                <span class="profile-meta-label">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                  Điện thoại:
-                </span>
-                <span class="profile-meta-val">${user.phone || '0988 123 456'}</span>
+                <span class="profile-meta-label">Điện thoại:</span>
+                <span class="profile-meta-val">${esc(user.phone || 'Chưa cập nhật')}</span>
               </div>
               <div class="profile-meta-item">
-                <span class="profile-meta-label">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-                  Phòng ban:
-                </span>
-                <span class="profile-meta-val">${user.department || 'Phòng Xuất Nhập Khẩu'}</span>
+                <span class="profile-meta-label">Phòng ban:</span>
+                <span class="profile-meta-val">${esc(user.department || '---')}</span>
               </div>
               <div class="profile-meta-item">
-                <span class="profile-meta-label">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                  Ngày tham gia:
-                </span>
-                <span class="profile-meta-val">01/01/2026</span>
+                <span class="profile-meta-label">Đăng nhập gần nhất:</span>
+                <span class="profile-meta-val" style="font-size:12px;">${fmtDateTimeVi(user.lastLoginAt)}</span>
               </div>
               <div class="profile-meta-item">
-                <span class="profile-meta-label">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-                  Trạng thái:
-                </span>
+                <span class="profile-meta-label">Trạng thái:</span>
                 <span class="status-chip chip-delivered" style="font-size:11px;">Hoạt động</span>
               </div>
             </div>
           </div>
 
-          <!-- Security Action Quick Card -->
           <div class="profile-card">
             <div class="profile-card-header">
-              <div class="profile-card-title">
-                🛡️ Bảo Mật & Mật Khẩu
-              </div>
+              <div class="profile-card-title">Bảo Mật &amp; Mật Khẩu</div>
             </div>
-            <div class="profile-card-body" style="padding:16px;">
-              <p style="font-size:13px; color:var(--amis-text-muted); line-height:1.4; margin-bottom:14px;">
-                Đổi mật khẩu định kỳ giúp bảo vệ dữ liệu hợp đồng và lô hàng của bạn.
+            <div class="profile-card-body">
+              <p style="font-size:13px; color:var(--amis-text-muted); line-height:1.45; margin-bottom:14px;">
+                Đổi mật khẩu định kỳ để bảo vệ dữ liệu hợp đồng, bảng giá và chứng từ xuất nhập khẩu.
               </p>
               <button type="button" class="btn btn-default" id="btn-goto-password" style="width:100%; justify-content:center; gap:8px;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                Chuyển Đến Trang Đổi Mật Khẩu
+                Đổi Mật Khẩu Tài Khoản
               </button>
             </div>
           </div>
         </div>
 
-        <!-- RIGHT COLUMN: Detailed Editable Profile Form -->
+        <!-- RIGHT COLUMN -->
         <div class="profile-card">
           <div class="profile-card-header">
             <div class="profile-card-title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
               Chi Tiết Hồ Sơ Cá Nhân
             </div>
-            <span style="font-size:12px; color:var(--amis-text-muted);">Cập nhật thông tin tài khoản đang đăng nhập</span>
+            <span style="font-size:12px; color:var(--amis-text-muted);">Lưu trực tiếp vào PostgreSQL</span>
           </div>
 
           <div class="profile-card-body">
@@ -107,36 +129,36 @@ export function renderProfile(container) {
               <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
                 <div class="form-group">
                   <label class="form-label required">Họ và Tên</label>
-                  <input type="text" id="p-fullname" class="form-input" required value="${user.fullName || user.name || 'Quản Trị Viên'}">
+                  <input type="text" id="p-fullname" class="form-input" required value="${esc(user.fullName || user.name || '')}">
                 </div>
                 <div class="form-group">
                   <label class="form-label">Tên Đăng Nhập</label>
-                  <input type="text" class="form-input" disabled value="${user.username || 'admin'}" style="background:#f1f5f9; cursor:not-allowed; opacity:0.85;">
+                  <input type="text" class="form-input" disabled value="${esc(user.username || 'admin')}" style="opacity:0.75; cursor:not-allowed;">
                 </div>
                 <div class="form-group">
                   <label class="form-label required">Địa Chỉ Email</label>
-                  <input type="email" id="p-email" class="form-input" required value="${user.email || 'admin@xnk-logistics.vn'}">
+                  <input type="email" id="p-email" class="form-input" required value="${esc(user.email || '')}">
                 </div>
                 <div class="form-group">
                   <label class="form-label">Số Điện Thoại</label>
-                  <input type="tel" id="p-phone" class="form-input" value="${user.phone || '0988 123 456'}" placeholder="09xx xxx xxx">
+                  <input type="tel" id="p-phone" class="form-input" value="${esc(user.phone || '')}" placeholder="09xx xxx xxx">
                 </div>
                 <div class="form-group">
                   <label class="form-label">Phòng Ban</label>
-                  <input type="text" id="p-dept" class="form-input" value="${user.department || 'Phòng Xuất Nhập Khẩu'}" placeholder="VD: Phòng Logistics">
+                  <input type="text" id="p-dept" class="form-input" value="${esc(user.department || '')}" placeholder="VD: Phòng Logistics">
                 </div>
                 <div class="form-group">
                   <label class="form-label">Chức Vụ</label>
-                  <input type="text" id="p-pos" class="form-input" value="${user.position || 'Trưởng phòng Logistics'}" placeholder="VD: Chuyên viên XNK">
+                  <input type="text" id="p-pos" class="form-input" value="${esc(user.position || '')}" placeholder="VD: Chuyên viên XNK">
                 </div>
                 <div class="form-group" style="grid-column: span 2;">
                   <label class="form-label">Vai Trò Hệ Thống</label>
-                  <input type="text" class="form-input" disabled value="${user.roleName || 'Administrator'} (Có quyền truy cập toàn bộ tính năng và phân quyền)" style="background:#f1f5f9; cursor:not-allowed;">
+                  <input type="text" class="form-input" disabled value="${esc(user.roleName || 'Admin')}" style="opacity:0.75; cursor:not-allowed;">
                 </div>
               </div>
 
-              <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:28px; border-top:1px solid var(--border-color); padding-top:18px;">
-                <button type="button" class="btn btn-default" id="btn-reset-profile">Hủy Bỏ</button>
+              <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:24px; border-top:1px solid var(--border-color); padding-top:16px;">
+                <button type="button" class="btn btn-default" id="btn-reset-profile">Khôi Phục</button>
                 <button type="submit" class="btn btn-primary" id="btn-save-profile">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
                   Lưu Thay Đổi
@@ -149,7 +171,6 @@ export function renderProfile(container) {
     </div>
   `;
 
-  // Event handlers
   document.getElementById('btn-goto-password')?.addEventListener('click', () => {
     window.appNavigateTo('change-password');
   });
@@ -158,38 +179,44 @@ export function renderProfile(container) {
     renderProfile(container);
   });
 
-  document.getElementById('profile-full-form')?.addEventListener('submit', (e) => {
+  document.getElementById('profile-full-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const updated = {
-      ...user,
-      fullName: document.getElementById('p-fullname')?.value?.trim() || user.fullName,
-      name: document.getElementById('p-fullname')?.value?.trim() || user.name,
-      email: document.getElementById('p-email')?.value?.trim() || user.email,
-      phone: document.getElementById('p-phone')?.value?.trim() || user.phone,
-      department: document.getElementById('p-dept')?.value?.trim() || user.department,
-      position: document.getElementById('p-pos')?.value?.trim() || user.position,
-    };
-    localStorage.setItem('xnk_user', JSON.stringify(updated));
-    if (typeof window.updateUserUI === 'function') window.updateUserUI();
-    toast('Cập nhật hồ sơ tài khoản thành công!', 'success');
-    renderProfile(container);
+    const saveBtn = document.getElementById('btn-save-profile');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Đang lưu...'; }
+    try {
+      const payload = {
+        fullName: document.getElementById('p-fullname')?.value?.trim() || '',
+        email: document.getElementById('p-email')?.value?.trim() || '',
+        phone: document.getElementById('p-phone')?.value?.trim() || null,
+        department: document.getElementById('p-dept')?.value?.trim() || null,
+        position: document.getElementById('p-pos')?.value?.trim() || null
+      };
+      const res = await api.put('/api/auth/profile', payload);
+      const updated = { ...user, ...(res?.data || payload), name: res?.data?.fullName || payload.fullName };
+      localStorage.setItem('xnk_user', JSON.stringify(updated));
+      if (typeof window.updateUserUI === 'function') window.updateUserUI();
+      toast('Đã cập nhật hồ sơ cá nhân!', 'success');
+      renderProfile(container);
+    } catch {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Lưu Thay Đổi'; }
+    }
   });
 }
 
 // ============================================================================
-// 2. TRANG ĐỔI MẬT KHẨU (CHANGE PASSWORD PAGE)
+// 2. TRANG ĐỔI MẬT KHẨU (CHANGE PASSWORD PAGE — REAL BCrypt API)
 // ============================================================================
 export function renderChangePassword(container) {
   container.innerHTML = `
     <div class="password-page-container">
       <div class="password-card">
-        <div style="text-align:center; margin-bottom:24px;">
-          <div style="width:52px; height:52px; border-radius:50%; background:#eff6ff; color:var(--amis-blue); display:flex; align-items:center; justify-content:center; margin:0 auto 12px auto; font-size:24px; box-shadow:0 2px 6px rgba(2,102,179,0.15);">
-            🔒
+        <div style="text-align:center; margin-bottom:22px;">
+          <div style="width:48px; height:48px; border-radius:12px; background:rgba(37,99,235,0.1); color:#2563eb; display:inline-flex; align-items:center; justify-content:center; margin:0 auto 12px auto;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </div>
           <h2 style="font-size:18px; font-weight:700; color:var(--amis-text);">Đổi Mật Khẩu Đăng Nhập</h2>
           <p style="font-size:13px; color:var(--amis-text-muted); margin-top:4px;">
-            Vui lòng nhập mật khẩu hiện tại và tạo mật khẩu mới an toàn cho tài khoản.
+            Xác thực mật khẩu hiện tại và cập nhật mật khẩu mới trực tiếp trên cơ sở dữ liệu.
           </p>
         </div>
 
@@ -197,21 +224,21 @@ export function renderChangePassword(container) {
           <div class="form-group" style="margin-bottom:14px;">
             <label class="form-label required">Mật Khẩu Hiện Tại</label>
             <div style="position:relative;">
-              <input type="password" id="chg-pwd-current" class="form-input" required placeholder="Nhập mật khẩu hiện tại" style="padding-right:36px;">
-              <span class="toggle-eye" data-target="chg-pwd-current" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8;">👁️</span>
+              <input type="password" id="chg-pwd-current" class="form-input" required placeholder="Nhập mật khẩu hiện tại" style="padding-right:38px;">
+              <button type="button" class="toggle-eye" data-target="chg-pwd-current" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; cursor:pointer; color:var(--amis-text-muted); font-size:12px; font-weight:600;">Hiện</button>
             </div>
           </div>
 
           <div class="form-group" style="margin-bottom:14px;">
             <label class="form-label required">Mật Khẩu Mới</label>
             <div style="position:relative;">
-              <input type="password" id="chg-pwd-new" class="form-input" required minlength="6" placeholder="Tối thiểu 6 ký tự" style="padding-right:36px;">
-              <span class="toggle-eye" data-target="chg-pwd-new" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8;">👁️</span>
+              <input type="password" id="chg-pwd-new" class="form-input" required minlength="6" placeholder="Tối thiểu 6 ký tự" style="padding-right:38px;">
+              <button type="button" class="toggle-eye" data-target="chg-pwd-new" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; cursor:pointer; color:var(--amis-text-muted); font-size:12px; font-weight:600;">Hiện</button>
             </div>
             <div class="password-strength-bar">
               <div class="password-strength-fill" id="pwd-strength-indicator"></div>
             </div>
-            <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:4px; color:#64748b;">
+            <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-top:4px; color:var(--amis-text-muted);">
               <span>Độ mạnh mật khẩu:</span>
               <strong id="pwd-strength-text">Chưa nhập</strong>
             </div>
@@ -220,44 +247,37 @@ export function renderChangePassword(container) {
           <div class="form-group" style="margin-bottom:16px;">
             <label class="form-label required">Xác Nhận Mật Khẩu Mới</label>
             <div style="position:relative;">
-              <input type="password" id="chg-pwd-confirm" class="form-input" required minlength="6" placeholder="Nhập lại mật khẩu mới" style="padding-right:36px;">
-              <span class="toggle-eye" data-target="chg-pwd-confirm" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8;">👁️</span>
+              <input type="password" id="chg-pwd-confirm" class="form-input" required minlength="6" placeholder="Nhập lại mật khẩu mới" style="padding-right:38px;">
+              <button type="button" class="toggle-eye" data-target="chg-pwd-confirm" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; cursor:pointer; color:var(--amis-text-muted); font-size:12px; font-weight:600;">Hiện</button>
             </div>
           </div>
 
           <div class="pwd-rules">
-            <div style="font-weight:600; margin-bottom:6px;">Tiêu chuẩn bảo mật:</div>
+            <div style="font-weight:700; margin-bottom:6px;">Tiêu chuẩn bảo mật:</div>
             <div class="pwd-rule-item" id="rule-len">✓ Độ dài tối thiểu 6 ký tự</div>
-            <div class="pwd-rule-item" id="rule-char">✓ Chứa cả chữ cái và số</div>
-            <div class="pwd-rule-item" id="rule-match">✓ Hai mật khẩu nhập phải trùng khớp</div>
+            <div class="pwd-rule-item" id="rule-char">✓ Chứa cả chữ cái và chữ số</div>
+            <div class="pwd-rule-item" id="rule-match">✓ Hai mật khẩu nhập mới phải trùng khớp</div>
           </div>
 
-          <div style="display:flex; gap:12px; margin-top:24px;">
-            <button type="button" class="btn btn-default" id="btn-back-to-profile" style="flex:1; justify-content:center;">
-              Quay Lại Hồ Sơ
-            </button>
-            <button type="submit" class="btn btn-primary" style="flex:1; justify-content:center;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              Xác Nhận Đổi Mật Khẩu
-            </button>
+          <div style="display:flex; gap:10px; margin-top:20px;">
+            <button type="button" class="btn btn-default" id="btn-back-to-profile" style="flex:1; justify-content:center;">Quay Lại Hồ Sơ</button>
+            <button type="submit" class="btn btn-primary" id="btn-submit-pwd" style="flex:1; justify-content:center;">Xác Nhận Đổi Mật Khẩu</button>
           </div>
         </form>
       </div>
     </div>
   `;
 
-  // Eye toggles
   container.querySelectorAll('.toggle-eye').forEach(eye => {
     eye.addEventListener('click', () => {
-      const targetId = eye.getAttribute('data-target');
-      const input = document.getElementById(targetId);
-      if (input) {
-        input.type = input.type === 'password' ? 'text' : 'password';
-      }
+      const input = document.getElementById(eye.getAttribute('data-target'));
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      eye.textContent = show ? 'Ẩn' : 'Hiện';
     });
   });
 
-  // Strength check
   const newPwdInput = document.getElementById('chg-pwd-new');
   const confPwdInput = document.getElementById('chg-pwd-confirm');
   const bar = document.getElementById('pwd-strength-indicator');
@@ -266,33 +286,24 @@ export function renderChangePassword(container) {
   const checkStrength = () => {
     const val = newPwdInput?.value || '';
     const conf = confPwdInput?.value || '';
-
-    // Rule 1: length
-    const ruleLen = document.getElementById('rule-len');
-    if (ruleLen) ruleLen.classList.toggle('valid', val.length >= 6);
-
-    // Rule 2: char + num
     const hasLetter = /[a-zA-Z]/.test(val);
     const hasNum = /[0-9]/.test(val);
-    const ruleChar = document.getElementById('rule-char');
-    if (ruleChar) ruleChar.classList.toggle('valid', hasLetter && hasNum);
 
-    // Rule 3: match
-    const ruleMatch = document.getElementById('rule-match');
-    if (ruleMatch) ruleMatch.classList.toggle('valid', val.length > 0 && val === conf);
+    document.getElementById('rule-len')?.classList.toggle('valid', val.length >= 6);
+    document.getElementById('rule-char')?.classList.toggle('valid', hasLetter && hasNum);
+    document.getElementById('rule-match')?.classList.toggle('valid', val.length > 0 && val === conf);
 
     if (!val) {
-      if (bar) { bar.style.width = '0%'; bar.style.backgroundColor = '#e2e8f0'; }
-      if (txt) { txt.textContent = 'Chưa nhập'; txt.style.color = '#64748b'; }
+      if (bar) { bar.style.width = '0%'; bar.style.backgroundColor = 'var(--border-color)'; }
+      if (txt) { txt.textContent = 'Chưa nhập'; txt.style.color = 'var(--amis-text-muted)'; }
       return;
     }
-
     if (val.length < 6) {
       if (bar) { bar.style.width = '25%'; bar.style.backgroundColor = '#ef4444'; }
       if (txt) { txt.textContent = 'Yếu (Quá ngắn)'; txt.style.color = '#ef4444'; }
     } else if (hasLetter && hasNum && val.length >= 8) {
       if (bar) { bar.style.width = '100%'; bar.style.backgroundColor = '#10b981'; }
-      if (txt) { txt.textContent = 'Rất mạnh (Khuyên dùng)'; txt.style.color = '#10b981'; }
+      if (txt) { txt.textContent = 'Rất mạnh'; txt.style.color = '#10b981'; }
     } else {
       if (bar) { bar.style.width = '60%'; bar.style.backgroundColor = '#f59e0b'; }
       if (txt) { txt.textContent = 'Trung bình'; txt.style.color = '#f59e0b'; }
@@ -301,37 +312,31 @@ export function renderChangePassword(container) {
 
   newPwdInput?.addEventListener('input', checkStrength);
   confPwdInput?.addEventListener('input', checkStrength);
+  document.getElementById('btn-back-to-profile')?.addEventListener('click', () => window.appNavigateTo('profile'));
 
-  document.getElementById('btn-back-to-profile')?.addEventListener('click', () => {
-    window.appNavigateTo('profile');
-  });
-
-  document.getElementById('page-change-password-form')?.addEventListener('submit', (e) => {
+  document.getElementById('page-change-password-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const cur = document.getElementById('chg-pwd-current')?.value;
-    const pNew = newPwdInput?.value;
-    const pConf = confPwdInput?.value;
+    const cur = document.getElementById('chg-pwd-current')?.value || '';
+    const pNew = newPwdInput?.value || '';
+    const pConf = confPwdInput?.value || '';
+    if (!cur) return toast('Vui lòng nhập mật khẩu hiện tại', 'warning');
+    if (pNew.length < 6) return toast('Mật khẩu mới phải có ít nhất 6 ký tự', 'warning');
+    if (pNew !== pConf) return toast('Mật khẩu xác nhận không trùng khớp', 'error');
 
-    if (!cur) {
-      toast('Vui lòng nhập mật khẩu hiện tại', 'warning');
-      return;
+    const btn = document.getElementById('btn-submit-pwd');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang xử lý...'; }
+    try {
+      await api.post('/api/auth/change-password', { currentPassword: cur, newPassword: pNew });
+      toast('Đổi mật khẩu thành công!', 'success');
+      window.appNavigateTo('profile');
+    } catch {
+      if (btn) { btn.disabled = false; btn.textContent = 'Xác Nhận Đổi Mật Khẩu'; }
     }
-    if (pNew.length < 6) {
-      toast('Mật khẩu mới phải có ít nhất 6 ký tự', 'warning');
-      return;
-    }
-    if (pNew !== pConf) {
-      toast('Mật khẩu xác nhận không trùng khớp', 'error');
-      return;
-    }
-
-    toast('Đổi mật khẩu thành công! Mật khẩu mới đã được áp dụng cho tài khoản.', 'success');
-    window.appNavigateTo('profile');
   });
 }
 
 // ============================================================================
-// 3. TRANG CẤU HÌNH, NGƯỜI DÙNG, AUDIT, BACKUP, THÔNG BÁO (SYSTEM PAGES)
+// 3. SYSTEM ROUTER
 // ============================================================================
 export function renderSystem(container, subTab = 'settings') {
   if (subTab === 'settings' || subTab === 'system-settings') {
@@ -349,515 +354,1063 @@ export function renderSystem(container, subTab = 'settings') {
   }
 }
 
-// --- SUBPAGE: CẤU HÌNH HỆ THỐNG (SETTINGS) ---
-function renderSystemSettingsPage(container) {
-  const savedSettings = (() => {
-    try {
-      return JSON.parse(localStorage.getItem('xnk_system_settings') || '{}');
-    } catch { return {}; }
-  })();
+// ============================================================================
+// 3A. CẤU HÌNH HỆ THỐNG (SETTINGS — REAL POSTGRESQL PERSISTENCE)
+// ============================================================================
+async function renderSystemSettingsPage(container) {
+  container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:var(--amis-text-muted);">Đang tải cấu hình hệ thống từ cơ sở dữ liệu...</div></div>`;
 
-  const s = {
-    companyName: savedSettings.companyName || 'CÔNG TY CP XUẤT NHẬP KHẨU HIỆP LỢI',
-    taxCode: savedSettings.taxCode || '0316889922',
-    address: savedSettings.address || 'Tầng 12, Tòa nhà Pearl Plaza, 561A Điện Biên Phủ, P. 25, Bình Thạnh, TP.HCM',
-    phone: savedSettings.phone || '028 3899 8899',
-    email: savedSettings.email || 'contact@hieploigroup.com',
-    currency: savedSettings.currency || 'USD',
-    exchangeRate: savedSettings.exchangeRate || '25450',
-    defaultCustoms: savedSettings.defaultCustoms || '02IK - Chi cục HQ CK Cảng Sài Gòn KV1 (Cát Lái)',
-    defaultIncoterm: savedSettings.defaultIncoterm || 'CIF',
-    notifyEtaDays: savedSettings.notifyEtaDays || '3',
-    autoBackup: savedSettings.autoBackup ?? true
+  let s = {
+    companyName: 'CÔNG TY CP XUẤT NHẬP KHẨU HIỆP LỢI',
+    taxCode: '0316889922',
+    address: 'Tầng 12, Tòa nhà Pearl Plaza, 561A Điện Biên Phủ, P. 25, Bình Thạnh, TP.HCM',
+    phone: '028 3899 8899',
+    email: 'contact@hieploigroup.com',
+    currency: 'USD',
+    exchangeRate: 25450,
+    defaultCustoms: '02IK',
+    defaultIncoterm: 'CIF',
+    notifyEtaDays: 3,
+    autoBackup: true,
+    backupRetentionDays: 30,
+    updatedAt: null,
+    updatedBy: null
   };
 
-  container.innerHTML = `
-    <div style="padding: 20px; max-width: 1200px; margin: 0 auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-        <div>
-          <h2 style="font-size:18px; font-weight:700; color:var(--amis-text);">⚙️ Cấu Hình & Thiết Lập Hệ Thống XNK</h2>
-          <p style="font-size:13px; color:var(--amis-text-muted); margin-top:2px;">Quản lý tham số doanh nghiệp, tiền tệ, tỷ giá và mặc định nghiệp vụ.</p>
+  try {
+    const res = await api.get('/api/system/settings');
+    if (res?.data) {
+      s = { ...s, ...res.data };
+      localStorage.setItem('xnk_system_settings', JSON.stringify(s));
+    }
+  } catch {
+    try {
+      const local = JSON.parse(localStorage.getItem('xnk_system_settings') || '{}');
+      s = { ...s, ...local };
+    } catch {}
+  }
+
+  let activeTab = 'pane-company';
+
+  const draw = () => {
+    container.innerHTML = `
+      <div class="sys-page">
+        <div class="sys-header">
+          <div>
+            <h2 class="sys-title">Cấu Hình &amp; Thiết Lập Hệ Thống XNK</h2>
+            <p class="sys-subtitle">
+              Quản lý thông tin pháp nhân, tỷ giá quy đổi, mặc định hải quan &amp; tự động hóa sao lưu.
+              ${s.updatedAt ? `<span>· Cập nhật lần cuối: <strong>${fmtDateTimeVi(s.updatedAt)}</strong> (${esc(s.updatedBy || 'admin')})</span>` : ''}
+            </p>
+          </div>
+          <div class="sys-actions">
+            <button type="button" class="btn btn-default" id="btn-reload-settings">Nạp lại</button>
+            <button type="button" class="btn btn-primary" id="btn-save-all-settings" style="gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              Lưu Cấu Hình
+            </button>
+          </div>
         </div>
-        <button type="button" class="btn btn-primary" id="btn-save-all-settings" style="gap:6px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-          Lưu Cấu Hình
-        </button>
+
+        <div class="profile-card">
+          <div style="padding:0 18px; background:var(--amis-row-hover);">
+            <div class="settings-tabs-header" style="margin-bottom:0;">
+              <button type="button" class="settings-tab-btn ${activeTab === 'pane-company' ? 'active' : ''}" data-target="pane-company">Doanh Nghiệp</button>
+              <button type="button" class="settings-tab-btn ${activeTab === 'pane-currency' ? 'active' : ''}" data-target="pane-currency">Tiền Tệ &amp; Tỷ Giá</button>
+              <button type="button" class="settings-tab-btn ${activeTab === 'pane-logistics' ? 'active' : ''}" data-target="pane-logistics">Hải Quan &amp; Vận Tải</button>
+              <button type="button" class="settings-tab-btn ${activeTab === 'pane-notify' ? 'active' : ''}" data-target="pane-notify">Cảnh Báo &amp; Sao Lưu</button>
+            </div>
+          </div>
+
+          <form id="settings-form" class="profile-card-body">
+            <!-- PANE 1: Company -->
+            <div class="settings-pane ${activeTab === 'pane-company' ? 'active' : ''}" id="pane-company">
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
+                <div class="form-group" style="grid-column: span 2;">
+                  <label class="form-label required">Tên Công Ty (In trên Hợp đồng / Chứng từ)</label>
+                  <input type="text" id="set-company-name" class="form-input" required value="${esc(s.companyName)}">
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">Mã Số Thuế (MST)</label>
+                  <input type="text" id="set-tax-code" class="form-input" required value="${esc(s.taxCode)}">
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">Hotline / Số Điện Thoại</label>
+                  <input type="text" id="set-phone" class="form-input" required value="${esc(s.phone)}">
+                </div>
+                <div class="form-group" style="grid-column: span 2;">
+                  <label class="form-label required">Địa Chỉ Trụ Sở Chính</label>
+                  <input type="text" id="set-address" class="form-input" required value="${esc(s.address)}">
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">Email Giao Dịch XNK</label>
+                  <input type="email" id="set-email" class="form-input" required value="${esc(s.email)}">
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 2: Currency -->
+            <div class="settings-pane ${activeTab === 'pane-currency' ? 'active' : ''}" id="pane-currency">
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
+                <div class="form-group">
+                  <label class="form-label required">Đồng Tiền Nghiệp Vụ Mặc Định</label>
+                  <select id="set-currency" class="form-select">
+                    <option value="USD" ${s.currency === 'USD' ? 'selected' : ''}>USD - Đô la Mỹ ($)</option>
+                    <option value="VND" ${s.currency === 'VND' ? 'selected' : ''}>VND - Việt Nam Đồng (₫)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">Tỷ Giá Quy Đổi Tham Chiếu (VNĐ / USD)</label>
+                  <input type="number" id="set-rate" class="form-input" required min="1000" step="50" value="${Number(s.exchangeRate || 25450)}">
+                  <div style="font-size:11.5px; color:var(--amis-text-muted); margin-top:4px;">Áp dụng cho quy đổi biên lợi nhuận và báo cáo kế toán.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 3: Logistics -->
+            <div class="settings-pane ${activeTab === 'pane-logistics' ? 'active' : ''}" id="pane-logistics">
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
+                <div class="form-group">
+                  <label class="form-label required">Chi Cục Hải Quan Mặc Định</label>
+                  <select id="set-customs" class="form-select">
+                    <option value="02IK" ${String(s.defaultCustoms).startsWith('02IK') ? 'selected' : ''}>02IK - Chi cục HQ CK Cảng Sài Gòn KV1 (Cát Lái)</option>
+                    <option value="02CI" ${String(s.defaultCustoms).startsWith('02CI') ? 'selected' : ''}>02CI - Chi cục HQ CK Cảng Sài Gòn KV3 (Cái Mép)</option>
+                    <option value="03EE" ${String(s.defaultCustoms).startsWith('03EE') ? 'selected' : ''}>03EE - Chi cục HQ CK Cảng Hải Phòng KV1</option>
+                    <option value="02B1" ${String(s.defaultCustoms).startsWith('02B1') ? 'selected' : ''}>02B1 - Chi cục HQ Chuyển phát nhanh TP.HCM</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">Điều Kiện Giao Hàng (Incoterms) Mặc Định</label>
+                  <select id="set-incoterm" class="form-select">
+                    <option value="CIF" ${s.defaultIncoterm === 'CIF' ? 'selected' : ''}>CIF - Cost, Insurance and Freight</option>
+                    <option value="FOB" ${s.defaultIncoterm === 'FOB' ? 'selected' : ''}>FOB - Free on Board</option>
+                    <option value="CFR" ${s.defaultIncoterm === 'CFR' ? 'selected' : ''}>CFR - Cost and Freight</option>
+                    <option value="EXW" ${s.defaultIncoterm === 'EXW' ? 'selected' : ''}>EXW - Ex Works</option>
+                    <option value="DDP" ${s.defaultIncoterm === 'DDP' ? 'selected' : ''}>DDP - Delivered Duty Paid</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 4: Notify & Backup -->
+            <div class="settings-pane ${activeTab === 'pane-notify' ? 'active' : ''}" id="pane-notify">
+              <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 20px;">
+                <div class="form-group">
+                  <label class="form-label">Cảnh Báo Trước Ngày Cập Cảng (ETA)</label>
+                  <select id="set-notify-eta" class="form-select">
+                    <option value="1" ${Number(s.notifyEtaDays) === 1 ? 'selected' : ''}>Trước 1 ngày</option>
+                    <option value="3" ${Number(s.notifyEtaDays) === 3 ? 'selected' : ''}>Trước 3 ngày (Khuyên dùng)</option>
+                    <option value="5" ${Number(s.notifyEtaDays) === 5 ? 'selected' : ''}>Trước 5 ngày</option>
+                    <option value="7" ${Number(s.notifyEtaDays) === 7 ? 'selected' : ''}>Trước 7 ngày</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Tự Động Sao Lưu Cơ Sở Dữ Liệu</label>
+                  <select id="set-autobackup" class="form-select">
+                    <option value="true" ${s.autoBackup !== false ? 'selected' : ''}>Bật (Lưu trữ tự động)</option>
+                    <option value="false" ${s.autoBackup === false ? 'selected' : ''}>Tắt</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Thời Gian Lưu Trữ Bản Sao Lưu (Ngày)</label>
+                  <input type="number" id="set-retention-days" class="form-input" min="7" max="365" value="${Number(s.backupRetentionDays || 30)}">
+                </div>
+              </div>
+            </div>
+          </form>
+        </div>
       </div>
+    `;
 
-      <div class="settings-tabs-header">
-        <button class="settings-tab-btn active" data-target="pane-company">🏢 Doanh Nghiệp</button>
-        <button class="settings-tab-btn" data-target="pane-currency">💵 Tiền Tệ & Tỷ Giá</button>
-        <button class="settings-tab-btn" data-target="pane-logistics">🚢 Hải Quan & Vận Tải</button>
-        <button class="settings-tab-btn" data-target="pane-notify">🔔 Cảnh Báo & Tự Động Hóa</button>
+    container.querySelectorAll('.settings-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.getAttribute('data-target') || 'pane-company';
+        container.querySelectorAll('.settings-tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        container.querySelectorAll('.settings-pane').forEach(p => p.classList.toggle('active', p.id === activeTab));
+      });
+    });
+
+    const saveSettings = async () => {
+      const btn = document.getElementById('btn-save-all-settings');
+      if (btn) { btn.disabled = true; btn.textContent = 'Đang lưu...'; }
+      try {
+        const payload = {
+          companyName: document.getElementById('set-company-name')?.value?.trim() || s.companyName,
+          taxCode: document.getElementById('set-tax-code')?.value?.trim() || s.taxCode,
+          address: document.getElementById('set-address')?.value?.trim() || s.address,
+          phone: document.getElementById('set-phone')?.value?.trim() || s.phone,
+          email: document.getElementById('set-email')?.value?.trim() || s.email,
+          currency: document.getElementById('set-currency')?.value || 'USD',
+          exchangeRate: Number(document.getElementById('set-rate')?.value || 25450),
+          defaultCustoms: document.getElementById('set-customs')?.value || '02IK',
+          defaultIncoterm: document.getElementById('set-incoterm')?.value || 'CIF',
+          notifyEtaDays: Number(document.getElementById('set-notify-eta')?.value || 3),
+          autoBackup: document.getElementById('set-autobackup')?.value === 'true',
+          backupRetentionDays: Number(document.getElementById('set-retention-days')?.value || 30)
+        };
+        const res = await api.put('/api/system/settings', payload);
+        s = { ...s, ...(res?.data || payload) };
+        localStorage.setItem('xnk_system_settings', JSON.stringify(s));
+        toast('Đã lưu cấu hình hệ thống vào PostgreSQL!', 'success');
+        draw();
+      } catch {
+        if (btn) { btn.disabled = false; btn.textContent = 'Lưu Cấu Hình'; }
+      }
+    };
+
+    document.getElementById('btn-save-all-settings')?.addEventListener('click', saveSettings);
+    document.getElementById('btn-reload-settings')?.addEventListener('click', () => renderSystemSettingsPage(container));
+    document.getElementById('settings-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveSettings();
+    });
+  };
+
+  draw();
+}
+
+// ============================================================================
+// 3B. QUẢN LÝ NGƯỜI DÙNG & PHÂN QUYỀN (USERS + PERMISSION MATRIX)
+// ============================================================================
+async function renderUsersPage(container) {
+  let state = {
+    viewTab: 'users', // 'users' | 'roles'
+    search: '',
+    roleFilter: '',
+    statusFilter: '',
+    users: [],
+    roles: [],
+    selectedRoleId: ''
+  };
+
+  const loadAll = async () => {
+    container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:var(--amis-text-muted);">Đang nạp danh sách tài khoản và phân quyền...</div></div>`;
+    try {
+      const [uRes, rRes] = await Promise.all([
+        api.get('/api/system/users'),
+        api.get('/api/system/roles')
+      ]);
+      state.users = uRes?.data || [];
+      state.roles = rRes?.data || [];
+      if (!state.selectedRoleId && state.roles.length > 0) {
+        state.selectedRoleId = state.roles[0].id;
+      }
+      draw();
+    } catch {
+      container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:#dc2626;">Không tải được dữ liệu người dùng. Vui lòng thử lại.</div></div>`;
+    }
+  };
+
+  const draw = () => {
+    const kw = state.search.trim().toLowerCase();
+    const filteredUsers = state.users.filter(u => {
+      if (state.roleFilter && u.roleId !== state.roleFilter) return false;
+      if (state.statusFilter === 'active' && !u.IsActive && !u.isActive) return false;
+      if (state.statusFilter === 'inactive' && u.isActive) return false;
+      if (kw) {
+        const hay = `${u.username} ${u.fullName} ${u.email} ${u.department || ''} ${u.position || ''} ${u.roleName}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    const activeCnt = state.users.filter(u => u.isActive).length;
+    const lockedCnt = state.users.length - activeCnt;
+    const selectedRole = state.roles.find(r => r.id === state.selectedRoleId) || state.roles[0];
+
+    container.innerHTML = `
+      <div class="sys-page">
+        <div class="sys-header">
+          <div>
+            <h2 class="sys-title">Quản Lý Người Dùng &amp; Ma Trận Phân Quyền</h2>
+            <p class="sys-subtitle">Quản trị tài khoản đăng nhập, khóa/mở khóa, đặt lại mật khẩu và phân quyền theo từng module nghiệp vụ.</p>
+          </div>
+          <div class="sys-actions">
+            <button type="button" class="btn btn-default" id="btn-reload-users">Nạp lại</button>
+            <button type="button" class="btn btn-primary" id="btn-add-new-user" style="gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Thêm Tài Khoản
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Summary -->
+        <div class="backup-health-grid">
+          <div class="backup-health-box">
+            <div class="backup-health-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+            <div class="backup-health-meta"><div class="label">Tổng Tài Khoản</div><div class="val">${state.users.length}</div></div>
+          </div>
+          <div class="backup-health-box">
+            <div class="backup-health-icon" style="background:rgba(5,150,105,0.1); color:#059669;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div>
+            <div class="backup-health-meta"><div class="label">Đang Hoạt Động</div><div class="val" style="color:#059669;">${activeCnt}</div></div>
+          </div>
+          <div class="backup-health-box">
+            <div class="backup-health-icon" style="background:rgba(217,119,6,0.1); color:#d97706;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+            <div class="backup-health-meta"><div class="label">Đang Bị Khóa</div><div class="val" style="color:#d97706;">${lockedCnt}</div></div>
+          </div>
+          <div class="backup-health-box">
+            <div class="backup-health-icon" style="background:rgba(79,70,229,0.1); color:#4f46e5;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div class="backup-health-meta"><div class="label">Nhóm Vai Trò</div><div class="val">${state.roles.length}</div></div>
+          </div>
+        </div>
+
+        <!-- Workspace Card -->
+        <div class="profile-card">
+          <div style="padding:0 16px; background:var(--amis-row-hover);">
+            <div class="settings-tabs-header" style="margin-bottom:0;">
+              <button type="button" class="settings-tab-btn ${state.viewTab === 'users' ? 'active' : ''}" data-utab="users">Danh Sách Tài Khoản (${state.users.length})</button>
+              <button type="button" class="settings-tab-btn ${state.viewTab === 'roles' ? 'active' : ''}" data-utab="roles">Phân Quyền Theo Vai Trò (${state.roles.length})</button>
+            </div>
+          </div>
+
+          ${state.viewTab === 'users' ? `
+            <div class="sys-filter-bar">
+              <input type="text" id="usrSearchInput" class="form-input" value="${esc(state.search)}" placeholder="Tìm username, họ tên, email, phòng ban..." style="flex:1; min-width:220px; max-width:340px;">
+              <select id="usrRoleFilter" class="form-select" style="width:180px;">
+                <option value="">Tất cả vai trò</option>
+                ${state.roles.map(r => `<option value="${r.id}" ${state.roleFilter === r.id ? 'selected' : ''}>${esc(r.name)} (${r.userCount})</option>`).join('')}
+              </select>
+              <select id="usrStatusFilter" class="form-select" style="width:160px;">
+                <option value="">Tất cả trạng thái</option>
+                <option value="active" ${state.statusFilter === 'active' ? 'selected' : ''}>Đang hoạt động</option>
+                <option value="inactive" ${state.statusFilter === 'inactive' ? 'selected' : ''}>Đã khóa</option>
+              </select>
+            </div>
+            <div class="grid-scroll">
+              <table class="misa-table">
+                <thead>
+                  <tr>
+                    <th style="width:42px; text-align:center;">#</th>
+                    <th>Tên Đăng Nhập</th>
+                    <th>Họ Và Tên</th>
+                    <th>Email / SĐT</th>
+                    <th>Phòng Ban / Chức Vụ</th>
+                    <th>Vai Trò</th>
+                    <th>Trạng Thái</th>
+                    <th>Đăng Nhập Cuối</th>
+                    <th style="text-align:center;">Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filteredUsers.length === 0 ? `
+                    <tr><td colspan="9" style="text-align:center; padding:36px; color:var(--amis-text-muted);">Không tìm thấy tài khoản nào phù hợp.</td></tr>
+                  ` : filteredUsers.map((u, i) => `
+                    <tr>
+                      <td style="text-align:center; color:var(--amis-text-muted);">${i + 1}</td>
+                      <td><strong style="color:#2563eb; font-family:'IBM Plex Mono', monospace;">@${esc(u.username)}</strong></td>
+                      <td><strong>${esc(u.fullName)}</strong></td>
+                      <td>
+                        <div>${esc(u.email)}</div>
+                        ${u.phone ? `<div style="font-size:11.5px; color:var(--amis-text-muted);">${esc(u.phone)}</div>` : ''}
+                      </td>
+                      <td>
+                        <div>${esc(u.department || '---')}</div>
+                        ${u.position ? `<div style="font-size:11.5px; color:var(--amis-text-muted);">${esc(u.position)}</div>` : ''}
+                      </td>
+                      <td><span class="status-chip ${u.roleName === 'Admin' ? 'chip-delivered' : 'chip-transit'}">${esc(u.roleName)}</span></td>
+                      <td><span class="status-chip ${u.isActive ? 'chip-delivered' : 'chip-warning'}">${u.isActive ? 'Hoạt động' : 'Đã khóa'}</span></td>
+                      <td style="font-size:12px; color:var(--amis-text-muted);">${fmtDateTimeVi(u.lastLoginAt)}</td>
+                      <td style="text-align:center; white-space:nowrap;">
+                        <button type="button" class="btn btn-default btn-sm usr-act-edit" data-id="${u.id}">Sửa</button>
+                        <button type="button" class="btn btn-default btn-sm usr-act-pwd" data-id="${u.id}" title="Đặt lại mật khẩu">Đổi MK</button>
+                        <button type="button" class="btn btn-default btn-sm usr-act-toggle" data-id="${u.id}">${u.isActive ? 'Khóa' : 'Mở khóa'}</button>
+                        <button type="button" class="btn btn-default btn-sm usr-act-del" data-id="${u.id}" style="color:#dc2626;">Xóa</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : `
+            <div class="sys-filter-bar" style="justify-content:space-between;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="font-size:12.5px; font-weight:600; color:var(--amis-text-muted);">Chọn Vai Trò:</span>
+                ${state.roles.map(r => `
+                  <button type="button" class="btn btn-sm ${r.id === selectedRole?.id ? 'btn-primary' : 'btn-default'} role-select-btn" data-role-id="${r.id}">
+                    ${esc(r.name)} (${r.userCount})
+                  </button>
+                `).join('')}
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-save-role-perms">Lưu Phân Quyền Vai Trò</button>
+            </div>
+            ${selectedRole ? `
+              <div style="padding:10px 16px; font-size:12.5px; color:var(--amis-text-muted); border-bottom:1px solid var(--border-color);">
+                Vai trò <strong>${esc(selectedRole.name)}</strong> — ${esc(selectedRole.description || '')}
+              </div>
+              <div class="grid-scroll">
+                <table class="sys-perm-table" id="rolePermMatrixTable">
+                  <thead>
+                    <tr>
+                      <th>Phân Hệ Nghiệp Vụ</th>
+                      <th>Xem</th>
+                      <th>Tạo Mới</th>
+                      <th>Chỉnh Sửa</th>
+                      <th>Xóa</th>
+                      <th>Upload File</th>
+                      <th>Tải File</th>
+                      <th>Xuất Excel</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${selectedRole.permissions.map((p, idx) => `
+                      <tr data-mod-idx="${idx}">
+                        <td>${esc(p.name)} <span style="font-size:11px; color:var(--amis-text-muted); font-family:monospace;">(${esc(p.module)})</span></td>
+                        <td><input type="checkbox" data-field="canView" ${p.canView ? 'checked' : ''}></td>
+                        <td><input type="checkbox" data-field="canCreate" ${p.canCreate ? 'checked' : ''}></td>
+                        <td><input type="checkbox" data-field="canEdit" ${p.canEdit ? 'checked' : ''}></td>
+                        <td><input type="checkbox" data-field="canDelete" ${p.canDelete ? 'checked' : ''}></td>
+                        <td><input type="checkbox" data-field="canUpload" ${p.canUpload ? 'checked' : ''}></td>
+                        <td><input type="checkbox" data-field="canDownload" ${p.canDownload ? 'checked' : ''}></td>
+                        <td><input type="checkbox" data-field="canExport" ${p.canExport ? 'checked' : ''}></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            ` : ''}
+          `}
+        </div>
       </div>
+    `;
 
-      <form id="settings-form">
-        <!-- PANE 1: Company -->
-        <div class="settings-pane active" id="pane-company">
-          <div class="settings-section-card">
-            <div class="settings-section-title">🏢 Thông Tin Pháp Nhân & Doanh Nghiệp</div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
-              <div class="form-group" style="grid-column: span 2;">
-                <label class="form-label required">Tên Công Ty (Hiển thị trên Hợp đồng / Báo cáo)</label>
-                <input type="text" id="set-company-name" class="form-input" required value="${s.companyName}">
-              </div>
-              <div class="form-group">
-                <label class="form-label required">Mã Số Thuế (MST)</label>
-                <input type="text" id="set-tax-code" class="form-input" required value="${s.taxCode}">
-              </div>
-              <div class="form-group">
-                <label class="form-label required">Hotline / Số Điện Thoại</label>
-                <input type="text" id="set-phone" class="form-input" required value="${s.phone}">
-              </div>
-              <div class="form-group" style="grid-column: span 2;">
-                <label class="form-label required">Địa Chỉ Trụ Sở Chính</label>
-                <input type="text" id="set-address" class="form-input" required value="${s.address}">
-              </div>
-              <div class="form-group">
-                <label class="form-label required">Email Giao Dịch XNK</label>
-                <input type="email" id="set-email" class="form-input" required value="${s.email}">
-              </div>
-            </div>
+    container.querySelectorAll('[data-utab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.viewTab = btn.getAttribute('data-utab');
+        draw();
+      });
+    });
+
+    document.getElementById('btn-reload-users')?.addEventListener('click', loadAll);
+    document.getElementById('btn-add-new-user')?.addEventListener('click', () => openUserFormModal(null));
+
+    const sInp = document.getElementById('usrSearchInput');
+    sInp?.addEventListener('input', (e) => {
+      state.search = e.target.value;
+      const pos = e.target.selectionStart;
+      draw();
+      const next = document.getElementById('usrSearchInput');
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    });
+    document.getElementById('usrRoleFilter')?.addEventListener('change', (e) => { state.roleFilter = e.target.value; draw(); });
+    document.getElementById('usrStatusFilter')?.addEventListener('change', (e) => { state.statusFilter = e.target.value; draw(); });
+
+    container.querySelectorAll('.usr-act-edit').forEach(b => b.addEventListener('click', () => {
+      const u = state.users.find(x => x.id === b.dataset.id);
+      if (u) openUserFormModal(u);
+    }));
+    container.querySelectorAll('.usr-act-pwd').forEach(b => b.addEventListener('click', () => {
+      const u = state.users.find(x => x.id === b.dataset.id);
+      if (u) openResetPasswordModal(u);
+    }));
+    container.querySelectorAll('.usr-act-toggle').forEach(b => b.addEventListener('click', async () => {
+      const u = state.users.find(x => x.id === b.dataset.id);
+      if (!u) return;
+      try {
+        const res = await api.patch(`/api/system/users/${u.id}/toggle-active`, {});
+        toast(res?.message || 'Đã cập nhật trạng thái', 'success');
+        await loadAll();
+      } catch {}
+    }));
+    container.querySelectorAll('.usr-act-del').forEach(b => b.addEventListener('click', async () => {
+      const u = state.users.find(x => x.id === b.dataset.id);
+      if (!u) return;
+      const ok = await showConfirm({
+        title: 'Xóa Tài Khoản Người Dùng',
+        message: 'Tài khoản bị xóa sẽ không thể đăng nhập lại vào hệ thống.',
+        highlight: `@${u.username} (${u.fullName})`,
+        type: 'danger',
+        confirmText: 'Xóa tài khoản',
+        cancelText: 'Hủy'
+      });
+      if (!ok) return;
+      try {
+        await api.delete(`/api/system/users/${u.id}`);
+        toast(`Đã xóa tài khoản @${u.username}`, 'success');
+        await loadAll();
+      } catch {}
+    }));
+
+    container.querySelectorAll('.role-select-btn').forEach(b => b.addEventListener('click', () => {
+      state.selectedRoleId = b.dataset.roleId;
+      draw();
+    }));
+
+    document.getElementById('btn-save-role-perms')?.addEventListener('click', async () => {
+      if (!selectedRole) return;
+      const rows = container.querySelectorAll('#rolePermMatrixTable tbody tr');
+      const perms = Array.from(rows).map(tr => {
+        const idx = Number(tr.dataset.modIdx);
+        const orig = selectedRole.permissions[idx];
+        return {
+          module: orig.module,
+          name: orig.name,
+          canView: tr.querySelector('[data-field="canView"]')?.checked ?? false,
+          canCreate: tr.querySelector('[data-field="canCreate"]')?.checked ?? false,
+          canEdit: tr.querySelector('[data-field="canEdit"]')?.checked ?? false,
+          canDelete: tr.querySelector('[data-field="canDelete"]')?.checked ?? false,
+          canUpload: tr.querySelector('[data-field="canUpload"]')?.checked ?? false,
+          canDownload: tr.querySelector('[data-field="canDownload"]')?.checked ?? false,
+          canExport: tr.querySelector('[data-field="canExport"]')?.checked ?? false
+        };
+      });
+      try {
+        await api.put(`/api/system/roles/${selectedRole.id}/permissions`, { permissions: perms });
+        toast(`Đã lưu phân quyền vai trò ${selectedRole.name}`, 'success');
+        await loadAll();
+      } catch {}
+    });
+  };
+
+  const openUserFormModal = (user) => {
+    const isEdit = Boolean(user);
+    const body = `
+      <form id="form-admin-user" style="padding:4px 0;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px 16px;">
+          <div class="form-group">
+            <label class="form-label required">Tên Đăng Nhập</label>
+            <input type="text" id="au-username" class="form-input" required ${isEdit ? 'disabled' : ''} value="${esc(user?.username || '')}" placeholder="VD: ketoan_01">
           </div>
-        </div>
-
-        <!-- PANE 2: Currency -->
-        <div class="settings-pane" id="pane-currency">
-          <div class="settings-section-card">
-            <div class="settings-section-title">💵 Tiền Tệ & Tỷ Giá Quy Đổi (USD / VND)</div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
-              <div class="form-group">
-                <label class="form-label required">Đồng Tiền Nghiệp Vụ Mặc Định</label>
-                <select id="set-currency" class="form-select">
-                  <option value="USD" ${s.currency === 'USD' ? 'selected' : ''}>USD - Đô la Mỹ ($)</option>
-                  <option value="VND" ${s.currency === 'VND' ? 'selected' : ''}>VND - Việt Nam Đồng (đ)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label required">Tỷ Giá Quy Đổi VND / USD (Tỷ giá hạch toán)</label>
-                <input type="number" id="set-rate" class="form-input" required value="${s.exchangeRate}">
-                <div style="font-size:11.5px; color:#64748b; margin-top:4px;">Áp dụng để tính thuế và quy đổi giá trị lô hàng sang VND.</div>
-              </div>
+          ${!isEdit ? `
+            <div class="form-group">
+              <label class="form-label required">Mật Khẩu Khởi Tạo</label>
+              <input type="password" id="au-password" class="form-input" required minlength="6" value="Xnk@123">
             </div>
+          ` : `
+            <div class="form-group">
+              <label class="form-label required">Trạng Thái</label>
+              <select id="au-active" class="form-select">
+                <option value="true" ${user.isActive ? 'selected' : ''}>Hoạt động</option>
+                <option value="false" ${!user.isActive ? 'selected' : ''}>Đã khóa</option>
+              </select>
+            </div>
+          `}
+          <div class="form-group" style="grid-column: span 2;">
+            <label class="form-label required">Họ Và Tên</label>
+            <input type="text" id="au-fullname" class="form-input" required value="${esc(user?.fullName || '')}" placeholder="VD: Nguyễn Văn A">
           </div>
-        </div>
-
-        <!-- PANE 3: Logistics -->
-        <div class="settings-pane" id="pane-logistics">
-          <div class="settings-section-card">
-            <div class="settings-section-title">🚢 Chi Cục Hải Quan & Incoterms Mặc Định</div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
-              <div class="form-group">
-                <label class="form-label required">Chi Cục Hải Quan Mặc Định</label>
-                <select id="set-customs" class="form-select">
-                  <option value="02IK" selected>02IK - Chi cục HQ CK Cảng Sài Gòn KV1 (Cát Lái)</option>
-                  <option value="02CI">02CI - Chi cục HQ CK Cảng Sài Gòn KV3 (Cái Mép)</option>
-                  <option value="03EE">03EE - Chi cục HQ CK Cảng Hải Phòng KV1</option>
-                  <option value="02B1">02B1 - Chi cục HQ Chuyển phát nhanh TP.HCM</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label required">Điều Kiện Giao Hàng (Incoterm) Mặc Định</label>
-                <select id="set-incoterm" class="form-select">
-                  <option value="CIF" ${s.defaultIncoterm === 'CIF' ? 'selected' : ''}>CIF - Cost, Insurance and Freight</option>
-                  <option value="FOB" ${s.defaultIncoterm === 'FOB' ? 'selected' : ''}>FOB - Free on Board</option>
-                  <option value="CFR" ${s.defaultIncoterm === 'CFR' ? 'selected' : ''}>CFR - Cost and Freight</option>
-                  <option value="EXW" ${s.defaultIncoterm === 'EXW' ? 'selected' : ''}>EXW - Ex Works</option>
-                </select>
-              </div>
-            </div>
+          <div class="form-group">
+            <label class="form-label required">Email</label>
+            <input type="email" id="au-email" class="form-input" required value="${esc(user?.email || '')}" placeholder="nv@xnk.local">
           </div>
-        </div>
-
-        <!-- PANE 4: Notify -->
-        <div class="settings-pane" id="pane-notify">
-          <div class="settings-section-card">
-            <div class="settings-section-title">🔔 Thiết Lập Cảnh Báo & Tự Động Hóa</div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px 20px;">
-              <div class="form-group">
-                <label class="form-label">Thông Báo Trước Ngày Tàu Cập Cảng (ETA)</label>
-                <select id="set-notify-eta" class="form-select">
-                  <option value="1">Trước 1 ngày</option>
-                  <option value="3" selected>Trước 3 ngày (Khuyên dùng)</option>
-                  <option value="5">Trước 5 ngày</option>
-                  <option value="7">Trước 7 ngày</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Tự Động Sao Lưu Cơ Sở Dữ Liệu</label>
-                <select id="set-autobackup" class="form-select">
-                  <option value="true" selected>Bật (Sao lưu tự động mỗi đêm 00:00)</option>
-                  <option value="false">Tắt</option>
-                </select>
-              </div>
-            </div>
+          <div class="form-group">
+            <label class="form-label">Số Điện Thoại</label>
+            <input type="text" id="au-phone" class="form-input" value="${esc(user?.phone || '')}" placeholder="09xx xxx xxx">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phòng Ban</label>
+            <input type="text" id="au-dept" class="form-input" value="${esc(user?.department || '')}" placeholder="VD: Phòng XNK">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Chức Vụ</label>
+            <input type="text" id="au-pos" class="form-input" value="${esc(user?.position || '')}" placeholder="VD: Kế toán">
+          </div>
+          <div class="form-group" style="grid-column: span 2;">
+            <label class="form-label required">Vai Trò Hệ Thống</label>
+            <select id="au-role" class="form-select" required>
+              ${state.roles.map(r => `<option value="${r.id}" ${user?.roleId === r.id ? 'selected' : ''}>${esc(r.name)} — ${esc(r.description || '')}</option>`).join('')}
+            </select>
           </div>
         </div>
       </form>
-    </div>
-  `;
+    `;
+    const footer = `
+      <button type="button" class="btn btn-default" onclick="closeModal()">Hủy</button>
+      <button type="submit" form="form-admin-user" class="btn btn-primary">${isEdit ? 'Lưu Cập Nhật' : 'Tạo Tài Khoản'}</button>
+    `;
+    openModal(isEdit ? `Chỉnh Sửa Tài Khoản @${esc(user.username)}` : 'Thêm Tài Khoản Mới', body, footer, { width: '560px' });
 
-  // Tab switching
-  container.querySelectorAll('.settings-tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      container.querySelectorAll('.settings-tab-btn').forEach(b => b.classList.remove('active'));
-      container.querySelectorAll('.settings-pane').forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
-      const target = btn.getAttribute('data-target');
-      document.getElementById(target)?.classList.add('active');
+    document.getElementById('form-admin-user')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        if (isEdit) {
+          await api.put(`/api/system/users/${user.id}`, {
+            fullName: document.getElementById('au-fullname').value.trim(),
+            email: document.getElementById('au-email').value.trim(),
+            phone: document.getElementById('au-phone').value.trim() || null,
+            department: document.getElementById('au-dept').value.trim() || null,
+            position: document.getElementById('au-pos').value.trim() || null,
+            roleId: document.getElementById('au-role').value,
+            isActive: document.getElementById('au-active').value === 'true'
+          });
+          toast(`Đã cập nhật @${user.username}`, 'success');
+        } else {
+          await api.post('/api/system/users', {
+            username: document.getElementById('au-username').value.trim(),
+            password: document.getElementById('au-password').value,
+            fullName: document.getElementById('au-fullname').value.trim(),
+            email: document.getElementById('au-email').value.trim(),
+            phone: document.getElementById('au-phone').value.trim() || null,
+            department: document.getElementById('au-dept').value.trim() || null,
+            position: document.getElementById('au-pos').value.trim() || null,
+            roleId: document.getElementById('au-role').value,
+            isActive: true
+          });
+          toast('Đã tạo tài khoản mới thành công!', 'success');
+        }
+        closeModal();
+        await loadAll();
+      } catch {}
     });
-  });
-
-  const saveSettings = () => {
-    const data = {
-      companyName: document.getElementById('set-company-name')?.value?.trim(),
-      taxCode: document.getElementById('set-tax-code')?.value?.trim(),
-      address: document.getElementById('set-address')?.value?.trim(),
-      phone: document.getElementById('set-phone')?.value?.trim(),
-      email: document.getElementById('set-email')?.value?.trim(),
-      currency: document.getElementById('set-currency')?.value,
-      exchangeRate: document.getElementById('set-rate')?.value,
-      defaultCustoms: document.getElementById('set-customs')?.value,
-      defaultIncoterm: document.getElementById('set-incoterm')?.value,
-      notifyEtaDays: document.getElementById('set-notify-eta')?.value,
-      autoBackup: document.getElementById('set-autobackup')?.value === 'true'
-    };
-    localStorage.setItem('xnk_system_settings', JSON.stringify(data));
-    toast('Đã lưu cấu hình hệ thống thành công!', 'success');
   };
 
-  document.getElementById('btn-save-all-settings')?.addEventListener('click', saveSettings);
-  document.getElementById('settings-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    saveSettings();
-  });
-}
-
-// --- SUBPAGE: QUẢN LÝ NGƯỜI DÙNG & PHÂN QUYỀN (USERS) ---
-function renderUsersPage(container) {
-  const usersList = [
-    { id: '1', username: 'admin', fullName: 'Quản Trị Viên Hệ Thống', email: 'admin@xnk-logistics.vn', role: 'Administrator (Toàn quyền)', dept: 'Ban Quản Trị', status: 'Active', lastLogin: 'Hôm nay 18:40' },
-    { id: '2', username: 'purchasing', fullName: 'Nguyễn Văn Mua Hàng', email: 'purchasing@xnk-logistics.vn', role: 'Nhân viên Mua Hàng (PO)', dept: 'Phòng Mua Hàng', status: 'Active', lastLogin: 'Hôm qua 16:20' },
-    { id: '3', username: 'customs_staff', fullName: 'Trần Hải Quan', email: 'customs@xnk-logistics.vn', role: 'Nhân viên Khai Báo HQ', dept: 'Phòng Logistics', status: 'Active', lastLogin: '20/08/2026' },
-    { id: '4', username: 'accountant', fullName: 'Lê Kế Toán', email: 'accounting@xnk-logistics.vn', role: 'Kế Toán Xuất Nhập Khẩu', dept: 'Phòng Tài Chính Kế Toán', status: 'Active', lastLogin: '18/08/2026' },
-    { id: '5', username: 'forwarder_lead', fullName: 'Hoàng Forwarder', email: 'shipping@xnk-logistics.vn', role: 'Điều Vận Vận Tải Biển', dept: 'Phòng Logistics', status: 'Inactive', lastLogin: '10/08/2026' }
-  ];
-
-  container.innerHTML = `
-    <div style="padding: 20px; max-width: 1280px; margin: 0 auto;">
-      <div class="amis-toolbar-wrap" style="margin-bottom:16px;">
-        <div class="amis-toolbar-left">
-          <button id="btn-add-new-user" class="btn btn-primary" style="gap:6px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            Thêm Người Dùng Mới
-          </button>
-          <button id="btn-reload-users" class="btn btn-default" style="gap:6px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            Nạp Lại
-          </button>
-        </div>
-        <div class="amis-toolbar-right">
-          <input type="text" id="user-search-filter" class="form-input" placeholder="Tìm tên, tài khoản, email..." style="width:240px;">
-        </div>
-      </div>
-
-      <div class="profile-card">
-        <div class="grid-scroll">
-          <table class="misa-table" id="users-table">
-            <thead>
-              <tr>
-                <th style="width:40px; text-align:center;">#</th>
-                <th>Tên Đăng Nhập</th>
-                <th>Họ Và Tên</th>
-                <th>Email</th>
-                <th>Phòng Ban</th>
-                <th>Vai Trò (Role)</th>
-                <th>Trạng Thái</th>
-                <th>Lần Đăng Nhập Cuối</th>
-                <th style="text-align:center;">Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${usersList.map((u, i) => `
-                <tr>
-                  <td style="text-align:center; color:#64748b;">${i + 1}</td>
-                  <td><strong style="color:var(--amis-blue); font-family:monospace;">${u.username}</strong></td>
-                  <td><strong>${u.fullName}</strong></td>
-                  <td>${u.email}</td>
-                  <td>${u.dept}</td>
-                  <td><span class="status-chip ${u.role.includes('Administrator') ? 'chip-delivered' : 'chip-transit'}">${u.role}</span></td>
-                  <td><span class="status-chip ${u.status === 'Active' ? 'chip-delivered' : 'chip-warning'}">${u.status === 'Active' ? 'Đang hoạt động' : 'Đã khóa'}</span></td>
-                  <td style="color:#64748b; font-size:12px;">${u.lastLogin}</td>
-                  <td style="text-align:center;">
-                    <button class="btn btn-default btn-sm" onclick="window.editUserRole('${u.id}', '${u.username}')" title="Phân quyền">⚙️ Sửa</button>
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('btn-add-new-user')?.addEventListener('click', () => {
-    openAddNewUserModal();
-  });
-
-  window.editUserRole = (id, username) => {
-    toast(`Mở phân quyền cho tài khoản @${username}`, 'info');
-  };
-}
-
-function openAddNewUserModal() {
-  const content = `
-    <form id="form-create-user" style="padding:4px 0;">
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px 16px;">
+  const openResetPasswordModal = (user) => {
+    const body = `
+      <form id="form-reset-pwd" style="padding:6px 0;">
+        <p style="font-size:13px; color:var(--amis-text-muted); margin-bottom:12px;">
+          Đặt lại mật khẩu đăng nhập mới cho tài khoản <strong>@${esc(user.username)}</strong> (${esc(user.fullName)}).
+        </p>
         <div class="form-group">
-          <label class="form-label required">Tên Đăng Nhập</label>
-          <input type="text" class="form-input" required placeholder="VD: logistics_nv1">
+          <label class="form-label required">Mật Khẩu Mới (Tối thiểu 6 ký tự)</label>
+          <input type="password" id="rp-new-pwd" class="form-input" required minlength="6" placeholder="Nhập mật khẩu mới...">
         </div>
-        <div class="form-group">
-          <label class="form-label required">Mật Khẩu Mặc Định</label>
-          <input type="password" class="form-input" required value="123456">
-        </div>
-        <div class="form-group" style="grid-column: span 2;">
-          <label class="form-label required">Họ và Tên</label>
-          <input type="text" class="form-input" required placeholder="VD: Nguyễn Văn A">
-        </div>
-        <div class="form-group">
-          <label class="form-label required">Email</label>
-          <input type="email" class="form-input" required placeholder="nhanvien@xnk-logistics.vn">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Vai Trò (Role)</label>
-          <select class="form-select">
-            <option value="Staff">Nhân viên Xuất Nhập Khẩu</option>
-            <option value="Purchasing">Nhân viên Mua Hàng (PO)</option>
-            <option value="Customs">Khai Báo Hải Quan</option>
-            <option value="Accounting">Kế Toán XNK</option>
-            <option value="Admin">Administrator (Quản trị)</option>
-          </select>
-        </div>
-      </div>
-    </form>
-  `;
-
-  const footer = `
-    <button type="button" class="btn btn-default" onclick="closeModal()">Hủy</button>
-    <button type="submit" form="form-create-user" class="btn btn-primary">Tạo Tài Khoản</button>
-  `;
-
-  openModal('Thêm Người Dùng Mới', content, footer);
-  document.getElementById('form-create-user')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    closeModal();
-    toast('Tạo tài khoản mới thành công!', 'success');
-  });
-}
-
-// --- SUBPAGE: NHẬT KÝ HỆ THỐNG (AUDIT LOGS) ---
-function renderAuditLogsPage(container) {
-  const logs = [
-    { time: '15/10/2026 16:10', user: 'admin', action: 'STATUS_CHANGE', entity: 'Lô hàng SHP-20261014-155', ip: '192.168.1.45', detail: 'Đổi trạng thái sang [Đã hoàn thành]' },
-    { time: '15/10/2026 15:45', user: 'admin', action: 'CREATE', entity: 'Invoice INV-20261015-01', ip: '192.168.1.45', detail: 'Lập hóa đơn mới cho lô hàng nhập khẩu Sợi Polyester' },
-    { time: '15/10/2026 14:20', user: 'purchasing', action: 'CREATE', entity: 'Lô hàng SHP-20261015-888', ip: '192.168.1.88', detail: 'Tạo lô hàng nhập khẩu từ Formosa Chemicals' },
-    { time: '15/10/2026 11:05', user: 'customs_staff', action: 'UPDATE', entity: 'Tờ khai HQ 105492817290', ip: '192.168.1.52', detail: 'Cập nhật phân luồng: Luồng Xanh (Thông quan)' },
-    { time: '15/10/2026 09:30', user: 'admin', action: 'LOGIN', entity: 'Hệ Thống', ip: '192.168.1.45', detail: 'Đăng nhập thành công từ Chrome trên Windows' },
-    { time: '14/10/2026 17:15', user: 'accountant', action: 'UPDATE', entity: 'Hợp đồng SC-2026-092', ip: '192.168.1.66', detail: 'Cập nhật thanh toán đợt 1 (30% TT)' },
-    { time: '14/10/2026 14:00', user: 'admin', action: 'BACKUP', entity: 'PostgreSQL DB', ip: '127.0.0.1', detail: 'Sao lưu tự động cơ sở dữ liệu định kỳ' }
-  ];
-
-  container.innerHTML = `
-    <div style="padding: 20px; max-width: 1280px; margin: 0 auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-        <div>
-          <h2 style="font-size:18px; font-weight:700; color:var(--amis-text);">📋 Nhật Ký Hoạt Động Hệ Thống (Audit Logs)</h2>
-          <p style="font-size:13px; color:var(--amis-text-muted); margin-top:2px;">Ghi nhận lịch sử thao tác, đăng nhập và thay đổi dữ liệu theo chuẩn bảo mật ISO.</p>
-        </div>
-        <button type="button" class="btn btn-default" id="btn-export-audit" style="gap:6px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          Xuất File Excel (Audit Log)
-        </button>
-      </div>
-
-      <div class="profile-card">
-        <div class="grid-scroll">
-          <table class="misa-table">
-            <thead>
-              <tr>
-                <th style="width:150px;">Thời Gian</th>
-                <th style="width:110px;">Người Dùng</th>
-                <th style="width:130px;">Hành Động</th>
-                <th style="width:200px;">Đối Tượng</th>
-                <th>Chi Tiết Thao Tác</th>
-                <th style="width:120px;">Địa Chỉ IP</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${logs.map(l => {
-                let chipClass = 'audit-chip-update';
-                let chipText = 'CẬP NHẬT';
-                if (l.action === 'CREATE') { chipClass = 'audit-chip-create'; chipText = 'TẠO MỚI'; }
-                else if (l.action === 'STATUS_CHANGE') { chipClass = 'audit-chip-status'; chipText = 'ĐỔI TRẠNG THÁI'; }
-                else if (l.action === 'LOGIN') { chipClass = 'audit-chip-create'; chipText = 'ĐĂNG NHẬP'; }
-                else if (l.action === 'BACKUP') { chipClass = 'audit-chip-update'; chipText = 'SAO LƯU'; }
-
-                return `
-                  <tr>
-                    <td style="color:#64748b; font-size:12px; font-family:monospace;">${l.time}</td>
-                    <td><strong style="color:var(--amis-blue);">@${l.user}</strong></td>
-                    <td><span class="${chipClass}">${chipText}</span></td>
-                    <td><strong>${l.entity}</strong></td>
-                    <td>${l.detail}</td>
-                    <td style="color:#64748b; font-family:monospace; font-size:11.5px;">${l.ip}</td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('btn-export-audit')?.addEventListener('click', () => {
-    toast('Đang xuất nhật ký hệ thống ra Excel...', 'info');
-  });
-}
-
-// --- SUBPAGE: SAO LƯU DỮ LIỆU POSTGRESQL (BACKUP) ---
-function renderBackupPage(container) {
-  const backups = [
-    { name: 'backup_xnk_20261015_000001.sql.gz', size: '14.8 MB', date: '15/10/2026 00:00', type: 'Tự động (Daily)', status: 'Success' },
-    { name: 'backup_xnk_20261014_000001.sql.gz', size: '14.6 MB', date: '14/10/2026 00:00', type: 'Tự động (Daily)', status: 'Success' },
-    { name: 'backup_xnk_20261013_153022.sql.gz', size: '14.2 MB', date: '13/10/2026 15:30', type: 'Thủ công (Manual)', status: 'Success' },
-    { name: 'backup_xnk_20261013_000001.sql.gz', size: '14.1 MB', date: '13/10/2026 00:00', type: 'Tự động (Daily)', status: 'Success' }
-  ];
-
-  container.innerHTML = `
-    <div style="padding: 20px; max-width: 1280px; margin: 0 auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-        <div>
-          <h2 style="font-size:18px; font-weight:700; color:var(--amis-text);">💾 Sao Lưu & Khôi Phục Dữ Liệu PostgreSQL</h2>
-          <p style="font-size:13px; color:var(--amis-text-muted); margin-top:2px;">Quản lý an toàn dữ liệu cơ sở dữ liệu xnk_postgres và lịch trình pg_dump.</p>
-        </div>
-        <button type="button" class="btn btn-primary" id="btn-trigger-backup-now" style="gap:6px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-          Tạo Bản Sao Lưu Ngay (pg_dump)
-        </button>
-      </div>
-
-      <!-- Health Boxes -->
-      <div class="backup-health-grid">
-        <div class="backup-health-box">
-          <div class="backup-health-icon">🐘</div>
-          <div class="backup-health-meta">
-            <div class="label">Hệ Quản Trị CSDL</div>
-            <div class="val">PostgreSQL 16</div>
-          </div>
-        </div>
-        <div class="backup-health-box">
-          <div class="backup-health-icon">🗄️</div>
-          <div class="backup-health-meta">
-            <div class="label">Tên Database</div>
-            <div class="val" style="color:var(--amis-blue); font-family:monospace;">xnk_postgres</div>
-          </div>
-        </div>
-        <div class="backup-health-box">
-          <div class="backup-health-icon">📊</div>
-          <div class="backup-health-meta">
-            <div class="label">Dung Lượng Data</div>
-            <div class="val">48.6 MB</div>
-          </div>
-        </div>
-        <div class="backup-health-box">
-          <div class="backup-health-icon" style="color:var(--amis-green); background:var(--amis-green-light);">🟢</div>
-          <div class="backup-health-meta">
-            <div class="label">Trạng Thái Kết Nối</div>
-            <div class="val" style="color:var(--amis-green);">Đang Hoạt Động</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Backup Files Table -->
-      <div class="profile-card">
-        <div class="profile-card-header">
-          <div class="profile-card-title">
-            📦 Danh Sách Bản Sao Lưu (.sql.gz)
-          </div>
-          <span style="font-size:12px; color:var(--amis-text-muted);">Lưu trữ tối đa 30 ngày</span>
-        </div>
-        <div class="grid-scroll">
-          <table class="misa-table">
-            <thead>
-              <tr>
-                <th>Tên Bản Sao Lưu (File Name)</th>
-                <th>Dung Lượng</th>
-                <th>Thời Điểm Tạo</th>
-                <th>Loại Sao Lưu</th>
-                <th>Trạng Thái</th>
-                <th style="text-align:center;">Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${backups.map(b => `
-                <tr>
-                  <td><strong style="font-family:monospace; color:var(--amis-blue);">${b.name}</strong></td>
-                  <td style="font-weight:600;">${b.size}</td>
-                  <td style="color:#64748b; font-size:12.5px;">${b.date}</td>
-                  <td><span class="status-chip chip-transit">${b.type}</span></td>
-                  <td><span class="status-chip chip-delivered">Hoàn tất</span></td>
-                  <td style="text-align:center; white-space:nowrap;">
-                    <button class="btn btn-default btn-sm" onclick="window.downloadBackupFile('${b.name}')" title="Tải file về máy">⬇️ Tải về</button>
-                    <button class="btn btn-default btn-sm" style="color:var(--amis-red);" onclick="window.restoreBackupFile('${b.name}')" title="Khôi phục CSDL">🔄 Khôi phục</button>
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('btn-trigger-backup-now')?.addEventListener('click', () => {
-    toast('Đang khởi chạy tiến trình pg_dump sao lưu database...', 'info');
-    setTimeout(() => {
-      toast('Tạo bản sao lưu PostgreSQL thành công: backup_xnk_manual.sql.gz', 'success');
-    }, 1200);
-  });
-
-  window.downloadBackupFile = (name) => {
-    toast(`Bắt đầu tải file sao lưu: ${name}`, 'info');
-  };
-
-  window.restoreBackupFile = async (name) => {
-    const ok = await showConfirm({
-      title: 'Khôi Phục Cơ Sở Dữ Liệu',
-      message: `CẢNH BÁO: Hành động này sẽ khôi phục toàn bộ database về thời điểm bản sao lưu ${name}. Dữ liệu hiện tại có thể bị ghi đè!`,
-      type: 'danger',
-      confirmText: 'Tôi hiểu, khôi phục ngay',
-      cancelText: 'Hủy bỏ'
+      </form>
+    `;
+    const footer = `
+      <button type="button" class="btn btn-default" onclick="closeModal()">Hủy</button>
+      <button type="submit" form="form-reset-pwd" class="btn btn-primary">Xác Nhận Đặt Lại</button>
+    `;
+    openModal('Đặt Lại Mật Khẩu', body, footer, { width: '440px' });
+    document.getElementById('form-reset-pwd')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api.post(`/api/system/users/${user.id}/reset-password`, {
+          newPassword: document.getElementById('rp-new-pwd').value
+        });
+        toast(`Đã đặt lại mật khẩu cho @${user.username}`, 'success');
+        closeModal();
+      } catch {}
     });
-    if (ok) {
-      toast('Đang thực hiện khôi phục dữ liệu từ bản sao lưu...', 'info');
-      setTimeout(() => toast('Khôi phục cơ sở dữ liệu thành công!', 'success'), 1500);
+  };
+
+  loadAll();
+}
+
+// ============================================================================
+// 3C. NHẬT KÝ HỆ THỐNG (AUDIT LOGS — REAL POSTGRESQL + FILTER + DIFF + XLSX)
+// ============================================================================
+async function renderAuditLogsPage(container) {
+  const state = {
+    search: '',
+    action: '',
+    module: '',
+    fromDate: '',
+    toDate: '',
+    page: 1,
+    pageSize: 25,
+    items: [],
+    totalCount: 0,
+    stats: { todayCount: 0, createCount: 0, updateCount: 0, deleteCount: 0, loginCount: 0 }
+  };
+
+  const buildQuery = (pageOverride = null, sizeOverride = null) => {
+    const p = new URLSearchParams();
+    if (state.search.trim()) p.set('search', state.search.trim());
+    if (state.action) p.set('action', state.action);
+    if (state.module) p.set('module', state.module);
+    if (state.fromDate) p.set('fromDate', state.fromDate);
+    if (state.toDate) p.set('toDate', state.toDate);
+    p.set('page', String(pageOverride ?? state.page));
+    p.set('pageSize', String(sizeOverride ?? state.pageSize));
+    return p.toString();
+  };
+
+  const fetchLogs = async () => {
+    try {
+      const res = await api.get(`/api/system/audit-logs?${buildQuery()}`);
+      const d = res?.data || {};
+      state.items = d.items || [];
+      state.totalCount = d.totalCount || 0;
+      state.stats = d.stats || state.stats;
+      draw();
+    } catch {
+      container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:#dc2626;">Không thể nạp nhật ký hệ thống.</div></div>`;
     }
   };
+
+  const actionChip = (act) => {
+    const a = String(act || '');
+    if (a === 'Create') return `<span class="audit-chip audit-chip-create">TẠO MỚI</span>`;
+    if (a === 'Update') return `<span class="audit-chip audit-chip-update">CẬP NHẬT</span>`;
+    if (a === 'Delete') return `<span class="audit-chip audit-chip-delete">XÓA</span>`;
+    if (a === 'Login' || a === 'Logout') return `<span class="audit-chip audit-chip-auth">${a === 'Login' ? 'ĐĂNG NHẬP' : 'ĐĂNG XUẤT'}</span>`;
+    if (a === 'Upload' || a === 'Download') return `<span class="audit-chip audit-chip-status">${a.toUpperCase()}</span>`;
+    return `<span class="audit-chip audit-chip-update">${esc(a)}</span>`;
+  };
+
+  const draw = () => {
+    const totalPages = Math.max(1, Math.ceil(state.totalCount / state.pageSize));
+    const startIdx = state.totalCount === 0 ? 0 : (state.page - 1) * state.pageSize + 1;
+    const endIdx = Math.min(state.totalCount, state.page * state.pageSize);
+
+    container.innerHTML = `
+      <div class="sys-page">
+        <div class="sys-header">
+          <div>
+            <h2 class="sys-title">Nhật Ký Hoạt Động Hệ Thống (Audit Logs)</h2>
+            <p class="sys-subtitle">Tự động ghi nhận mọi thao tác tạo, sửa, xóa, đăng nhập và sao lưu trực tiếp trên PostgreSQL.</p>
+          </div>
+          <div class="sys-actions">
+            <button type="button" class="btn btn-default" id="btn-cleanup-audit" title="Dọn nhật ký cũ hơn 90 ngày">Dọn Log &gt;90N</button>
+            <button type="button" class="btn btn-default" id="btn-reload-audit">Nạp lại</button>
+            <button type="button" class="btn btn-primary" id="btn-export-audit" style="gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Xuất Excel
+            </button>
+          </div>
+        </div>
+
+        <div class="backup-health-grid">
+          <div class="backup-health-box"><div class="backup-health-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div class="backup-health-meta"><div class="label">Tổng Bản Ghi Khớp</div><div class="val">${state.totalCount.toLocaleString('vi-VN')}</div></div></div>
+          <div class="backup-health-box"><div class="backup-health-icon" style="background:rgba(5,150,105,0.1); color:#059669;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div class="backup-health-meta"><div class="label">Hôm Nay (UTC)</div><div class="val" style="color:#059669;">${state.stats.todayCount}</div></div></div>
+          <div class="backup-health-box"><div class="backup-health-icon" style="background:rgba(37,99,235,0.1); color:#2563eb;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div><div class="backup-health-meta"><div class="label">Tạo / Sửa / Xóa</div><div class="val">${state.stats.createCount} / ${state.stats.updateCount} / ${state.stats.deleteCount}</div></div></div>
+          <div class="backup-health-box"><div class="backup-health-icon" style="background:rgba(124,58,237,0.1); color:#7c3aed;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg></div><div class="backup-health-meta"><div class="label">Phiên Đăng Nhập</div><div class="val">${state.stats.loginCount}</div></div></div>
+        </div>
+
+        <div class="profile-card">
+          <div class="sys-filter-bar">
+            <input type="text" id="audSearch" class="form-input" value="${esc(state.search)}" placeholder="Tìm người dùng, đối tượng, mô tả, IP..." style="flex:1; min-width:220px;">
+            <select id="audAction" class="form-select" style="width:145px;">
+              <option value="">Mọi hành động</option>
+              <option value="Create" ${state.action === 'Create' ? 'selected' : ''}>Tạo mới</option>
+              <option value="Update" ${state.action === 'Update' ? 'selected' : ''}>Cập nhật</option>
+              <option value="Delete" ${state.action === 'Delete' ? 'selected' : ''}>Xóa</option>
+              <option value="Login" ${state.action === 'Login' ? 'selected' : ''}>Đăng nhập</option>
+              <option value="Logout" ${state.action === 'Logout' ? 'selected' : ''}>Đăng xuất</option>
+            </select>
+            <select id="audModule" class="form-select" style="width:145px;">
+              <option value="">Mọi phân hệ</option>
+              <option value="Shipments" ${state.module === 'Shipments' ? 'selected' : ''}>Lô hàng</option>
+              <option value="Documents" ${state.module === 'Documents' ? 'selected' : ''}>Chứng từ</option>
+              <option value="Customs" ${state.module === 'Customs' ? 'selected' : ''}>Hải quan</option>
+              <option value="Products" ${state.module === 'Products' ? 'selected' : ''}>Sản phẩm</option>
+              <option value="Pricing" ${state.module === 'Pricing' ? 'selected' : ''}>Bảng giá</option>
+              <option value="SystemSettings" ${state.module === 'SystemSettings' ? 'selected' : ''}>Cấu hình</option>
+              <option value="System" ${state.module === 'System' ? 'selected' : ''}>Quản trị</option>
+              <option value="Backup" ${state.module === 'Backup' ? 'selected' : ''}>Sao lưu</option>
+              <option value="Auth" ${state.module === 'Auth' ? 'selected' : ''}>Xác thực</option>
+            </select>
+            <input type="date" id="audFrom" class="form-input" value="${esc(state.fromDate)}" style="width:140px;" title="Từ ngày">
+            <input type="date" id="audTo" class="form-input" value="${esc(state.toDate)}" style="width:140px;" title="Đến ngày">
+            <button type="button" class="btn btn-default btn-sm" id="audResetBtn">Đặt lại</button>
+          </div>
+
+          <div class="grid-scroll">
+            <table class="misa-table">
+              <thead>
+                <tr>
+                  <th style="width:155px;">Thời Gian</th>
+                  <th style="width:110px;">Tài Khoản</th>
+                  <th style="width:115px;">Hành Động</th>
+                  <th style="width:115px;">Phân Hệ</th>
+                  <th>Chi Tiết Thao Tác</th>
+                  <th style="width:115px;">Địa Chỉ IP</th>
+                  <th style="width:90px; text-align:center;">Dữ Liệu</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${state.items.length === 0 ? `
+                  <tr><td colspan="7" style="text-align:center; padding:36px; color:var(--amis-text-muted);">Chưa có nhật ký nào khớp điều kiện lọc.</td></tr>
+                ` : state.items.map((l, idx) => `
+                  <tr>
+                    <td style="font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--amis-text-muted);">${fmtDateTimeVi(l.timestamp)}</td>
+                    <td><strong style="color:#2563eb;">@${esc(l.userName || 'system')}</strong></td>
+                    <td>${actionChip(l.action)}</td>
+                    <td><span class="status-chip chip-draft">${esc(l.module || l.entityType || '---')}</span></td>
+                    <td><strong>${esc(l.description || '---')}</strong></td>
+                    <td style="font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--amis-text-muted);">${esc(l.ipAddress || '---')}</td>
+                    <td style="text-align:center;">
+                      ${(l.oldValues || l.newValues)
+                        ? `<button type="button" class="btn btn-default btn-sm aud-view-diff" data-idx="${idx}">Diff JSON</button>`
+                        : `<span style="color:var(--amis-text-muted); font-size:11.5px;">—</span>`}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sys-pagination">
+            <span>Hiển thị ${startIdx} - ${endIdx} trên tổng số ${state.totalCount} bản ghi</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="btn btn-default btn-sm" id="audPrevPage" ${state.page <= 1 ? 'disabled' : ''}>‹ Trước</button>
+              <span>Trang ${state.page} / ${totalPages}</span>
+              <button type="button" class="btn btn-default btn-sm" id="audNextPage" ${state.page >= totalPages ? 'disabled' : ''}>Sau ›</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    let searchDebounce;
+    document.getElementById('audSearch')?.addEventListener('input', (e) => {
+      state.search = e.target.value;
+      state.page = 1;
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(fetchLogs, 280);
+    });
+    document.getElementById('audAction')?.addEventListener('change', (e) => { state.action = e.target.value; state.page = 1; fetchLogs(); });
+    document.getElementById('audModule')?.addEventListener('change', (e) => { state.module = e.target.value; state.page = 1; fetchLogs(); });
+    document.getElementById('audFrom')?.addEventListener('change', (e) => { state.fromDate = e.target.value; state.page = 1; fetchLogs(); });
+    document.getElementById('audTo')?.addEventListener('change', (e) => { state.toDate = e.target.value; state.page = 1; fetchLogs(); });
+    document.getElementById('audResetBtn')?.addEventListener('click', () => {
+      state.search = ''; state.action = ''; state.module = ''; state.fromDate = ''; state.toDate = ''; state.page = 1;
+      fetchLogs();
+    });
+    document.getElementById('btn-reload-audit')?.addEventListener('click', fetchLogs);
+    document.getElementById('audPrevPage')?.addEventListener('click', () => { if (state.page > 1) { state.page--; fetchLogs(); } });
+    document.getElementById('audNextPage')?.addEventListener('click', () => { if (state.page < totalPages) { state.page++; fetchLogs(); } });
+
+    container.querySelectorAll('.aud-view-diff').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const log = state.items[Number(btn.dataset.idx)];
+        if (!log) return;
+        const body = `
+          <div style="margin-bottom:10px; font-size:13px;">
+            <strong>${esc(log.description)}</strong> · <span style="color:var(--amis-text-muted);">${fmtDateTimeVi(log.timestamp)} (@${esc(log.userName)})</span>
+          </div>
+          <div class="sys-diff-grid">
+            <div>
+              <div style="font-size:11.5px; font-weight:700; color:var(--amis-text-muted); margin-bottom:4px;">TRƯỚC KHI THAY ĐỔI (OLD)</div>
+              <pre class="sys-diff-pre">${esc(prettyJson(log.oldValues))}</pre>
+            </div>
+            <div>
+              <div style="font-size:11.5px; font-weight:700; color:var(--amis-text-muted); margin-bottom:4px;">SAU KHI THAY ĐỔI (NEW)</div>
+              <pre class="sys-diff-pre">${esc(prettyJson(log.newValues))}</pre>
+            </div>
+          </div>
+        `;
+        openModal('Chi Tiết Thay Đổi Dữ Liệu', body, `<button type="button" class="btn btn-default" onclick="closeModal()">Đóng</button>`, { width: '780px' });
+      });
+    });
+
+    document.getElementById('btn-cleanup-audit')?.addEventListener('click', async () => {
+      const ok = await showConfirm({
+        title: 'Dọn Dẹp Nhật Ký Cũ',
+        message: 'Xóa toàn bộ bản ghi nhật ký cũ hơn 90 ngày khỏi cơ sở dữ liệu PostgreSQL?',
+        type: 'warning',
+        confirmText: 'Dọn dẹp',
+        cancelText: 'Hủy'
+      });
+      if (!ok) return;
+      try {
+        const res = await api.delete('/api/system/audit-logs/cleanup?olderThanDays=90');
+        toast(res?.message || 'Đã dọn nhật ký cũ', 'success');
+        await fetchLogs();
+      } catch {}
+    });
+
+    document.getElementById('btn-export-audit')?.addEventListener('click', async () => {
+      try {
+        const res = await api.get(`/api/system/audit-logs?${buildQuery(1, 500)}`);
+        const rows = (res?.data?.items || []).map((l, i) => ({
+          'STT': i + 1,
+          'Thời Gian': fmtDateTimeVi(l.timestamp),
+          'Người Dùng': l.userName || 'system',
+          'Hành Động': l.action,
+          'Phân Hệ': l.module || '',
+          'Đối Tượng': l.entityType || '',
+          'Chi Tiết': l.description || '',
+          'IP': l.ipAddress || ''
+        }));
+        if (!window.XLSX) return toast('Chưa tải thư viện SheetJS XLSX', 'warning');
+        const ws = window.XLSX.utils.json_to_sheet(rows);
+        const wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, ws, 'AuditLogs');
+        window.XLSX.writeFile(wb, `AuditLogs_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        toast(`Đã xuất ${rows.length} dòng nhật ký ra Excel!`, 'success');
+      } catch {}
+    });
+  };
+
+  fetchLogs();
 }
 
-// --- SUBPAGE: THÔNG BÁO TỰ ĐỘNG (NOTIFICATIONS) ---
+// ============================================================================
+// 3D. SAO LƯU & KHÔI PHỤC POSTGRESQL (REAL pg_dump / psql + DOWNLOAD)
+// ============================================================================
+async function renderBackupPage(container) {
+  container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:var(--amis-text-muted);">Đang kiểm tra trạng thái PostgreSQL và danh sách bản sao lưu...</div></div>`;
+
+  let overview = null;
+  const loadBackups = async () => {
+    try {
+      const res = await api.get('/api/system/backups');
+      overview = res?.data || null;
+      draw();
+    } catch {
+      container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:#dc2626;">Không kết nối được API sao lưu.</div></div>`;
+    }
+  };
+
+  const draw = () => {
+    const o = overview || { databaseEngine: 'PostgreSQL 16', databaseName: 'xnk_db', databaseSizeFormatted: '0 MB', activeConnections: 0, totalRecords: 0, connected: false, backups: [] };
+    container.innerHTML = `
+      <div class="sys-page">
+        <div class="sys-header">
+          <div>
+            <h2 class="sys-title">Sao Lưu &amp; Khôi Phục Dữ Liệu PostgreSQL</h2>
+            <p class="sys-subtitle">Chạy sao lưu trực tiếp bằng <code>pg_dump</code> trên container PostgreSQL, tải về <code>.sql.gz</code> hoặc khôi phục tức thì.</p>
+          </div>
+          <div class="sys-actions">
+            <button type="button" class="btn btn-default" id="btn-refresh-backups">Nạp lại</button>
+            <button type="button" class="btn btn-primary" id="btn-trigger-backup-now" style="gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              Tạo Bản Sao Lưu Ngay (pg_dump)
+            </button>
+          </div>
+        </div>
+
+        <div class="backup-health-grid">
+          <div class="backup-health-box">
+            <div class="backup-health-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div>
+            <div class="backup-health-meta"><div class="label">Hệ Quản Trị CSDL</div><div class="val">${esc(o.databaseEngine)}</div></div>
+          </div>
+          <div class="backup-health-box">
+            <div class="backup-health-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg></div>
+            <div class="backup-health-meta"><div class="label">Database &amp; Kết Nối</div><div class="val" style="color:#2563eb; font-family:'IBM Plex Mono', monospace;">${esc(o.databaseName)} (${o.activeConnections})</div></div>
+          </div>
+          <div class="backup-health-box">
+            <div class="backup-health-icon" style="background:rgba(79,70,229,0.1); color:#4f46e5;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg></div>
+            <div class="backup-health-meta"><div class="label">Dung Lượng &amp; Bản Ghi</div><div class="val">${esc(o.databaseSizeFormatted)} · ${Number(o.totalRecords || 0).toLocaleString('vi-VN')} dòng</div></div>
+          </div>
+          <div class="backup-health-box">
+            <div class="backup-health-icon" style="background:${o.connected ? 'rgba(5,150,105,0.1)' : 'rgba(220,38,38,0.1)'}; color:${o.connected ? '#059669' : '#dc2626'};">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <div class="backup-health-meta"><div class="label">Trạng Thái Kết Nối</div><div class="val" style="color:${o.connected ? '#059669' : '#dc2626'};">${o.connected ? 'Đang Hoạt Động' : 'Mất Kết Nối'}</div></div>
+          </div>
+        </div>
+
+        <div class="profile-card">
+          <div class="profile-card-header">
+            <div class="profile-card-title">Danh Sách Bản Sao Lưu Thực Tế (.sql.gz)</div>
+            <span style="font-size:12px; color:var(--amis-text-muted);">Tổng ${o.backups.length} tệp sao lưu trên máy chủ</span>
+          </div>
+          <div class="grid-scroll">
+            <table class="misa-table">
+              <thead>
+                <tr>
+                  <th>Tên Tệp Sao Lưu</th>
+                  <th>Dung Lượng</th>
+                  <th>Thời Điểm Tạo</th>
+                  <th>Loại Sao Lưu</th>
+                  <th>Trạng Thái</th>
+                  <th style="text-align:center;">Thao Tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${o.backups.length === 0 ? `
+                  <tr><td colspan="6" style="text-align:center; padding:36px; color:var(--amis-text-muted);">Chưa có tệp sao lưu nào. Nhấn <strong>Tạo Bản Sao Lưu Ngay (pg_dump)</strong> ở góc phải để sao lưu CSDL thực tế.</td></tr>
+                ` : o.backups.map(b => `
+                  <tr>
+                    <td><strong style="font-family:'IBM Plex Mono', monospace; color:#2563eb;">${esc(b.fileName)}</strong></td>
+                    <td style="font-weight:600;">${esc(b.sizeFormatted)}</td>
+                    <td style="color:var(--amis-text-muted); font-size:12.5px;">${fmtDateTimeVi(b.createdAt)}</td>
+                    <td><span class="status-chip chip-transit">${esc(b.type)}</span></td>
+                    <td><span class="status-chip chip-delivered">Hoàn tất</span></td>
+                    <td style="text-align:center; white-space:nowrap;">
+                      <button type="button" class="btn btn-default btn-sm bkp-download" data-file="${esc(b.fileName)}">Tải về</button>
+                      <button type="button" class="btn btn-default btn-sm bkp-restore" data-file="${esc(b.fileName)}" style="color:#d97706;">Khôi phục</button>
+                      <button type="button" class="btn btn-default btn-sm bkp-delete" data-file="${esc(b.fileName)}" style="color:#dc2626;">Xóa</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-refresh-backups')?.addEventListener('click', loadBackups);
+
+    document.getElementById('btn-trigger-backup-now')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-trigger-backup-now');
+      if (btn) { btn.disabled = true; btn.textContent = 'Đang chạy pg_dump...'; }
+      try {
+        const res = await api.post('/api/system/backups', {});
+        toast(res?.message || 'Sao lưu thành công!', 'success');
+        await loadBackups();
+      } catch {
+        if (btn) { btn.disabled = false; btn.textContent = 'Tạo Bản Sao Lưu Ngay (pg_dump)'; }
+      }
+    });
+
+    container.querySelectorAll('.bkp-download').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.file;
+        try {
+          const resp = await fetch(`${API_BASE}/api/system/backups/${encodeURIComponent(name)}/download`, {
+            headers: { 'Authorization': `Bearer ${getToken()}` }
+          });
+          if (!resp.ok) throw new Error('Không thể tải tệp');
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          toast(`Đã tải xuống ${name}`, 'success');
+        } catch (err) {
+          toast(err.message || 'Lỗi tải tệp sao lưu', 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('.bkp-restore').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.file;
+        const ok = await showConfirm({
+          title: 'Khôi Phục Cơ Sở Dữ Liệu PostgreSQL',
+          message: `CẢNH BÁO: Dữ liệu hiện tại sẽ được khôi phục về đúng trạng thái trong tệp sao lưu này.`,
+          highlight: name,
+          type: 'danger',
+          confirmText: 'Khôi phục ngay',
+          cancelText: 'Hủy bỏ'
+        });
+        if (!ok) return;
+        try {
+          const res = await api.post(`/api/system/backups/${encodeURIComponent(name)}/restore`, {});
+          toast(res?.message || 'Khôi phục thành công!', 'success');
+          await loadBackups();
+        } catch {}
+      });
+    });
+
+    container.querySelectorAll('.bkp-delete').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.file;
+        const ok = await showConfirm({
+          title: 'Xóa Tệp Sao Lưu',
+          message: 'Bạn có chắc chắn muốn xóa vĩnh viễn bản sao lưu này khỏi máy chủ?',
+          highlight: name,
+          type: 'danger',
+          confirmText: 'Xóa',
+          cancelText: 'Hủy'
+        });
+        if (!ok) return;
+        try {
+          await api.delete(`/api/system/backups/${encodeURIComponent(name)}`);
+          toast(`Đã xóa ${name}`, 'success');
+          await loadBackups();
+        } catch {}
+      });
+    });
+  };
+
+  loadBackups();
+}
+
+// ============================================================================
+// 3E. THÔNG BÁO TỰ ĐỘNG (NOTIFICATIONS)
+// ============================================================================
 const READ_NOTIF_STORAGE_KEY = 'xnk_read_notif_ids';
 
 function escapeNotifHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+  return esc(str);
 }
 
 function getReadNotifIds() {
@@ -910,6 +1463,12 @@ export async function computeSystemNotifications() {
   const allDocs = docRes?.data?.items || docRes?.data || [];
   const readSet = getReadNotifIds();
 
+  let etaWarnDays = 3;
+  try {
+    const cfg = JSON.parse(localStorage.getItem('xnk_system_settings') || '{}');
+    if (Number(cfg.notifyEtaDays) > 0) etaWarnDays = Number(cfg.notifyEtaDays);
+  } catch {}
+
   const now = new Date();
   const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const list = [];
@@ -940,22 +1499,15 @@ export async function computeSystemNotifications() {
       return ds === shpIdLower || (de && shpDocEntityIds.has(de));
     });
 
-    // 1. Cảnh báo ETA
     let diffDays = null;
     if (!s.expectedDate) {
       const id = `missing-eta:${s.id}`;
       list.push({
-        id,
-        shipmentId: s.id,
-        shipmentCode: code,
-        category: 'eta',
-        severity: 'warning',
-        severityLabel: 'Thiếu ETA',
+        id, shipmentId: s.id, shipmentCode: code, category: 'eta',
+        severity: 'warning', severityLabel: 'Thiếu ETA',
         title: `${code}: Chưa có ngày dự kiến cập cảng (ETA)`,
         desc: `Lô hàng ${typeLabel} (${partner}) chưa cập nhật ETA. Cần bổ sung để hệ thống nhắc lịch tàu.`,
-        meta: `${typeLabel} · ${partner}`,
-        isRead: readSet.has(id),
-        sortDate: s.createdAt || ''
+        meta: `${typeLabel} · ${partner}`, isRead: readSet.has(id), sortDate: s.createdAt || ''
       });
     } else {
       const eta = new Date(s.expectedDate);
@@ -968,73 +1520,47 @@ export async function computeSystemNotifications() {
         if (diffDays < 0) {
           const id = `overdue-eta:${s.id}:${etaIso}`;
           list.push({
-            id,
-            shipmentId: s.id,
-            shipmentCode: code,
-            category: 'eta',
-            severity: 'danger',
-            severityLabel: `Quá ETA ${Math.abs(diffDays)} ngày`,
+            id, shipmentId: s.id, shipmentCode: code, category: 'eta',
+            severity: 'danger', severityLabel: `Quá ETA ${Math.abs(diffDays)} ngày`,
             title: `${code}: Đã quá ngày dự kiến cập cảng (${dateStr}) ${Math.abs(diffDays)} ngày`,
             desc: `Lô ${typeLabel} (${partner}) đã quá ETA — kiểm tra tình trạng cập cảng, D/O và thông quan.`,
-            meta: `ETA ${dateStr}`,
-            isRead: readSet.has(id),
-            sortDate: s.expectedDate
+            meta: `ETA ${dateStr}`, isRead: readSet.has(id), sortDate: s.expectedDate
           });
         } else if (diffDays === 0) {
           const id = `today-eta:${s.id}:${etaIso}`;
           list.push({
-            id,
-            shipmentId: s.id,
-            shipmentCode: code,
-            category: 'eta',
-            severity: 'danger',
-            severityLabel: 'Cập cảng hôm nay',
+            id, shipmentId: s.id, shipmentCode: code, category: 'eta',
+            severity: 'danger', severityLabel: 'Cập cảng hôm nay',
             title: `${code}: Tàu dự kiến cập cảng HÔM NAY (${dateStr})`,
             desc: `Rà soát ngay chứng từ B/L (Telex/Original), tờ khai hải quan và lịch giao nhận cho lô ${partner}.`,
-            meta: `ETA ${dateStr}`,
-            isRead: readSet.has(id),
-            sortDate: s.expectedDate
+            meta: `ETA ${dateStr}`, isRead: readSet.has(id), sortDate: s.expectedDate
           });
-        } else if (diffDays <= 3) {
+        } else if (diffDays <= etaWarnDays) {
           const id = `soon-eta:${s.id}:${etaIso}`;
           const whenText = diffDays === 1 ? 'NGÀY MAI' : `sau ${diffDays} ngày`;
           list.push({
-            id,
-            shipmentId: s.id,
-            shipmentCode: code,
-            category: 'eta',
-            severity: 'warning',
-            severityLabel: diffDays === 1 ? 'Cập cảng ngày mai' : `Còn ${diffDays} ngày`,
+            id, shipmentId: s.id, shipmentCode: code, category: 'eta',
+            severity: 'warning', severityLabel: diffDays === 1 ? 'Cập cảng ngày mai' : `Còn ${diffDays} ngày`,
             title: `${code}: Sắp cập cảng ${whenText} (${dateStr})`,
             desc: `Lô ${typeLabel} (${partner}) sắp cập cảng — chuẩn bị hoàn thiện bộ chứng từ và kế hoạch thông quan.`,
-            meta: `ETA ${dateStr}`,
-            isRead: readSet.has(id),
-            sortDate: s.expectedDate
+            meta: `ETA ${dateStr}`, isRead: readSet.has(id), sortDate: s.expectedDate
           });
         }
       }
     }
 
-    // 2. Cảnh báo thiếu dòng hàng
     const itemCount = s.itemCount ?? (Array.isArray(s.items) ? s.items.length : 0);
     if (itemCount === 0) {
       const id = `missing-items:${s.id}`;
       list.push({
-        id,
-        shipmentId: s.id,
-        shipmentCode: code,
-        category: 'docs',
-        severity: 'info',
-        severityLabel: 'Thiếu hàng hóa',
+        id, shipmentId: s.id, shipmentCode: code, category: 'docs',
+        severity: 'info', severityLabel: 'Thiếu hàng hóa',
         title: `${code}: Chưa có dòng hàng hóa`,
         desc: `Lô hàng ${typeLabel} (${partner}) chưa có mặt hàng nào được kê khai.`,
-        meta: `${typeLabel} · ${partner}`,
-        isRead: readSet.has(id),
-        sortDate: s.createdAt || ''
+        meta: `${typeLabel} · ${partner}`, isRead: readSet.has(id), sortDate: s.createdAt || ''
       });
     }
 
-    // 3. Cảnh báo thiếu chứng từ / file đính kèm (bắt buộc trước khi chốt sổ)
     const contracts = shpInvoices.filter(i => i.type === 'SalesContract');
     const comInvoices = shpInvoices.filter(i => i.type === 'CommercialInvoice' || i.type === 'ProformaInvoice');
     const packingLists = shpInvoices.filter(i => i.type === 'PackingList');
@@ -1043,57 +1569,35 @@ export async function computeSystemNotifications() {
 
     const missingParts = [];
     if (!contracts.length) missingParts.push('Hợp đồng');
-    else if (!hasMatchedShipmentDoc(shpDocs, contracts.map(c => c.id), contracts.map(c => c.invoiceNumber), ['Contract'], s.id)) {
-      missingParts.push('File Hợp đồng');
-    }
+    else if (!hasMatchedShipmentDoc(shpDocs, contracts.map(c => c.id), contracts.map(c => c.invoiceNumber), ['Contract'], s.id)) missingParts.push('File Hợp đồng');
 
     if (!comInvoices.length) missingParts.push('Invoice');
-    else if (!hasMatchedShipmentDoc(shpDocs, comInvoices.map(i => i.id), comInvoices.map(i => i.invoiceNumber), ['CommercialInvoice'], s.id)) {
-      missingParts.push('File Invoice');
-    }
+    else if (!hasMatchedShipmentDoc(shpDocs, comInvoices.map(i => i.id), comInvoices.map(i => i.invoiceNumber), ['CommercialInvoice'], s.id)) missingParts.push('File Invoice');
 
     if (!packingLists.length) missingParts.push('Packing List');
-    else if (!hasMatchedShipmentDoc(shpDocs, packingLists.map(p => p.id), packingLists.map(p => p.invoiceNumber), ['PackingList'], s.id)) {
-      missingParts.push('File Packing List');
-    }
+    else if (!hasMatchedShipmentDoc(shpDocs, packingLists.map(p => p.id), packingLists.map(p => p.invoiceNumber), ['PackingList'], s.id)) missingParts.push('File Packing List');
 
     if (!blInvoices.length && !s.blNumber) missingParts.push('Vận đơn B/L');
-    else if (!hasMatchedShipmentDoc(
-      shpDocs,
-      [...blInvoices.map(b => b.id), ...bookingsWithNum.map(b => b.id)],
-      [...blInvoices.map(b => b.invoiceNumber), ...bookingsWithNum.map(b => b.bookingNumber), s.blNumber],
-      ['BillOfLading', 'BookingConfirmation'],
-      s.id
-    )) {
-      missingParts.push('File B/L');
-    }
+    else if (!hasMatchedShipmentDoc(shpDocs, [...blInvoices.map(b => b.id), ...bookingsWithNum.map(b => b.id)], [...blInvoices.map(b => b.invoiceNumber), ...bookingsWithNum.map(b => b.bookingNumber), s.blNumber], ['BillOfLading', 'BookingConfirmation'], s.id)) missingParts.push('File B/L');
 
     if (!shpCustoms.length) missingParts.push('Tờ khai HQ');
-    else if (!hasMatchedShipmentDoc(shpDocs, shpCustoms.map(c => c.id), shpCustoms.map(c => c.declarationNumber), ['CustomsDeclaration'], s.id)) {
-      missingParts.push('File TKHQ');
-    }
+    else if (!hasMatchedShipmentDoc(shpDocs, shpCustoms.map(c => c.id), shpCustoms.map(c => c.declarationNumber), ['CustomsDeclaration'], s.id)) missingParts.push('File TKHQ');
 
     if (missingParts.length > 0) {
       const sig = missingParts.join(',');
       const id = `missing-docs:${s.id}:${sig}`;
-      const isUrgent = diffDays !== null && diffDays <= 3;
+      const isUrgent = diffDays !== null && diffDays <= etaWarnDays;
       list.push({
-        id,
-        shipmentId: s.id,
-        shipmentCode: code,
-        category: 'docs',
+        id, shipmentId: s.id, shipmentCode: code, category: 'docs',
         severity: isUrgent ? 'danger' : 'warning',
         severityLabel: `Thiếu ${missingParts.length} chứng từ/file`,
         title: `${code}: Hồ sơ chứng từ chưa đủ để chốt sổ`,
         desc: `Còn thiếu: ${missingParts.join(', ')}. Cần bổ sung đầy đủ bản ghi và file upload trước khi Hoàn thành.`,
-        meta: `${typeLabel} · ${partner}`,
-        isRead: readSet.has(id),
-        sortDate: s.expectedDate || s.createdAt || ''
+        meta: `${typeLabel} · ${partner}`, isRead: readSet.has(id), sortDate: s.expectedDate || s.createdAt || ''
       });
     }
   });
 
-  // 4. Cảnh báo phân luồng Hải quan Vàng / Đỏ trên các lô đang xử lý
   allCustoms.forEach(cd => {
     const shp = shipmentMap.get(String(cd.shipmentId || '').toLowerCase());
     if (!shp) return;
@@ -1107,10 +1611,7 @@ export async function computeSystemNotifications() {
 
     const id = `customs-channel:${cd.id}:${cdStatus}`;
     list.push({
-      id,
-      shipmentId: shp.id,
-      shipmentCode: shp.shipmentCode || '---',
-      category: 'customs',
+      id, shipmentId: shp.id, shipmentCode: shp.shipmentCode || '---', category: 'customs',
       severity: isRed ? 'danger' : 'warning',
       severityLabel: isRed ? 'Luồng Đỏ' : 'Luồng Vàng',
       title: `${shp.shipmentCode || '---'}: Tờ khai ${cd.declarationNumber || '---'} phân ${isRed ? 'Luồng Đỏ (Kiểm hóa)' : 'Luồng Vàng (Kiểm tra hồ sơ)'}`,
@@ -1118,8 +1619,7 @@ export async function computeSystemNotifications() {
         ? 'Hải quan yêu cầu kiểm tra thực tế hàng hóa — ưu tiên hoàn thiện chứng từ và phối hợp kiểm hóa.'
         : 'Hải quan yêu cầu kiểm tra chi tiết hồ sơ giấy — kiểm tra lại Hợp đồng, Invoice, Packing List, C/O.',
       meta: cd.declarationDate ? new Date(cd.declarationDate).toLocaleDateString('vi-VN') : 'Hải quan',
-      isRead: readSet.has(id),
-      sortDate: cd.declarationDate || ''
+      isRead: readSet.has(id), sortDate: cd.declarationDate || ''
     });
   });
 
@@ -1161,25 +1661,17 @@ export async function refreshNotificationBadge(force = false) {
         ? `Thông báo hệ thống (${unread} chưa đọc / ${items.length} cảnh báo)`
         : 'Thông báo hệ thống (Không có cảnh báo mới)';
     }
-  } catch {
-    // Ignore transient errors
-  }
+  } catch {}
 }
 window.refreshNotificationBadge = refreshNotificationBadge;
 
 async function renderNotificationsPage(container) {
-  container.innerHTML = `
-    <div style="padding: 20px; max-width: 1040px; margin: 0 auto;">
-      <div style="padding: 36px; text-align:center; color: var(--amis-text-muted); background: var(--bg-card, #fff); border:1px solid var(--border-color); border-radius:10px;">
-        Đang tổng hợp cảnh báo ETA, chứng từ và thông quan từ dữ liệu thực tế...
-      </div>
-    </div>
-  `;
+  container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:var(--amis-text-muted);">Đang tổng hợp cảnh báo ETA, chứng từ và thông quan từ dữ liệu thực tế...</div></div>`;
 
   let allNotifs = [];
   try {
     allNotifs = await computeSystemNotifications();
-  } catch (err) {
+  } catch {
     allNotifs = [];
   }
 
@@ -1198,7 +1690,6 @@ async function renderNotificationsPage(container) {
       customs: allNotifs.filter(n => n.category === 'customs').length
     };
 
-    // Đồng bộ badge header ngay lập tức
     const badge = document.getElementById('header-notif-badge') || document.querySelector('#btn-notif .notif-badge');
     if (badge) {
       badge.textContent = counts.unread > 99 ? '99+' : String(counts.unread);
@@ -1217,12 +1708,8 @@ async function renderNotificationsPage(container) {
     });
 
     const catIcon = (cat) => {
-      if (cat === 'eta') {
-        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
-      }
-      if (cat === 'customs') {
-        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
-      }
+      if (cat === 'eta') return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+      if (cat === 'customs') return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
       return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
     };
 
@@ -1233,15 +1720,13 @@ async function renderNotificationsPage(container) {
     };
 
     container.innerHTML = `
-      <div style="padding: 20px; max-width: 1040px; margin: 0 auto;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+      <div class="sys-page">
+        <div class="sys-header">
           <div>
-            <h2 style="font-size:18px; font-weight:700; color:var(--amis-text); margin:0;">Trung Tâm Thông Báo &amp; Cảnh Báo Lô Hàng</h2>
-            <p style="font-size:13px; color:var(--amis-text-muted); margin:4px 0 0 0;">
-              Theo dõi thời gian thực các lô hàng thiếu ETA, sắp cập cảng, thiếu chứng từ/file upload trước khi chốt sổ và phân luồng hải quan.
-            </p>
+            <h2 class="sys-title">Trung Tâm Thông Báo &amp; Cảnh Báo Lô Hàng</h2>
+            <p class="sys-subtitle">Theo dõi thời gian thực các lô hàng thiếu ETA, sắp cập cảng, thiếu chứng từ/file upload và phân luồng hải quan.</p>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="sys-actions">
             <button type="button" class="btn btn-default" id="btn-refresh-notifs">Làm mới</button>
             <button type="button" class="btn btn-default" id="btn-mark-all-read" ${counts.unread === 0 ? 'disabled' : ''}>
               Đánh dấu tất cả đã đọc (${counts.unread})
@@ -1249,8 +1734,8 @@ async function renderNotificationsPage(container) {
           </div>
         </div>
 
-        <div class="profile-card" style="overflow:hidden;">
-          <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div class="profile-card">
+          <div class="sys-filter-bar" style="justify-content:space-between;">
             <div style="display:flex; gap:6px; flex-wrap:wrap;" id="notif-filter-tabs">
               <button type="button" class="btn ${activeFilter === 'all' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="all">Tất cả (${counts.all})</button>
               <button type="button" class="btn ${activeFilter === 'unread' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="unread">Chưa đọc (${counts.unread})</button>
@@ -1258,10 +1743,10 @@ async function renderNotificationsPage(container) {
               <button type="button" class="btn ${activeFilter === 'docs' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="docs">Chứng từ &amp; Khóa sổ (${counts.docs})</button>
               <button type="button" class="btn ${activeFilter === 'customs' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="customs">Hải quan (${counts.customs})</button>
             </div>
-            <input type="text" id="notifSearchInput" value="${escapeNotifHtml(searchQuery)}" placeholder="Tìm mã lô, chứng từ..." style="padding:5px 10px; font-size:12.5px; border:1px solid var(--border-color); border-radius:6px; min-width:210px; background:var(--bg-input, #fff); color:var(--amis-text);">
+            <input type="text" id="notifSearchInput" class="form-input" value="${escapeNotifHtml(searchQuery)}" placeholder="Tìm mã lô, chứng từ..." style="width:220px;">
           </div>
 
-          <div style="padding: 8px 10px;">
+          <div style="padding: 8px 12px;">
             ${filtered.length === 0 ? `
               <div style="padding: 40px 20px; text-align:center; color:var(--amis-text-muted); font-size:13.5px;">
                 ${allNotifs.length === 0
@@ -1272,7 +1757,7 @@ async function renderNotificationsPage(container) {
               const st = sevStyles(n.severity);
               return `
                 <div class="notif-center-row" data-notif-id="${escapeNotifHtml(n.id)}" data-shipment-id="${escapeNotifHtml(n.shipmentId)}"
-                  style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:12px 14px; border-radius:8px; margin:6px 0; border:1px solid ${n.isRead ? 'var(--border-color)' : st.bd}; background:${n.isRead ? 'transparent' : 'var(--amis-blue-light, rgba(37,99,235,0.05))'}; cursor:pointer; transition:all 0.15s ease;">
+                  style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:12px 14px; border-radius:8px; margin:6px 0; border:1px solid ${n.isRead ? 'var(--border-color)' : st.bd}; background:${n.isRead ? 'transparent' : 'rgba(37,99,235,0.04)'}; cursor:pointer;">
                   <div style="display:flex; align-items:flex-start; gap:12px; flex:1; min-width:0;">
                     <div style="width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:${st.bg}; color:${st.fg}; border:1px solid ${st.bd};">
                       ${catIcon(n.category)}
@@ -1288,7 +1773,7 @@ async function renderNotificationsPage(container) {
                   </div>
                   <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                     ${!n.isRead ? `<button type="button" class="btn btn-default btn-sm btn-mark-one-read" data-mark-id="${escapeNotifHtml(n.id)}" style="font-size:11.5px;">Đã đọc</button>` : `<span style="font-size:11.5px; color:var(--amis-text-muted);">Đã xem</span>`}
-                    <span style="font-size:12px; font-weight:600; color:var(--amis-blue, #2563eb); white-space:nowrap;">Mở lô →</span>
+                    <span style="font-size:12px; font-weight:600; color:#2563eb; white-space:nowrap;">Mở lô →</span>
                   </div>
                 </div>
               `;
@@ -1311,16 +1796,10 @@ async function renderNotificationsPage(container) {
       const pos = e.target.selectionStart;
       renderView();
       const refreshedInp = container.querySelector('#notifSearchInput');
-      if (refreshedInp) {
-        refreshedInp.focus();
-        refreshedInp.setSelectionRange(pos, pos);
-      }
+      if (refreshedInp) { refreshedInp.focus(); refreshedInp.setSelectionRange(pos, pos); }
     });
 
-    container.querySelector('#btn-refresh-notifs')?.addEventListener('click', () => {
-      renderNotificationsPage(container);
-    });
-
+    container.querySelector('#btn-refresh-notifs')?.addEventListener('click', () => renderNotificationsPage(container));
     container.querySelector('#btn-mark-all-read')?.addEventListener('click', () => {
       const nextRead = getReadNotifIds();
       allNotifs.forEach(n => nextRead.add(n.id));
@@ -1351,11 +1830,8 @@ async function renderNotificationsPage(container) {
           saveReadNotifIds(nextRead);
         }
         refreshNotificationBadge(true);
-        if (shpId) {
-          window.appNavigateTo('shipment-detail', shpId);
-        } else {
-          window.appNavigateTo('shipments');
-        }
+        if (shpId) window.appNavigateTo('shipment-detail', shpId);
+        else window.appNavigateTo('shipments');
       });
     });
   };

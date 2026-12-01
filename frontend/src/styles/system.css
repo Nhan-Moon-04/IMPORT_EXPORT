@@ -1,18 +1,59 @@
 /* =========================================================
    SYSTEM / PROFILE / SETTINGS / USERS / AUDIT / BACKUP CSS
+   Unified Modern SaaS Tokens + Full Light & Dark Support
    ========================================================= */
+
+.sys-page {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.sys-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sys-title {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--amis-text);
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.sys-subtitle {
+  font-size: 12.5px;
+  color: var(--amis-text-muted);
+  margin: 3px 0 0 0;
+}
+
+.sys-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 /* --- Profile & Security Pages --- */
 .profile-page-container {
-  padding: 20px;
+  padding: 0 0 24px 0;
   max-width: 1280px;
+  width: 100%;
   margin: 0 auto;
 }
 
 .profile-grid {
   display: grid;
   grid-template-columns: 340px 1fr;
-  gap: 24px;
+  gap: 20px;
   align-items: start;
 }
 
@@ -25,21 +66,23 @@
 .profile-card {
   background: var(--amis-card-bg);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border-radius: 11px;
   box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
 .profile-card-header {
-  padding: 16px 20px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .profile-card-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--amis-text);
   display: flex;
@@ -48,57 +91,58 @@
 }
 
 .profile-card-body {
-  padding: 20px;
+  padding: 18px;
 }
 
 .profile-avatar-banner {
   text-align: center;
   padding: 24px 20px;
-  background: linear-gradient(135deg, rgba(2, 102, 179, 0.08), rgba(0, 161, 82, 0.05));
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(5, 150, 105, 0.05));
   border-bottom: 1px solid var(--border-color);
 }
 
 .profile-big-avatar {
-  width: 80px;
-  height: 80px;
+  width: 76px;
+  height: 76px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--amis-blue), #2563eb);
-  color: white;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 700;
   margin: 0 auto 12px auto;
-  box-shadow: 0 4px 12px rgba(2, 102, 179, 0.3);
-  border: 4px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  border: 3px solid var(--amis-card-bg);
 }
 
 .profile-name {
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 700;
   color: var(--amis-text);
 }
 
 .profile-username {
-  font-size: 13px;
-  color: var(--amis-blue);
-  font-family: monospace;
+  font-size: 12.5px;
+  color: #2563eb;
+  font-family: 'IBM Plex Mono', monospace;
   font-weight: 600;
   margin-top: 2px;
 }
 
 .profile-meta-list {
-  padding: 16px 20px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .profile-meta-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   font-size: 13px;
 }
 
@@ -112,45 +156,47 @@
 .profile-meta-val {
   font-weight: 600;
   color: var(--amis-text);
+  text-align: right;
 }
 
 /* --- Password Change Page --- */
 .password-page-container {
-  padding: 30px 20px;
-  max-width: 680px;
+  padding: 16px 0 28px 0;
+  max-width: 620px;
+  width: 100%;
   margin: 0 auto;
 }
 
 .password-card {
   background: var(--amis-card-bg);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border-radius: 12px;
   box-shadow: var(--shadow-sm);
-  padding: 28px;
+  padding: 26px;
 }
 
 .password-strength-bar {
-  height: 4px;
-  border-radius: 2px;
-  background: #e2e8f0;
-  margin-top: 6px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border-color);
+  margin-top: 7px;
   overflow: hidden;
 }
 
 .password-strength-fill {
   height: 100%;
   width: 0%;
-  transition: width 0.3s ease, background-color 0.3s ease;
+  transition: width 0.25s ease, background-color 0.25s ease;
 }
 
 .pwd-rules {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: var(--radius-md);
+  background: var(--amis-row-hover);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
   padding: 12px 16px;
   margin: 16px 0;
-  font-size: 12px;
-  color: #475569;
+  font-size: 12.5px;
+  color: var(--amis-text-muted);
 }
 
 .pwd-rule-item {
@@ -161,41 +207,42 @@
 }
 
 .pwd-rule-item.valid {
-  color: var(--amis-green);
+  color: #059669;
   font-weight: 600;
 }
 
-/* --- Settings Page --- */
+/* --- Settings & System Tabs --- */
 .settings-tabs-header {
   display: flex;
-  gap: 8px;
-  border-bottom: 2px solid var(--border-color);
-  margin-bottom: 20px;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 16px;
+  overflow-x: auto;
 }
 
 .settings-tab-btn {
-  padding: 10px 18px;
+  padding: 10px 16px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
-  margin-bottom: -2px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--amis-text-muted);
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  transition: all 0.2s ease;
+  gap: 7px;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .settings-tab-btn:hover {
-  color: var(--amis-blue);
+  color: var(--amis-text);
 }
 
 .settings-tab-btn.active {
-  color: var(--amis-blue);
-  border-bottom-color: var(--amis-blue);
+  color: #2563eb;
+  border-bottom-color: #2563eb;
 }
 
 .settings-pane {
@@ -209,14 +256,14 @@
 .settings-section-card {
   background: var(--amis-card-bg);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border-radius: 11px;
   box-shadow: var(--shadow-sm);
-  padding: 24px;
-  margin-bottom: 20px;
+  padding: 22px;
+  margin-bottom: 16px;
 }
 
 .settings-section-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--amis-text);
   margin-bottom: 16px;
@@ -227,82 +274,159 @@
   padding-bottom: 10px;
 }
 
-/* --- Audit Log Chips & Table --- */
-.audit-chip-create {
-  background: #dcfce7;
-  color: #15803d;
-  font-weight: 600;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 4px;
+/* --- Permission Matrix --- */
+.sys-perm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
 }
 
-.audit-chip-update {
-  background: #e0f2fe;
-  color: #0369a1;
-  font-weight: 600;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 4px;
+.sys-perm-table th {
+  background: var(--amis-row-hover);
+  color: var(--amis-text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: center;
 }
 
-.audit-chip-delete {
-  background: #fee2e2;
-  color: #b91c1c;
-  font-weight: 600;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 4px;
+.sys-perm-table th:first-child {
+  text-align: left;
 }
 
-.audit-chip-status {
-  background: #fef3c7;
-  color: #b45309;
-  font-weight: 600;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 4px;
+.sys-perm-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: center;
+  color: var(--amis-text);
 }
 
-/* --- Backup Health Card --- */
+.sys-perm-table td:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+
+.sys-perm-table input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+/* --- Audit Log Chips & Diff Modal --- */
+.audit-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.audit-chip-create { background: #dcfce7; color: #15803d; }
+.audit-chip-update { background: #dbeafe; color: #1d4ed8; }
+.audit-chip-delete { background: #fee2e2; color: #b91c1c; }
+.audit-chip-status { background: #fef3c7; color: #b45309; }
+.audit-chip-auth   { background: #ede9fe; color: #6d28d9; }
+
+.sys-diff-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.sys-diff-pre {
+  background: var(--amis-row-hover);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  color: var(--amis-text);
+  overflow: auto;
+  max-height: 280px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* --- Stat / Health Cards --- */
 .backup-health-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
 }
 
 .backup-health-box {
   background: var(--amis-card-bg);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: 16px;
+  border-radius: 10px;
+  padding: 15px 16px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
 }
 
 .backup-health-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  background: var(--amis-blue-light);
-  color: var(--amis-blue);
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: rgba(37, 99, 235, 0.09);
+  color: #2563eb;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
   flex-shrink: 0;
 }
 
 .backup-health-meta .label {
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--amis-text-muted);
 }
 
 .backup-health-meta .val {
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 700;
   color: var(--amis-text);
   margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Filter Strip & Pagination --- */
+.sys-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--amis-row-hover);
+}
+
+.sys-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-color);
+  font-size: 12.5px;
+  color: var(--amis-text-muted);
+}
+
+[data-theme="dark"] .audit-chip-create { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+[data-theme="dark"] .audit-chip-update { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
+[data-theme="dark"] .audit-chip-delete { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+[data-theme="dark"] .audit-chip-status { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+[data-theme="dark"] .audit-chip-auth   { background: rgba(139, 92, 246, 0.18); color: #c4b5fd; }
+
+@media (max-width: 768px) {
+  .sys-diff-grid {
+    grid-template-columns: 1fr;
+  }
 }

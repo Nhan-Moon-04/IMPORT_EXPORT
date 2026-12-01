@@ -837,3 +837,171 @@ public class CreateProductSalePriceDto
     public DateTime? EffectiveDate { get; set; }
     public bool IsPriceAdjustment { get; set; } = false;
 }
+
+// ==================== SYSTEM, PROFILE, AUDIT & BACKUP ====================
+public class UpdateProfileDto
+{
+    [Required, MaxLength(100)]
+    public string FullName { get; set; } = string.Empty;
+    [Required, EmailAddress, MaxLength(100)]
+    public string Email { get; set; } = string.Empty;
+    [MaxLength(20)]
+    public string? Phone { get; set; }
+    [MaxLength(100)]
+    public string? Department { get; set; }
+    [MaxLength(100)]
+    public string? Position { get; set; }
+}
+
+public class ChangePasswordDto
+{
+    [Required]
+    public string CurrentPassword { get; set; } = string.Empty;
+    [Required, MinLength(6)]
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public class AdminUserDto
+{
+    public Guid Id { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string Username { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string? Department { get; set; }
+    public string? Position { get; set; }
+    public bool IsActive { get; set; }
+    public Guid RoleId { get; set; }
+    public string RoleName { get; set; } = string.Empty;
+    public string? RoleDescription { get; set; }
+    public DateTime? LastLoginAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class CreateAdminUserDto
+{
+    [Required, MaxLength(50)]
+    public string Username { get; set; } = string.Empty;
+    [Required, MinLength(6)]
+    public string Password { get; set; } = string.Empty;
+    [Required, MaxLength(100)]
+    public string FullName { get; set; } = string.Empty;
+    [Required, EmailAddress, MaxLength(100)]
+    public string Email { get; set; } = string.Empty;
+    [MaxLength(20)]
+    public string? Phone { get; set; }
+    [MaxLength(100)]
+    public string? Department { get; set; }
+    [MaxLength(100)]
+    public string? Position { get; set; }
+    [Required]
+    public Guid RoleId { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class UpdateAdminUserDto
+{
+    [Required, MaxLength(100)]
+    public string FullName { get; set; } = string.Empty;
+    [Required, EmailAddress, MaxLength(100)]
+    public string Email { get; set; } = string.Empty;
+    [MaxLength(20)]
+    public string? Phone { get; set; }
+    [MaxLength(100)]
+    public string? Department { get; set; }
+    [MaxLength(100)]
+    public string? Position { get; set; }
+    [Required]
+    public Guid RoleId { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class ResetUserPasswordDto
+{
+    [Required, MinLength(6)]
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public class RolePermissionItemDto
+{
+    public string Module { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public bool CanView { get; set; }
+    public bool CanCreate { get; set; }
+    public bool CanEdit { get; set; }
+    public bool CanDelete { get; set; }
+    public bool CanUpload { get; set; }
+    public bool CanDownload { get; set; }
+    public bool CanExport { get; set; }
+}
+
+public class RoleDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int UserCount { get; set; }
+    public List<RolePermissionItemDto> Permissions { get; set; } = new();
+}
+
+public class UpdateRolePermissionsDto
+{
+    public List<RolePermissionItemDto> Permissions { get; set; } = new();
+}
+
+public class SystemSettingsDto
+{
+    public string CompanyName { get; set; } = "CÔNG TY CP XUẤT NHẬP KHẨU HIỆP LỢI";
+    public string TaxCode { get; set; } = "0316889922";
+    public string Address { get; set; } = "Tầng 12, Tòa nhà Pearl Plaza, 561A Điện Biên Phủ, P. 25, Bình Thạnh, TP.HCM";
+    public string Phone { get; set; } = "028 3899 8899";
+    public string Email { get; set; } = "contact@hieploigroup.com";
+    public string Currency { get; set; } = "USD";
+    public decimal ExchangeRate { get; set; } = 25450m;
+    public string DefaultCustoms { get; set; } = "02IK";
+    public string DefaultIncoterm { get; set; } = "CIF";
+    public int NotifyEtaDays { get; set; } = 3;
+    public bool AutoBackup { get; set; } = true;
+    public int BackupRetentionDays { get; set; } = 30;
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedBy { get; set; }
+}
+
+public class AuditLogDto
+{
+    public Guid Id { get; set; }
+    public string? UserId { get; set; }
+    public string? UserName { get; set; }
+    public DateTime Timestamp { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string? Module { get; set; }
+    public string? EntityType { get; set; }
+    public Guid? EntityId { get; set; }
+    public string? OldValues { get; set; }
+    public string? NewValues { get; set; }
+    public string? IpAddress { get; set; }
+    public string? Description { get; set; }
+}
+
+public class BackupFileDto
+{
+    public string FileName { get; set; } = string.Empty;
+    public long SizeBytes { get; set; }
+    public string SizeFormatted { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public string Type { get; set; } = "Manual";
+    public string Status { get; set; } = "Success";
+}
+
+public class BackupOverviewDto
+{
+    public string DatabaseEngine { get; set; } = "PostgreSQL 16";
+    public string DatabaseName { get; set; } = "xnk_db";
+    public long DatabaseSizeBytes { get; set; }
+    public string DatabaseSizeFormatted { get; set; } = "0 MB";
+    public int ActiveConnections { get; set; }
+    public long TotalRecords { get; set; }
+    public bool Connected { get; set; }
+    public List<BackupFileDto> Backups { get; set; } = new();
+}

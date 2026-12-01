@@ -11,6 +11,7 @@ using XNK.Infrastructure.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 // ========== Database ==========
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 

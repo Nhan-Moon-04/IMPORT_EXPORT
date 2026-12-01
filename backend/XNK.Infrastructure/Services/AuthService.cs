@@ -41,6 +41,17 @@ public class AuthService : IAuthService
 
         user.RefreshToken = refreshToken;
         user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+        _context.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id.ToString(),
+            UserName = user.Username,
+            Timestamp = DateTime.UtcNow,
+            Action = Core.Enums.AuditAction.Login,
+            Module = "Auth",
+            EntityType = "User",
+            EntityId = user.Id,
+            Description = $"Đăng nhập thành công (@{user.Username})"
+        });
         await _context.SaveChangesAsync();
 
         return new AuthResponseDto
@@ -86,6 +97,17 @@ public class AuthService : IAuthService
 
         user.RefreshToken = refreshToken;
         user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+        _context.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id.ToString(),
+            UserName = user.Username,
+            Timestamp = DateTime.UtcNow,
+            Action = Core.Enums.AuditAction.Login,
+            Module = "Auth",
+            EntityType = "User",
+            EntityId = user.Id,
+            Description = $"Đăng nhập thành công (@{user.Username})"
+        });
         await _context.SaveChangesAsync();
 
         return new AuthResponseDto
@@ -129,8 +151,74 @@ public class AuthService : IAuthService
         {
             user.RefreshToken = null;
             user.RefreshTokenExpiryTime = null;
+            _context.AuditLogs.Add(new AuditLog
+            {
+                UserId = user.Id.ToString(),
+                UserName = user.Username,
+                Timestamp = DateTime.UtcNow,
+                Action = Core.Enums.AuditAction.Logout,
+                Module = "Auth",
+                EntityType = "User",
+                EntityId = user.Id,
+                Description = $"Đăng xuất hệ thống (@{user.Username})"
+            });
             await _context.SaveChangesAsync();
         }
+    }
+
+    public async Task<UserDto> GetProfileAsync(Guid userId)
+    {
+        var user = await _context.Users
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted)
+            ?? throw new KeyNotFoundException("Không tìm thấy tài khoản người dùng.");
+        return MapToUserDto(user);
+    }
+
+    public async Task<UserDto> UpdateProfileAsync(Guid userId, UpdateProfileDto dto)
+    {
+        var user = await _context.Users
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted)
+            ?? throw new KeyNotFoundException("Không tìm thấy tài khoản người dùng.");
+
+        var emailInUse = await _context.Users.AnyAsync(u => u.Email == dto.Email && u.Id != userId && !u.IsDeleted);
+        if (emailInUse) throw new InvalidOperationException("Email đã được sử dụng bởi tài khoản khác.");
+
+        user.FullName = dto.FullName.Trim();
+        user.Email = dto.Email.Trim();
+        user.Phone = dto.Phone?.Trim();
+        user.Department = dto.Department?.Trim();
+        user.Position = dto.Position?.Trim();
+        user.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+        return MapToUserDto(user);
+    }
+
+    public async Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted)
+            ?? throw new KeyNotFoundException("Không tìm thấy tài khoản người dùng.");
+
+        if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+            throw new InvalidOperationException("Mật khẩu hiện tại không chính xác.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        user.UpdatedAt = DateTime.UtcNow;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id.ToString(),
+            UserName = user.Username,
+            Timestamp = DateTime.UtcNow,
+            Action = Core.Enums.AuditAction.Update,
+            Module = "Auth",
+            EntityType = "User",
+            EntityId = user.Id,
+            Description = $"Đổi mật khẩu đăng nhập (@{user.Username})"
+        });
+        await _context.SaveChangesAsync();
     }
 
     private (string Token, DateTime ExpiresAt) GenerateAccessToken(User user)

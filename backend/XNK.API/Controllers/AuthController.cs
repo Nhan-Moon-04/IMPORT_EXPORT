@@ -71,16 +71,55 @@ public class AuthController : ControllerBase
 
     [Authorize]
     [HttpGet("me")]
-    public IActionResult GetCurrentUser()
+    public async Task<IActionResult> GetCurrentUser()
     {
-        var user = new UserDto
+        var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(idStr, out var userId))
+            return Unauthorized(ApiResponse<object>.Error("Token không hợp lệ."));
+        try
         {
-            Id = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
-            FullName = User.FindFirstValue(ClaimTypes.GivenName) ?? "",
-            Username = User.FindFirstValue(ClaimTypes.Name) ?? "",
-            Email = User.FindFirstValue(ClaimTypes.Email) ?? "",
-            RoleName = User.FindFirstValue(ClaimTypes.Role) ?? ""
-        };
-        return Ok(ApiResponse<UserDto>.Ok(user));
+            var user = await _authService.GetProfileAsync(userId);
+            return Ok(ApiResponse<UserDto>.Ok(user));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ApiResponse<object>.Error(ex.Message));
+        }
+    }
+
+    [Authorize]
+    [HttpPut("profile")]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileDto dto)
+    {
+        var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(idStr, out var userId))
+            return Unauthorized(ApiResponse<object>.Error("Token không hợp lệ."));
+        try
+        {
+            var updated = await _authService.UpdateProfileAsync(userId, dto);
+            return Ok(ApiResponse<UserDto>.Ok(updated, "Cập nhật hồ sơ cá nhân thành công"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<object>.Error(ex.Message));
+        }
+    }
+
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
+    {
+        var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(idStr, out var userId))
+            return Unauthorized(ApiResponse<object>.Error("Token không hợp lệ."));
+        try
+        {
+            await _authService.ChangePasswordAsync(userId, dto);
+            return Ok(ApiResponse<object>.Ok(null!, "Đổi mật khẩu thành công"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<object>.Error(ex.Message));
+        }
     }
 }

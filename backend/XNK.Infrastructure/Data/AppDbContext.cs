@@ -1,11 +1,165 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using XNK.Core.Entities;
+using XNK.Core.Enums;
 
 namespace XNK.Infrastructure.Data;
 
 public class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+    private readonly IHttpContextAccessor? _httpContextAccessor;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor? httpContextAccessor = null) : base(options)
+    {
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var auditEntries = BuildAuditLogs();
+        if (auditEntries.Count > 0)
+        {
+            AuditLogs.AddRange(auditEntries);
+        }
+        return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    private List<AuditLog> BuildAuditLogs()
+    {
+        var entries = ChangeTracker.Entries()
+            .Where(e => e.Entity is not AuditLog &&
+                        e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToList();
+
+        if (entries.Count == 0) return new List<AuditLog>();
+
+        var httpCtx = _httpContextAccessor?.HttpContext;
+        var userId = httpCtx?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userName = httpCtx?.User?.FindFirstValue(ClaimTypes.Name) ?? httpCtx?.User?.Identity?.Name ?? "system";
+        var ip = httpCtx?.Connection?.RemoteIpAddress?.ToString();
+        if (ip == "::1") ip = "127.0.0.1";
+
+        var list = new List<AuditLog>();
+        foreach (var entry in entries)
+        {
+            var entityType = entry.Entity.GetType().Name;
+
+            // Skip noisy auth token updates on User
+            if (entry.Entity is User && entry.State == EntityState.Modified)
+            {
+                var changedProps = entry.Properties
+                    .Where(p => p.IsModified && p.Metadata.Name is not ("RefreshToken" or "RefreshTokenExpiryTime" or "LastLoginAt" or "UpdatedAt"))
+                    .Select(p => p.Metadata.Name)
+                    .ToList();
+                if (changedProps.Count == 0) continue;
+            }
+
+            var action = entry.State switch
+            {
+                EntityState.Added => AuditAction.Create,
+                EntityState.Deleted => AuditAction.Delete,
+                _ => AuditAction.Update
+            };
+
+            if (entry.State == EntityState.Modified && entry.Entity is BaseEntity)
+            {
+                var isDeletedProp = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "IsDeleted");
+                if (isDeletedProp != null && Equals(isDeletedProp.OriginalValue, false) && Equals(isDeletedProp.CurrentValue, true))
+                {
+                    action = AuditAction.Delete;
+                }
+            }
+
+            var entityId = (entry.Entity as BaseEntity)?.Id;
+            var oldDict = new Dictionary<string, object?>();
+            var newDict = new Dictionary<string, object?>();
+
+            foreach (var prop in entry.Properties)
+            {
+                var propName = prop.Metadata.Name;
+                if (propName is "PasswordHash" or "RefreshToken" or "RefreshTokenExpiryTime") continue;
+                if (entry.State == EntityState.Added)
+                {
+                    newDict[propName] = prop.CurrentValue;
+                }
+                else if (entry.State == EntityState.Deleted)
+                {
+                    oldDict[propName] = prop.OriginalValue;
+                }
+                else if (prop.IsModified)
+                {
+                    oldDict[propName] = prop.OriginalValue;
+                    newDict[propName] = prop.CurrentValue;
+                }
+            }
+
+            if (entry.State == EntityState.Modified && oldDict.Count == 0 && newDict.Count == 0) continue;
+
+            var summary = DescribeEntity(entry);
+            var actionVerb = action switch
+            {
+                AuditAction.Create => "Tạo mới",
+                AuditAction.Delete => "Xóa",
+                _ => "Cập nhật"
+            };
+
+            list.Add(new AuditLog
+            {
+                UserId = userId,
+                UserName = userName,
+                Timestamp = DateTime.UtcNow,
+                Action = action,
+                Module = ResolveModule(entityType),
+                EntityType = entityType,
+                EntityId = entityId,
+                OldValues = oldDict.Count > 0 ? JsonSerializer.Serialize(oldDict) : null,
+                NewValues = newDict.Count > 0 ? JsonSerializer.Serialize(newDict) : null,
+                IpAddress = ip ?? "127.0.0.1",
+                Description = $"{actionVerb} {summary}"
+            });
+        }
+        return list;
+    }
+
+    private static string ResolveModule(string entityType) => entityType switch
+    {
+        "Shipment" or "ShipmentItem" => "Shipments",
+        "Invoice" or "InvoiceItem" or "PackingList" or "PackingListItem" => "Documents",
+        "Document" => "Documents",
+        "CustomsDeclaration" => "Customs",
+        "Booking" or "Container" => "Logistics",
+        "Product" or "ProductSpecification" => "Products",
+        "ProductPurchasePrice" or "ProductSalePrice" => "Pricing",
+        "Supplier" or "Customer" or "Partner" => "Partners",
+        "PurchaseOrder" or "PurchaseOrderItem" or "SalesOrder" or "SalesOrderItem" => "Orders",
+        "User" or "Role" or "Permission" => "System",
+        _ => "System"
+    };
+
+    private static string DescribeEntity(EntityEntry entry)
+    {
+        string GetProp(string name) => entry.Properties.FirstOrDefault(p => p.Metadata.Name == name)?.CurrentValue?.ToString()
+            ?? entry.Properties.FirstOrDefault(p => p.Metadata.Name == name)?.OriginalValue?.ToString() ?? "";
+
+        return entry.Entity switch
+        {
+            Shipment => $"Lô hàng {GetProp("ShipmentCode")}",
+            Invoice => $"Chứng từ {GetProp("InvoiceNumber")}",
+            CustomsDeclaration => $"Tờ khai HQ {GetProp("DeclarationNumber")}",
+            Document => $"Tệp {(string.IsNullOrEmpty(GetProp("OriginalFileName")) ? GetProp("FileName") : GetProp("OriginalFileName"))}",
+            Product => $"Sản phẩm {GetProp("SKU")} - {GetProp("Name")}",
+            Supplier => $"NCC {GetProp("CompanyName")}",
+            Customer => $"Khách hàng {GetProp("CompanyName")}",
+            Booking => $"Booking {GetProp("BookingNumber")}",
+            Container => $"Container {GetProp("ContainerNumber")}",
+            User => $"Tài khoản @{GetProp("Username")}",
+            Permission => $"Quyền {GetProp("Module")}",
+            _ => entry.Entity.GetType().Name
+        };
+    }
 
     // Auth & Users
     public DbSet<User> Users => Set<User>();

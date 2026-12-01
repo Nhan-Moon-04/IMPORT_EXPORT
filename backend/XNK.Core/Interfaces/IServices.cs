@@ -8,6 +8,9 @@ public interface IAuthService
     Task<AuthResponseDto> RegisterAsync(RegisterDto dto);
     Task<AuthResponseDto> RefreshTokenAsync(string refreshToken);
     Task RevokeTokenAsync(string userId);
+    Task<UserDto> GetProfileAsync(Guid userId);
+    Task<UserDto> UpdateProfileAsync(Guid userId, UpdateProfileDto dto);
+    Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto);
 }
 
 public interface IDashboardService
