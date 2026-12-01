@@ -19,6 +19,11 @@ let selectedId = null;
 let selectedIds = new Set();
 let currentShipmentFilter = 'All';
 let currentStatusTab = 'ALL';
+let currentPage = 1;
+let pageSize = (() => {
+  const n = parseInt(localStorage.getItem('xnk_shipment_page_size_v2') || '20', 10);
+  return [10, 20, 50, 100].includes(n) ? n : 20;
+})();
 
 // Danh sách sản phẩm được chọn trong form (local state)
 let formItems = []; // [{ productId, productName, sku, unit, quantity, unitPrice }]
@@ -283,6 +288,7 @@ export async function renderShipments(container, filterType = 'All') {
   selectedIds.clear();
   currentShipmentFilter = filterType;
   currentStatusTab = 'ALL';
+  currentPage = 1;
 
   let title = "Tất Cả Lô Hàng Xuất Nhập Khẩu";
   if (filterType === 'Import') title = "Lô Hàng Nhập Khẩu Sợi";
@@ -358,7 +364,19 @@ export async function renderShipments(container, filterType = 'All') {
           </table>
         </div>
         <div class="shipments-pagination-bar">
-          <div id="shipmentPaginationText">Tổng số: 0 bản ghi</div>
+          <div class="shipments-pagination-info" id="shipmentPaginationText">Tổng số: <strong>0</strong></div>
+          <div class="shipments-pagination-right">
+            <div class="shipments-page-size-select">
+              <span>Số dòng/trang</span>
+              <select id="shipmentPageSizeSelect">
+                <option value="10" ${pageSize === 10 ? 'selected' : ''}>10</option>
+                <option value="20" ${pageSize === 20 ? 'selected' : ''}>20</option>
+                <option value="50" ${pageSize === 50 ? 'selected' : ''}>50</option>
+                <option value="100" ${pageSize === 100 ? 'selected' : ''}>100</option>
+              </select>
+            </div>
+            <div class="shipments-pagination-controls" id="shipmentPaginationControls"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -371,7 +389,7 @@ export async function renderShipments(container, filterType = 'All') {
 async function loadShipmentsData(filterType = currentShipmentFilter) {
   try {
     currentShipmentFilter = filterType;
-    const res = await api.get("/api/shipments?pageSize=100");
+    const res = await api.get("/api/shipments?pageSize=500");
     let items = res.data.items || [];
 
     if (currentShipmentFilter && currentShipmentFilter !== 'All') {
@@ -531,19 +549,28 @@ function renderShipmentsTable(items) {
   theadHtml += `<th class="shipment-freeze-actions" style="width: 158px; min-width: 158px; max-width: 158px; text-align:center;">Thao tác</th></tr>`;
   thead.innerHTML = theadHtml;
 
-  // 2. Build Tbody
-  if (items.length === 0) {
+  // 2. Build Tbody (Client-side Pagination)
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+
+  if (total === 0) {
     tbody.innerHTML = `<tr><td colspan="15" style="text-align:center; padding: 48px 16px; color: #64748b;">
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:.3;margin-bottom:10px"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       <div style="font-weight: 600; font-size: 14px; color: #334155;">Không tìm thấy lô hàng nào phù hợp</div>
       <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Thử thay đổi từ khóa tìm kiếm hoặc chọn tab trạng thái khác</div>
     </td></tr>`;
     const pagText = document.getElementById("shipmentPaginationText");
-    if (pagText) pagText.textContent = "Tổng số: 0 bản ghi";
+    if (pagText) pagText.innerHTML = `Tổng số: <strong>0</strong>`;
+    renderShipmentPagination(0);
     return;
   }
 
-  tbody.innerHTML = items.map(s => {
+  const startIdx = (currentPage - 1) * pageSize;
+  const pageItems = items.slice(startIdx, startIdx + pageSize);
+
+  tbody.innerHTML = pageItems.map(s => {
     const isVnd = String(s.currency || '').toUpperCase() === 'VND';
     const curr = isVnd ? 'VND' : 'USD';
     const stMeta = getShipmentStatusMeta(s.status);
@@ -714,7 +741,14 @@ function renderShipmentsTable(items) {
     return rowHtml;
   }).join('');
 
-  document.getElementById("shipmentPaginationText").textContent = `Tổng số: ${items.length} bản ghi`;
+  const start = startIdx + 1;
+  const end = Math.min(startIdx + pageSize, total);
+  const pagText = document.getElementById("shipmentPaginationText");
+  if (pagText) {
+    pagText.innerHTML = `Tổng số: <strong>${total.toLocaleString('vi-VN')}</strong>`;
+    pagText.title = `Đang hiển thị ${start}–${end} trong tổng số ${total} bản ghi`;
+  }
+  renderShipmentPagination(totalPages);
 
   tbody.querySelectorAll(".shipment-main-row").forEach(tr => {
     tr.addEventListener("click", (e) => {
@@ -726,6 +760,13 @@ function renderShipmentsTable(items) {
       selectShipmentRow(tr.getAttribute("data-id"));
     });
   });
+
+  const syncCheckAllState = () => {
+    const chk = document.getElementById("checkAllShipments");
+    if (!chk) return;
+    chk.checked = pageItems.length > 0 && pageItems.every(s => selectedIds.has(s.id));
+    chk.indeterminate = !chk.checked && pageItems.some(s => selectedIds.has(s.id));
+  };
 
   tbody.querySelectorAll(".row-checkbox").forEach(cb => {
     cb.addEventListener("change", function () {
@@ -739,16 +780,17 @@ function renderShipmentsTable(items) {
         if (tr) tr.classList.remove("selected");
       }
       selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
+      syncCheckAllState();
       updateShipmentToolbarStates();
     });
   });
 
   const checkAll = document.getElementById("checkAllShipments");
   if (checkAll) {
-    checkAll.checked = items.length > 0 && items.every(s => selectedIds.has(s.id));
+    syncCheckAllState();
     checkAll.addEventListener("change", (e) => {
       const isChecked = e.target.checked;
-      items.forEach(s => {
+      pageItems.forEach(s => {
         if (isChecked) selectedIds.add(s.id);
         else selectedIds.delete(s.id);
       });
@@ -760,9 +802,60 @@ function renderShipmentsTable(items) {
         if (cb) cb.checked = on;
       });
       selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
+      syncCheckAllState();
       updateShipmentToolbarStates();
     });
   }
+}
+
+function getShipmentPageRange(cur, totalPages) {
+  if (totalPages <= 5) return Array.from({ length: totalPages }, (_, i) => i + 1);
+  if (cur <= 3) return [1, 2, 3, '…', totalPages];
+  if (cur >= totalPages - 2) return [1, '…', totalPages - 2, totalPages - 1, totalPages];
+  return [1, '…', cur - 1, cur, cur + 1, '…', totalPages];
+}
+
+function renderShipmentPagination(totalPages) {
+  const ctrl = document.getElementById("shipmentPaginationControls");
+  if (!ctrl) return;
+
+  if (totalPages <= 0) {
+    ctrl.innerHTML = '';
+    return;
+  }
+
+  const iconFirst = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 18L12 12L18 6"/><path d="M6 6v12"/></svg>`;
+  const iconPrev  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+  const iconNext  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+  const iconLast  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18l6-6-6-6"/><path d="M18 6v12"/></svg>`;
+
+  let html = `
+    <button type="button" class="shipments-pg-btn is-nav" data-page="1" ${currentPage === 1 ? 'disabled' : ''} title="Trang đầu">${iconFirst}</button>
+    <button type="button" class="shipments-pg-btn is-nav" data-page="${currentPage - 1}" ${currentPage === 1 ? 'disabled' : ''} title="Trang trước">${iconPrev}</button>
+  `;
+  getShipmentPageRange(currentPage, totalPages).forEach(p => {
+    if (p === '…') {
+      html += `<span class="shipments-pg-ellipsis">...</span>`;
+    } else {
+      html += `<button type="button" class="shipments-pg-btn${p === currentPage ? ' active' : ''}" data-page="${p}">${p}</button>`;
+    }
+  });
+  html += `
+    <button type="button" class="shipments-pg-btn is-nav" data-page="${currentPage + 1}" ${currentPage >= totalPages ? 'disabled' : ''} title="Trang sau">${iconNext}</button>
+    <button type="button" class="shipments-pg-btn is-nav" data-page="${totalPages}" ${currentPage >= totalPages ? 'disabled' : ''} title="Trang cuối">${iconLast}</button>
+  `;
+  ctrl.innerHTML = html;
+
+  ctrl.querySelectorAll("[data-page]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      const targetPage = parseInt(btn.dataset.page, 10);
+      if (Number.isNaN(targetPage) || targetPage === currentPage) return;
+      currentPage = targetPage;
+      document.querySelector('.shipments-table-container')?.scrollTo({ top: 0 });
+      renderShipmentsTable(getFilteredShipments());
+    });
+  });
 }
 
 // Live-update cột Trạng Thái khi có entry timeline mới
@@ -857,13 +950,26 @@ function setupShipmentEvents() {
       document.querySelectorAll('#shipmentsStatusTabs .misa-tab').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentStatusTab = btn.getAttribute('data-tab') || 'ALL';
+      currentPage = 1;
       renderShipmentsTable(getFilteredShipments());
     });
   });
 
   // Real-time table search filtering
   document.getElementById("shipmentSearchInput")?.addEventListener("input", () => {
+    currentPage = 1;
     renderShipmentsTable(getFilteredShipments());
+  });
+
+  // Page size selector
+  document.getElementById("shipmentPageSizeSelect")?.addEventListener("change", (e) => {
+    const nextSize = parseInt(e.target.value, 10);
+    if (!Number.isNaN(nextSize) && nextSize > 0) {
+      pageSize = nextSize;
+      localStorage.setItem('xnk_shipment_page_size_v2', String(pageSize));
+      currentPage = 1;
+      renderShipmentsTable(getFilteredShipments());
+    }
   });
 }
 
@@ -911,7 +1017,7 @@ function openColumnConfigModal() {
     });
     saveActiveColumns(updated);
     closeModal();
-    renderShipmentsTable(shipmentsList);
+    renderShipmentsTable(getFilteredShipments());
     showToast("Đã lưu cấu hình cột hiển thị!", "success");
   });
 }

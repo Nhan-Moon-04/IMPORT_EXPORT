@@ -2,12 +2,17 @@
  * Orders Feature Module - Purchase Orders (PO) & Sales Orders (SO) CRUD
  */
 import { api, showToast } from "../../core/api.js";
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
 
 let ordersList = [];
+let filteredOrdersList = [];
 let selectedId = null;
+let currentPage = 1;
+let pageSize = getMisaPageSize('xnk_orders_page_size', 20);
 
 export async function renderOrders(container) {
   selectedId = null;
+  currentPage = 1;
   container.innerHTML = `
     <div class="grid-card">
       <div class="misa-toolbar">
@@ -48,10 +53,7 @@ export async function renderOrders(container) {
         </table>
       </div>
 
-      <div class="misa-pagination">
-        <div id="orderPaginationText">Tổng số: 0 bản ghi</div>
-        <div class="pagination-controls"><span>Hiển thị 50 dòng/trang</span></div>
-      </div>
+      <div id="ordersPaginationBar"></div>
     </div>
   `;
 
@@ -59,11 +61,23 @@ export async function renderOrders(container) {
   await loadOrdersData();
 }
 
+function getFilteredOrders() {
+  const q = (document.getElementById("orderSearchInput")?.value || '').toLowerCase().trim();
+  if (!q) return ordersList;
+  return ordersList.filter(o =>
+    (o.poNumber || '').toLowerCase().includes(q) ||
+    (o.supplierName || '').toLowerCase().includes(q) ||
+    (o.deliveryTerm || '').toLowerCase().includes(q) ||
+    (o.status || '').toLowerCase().includes(q)
+  );
+}
+
 async function loadOrdersData() {
   try {
-    const res = await api.get("/api/orders/purchase?pageSize=100");
-    ordersList = res.data.items;
-    renderOrdersTable(ordersList);
+    const res = await api.get("/api/orders/purchase?pageSize=500");
+    ordersList = res.data?.items || res.data || [];
+    filteredOrdersList = getFilteredOrders();
+    renderOrdersTable(filteredOrdersList);
   } catch (err) {
     // Handled
   }
@@ -73,13 +87,21 @@ function renderOrdersTable(items) {
   const tbody = document.getElementById("ordersTbody");
   if (!tbody) return;
 
-  if (items.length === 0) {
+  const sliced = sliceMisaPage(items, currentPage, pageSize);
+  currentPage = sliced.page;
+
+  if (sliced.total === 0) {
     tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted)">Chưa có đơn mua hàng nào.</td></tr>`;
-    document.getElementById("orderPaginationText").textContent = "Tổng số: 0 bản ghi";
+    renderMisaPagination('ordersPaginationBar', {
+      total: 0, page: 1, pageSize,
+      storageKey: 'xnk_orders_page_size', label: 'đơn hàng',
+      onPageChange: (p) => { currentPage = p; renderOrdersTable(getFilteredOrders()); },
+      onPageSizeChange: (sz) => { pageSize = sz; currentPage = 1; renderOrdersTable(getFilteredOrders()); }
+    });
     return;
   }
 
-  tbody.innerHTML = items.map(o => `
+  tbody.innerHTML = sliced.pageItems.map(o => `
     <tr data-id="${o.id}" class="${selectedId === o.id ? 'selected' : ''}">
       <td style="text-align:center;"><input type="checkbox" class="row-checkbox" value="${o.id}" ${selectedId === o.id ? 'checked' : ''}></td>
       <td><strong>${o.poNumber}</strong></td>
@@ -96,7 +118,16 @@ function renderOrdersTable(items) {
     </tr>
   `).join('');
 
-  document.getElementById("orderPaginationText").textContent = `Tổng số: ${items.length} bản ghi`;
+  renderMisaPagination('ordersPaginationBar', {
+    total: sliced.total,
+    page: currentPage,
+    pageSize,
+    storageKey: 'xnk_orders_page_size',
+    label: 'đơn hàng',
+    scrollTarget: '.grid-scroll',
+    onPageChange: (p) => { currentPage = p; renderOrdersTable(getFilteredOrders()); },
+    onPageSizeChange: (sz) => { pageSize = sz; currentPage = 1; renderOrdersTable(getFilteredOrders()); }
+  });
 
   tbody.querySelectorAll("tr").forEach(tr => {
     tr.addEventListener("click", (e) => {
@@ -126,6 +157,10 @@ function setupOrderEvents() {
   document.getElementById("btnOrderAdd")?.addEventListener("click", openOrderForm);
   document.getElementById("btnOrderDelete")?.addEventListener("click", () => {
     if (selectedId) deleteOrder(selectedId);
+  });
+  document.getElementById("orderSearchInput")?.addEventListener("input", () => {
+    currentPage = 1;
+    renderOrdersTable(getFilteredOrders());
   });
 
   window.xnkViewOrder = (id) => viewOrder(id);

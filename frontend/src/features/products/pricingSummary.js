@@ -3,6 +3,7 @@
  * Route: /pricing-summary
  */
 import { api, toast } from '../../core/api.js';
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
 
 const CUST_TYPE_LABELS = {
   ParentCompany: 'Công ty Mẹ',
@@ -46,6 +47,8 @@ export async function renderPricingSummary(container) {
     refExchangeRate: 25450,
     includeUnmappedPurchases: true,
     activeTab: 'matrix', // 'matrix' | 'by-supplier' | 'by-customer'
+    page: 1,
+    pageSize: getMisaPageSize('xnk_pricing_summary_page_size', 20),
     expandedSuppliers: new Set(),
     expandedCustomers: new Set()
   };
@@ -290,6 +293,7 @@ export async function renderPricingSummary(container) {
 
           <div class="reports-table-card">
             <div class="table-responsive" id="psTableContainer"></div>
+            <div id="psPaginationBar"></div>
           </div>
         </div>
       </div>
@@ -397,223 +401,248 @@ export async function renderPricingSummary(container) {
     const el = document.getElementById('psTableContainer');
     if (!el) return;
 
+    let currentTotal = 0;
+    let currentLabel = 'bản ghi';
+
     if (state.activeTab === 'matrix') {
+      currentTotal = rows.length;
+      const sliced = sliceMisaPage(rows, state.page, state.pageSize);
+      state.page = sliced.page;
       if (rows.length === 0) {
         el.innerHTML = `<div style="padding:46px; text-align:center; color:#64748b;">Không có dữ liệu bảng giá phù hợp với điều kiện lọc.</div>`;
-        return;
+      } else {
+        el.innerHTML = `
+          <table class="misa-report-table">
+            <thead>
+              <tr>
+                <th style="width:40px; text-align:center;">STT</th>
+                <th>Nhà Cung Cấp</th>
+                <th>Xuất Xứ</th>
+                <th>Mã SP Mua</th>
+                <th class="align-right">Giá Mua Vào</th>
+                <th>Khách Hàng (Bán Ra)</th>
+                <th>Phân Loại / Thị Trường</th>
+                <th>Mã SP Bán</th>
+                <th class="align-right">Giá Bán Ra</th>
+                <th class="align-right">Chênh Lệch / Biên LN</th>
+                <th class="align-center">Ngày Hiệu Lực</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sliced.pageItems.map((r, idx) => {
+                const pctColor = r.marginPct === null ? '#64748b' : (r.marginPct >= 10 ? '#059669' : r.marginPct >= 0 ? '#0266b3' : '#dc2626');
+                return `
+                  <tr>
+                    <td style="text-align:center; color:#94a3b8;">${(state.page - 1) * state.pageSize + idx + 1}</td>
+                    <td><strong style="color:#0266b3;">${esc(r.supplierName)}</strong></td>
+                    <td><span class="badge-status status-draft">${esc(r.countryOfOrigin)}</span></td>
+                    <td>
+                      <div><span class="badge-code">${esc(r.inputSku)}</span></div>
+                      <div style="font-size:11.5px; color:#64748b; margin-top:2px;">${esc(r.inputName)}</div>
+                    </td>
+                    <td class="align-right num-val money-usd" style="font-weight:700;">${fmtPrice(r.buyPrice, r.buyCurrency)}</td>
+                    <td>
+                      ${r.kind === 'mapped'
+                        ? `<strong style="color:#0f172a;">${esc(r.customerName)}</strong>`
+                        : `<span style="color:#d97706; font-style:italic;">${esc(r.customerName)}</span>`}
+                    </td>
+                    <td>
+                      ${r.kind === 'mapped'
+                        ? `<span class="badge-status status-draft">${esc(CUST_TYPE_LABELS[r.customerType] || r.customerType || '---')}</span>
+                           <div style="font-size:11px; color:#64748b; margin-top:2px;">${esc(r.destinationCountry)}</div>`
+                        : '—'}
+                    </td>
+                    <td>
+                      ${r.kind === 'mapped'
+                        ? `<div><span class="badge-code" style="background:#ecfdf5; color:#059669;">${esc(r.outputSku)}</span></div>
+                           <div style="font-size:11.5px; color:#64748b; margin-top:2px;">${esc(r.outputName)}</div>`
+                        : '—'}
+                    </td>
+                    <td class="align-right num-val money-usd" style="font-weight:700;">
+                      ${r.sellPrice !== null ? fmtPrice(r.sellPrice, r.sellCurrency) : '<span style="color:#cbd5e1;">—</span>'}
+                    </td>
+                    <td class="align-right num-val" style="font-weight:700; color:${pctColor};">
+                      ${r.marginPct !== null
+                        ? `<div>${esc(r.marginDisplay)}</div><div style="font-size:11px;">(${r.marginPct >= 0 ? '+' : ''}${r.marginPct.toFixed(1)}%)</div>`
+                        : '<span style="color:#94a3b8;">—</span>'}
+                    </td>
+                    <td class="align-center" style="white-space:nowrap;">${fmtDate(r.effectiveDate)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
       }
-      el.innerHTML = `
-        <table class="misa-report-table">
-          <thead>
-            <tr>
-              <th style="width:40px; text-align:center;">STT</th>
-              <th>Nhà Cung Cấp</th>
-              <th>Xuất Xứ</th>
-              <th>Mã SP Mua</th>
-              <th class="align-right">Giá Mua Vào</th>
-              <th>Khách Hàng (Bán Ra)</th>
-              <th>Phân Loại / Thị Trường</th>
-              <th>Mã SP Bán</th>
-              <th class="align-right">Giá Bán Ra</th>
-              <th class="align-right">Chênh Lệch / Biên LN</th>
-              <th class="align-center">Ngày Hiệu Lực</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map((r, idx) => {
-              const pctColor = r.marginPct === null ? '#64748b' : (r.marginPct >= 10 ? '#059669' : r.marginPct >= 0 ? '#0266b3' : '#dc2626');
-              return `
-                <tr>
-                  <td style="text-align:center; color:#94a3b8;">${idx + 1}</td>
-                  <td><strong style="color:#0266b3;">${esc(r.supplierName)}</strong></td>
-                  <td><span class="badge-status status-draft">${esc(r.countryOfOrigin)}</span></td>
-                  <td>
-                    <div><span class="badge-code">${esc(r.inputSku)}</span></div>
-                    <div style="font-size:11.5px; color:#64748b; margin-top:2px;">${esc(r.inputName)}</div>
-                  </td>
-                  <td class="align-right num-val money-usd" style="font-weight:700;">${fmtPrice(r.buyPrice, r.buyCurrency)}</td>
-                  <td>
-                    ${r.kind === 'mapped'
-                      ? `<strong style="color:#0f172a;">${esc(r.customerName)}</strong>`
-                      : `<span style="color:#d97706; font-style:italic;">${esc(r.customerName)}</span>`}
-                  </td>
-                  <td>
-                    ${r.kind === 'mapped'
-                      ? `<span class="badge-status status-draft">${esc(CUST_TYPE_LABELS[r.customerType] || r.customerType || '---')}</span>
-                         <div style="font-size:11px; color:#64748b; margin-top:2px;">${esc(r.destinationCountry)}</div>`
-                      : '—'}
-                  </td>
-                  <td>
-                    ${r.kind === 'mapped'
-                      ? `<div><span class="badge-code" style="background:#ecfdf5; color:#059669;">${esc(r.outputSku)}</span></div>
-                         <div style="font-size:11.5px; color:#64748b; margin-top:2px;">${esc(r.outputName)}</div>`
-                      : '—'}
-                  </td>
-                  <td class="align-right num-val money-usd" style="font-weight:700;">
-                    ${r.sellPrice !== null ? fmtPrice(r.sellPrice, r.sellCurrency) : '<span style="color:#cbd5e1;">—</span>'}
-                  </td>
-                  <td class="align-right num-val" style="font-weight:700; color:${pctColor};">
-                    ${r.marginPct !== null
-                      ? `<div>${esc(r.marginDisplay)}</div><div style="font-size:11px;">(${r.marginPct >= 0 ? '+' : ''}${r.marginPct.toFixed(1)}%)</div>`
-                      : '<span style="color:#94a3b8;">—</span>'}
-                  </td>
-                  <td class="align-center" style="white-space:nowrap;">${fmtDate(r.effectiveDate)}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
     } else if (state.activeTab === 'by-supplier') {
+      currentTotal = supGroups.length;
+      currentLabel = 'nhà cung cấp';
+      const sliced = sliceMisaPage(supGroups, state.page, state.pageSize);
+      state.page = sliced.page;
       if (supGroups.length === 0) {
         el.innerHTML = `<div style="padding:46px; text-align:center; color:#64748b;">Không có dữ liệu nhà cung cấp.</div>`;
-        return;
-      }
-      el.innerHTML = `
-        <table class="misa-report-table">
-          <thead>
-            <tr>
-              <th style="width:40px;"></th>
-              <th style="width:40px; text-align:center;">STT</th>
-              <th>Nhà Cung Cấp</th>
-              <th>Quốc Gia / Xuất Xứ</th>
-              <th class="align-center">Số Mặt Hàng Mua</th>
-              <th class="align-center">Số Khách Hàng Liên Kết</th>
-              <th>Danh Sách Mã Sợi Mua Vào</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${supGroups.map((g, idx) => {
-              const isOpen = state.expandedSuppliers.has(g.supplierName) || supGroups.length <= 2;
-              return `
-                <tr class="group-parent-row ps-sup-row" data-sup="${esc(g.supplierName)}">
-                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></span></td>
-                  <td style="text-align:center; color:var(--cds-text-helper, #6f6f6f);">${idx + 1}</td>
-                  <td><strong style="color:var(--cds-link, #0f62fe);">${esc(g.supplierName)}</strong></td>
-                  <td><span style="color:var(--cds-text-secondary, #525252);">${esc(g.country)}</span></td>
-                  <td class="align-center num-val" style="font-weight:600;">${g.items.length}</td>
-                  <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.linkedCustomerSet.size}</td>
-                  <td>${g.items.map(it => `<span class="badge-code" style="margin:1px 4px 1px 0;">${esc(it.purchase.productSku)}: ${fmtPrice(it.purchase.unitPrice, it.purchase.currency)}</span>`).join('')}</td>
-                </tr>
-                <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
-                  <td colspan="7">
-                    <div class="ux-nested-wrap">
-                      <table class="nested-table">
-                        <thead>
-                          <tr>
-                            <th>Mã SP Mua</th>
-                            <th>Tên Mặt Hàng</th>
-                            <th style="text-align:right;">Giá Mua Vào</th>
-                            <th>Ngày HL</th>
-                            <th>Đang Bán Cho Khách Hàng &amp; Giá Bán Ra</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          ${g.items.map(it => `
+      } else {
+        el.innerHTML = `
+          <table class="misa-report-table">
+            <thead>
+              <tr>
+                <th style="width:40px;"></th>
+                <th style="width:40px; text-align:center;">STT</th>
+                <th>Nhà Cung Cấp</th>
+                <th>Quốc Gia / Xuất Xứ</th>
+                <th class="align-center">Số Mặt Hàng Mua</th>
+                <th class="align-center">Số Khách Hàng Liên Kết</th>
+                <th>Danh Sách Mã Sợi Mua Vào</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sliced.pageItems.map((g, idx) => {
+                const isOpen = state.expandedSuppliers.has(g.supplierName) || sliced.pageItems.length <= 2;
+                return `
+                  <tr class="group-parent-row ps-sup-row" data-sup="${esc(g.supplierName)}">
+                    <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></span></td>
+                    <td style="text-align:center; color:var(--cds-text-helper, #6f6f6f);">${(state.page - 1) * state.pageSize + idx + 1}</td>
+                    <td><strong style="color:var(--cds-link, #0f62fe);">${esc(g.supplierName)}</strong></td>
+                    <td><span style="color:var(--cds-text-secondary, #525252);">${esc(g.country)}</span></td>
+                    <td class="align-center num-val" style="font-weight:600;">${g.items.length}</td>
+                    <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.linkedCustomerSet.size}</td>
+                    <td>${g.items.map(it => `<span class="badge-code" style="margin:1px 4px 1px 0;">${esc(it.purchase.productSku)}: ${fmtPrice(it.purchase.unitPrice, it.purchase.currency)}</span>`).join('')}</td>
+                  </tr>
+                  <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
+                    <td colspan="7">
+                      <div class="ux-nested-wrap">
+                        <table class="nested-table">
+                          <thead>
                             <tr>
-                              <td><span class="badge-code">${esc(it.purchase.productSku)}</span></td>
-                              <td><strong>${esc(it.purchase.productName)}</strong></td>
-                              <td style="text-align:right; font-weight:700;">${fmtPrice(it.purchase.unitPrice, it.purchase.currency)}</td>
-                              <td>${fmtDate(it.purchase.effectiveDate)}</td>
-                              <td>
-                                ${it.sales.length
-                                  ? it.sales.map(sp => {
-                                      const m = computeMargin(it.purchase.unitPrice, it.purchase.currency, sp.unitPrice, sp.currency, sp.exchangeRate);
-                                      return `<div style="margin:2px 0;"><strong>${esc(sp.customerName)}</strong> (${esc(sp.destinationCountry || '---')}): Mã <code>${esc(sp.outputSku)}</code> — <strong>${fmtPrice(sp.unitPrice, sp.currency)}</strong> <span style="color:#059669; font-weight:600;">(${m.pct !== null ? (m.pct >= 0 ? '+' : '') + m.pct.toFixed(1) + '%' : ''})</span></div>`;
-                                    }).join('')
-                                  : `<span style="color:#94a3b8; font-style:italic;">Chưa thiết lập giá bán ra</span>`}
-                              </td>
+                              <th>Mã SP Mua</th>
+                              <th>Tên Mặt Hàng</th>
+                              <th style="text-align:right;">Giá Mua Vào</th>
+                              <th>Ngày HL</th>
+                              <th>Đang Bán Cho Khách Hàng &amp; Giá Bán Ra</th>
                             </tr>
-                          `).join('')}
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
+                          </thead>
+                          <tbody>
+                            ${g.items.map(it => `
+                              <tr>
+                                <td><span class="badge-code">${esc(it.purchase.productSku)}</span></td>
+                                <td><strong>${esc(it.purchase.productName)}</strong></td>
+                                <td style="text-align:right; font-weight:700;">${fmtPrice(it.purchase.unitPrice, it.purchase.currency)}</td>
+                                <td>${fmtDate(it.purchase.effectiveDate)}</td>
+                                <td>
+                                  ${it.sales.length
+                                    ? it.sales.map(sp => {
+                                        const m = computeMargin(it.purchase.unitPrice, it.purchase.currency, sp.unitPrice, sp.currency, sp.exchangeRate);
+                                        return `<div style="margin:2px 0;"><strong>${esc(sp.customerName)}</strong> (${esc(sp.destinationCountry || '---')}): Mã <code>${esc(sp.outputSku)}</code> — <strong>${fmtPrice(sp.unitPrice, sp.currency)}</strong> <span style="color:#059669; font-weight:600;">(${m.pct !== null ? (m.pct >= 0 ? '+' : '') + m.pct.toFixed(1) + '%' : ''})</span></div>`;
+                                      }).join('')
+                                    : `<span style="color:#94a3b8; font-style:italic;">Chưa thiết lập giá bán ra</span>`}
+                                </td>
+                              </tr>
+                            `).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
     } else {
+      currentTotal = cusGroups.length;
+      currentLabel = 'khách hàng';
+      const sliced = sliceMisaPage(cusGroups, state.page, state.pageSize);
+      state.page = sliced.page;
       if (cusGroups.length === 0) {
         el.innerHTML = `<div style="padding:46px; text-align:center; color:#64748b;">Không có dữ liệu khách hàng.</div>`;
-        return;
-      }
-      el.innerHTML = `
-        <table class="misa-report-table">
-          <thead>
-            <tr>
-              <th style="width:40px;"></th>
-              <th style="width:40px; text-align:center;">STT</th>
-              <th>Khách Hàng</th>
-              <th>Phân Loại</th>
-              <th>Thị Trường Xuất</th>
-              <th class="align-center">Số Mặt Hàng Bán</th>
-              <th class="align-center">Nguồn Từ NCC</th>
-              <th class="align-right">Biên LN Trung Bình</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${cusGroups.map((g, idx) => {
-              const isOpen = state.expandedCustomers.has(g.customerName) || cusGroups.length <= 2;
-              const pcts = g.rows.map(r => r.marginPct).filter(p => p !== null && Number.isFinite(p));
-              const avgP = pcts.length ? (pcts.reduce((s, x) => s + x, 0) / pcts.length) : null;
-              return `
-                <tr class="group-parent-row ps-cus-row" data-cus="${esc(g.customerName)}">
-                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></span></td>
-                  <td style="text-align:center; color:var(--cds-text-helper, #6f6f6f);">${idx + 1}</td>
-                  <td><strong style="color:var(--cds-link, #0f62fe);">${esc(g.customerName)}</strong></td>
-                  <td><span style="color:var(--cds-text-secondary, #525252);">${esc(g.customerType)}</span></td>
-                  <td>${esc(Array.from(g.markets).join(', ') || '---')}</td>
-                  <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.rows.length}</td>
-                  <td class="align-center num-val" style="font-weight:600;">${g.suppliers.size}</td>
-                  <td class="align-right num-val" style="font-weight:700; color:${avgP !== null && avgP >= 0 ? '#059669' : '#dc2626'};">
-                    ${avgP !== null ? `${avgP >= 0 ? '+' : ''}${avgP.toFixed(1)}%` : '---'}
-                  </td>
-                </tr>
-                <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
-                  <td colspan="8">
-                    <div class="ux-nested-wrap">
-                      <table class="nested-table">
-                        <thead>
-                          <tr>
-                            <th>Mã SP Bán</th>
-                            <th>Tên Mặt Hàng Bán</th>
-                            <th style="text-align:right;">Giá Bán Ra</th>
-                            <th>Nguồn Từ Nhà Cung Cấp</th>
-                            <th>Mã SP Mua Gốc</th>
-                            <th style="text-align:right;">Giá Mua Gốc</th>
-                            <th style="text-align:right;">Biên LN (%)</th>
-                            <th>Ngày HL</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          ${g.rows.map(r => `
+      } else {
+        el.innerHTML = `
+          <table class="misa-report-table">
+            <thead>
+              <tr>
+                <th style="width:40px;"></th>
+                <th style="width:40px; text-align:center;">STT</th>
+                <th>Khách Hàng</th>
+                <th>Phân Loại</th>
+                <th>Thị Trường Xuất</th>
+                <th class="align-center">Số Mặt Hàng Bán</th>
+                <th class="align-center">Nguồn Từ NCC</th>
+                <th class="align-right">Biên LN Trung Bình</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sliced.pageItems.map((g, idx) => {
+                const isOpen = state.expandedCustomers.has(g.customerName) || sliced.pageItems.length <= 2;
+                const pcts = g.rows.map(r => r.marginPct).filter(p => p !== null && Number.isFinite(p));
+                const avgP = pcts.length ? (pcts.reduce((s, x) => s + x, 0) / pcts.length) : null;
+                return `
+                  <tr class="group-parent-row ps-cus-row" data-cus="${esc(g.customerName)}">
+                    <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></span></td>
+                    <td style="text-align:center; color:var(--cds-text-helper, #6f6f6f);">${(state.page - 1) * state.pageSize + idx + 1}</td>
+                    <td><strong style="color:var(--cds-link, #0f62fe);">${esc(g.customerName)}</strong></td>
+                    <td><span style="color:var(--cds-text-secondary, #525252);">${esc(g.customerType)}</span></td>
+                    <td>${esc(Array.from(g.markets).join(', ') || '---')}</td>
+                    <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.rows.length}</td>
+                    <td class="align-center num-val" style="font-weight:600;">${g.suppliers.size}</td>
+                    <td class="align-right num-val" style="font-weight:700; color:${avgP !== null && avgP >= 0 ? '#059669' : '#dc2626'};">
+                      ${avgP !== null ? `${avgP >= 0 ? '+' : ''}${avgP.toFixed(1)}%` : '---'}
+                    </td>
+                  </tr>
+                  <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
+                    <td colspan="8">
+                      <div class="ux-nested-wrap">
+                        <table class="nested-table">
+                          <thead>
                             <tr>
-                              <td><span class="badge-code" style="background:#ecfdf5; color:#059669;">${esc(r.outputSku)}</span></td>
-                              <td><strong>${esc(r.outputName)}</strong></td>
-                              <td style="text-align:right; font-weight:700;">${fmtPrice(r.sellPrice, r.sellCurrency)}</td>
-                              <td><strong>${esc(r.supplierName)}</strong> (${esc(r.countryOfOrigin)})</td>
-                              <td><span class="badge-code">${esc(r.inputSku)}</span></td>
-                              <td style="text-align:right;">${fmtPrice(r.buyPrice, r.buyCurrency)}</td>
-                              <td style="text-align:right; font-weight:700; color:${r.marginPct !== null && r.marginPct >= 0 ? '#059669' : '#dc2626'};">
-                                ${r.marginPct !== null ? `${r.marginPct >= 0 ? '+' : ''}${r.marginPct.toFixed(1)}%` : '---'}
-                              </td>
-                              <td>${fmtDate(r.effectiveDate)}</td>
+                              <th>Mã SP Bán</th>
+                              <th>Tên Mặt Hàng Bán</th>
+                              <th style="text-align:right;">Giá Bán Ra</th>
+                              <th>Nguồn Từ Nhà Cung Cấp</th>
+                              <th>Mã SP Mua Gốc</th>
+                              <th style="text-align:right;">Giá Mua Gốc</th>
+                              <th style="text-align:right;">Biên LN (%)</th>
+                              <th>Ngày HL</th>
                             </tr>
-                          `).join('')}
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
+                          </thead>
+                          <tbody>
+                            ${g.rows.map(r => `
+                              <tr>
+                                <td><span class="badge-code" style="background:#ecfdf5; color:#059669;">${esc(r.outputSku)}</span></td>
+                                <td><strong>${esc(r.outputName)}</strong></td>
+                                <td style="text-align:right; font-weight:700;">${fmtPrice(r.sellPrice, r.sellCurrency)}</td>
+                                <td><strong>${esc(r.supplierName)}</strong> (${esc(r.countryOfOrigin)})</td>
+                                <td><span class="badge-code">${esc(r.inputSku)}</span></td>
+                                <td style="text-align:right;">${fmtPrice(r.buyPrice, r.buyCurrency)}</td>
+                                <td style="text-align:right; font-weight:700; color:${r.marginPct !== null && r.marginPct >= 0 ? '#059669' : '#dc2626'};">
+                                  ${r.marginPct !== null ? `${r.marginPct >= 0 ? '+' : ''}${r.marginPct.toFixed(1)}%` : '---'}
+                                </td>
+                                <td>${fmtDate(r.effectiveDate)}</td>
+                              </tr>
+                            `).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
     }
+
+    renderMisaPagination('psPaginationBar', {
+      total: currentTotal,
+      page: state.page,
+      pageSize: state.pageSize,
+      storageKey: 'xnk_pricing_summary_page_size',
+      label: currentLabel,
+      scrollTarget: '#psTableContainer',
+      onPageChange: (p) => { state.page = p; renderTables(); },
+      onPageSizeChange: (sz) => { state.pageSize = sz; state.page = 1; renderTables(); }
+    });
 
     el.querySelectorAll('.ps-sup-row').forEach(tr => {
       tr.addEventListener('click', () => {
@@ -656,6 +685,7 @@ export async function renderPricingSummary(container) {
       clearTimeout(timer);
       timer = setTimeout(() => {
         state.keyword = e.target.value;
+        state.page = 1;
         renderTables();
       }, 180);
     });
@@ -663,6 +693,7 @@ export async function renderPricingSummary(container) {
     const bindSel = (id, key, isNum = false) => {
       document.getElementById(id)?.addEventListener(isNum ? 'input' : 'change', (e) => {
         state[key] = isNum ? Number(e.target.value || 25450) : e.target.value;
+        state.page = 1;
         renderTables();
       });
     };
@@ -675,7 +706,7 @@ export async function renderPricingSummary(container) {
     document.getElementById('psResetBtn')?.addEventListener('click', () => {
       Object.assign(state, {
         keyword: '', supplierFilter: '', customerFilter: '', customerType: 'ALL',
-        currencyFlow: 'ALL', refExchangeRate: 25450
+        currencyFlow: 'ALL', refExchangeRate: 25450, page: 1
       });
       renderShell();
     });
@@ -683,6 +714,7 @@ export async function renderPricingSummary(container) {
     container.querySelectorAll('[data-ps-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.activeTab = btn.getAttribute('data-ps-tab');
+        state.page = 1;
         container.querySelectorAll('[data-ps-tab]').forEach(b => b.classList.toggle('active', b === btn));
         renderTables();
       });

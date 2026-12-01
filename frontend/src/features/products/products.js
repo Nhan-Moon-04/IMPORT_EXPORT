@@ -3,6 +3,7 @@
  * Sortable columns, column customisation, icon-only row actions, full CRUD
  */
 import { api, showToast, showConfirm } from "../../core/api.js";
+import { getMisaPageSize, renderMisaPagination } from "../../core/pagination.js";
 
 // ─── State ───────────────────────────────────────────────────────────────────
 let productsList   = [];   // full list from server
@@ -28,7 +29,7 @@ const ALL_COLUMNS = [
 let columns = ALL_COLUMNS.map(c => ({ ...c }));
 
 // ─── Pagination ───────────────────────────────────────────────────────────────
-let pageSize   = 50;
+let pageSize   = getMisaPageSize('xnk_products_page_size', 20);
 let pageCurrent = 1;
 
 // ─── Render entry ─────────────────────────────────────────────────────────────
@@ -97,19 +98,7 @@ export async function renderProducts(container) {
       </div>
 
       <!-- FOOTER / PAGINATION -->
-      <div class="amis-table-footer">
-        <div class="amis-table-info" id="productPaginationText">Tổng số: 0 bản ghi</div>
-        <div class="amis-pagination-controls" id="paginationControls"></div>
-        <div class="amis-page-size-select">
-          <span>Hiển thị</span>
-          <select id="pageSizeSelect">
-            <option value="25">25</option>
-            <option value="50" selected>50</option>
-            <option value="100">100</option>
-          </select>
-          <span>dòng/trang</span>
-        </div>
-      </div>
+      <div id="productsPaginationBar"></div>
     </div>
   `;
 
@@ -255,7 +244,7 @@ function renderTable() {
 
   if (items.length === 0) {
     tbody.innerHTML = `<tr><td colspan="${visibleCols.length + 2}" class="amis-table-empty">Không tìm thấy sản phẩm nào.</td></tr>`;
-    document.getElementById("productPaginationText").textContent = "Tổng số: 0 bản ghi";
+    renderPagination();
     return;
   }
 
@@ -305,11 +294,7 @@ function renderTable() {
     `;
   }).join('');
 
-  const total = filteredList.length;
-  const start = (pageCurrent - 1) * pageSize + 1;
-  const end   = Math.min(pageCurrent * pageSize, total);
-  document.getElementById("productPaginationText").textContent =
-    `Tổng số: ${total} bản ghi${total > 0 ? ` · Đang hiển thị ${start}–${end}` : ''}`;
+  renderPagination();
 
   // Row click → single select
   tbody.querySelectorAll("tr[data-id]").forEach(tr => {
@@ -370,41 +355,16 @@ function updateToolbarState() {
 
 // ─── Pagination ───────────────────────────────────────────────────────────────
 function renderPagination() {
-  const ctrl = document.getElementById("paginationControls");
-  if (!ctrl) return;
-
-  const total = filteredList.length;
-  const pages = Math.ceil(total / pageSize);
-  if (pages <= 1) { ctrl.innerHTML = ''; return; }
-
-  let html = `<button class="amis-pg-btn" data-page="${pageCurrent - 1}" ${pageCurrent === 1 ? 'disabled' : ''}>‹</button>`;
-
-  const range = paginationRange(pageCurrent, pages);
-  range.forEach(p => {
-    if (p === '…') {
-      html += `<span class="amis-pg-ellipsis">…</span>`;
-    } else {
-      html += `<button class="amis-pg-btn${p === pageCurrent ? ' active' : ''}" data-page="${p}">${p}</button>`;
-    }
+  renderMisaPagination('productsPaginationBar', {
+    total: filteredList.length,
+    page: pageCurrent,
+    pageSize,
+    storageKey: 'xnk_products_page_size',
+    label: 'sản phẩm',
+    scrollTarget: '.amis-table-container',
+    onPageChange: (p) => { pageCurrent = p; renderTable(); },
+    onPageSizeChange: (sz) => { pageSize = sz; pageCurrent = 1; renderTable(); }
   });
-
-  html += `<button class="amis-pg-btn" data-page="${pageCurrent + 1}" ${pageCurrent === pages ? 'disabled' : ''}>›</button>`;
-  ctrl.innerHTML = html;
-
-  ctrl.querySelectorAll("[data-page]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      pageCurrent = parseInt(btn.dataset.page);
-      renderTable();
-      renderPagination();
-    });
-  });
-}
-
-function paginationRange(cur, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  if (cur <= 4)   return [1, 2, 3, 4, 5, '…', total];
-  if (cur >= total - 3) return [1, '…', total-4, total-3, total-2, total-1, total];
-  return [1, '…', cur - 1, cur, cur + 1, '…', total];
 }
 
 // ─── Column picker ────────────────────────────────────────────────────────────
@@ -441,14 +401,6 @@ function setupEvents() {
   });
 
   document.getElementById("productSearchInput")?.addEventListener("input", () => applyFilterAndSort());
-
-  // Page size
-  document.getElementById("pageSizeSelect")?.addEventListener("change", (e) => {
-    pageSize = parseInt(e.target.value);
-    pageCurrent = 1;
-    renderTable();
-    renderPagination();
-  });
 
   // Column picker toggle
   const btnColPicker = document.getElementById("btnColPicker");

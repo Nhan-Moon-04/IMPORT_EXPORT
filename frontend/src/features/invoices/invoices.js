@@ -3,12 +3,13 @@
  * Sort, column picker, icon-only actions, status badges, CRUD full
  */
 import { api, toast, openModal, openDrawer, closeModal, API_BASE, getToken } from '../../core/api.js';
+import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let allInvoices      = [];
 let filteredInvoices = [];
 let currentPage      = 1;
-let pageSize         = 25;
+let pageSize         = getMisaPageSize('xnk_invoices_page_size', 20);
 let currentDocType   = 'Invoice';
 let sortCol          = 'invoiceDate';
 let sortDir          = 'desc';
@@ -142,19 +143,7 @@ export async function renderInvoices(container, docType = 'Invoice') {
       </div>
 
       <!-- FOOTER -->
-      <div class="amis-table-footer">
-        <div class="amis-table-info" id="invoices-pagination-info">Tổng: 0 bản ghi</div>
-        <div class="amis-pagination-controls" id="invoices-pagination-buttons"></div>
-        <div class="amis-page-size-select">
-          <span>Hiển thị</span>
-          <select id="invoices-items-per-page">
-            <option value="25" selected>25</option>
-            <option value="50">50</option>
-            <option value="100">100</option>
-          </select>
-          <span>dòng/trang</span>
-        </div>
-      </div>
+      <div id="invoicesPaginationBar"></div>
     </div>
   `;
 
@@ -294,10 +283,8 @@ function renderTable() {
   const total   = filteredInvoices.length;
   const start   = (currentPage - 1) * pageSize;
   const items   = filteredInvoices.slice(start, start + pageSize);
-  const end     = Math.min(start + pageSize, total);
 
-  const info = document.getElementById('invoices-pagination-info');
-  if (info) info.textContent = `Tổng: ${total} bản ghi${total > 0 ? ` · Hiển thị ${start + 1}–${end}` : ''}`;
+  renderPagination();
 
   if (items.length === 0) {
     tbody.innerHTML = `<tr><td colspan="${visCols.length + 2}" class="amis-table-empty">Không tìm thấy chứng từ nào phù hợp điều kiện lọc.</td></tr>`;
@@ -395,33 +382,16 @@ function formatMoney(val, currency = 'USD') {
 
 // ─── Pagination ───────────────────────────────────────────────────────────────
 function renderPagination() {
-  const ctrl  = document.getElementById('invoices-pagination-buttons');
-  if (!ctrl) return;
-  const total = filteredInvoices.length;
-  const pages = Math.ceil(total / pageSize);
-  if (pages <= 1) { ctrl.innerHTML = ''; return; }
-
-  const range = pRange(currentPage, pages);
-  let html = `<button class="amis-pg-btn" data-page="${currentPage - 1}" ${currentPage === 1 ? 'disabled' : ''}>‹</button>`;
-  range.forEach(p => {
-    if (p === '…') html += `<span class="amis-pg-ellipsis">…</span>`;
-    else html += `<button class="amis-pg-btn${p === currentPage ? ' active' : ''}" data-page="${p}">${p}</button>`;
+  renderMisaPagination('invoicesPaginationBar', {
+    total: filteredInvoices.length,
+    page: currentPage,
+    pageSize,
+    storageKey: 'xnk_invoices_page_size',
+    label: 'chứng từ',
+    scrollTarget: '.amis-table-container',
+    onPageChange: (p) => { currentPage = p; renderTable(); },
+    onPageSizeChange: (sz) => { pageSize = sz; currentPage = 1; renderTable(); }
   });
-  html += `<button class="amis-pg-btn" data-page="${currentPage + 1}" ${currentPage === pages ? 'disabled' : ''}>›</button>`;
-  ctrl.innerHTML = html;
-
-  ctrl.querySelectorAll('[data-page]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      currentPage = +btn.dataset.page; renderTable(); renderPagination();
-    });
-  });
-}
-
-function pRange(cur, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  if (cur <= 4)   return [1,2,3,4,5,'…',total];
-  if (cur >= total - 3) return [1,'…',total-4,total-3,total-2,total-1,total];
-  return [1,'…',cur-1,cur,cur+1,'…',total];
 }
 
 // ─── Column picker ────────────────────────────────────────────────────────────
@@ -443,10 +413,6 @@ function setupEvents() {
   ['invoice-search-input', 'filter-date-from', 'filter-date-to', 'filter-invoice-type', 'filter-shipment-type'].forEach(id => {
     document.getElementById(id)?.addEventListener('input', applyFilterSort);
     document.getElementById(id)?.addEventListener('change', applyFilterSort);
-  });
-
-  document.getElementById('invoices-items-per-page')?.addEventListener('change', e => {
-    pageSize = +e.target.value; currentPage = 1; renderTable(); renderPagination();
   });
 
   // Column picker

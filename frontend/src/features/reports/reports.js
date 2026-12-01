@@ -3,6 +3,7 @@
  * Route: /reports-import & /reports-export
  */
 import { api, toast, openModal, closeModal } from '../../core/api.js';
+import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
 
 // ─── Constants & Column Definitions ──────────────────────────────────────────
 const REPORT_COLUMNS = [
@@ -96,7 +97,7 @@ let filterState = {
 // Pagination & Sorting state
 let paginationState = {
   page: 1,
-  pageSize: 20
+  pageSize: getMisaPageSize('xnk_reports_page_size', 20)
 };
 
 let sortState = {
@@ -394,21 +395,7 @@ export async function renderReports(container, subTab = 'import') {
         </div>
 
         <!-- 6. Pagination Bar -->
-        <div class="reports-pagination" id="reportsPaginationBar">
-          <div class="pagination-info" id="paginationInfo">Hiển thị 0 dòng</div>
-          <div class="page-size-selector">
-            <label for="reportPageSize">Số dòng/trang:</label>
-            <select id="reportPageSize">
-              <option value="10">10 dòng</option>
-              <option value="20" selected>20 dòng</option>
-              <option value="50">50 dòng</option>
-              <option value="100">100 dòng</option>
-            </select>
-          </div>
-          <div class="pagination-nav" id="paginationNav">
-            <!-- Dynamic buttons -->
-          </div>
-        </div>
+        <div id="reportsPaginationBar"></div>
       </div>
       </div>
     </div>
@@ -1980,89 +1967,21 @@ function renderPartnerShipmentsSummaryTable() {
 // ─── Pagination Controls ─────────────────────────────────────────────────────
 function updatePagination(data) {
   const bar = document.getElementById('reportsPaginationBar');
-  const infoEl = document.getElementById('paginationInfo');
-  const navEl = document.getElementById('paginationNav');
-  const sizeSelect = document.getElementById('reportPageSize');
-  if (bar) {
-    bar.style.display = activeReportTab === 'detailed' ? 'flex' : 'none';
-  }
-  if (!infoEl || !navEl || activeReportTab !== 'detailed') return;
-
-  const total = data.length;
-  if (total === 0) {
-    infoEl.textContent = 'Tổng số: 0 bản ghi';
-    navEl.innerHTML = '';
+  if (!bar) return;
+  if (activeReportTab !== 'detailed') {
+    bar.style.display = 'none';
     return;
   }
-
-  const { page, pageSize } = paginationState;
-  const totalPages = Math.ceil(total / pageSize) || 1;
-  const start = (page - 1) * pageSize + 1;
-  const end = Math.min(page * pageSize, total);
-
-  infoEl.textContent = `Hiển thị ${start} - ${end} trên tổng số ${total} bản ghi`;
-
-  if (sizeSelect && Number(sizeSelect.value) !== pageSize) {
-    sizeSelect.value = pageSize;
-  }
-
-  // Generate pagination buttons
-  let html = `
-    <button class="page-btn" id="btnPageFirst" ${page <= 1 ? 'disabled' : ''} title="Trang đầu">&laquo;</button>
-    <button class="page-btn" id="btnPagePrev" ${page <= 1 ? 'disabled' : ''} title="Trang trước">&lsaquo;</button>
-  `;
-
-  // Sliding window of page numbers
-  const maxButtons = 5;
-  let startPage = Math.max(1, page - Math.floor(maxButtons / 2));
-  let endPage = Math.min(totalPages, startPage + maxButtons - 1);
-  if (endPage - startPage < maxButtons - 1) {
-    startPage = Math.max(1, endPage - maxButtons + 1);
-  }
-
-  for (let i = startPage; i <= endPage; i++) {
-    html += `
-      <button class="page-btn ${i === page ? 'active' : ''}" data-page="${i}">${i}</button>
-    `;
-  }
-
-  html += `
-    <button class="page-btn" id="btnPageNext" ${page >= totalPages ? 'disabled' : ''} title="Trang sau">&rsaquo;</button>
-    <button class="page-btn" id="btnPageLast" ${page >= totalPages ? 'disabled' : ''} title="Trang cuối">&raquo;</button>
-  `;
-
-  navEl.innerHTML = html;
-
-  // Add click handlers
-  navEl.querySelectorAll('button[data-page]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      paginationState.page = Number(btn.getAttribute('data-page'));
-      applyFiltersAndRender();
-    });
-  });
-
-  navEl.querySelector('#btnPageFirst')?.addEventListener('click', () => {
-    paginationState.page = 1;
-    applyFiltersAndRender();
-  });
-
-  navEl.querySelector('#btnPagePrev')?.addEventListener('click', () => {
-    if (paginationState.page > 1) {
-      paginationState.page -= 1;
-      applyFiltersAndRender();
-    }
-  });
-
-  navEl.querySelector('#btnPageNext')?.addEventListener('click', () => {
-    if (paginationState.page < totalPages) {
-      paginationState.page += 1;
-      applyFiltersAndRender();
-    }
-  });
-
-  navEl.querySelector('#btnPageLast')?.addEventListener('click', () => {
-    paginationState.page = totalPages;
-    applyFiltersAndRender();
+  bar.style.display = 'flex';
+  renderMisaPagination(bar, {
+    total: data.length,
+    page: paginationState.page,
+    pageSize: paginationState.pageSize,
+    storageKey: 'xnk_reports_page_size',
+    label: 'bản ghi',
+    scrollTarget: '#reportTableResponsive',
+    onPageChange: (p) => { paginationState.page = p; applyFiltersAndRender(); },
+    onPageSizeChange: (sz) => { paginationState.pageSize = sz; paginationState.page = 1; applyFiltersAndRender(); }
   });
 }
 
@@ -2650,12 +2569,5 @@ function setupReportEvents() {
       });
       applyFiltersAndRender();
     });
-  });
-
-  // Page Size change
-  document.getElementById('reportPageSize')?.addEventListener('change', (e) => {
-    paginationState.pageSize = Number(e.target.value);
-    paginationState.page = 1;
-    applyFiltersAndRender();
   });
 }

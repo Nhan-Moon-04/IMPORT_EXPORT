@@ -20,6 +20,7 @@
  *    Các tờ khai hải quan và lô hàng quá khứ đã hoàn thành giữ nguyên mức giá snapshot lúc chốt.
  */
 import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -251,8 +252,11 @@ function renderMarginCell(it) {
 
 let purchasePricesList = [];
 let purchaseFilteredList = [];
+let purchasePage = 1;
+let purchasePageSize = getMisaPageSize('xnk_purchase_prices_page_size', 20);
 
 export async function renderPurchasePrices(container) {
+  purchasePage = 1;
   container.innerHTML = `
     <div class="sp-page">
       <!-- Toolbar -->
@@ -306,10 +310,7 @@ export async function renderPurchasePrices(container) {
       </div>
 
       <!-- Footer -->
-      <div class="sp-footer">
-        <div id="purchasePaginationText">Tổng số: 0 bản ghi</div>
-        <div>Bấm biểu tượng đồng hồ ở cột Thao tác để xem lịch sử biến động giá</div>
-      </div>
+      <div id="purchasePaginationBar"></div>
     </div>
   `;
 
@@ -382,10 +383,12 @@ function updatePurchaseKpi(items) {
 
 function renderPurchaseTable(items) {
   const tbody = document.getElementById('purchaseTbody');
-  const pag = document.getElementById('purchasePaginationText');
   if (!tbody) return;
 
-  if (items.length === 0) {
+  const sliced = sliceMisaPage(items, purchasePage, purchasePageSize);
+  purchasePage = sliced.page;
+
+  if (sliced.total === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="11" class="sp-empty-state">
@@ -394,13 +397,18 @@ function renderPurchaseTable(items) {
         </td>
       </tr>
     `;
-    if (pag) pag.textContent = 'Tổng số: 0 bản ghi';
+    renderMisaPagination('purchasePaginationBar', {
+      total: 0, page: 1, pageSize: purchasePageSize,
+      storageKey: 'xnk_purchase_prices_page_size', label: 'bảng giá mua',
+      onPageChange: (p) => { purchasePage = p; renderPurchaseTable(purchaseFilteredList); },
+      onPageSizeChange: (sz) => { purchasePageSize = sz; purchasePage = 1; renderPurchaseTable(purchaseFilteredList); }
+    });
     return;
   }
 
-  tbody.innerHTML = items.map((it, idx) => `
+  tbody.innerHTML = sliced.pageItems.map((it, idx) => `
     <tr>
-      <td class="sp-col-stt">${idx + 1}</td>
+      <td class="sp-col-stt">${(purchasePage - 1) * purchasePageSize + idx + 1}</td>
       <td>
         <span class="sp-sku-in">${escapeHtml(it.productSku || '---')}</span>
       </td>
@@ -455,11 +463,16 @@ function renderPurchaseTable(items) {
     </tr>
   `).join('');
 
-  if (pag) {
-    pag.textContent = items.length < purchasePricesList.length
-      ? `Hiển thị: ${items.length} / ${purchasePricesList.length} bản ghi`
-      : `Tổng số: ${items.length} bản ghi`;
-  }
+  renderMisaPagination('purchasePaginationBar', {
+    total: sliced.total,
+    page: purchasePage,
+    pageSize: purchasePageSize,
+    storageKey: 'xnk_purchase_prices_page_size',
+    label: 'bảng giá mua',
+    scrollTarget: '.sp-table-wrap',
+    onPageChange: (p) => { purchasePage = p; renderPurchaseTable(purchaseFilteredList); },
+    onPageSizeChange: (sz) => { purchasePageSize = sz; purchasePage = 1; renderPurchaseTable(purchaseFilteredList); }
+  });
 }
 
 function setupPurchaseEvents() {
@@ -468,6 +481,7 @@ function setupPurchaseEvents() {
   document.getElementById('btnPurchaseExportExcel')?.addEventListener('click', () => exportPurchaseToExcel());
 
   document.getElementById('purchaseSearchInput')?.addEventListener('input', (e) => {
+    purchasePage = 1;
     const q = (e.target.value || '').toLowerCase().trim();
     if (!q) {
       purchaseFilteredList = [...purchasePricesList];
@@ -1128,6 +1142,8 @@ let salePricesList = [];
 let saleFilteredList = [];
 let activeFlowFilter = 'ALL';
 let activeCustTypeFilter = 'ALL';
+let salePage = 1;
+let salePageSize = getMisaPageSize('xnk_sale_prices_page_size', 20);
 
 function renderSaleMarginCell(it) {
   const inCurr = (it.inputCurrency || 'USD').toUpperCase();
@@ -1170,6 +1186,7 @@ function renderSaleMarginCell(it) {
 export async function renderSalePrices(container) {
   activeFlowFilter = 'ALL';
   activeCustTypeFilter = 'ALL';
+  salePage = 1;
 
   container.innerHTML = `
     <div class="sp-page">
@@ -1236,10 +1253,7 @@ export async function renderSalePrices(container) {
       </div>
 
       <!-- Footer -->
-      <div class="sp-footer">
-        <div id="salePaginationText">Tổng số: 0 bản ghi</div>
-        <div>Giá đã chốt trên tờ khai &amp; lô hàng cũ được bảo lưu nguyên trạng</div>
-      </div>
+      <div id="salePaginationBar"></div>
     </div>
   `;
 
@@ -1307,6 +1321,7 @@ function applySaleFilters() {
   });
 
   updateSaleKpi(saleFilteredList);
+  salePage = 1;
   renderSaleTable(saleFilteredList);
 }
 
@@ -1371,10 +1386,12 @@ function updateSaleKpi(items) {
 
 function renderSaleTable(items) {
   const tbody = document.getElementById('saleTbody');
-  const pag = document.getElementById('salePaginationText');
   if (!tbody) return;
 
-  if (items.length === 0) {
+  const sliced = sliceMisaPage(items, salePage, salePageSize);
+  salePage = sliced.page;
+
+  if (sliced.total === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="11" class="sp-empty-state">
@@ -1383,11 +1400,16 @@ function renderSaleTable(items) {
         </td>
       </tr>
     `;
-    if (pag) pag.textContent = 'Tổng số: 0 bản ghi';
+    renderMisaPagination('salePaginationBar', {
+      total: 0, page: 1, pageSize: salePageSize,
+      storageKey: 'xnk_sale_prices_page_size', label: 'bảng giá bán',
+      onPageChange: (p) => { salePage = p; renderSaleTable(saleFilteredList); },
+      onPageSizeChange: (sz) => { salePageSize = sz; salePage = 1; renderSaleTable(saleFilteredList); }
+    });
     return;
   }
 
-  tbody.innerHTML = items.map((it, idx) => {
+  tbody.innerHTML = sliced.pageItems.map((it, idx) => {
     const inCurr = (it.inputCurrency || 'USD').toUpperCase();
     const outCurr = (it.currency || 'USD').toUpperCase();
     const custTypeLabel = formatCustomerTypeLabel(it.customerType);
@@ -1397,7 +1419,7 @@ function renderSaleTable(items) {
 
     return `
       <tr>
-        <td class="sp-col-stt">${idx + 1}</td>
+        <td class="sp-col-stt">${(salePage - 1) * salePageSize + idx + 1}</td>
         <td>
           <div class="sp-cell-stack">
             <div class="sp-line-primary">
@@ -1460,11 +1482,16 @@ function renderSaleTable(items) {
     `;
   }).join('');
 
-  if (pag) {
-    pag.textContent = items.length < salePricesList.length
-      ? `Hiển thị: ${items.length} / ${salePricesList.length} bản ghi`
-      : `Tổng số: ${items.length} bản ghi`;
-  }
+  renderMisaPagination('salePaginationBar', {
+    total: sliced.total,
+    page: salePage,
+    pageSize: salePageSize,
+    storageKey: 'xnk_sale_prices_page_size',
+    label: 'bảng giá bán',
+    scrollTarget: '.sp-table-wrap',
+    onPageChange: (p) => { salePage = p; renderSaleTable(saleFilteredList); },
+    onPageSizeChange: (sz) => { salePageSize = sz; salePage = 1; renderSaleTable(saleFilteredList); }
+  });
 }
 
 function setupSaleEvents() {

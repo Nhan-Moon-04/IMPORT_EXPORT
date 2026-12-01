@@ -8,6 +8,7 @@
  * - Đính kèm và xem/tải file tờ khai thực tế (.xlsx, .pdf)
  */
 import { api, toast, openModal, openDrawer, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
+import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
 
 // ─── STATE QUẢN LÝ ────────────────────────────────────────────────────────────
 let allDeclarations = [];
@@ -17,7 +18,7 @@ let allProducts = [];
 let customsDocs = [];
 let selectedIds = new Set();
 let currentPage = 1;
-let itemsPerPage = 20;
+let itemsPerPage = getMisaPageSize('xnk_customs_page_size', 20);
 let sortField = 'declarationDate';
 let sortDirection = 'desc';
 let currentChannelTab = 'ALL'; // 'ALL' | '0' | '1' | '2' | '3'
@@ -207,34 +208,7 @@ export async function renderCustoms(container, subTab = 'customs-declarations') 
         </div>
 
         <!-- PHÂN TRANG -->
-        <div class="amis-pagination-wrap">
-          <div class="amis-page-info">
-            Tổng số: <strong id="customsTotalRecords" style="margin:0 3px;">0</strong> bản ghi
-            <span id="customsSelectedCountText" style="margin-left: 10px; color:#0266b3; display: none;">
-              (Đã chọn: <span id="customsSelectedCount">0</span>)
-            </span>
-          </div>
-          <div class="amis-page-controls">
-            <div class="amis-page-size-wrap">
-              <span>Số dòng/trang:</span>
-              <select id="customsPageSizeSelect" class="amis-page-size-select">
-                <option value="10">10</option>
-                <option value="20" selected>20</option>
-                <option value="50">50</option>
-                <option value="100">100</option>
-              </select>
-            </div>
-            <div class="amis-page-nav">
-              <button id="customsBtnPrev" class="amis-page-btn" disabled title="Trang trước">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-              </button>
-              <span class="amis-page-current" id="customsPageIndicator">1 / 1</span>
-              <button id="customsBtnNext" class="amis-page-btn" disabled title="Trang sau">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-              </button>
-            </div>
-          </div>
-        </div>
+        <div id="customsPaginationBar"></div>
       </div>
 
     </div>
@@ -673,43 +647,19 @@ function updateToolbarButtonStates() {
 
 // ─── PHÂN TRANG ───────────────────────────────────────────────────────────────
 function updatePaginationUI() {
-  const total = filteredDeclarations.length;
-  const totalPages = Math.ceil(total / itemsPerPage) || 1;
-
-  document.getElementById('customsTotalRecords').textContent = total.toLocaleString();
-  document.getElementById('customsPageIndicator').textContent = `${currentPage} / ${totalPages}`;
-
-  const btnPrev = document.getElementById('customsBtnPrev');
-  const btnNext = document.getElementById('customsBtnNext');
-  if (btnPrev) btnPrev.disabled = currentPage <= 1;
-  if (btnNext) btnNext.disabled = currentPage >= totalPages;
-}
-
-function setupPaginationEvents() {
-  document.getElementById('customsPageSizeSelect')?.addEventListener('change', function () {
-    itemsPerPage = parseInt(this.value);
-    currentPage = 1;
-    renderTableBody();
-    updatePaginationUI();
-  });
-
-  document.getElementById('customsBtnPrev')?.addEventListener('click', () => {
-    if (currentPage > 1) {
-      currentPage--;
-      renderTableBody();
-      updatePaginationUI();
-    }
-  });
-
-  document.getElementById('customsBtnNext')?.addEventListener('click', () => {
-    const totalPages = Math.ceil(filteredDeclarations.length / itemsPerPage);
-    if (currentPage < totalPages) {
-      currentPage++;
-      renderTableBody();
-      updatePaginationUI();
-    }
+  renderMisaPagination('customsPaginationBar', {
+    total: filteredDeclarations.length,
+    page: currentPage,
+    pageSize: itemsPerPage,
+    storageKey: 'xnk_customs_page_size',
+    label: 'tờ khai',
+    scrollTarget: '.amis-table-scroll',
+    onPageChange: (p) => { currentPage = p; renderTableBody(); updatePaginationUI(); },
+    onPageSizeChange: (sz) => { itemsPerPage = sz; currentPage = 1; renderTableBody(); updatePaginationUI(); }
   });
 }
+
+function setupPaginationEvents() {}
 
 // ─── TÙY CHỈNH CỘT ────────────────────────────────────────────────────────────
 function setupColPicker() {

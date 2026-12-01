@@ -1,5 +1,6 @@
 // frontend/src/features/search/search.js
 import { api, toast } from '../../core/api.js';
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
 
 const STATUS_VI = {
   Draft: 'Bản nháp',
@@ -84,6 +85,8 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     partnerKeys: [],            // multi-select partner names / ids
     productKeys: [],            // multi-select productIds / SKUs
     activeTab: defaultTab,      // 'shipments' | 'products' | 'partners'
+    page: 1,
+    pageSize: getMisaPageSize('xnk_search_page_size', 20),
     showAdvanced: false,
     expandedPartnerKeys: new Set(),
     expandedProductKeys: new Set()
@@ -565,6 +568,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
           <!-- Attached DataTable -->
           <div class="reports-table-card">
             <div class="table-responsive" id="srchResultsContainer"></div>
+            <div id="srchPaginationBar"></div>
           </div>
         </div>
       </div>
@@ -759,222 +763,248 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     const resEl = document.getElementById('srchResultsContainer');
     if (!resEl) return;
 
+    let currentTotal = 0;
+    let currentLabel = 'bản ghi';
+
     if (state.activeTab === 'shipments') {
+      currentTotal = matchedShipments.length;
+      currentLabel = 'lô hàng';
+      const sliced = sliceMisaPage(matchedShipments, state.page, state.pageSize);
+      state.page = sliced.page;
       if (matchedShipments.length === 0) {
         resEl.innerHTML = `<div style="padding:46px 20px; text-align:center; color:#64748b;">Không tìm thấy lô hàng, invoice hoặc tờ khai nào khớp với điều kiện tìm kiếm.</div>`;
-        return;
+      } else {
+        resEl.innerHTML = `
+          <table class="misa-report-table">
+            <thead>
+              <tr>
+                <th style="width:42px; text-align:center;">STT</th>
+                <th>Mã Lô Hàng</th>
+                <th>Ngày</th>
+                <th>Loại Hình</th>
+                <th>Nhà Cung Cấp / Khách Hàng</th>
+                <th>Số Invoice / Hóa Đơn</th>
+                <th>Số Tờ Khai HQ</th>
+                <th>Mặt Hàng Trong Lô</th>
+                <th class="align-right">Sản Lượng (KG)</th>
+                <th class="align-right">Trị Giá Invoice / Lô</th>
+                <th class="align-center">Trạng Thái</th>
+                <th class="align-center">Chi Tiết</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sliced.pageItems.map((s, idx) => {
+                const itemsDesc = s.items.length
+                  ? s.items.map(it => `${it.sku || it.productName} (${Number(it.quantity || 0).toLocaleString('vi-VN')} ${it.unit})`).join(', ')
+                  : '---';
+                const invDisplay = s.invoiceNumbers.length ? s.invoiceNumbers.join(', ') : '---';
+                const cdDisplay = s.declarationNumbers.length ? s.declarationNumbers.join(', ') : '---';
+                return `
+                  <tr class="srch-clickable-row" data-shipment-id="${esc(s.id)}" style="cursor:pointer;">
+                    <td style="text-align:center; color:#94a3b8;">${(state.page - 1) * state.pageSize + idx + 1}</td>
+                    <td><a href="/shipment-detail?id=${esc(s.id)}" class="badge-code" onclick="event.preventDefault(); event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">${esc(s.shipmentCode)}</a></td>
+                    <td style="white-space:nowrap;">${fmtDate(s.date)}</td>
+                    <td><span class="badge-status ${s.type === 'Export' ? 'status-usd' : 'status-completed'}">${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</span></td>
+                    <td><strong>${esc(s.partnerName)}</strong></td>
+                    <td style="font-family:monospace; color:#0266b3; font-weight:600;">${esc(invDisplay)}</td>
+                    <td style="font-family:monospace; color:#b45309; font-weight:600;">${esc(cdDisplay)}</td>
+                    <td style="max-width:260px;" title="${esc(itemsDesc)}">${esc(itemsDesc)}</td>
+                    <td class="align-right num-val qty">${s.totalQuantity.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg</td>
+                    <td class="align-right num-val ${s.currency === 'USD' ? 'money-usd' : 'money-vnd'}" style="font-weight:700;">${fmtMoney(s.totalValue, s.currency)}</td>
+                    <td class="align-center"><span class="badge-status status-draft">${esc(STATUS_VI[s.status] || s.status)}</span></td>
+                    <td class="align-center">
+                      <button type="button" class="ux-btn ux-btn-sm ux-btn-ghost" onclick="event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">Mở lô →</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
       }
-      resEl.innerHTML = `
-        <table class="misa-report-table">
-          <thead>
-            <tr>
-              <th style="width:42px; text-align:center;">STT</th>
-              <th>Mã Lô Hàng</th>
-              <th>Ngày</th>
-              <th>Loại Hình</th>
-              <th>Nhà Cung Cấp / Khách Hàng</th>
-              <th>Số Invoice / Hóa Đơn</th>
-              <th>Số Tờ Khai HQ</th>
-              <th>Mặt Hàng Trong Lô</th>
-              <th class="align-right">Sản Lượng (KG)</th>
-              <th class="align-right">Trị Giá Invoice / Lô</th>
-              <th class="align-center">Trạng Thái</th>
-              <th class="align-center">Chi Tiết</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${matchedShipments.map((s, idx) => {
-              const itemsDesc = s.items.length
-                ? s.items.map(it => `${it.sku || it.productName} (${Number(it.quantity || 0).toLocaleString('vi-VN')} ${it.unit})`).join(', ')
-                : '---';
-              const invDisplay = s.invoiceNumbers.length ? s.invoiceNumbers.join(', ') : '---';
-              const cdDisplay = s.declarationNumbers.length ? s.declarationNumbers.join(', ') : '---';
-              return `
-                <tr class="srch-clickable-row" data-shipment-id="${esc(s.id)}" style="cursor:pointer;">
-                  <td style="text-align:center; color:#94a3b8;">${idx + 1}</td>
-                  <td><a href="/shipment-detail?id=${esc(s.id)}" class="badge-code" onclick="event.preventDefault(); event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">${esc(s.shipmentCode)}</a></td>
-                  <td style="white-space:nowrap;">${fmtDate(s.date)}</td>
-                  <td><span class="badge-status ${s.type === 'Export' ? 'status-usd' : 'status-completed'}">${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</span></td>
-                  <td><strong>${esc(s.partnerName)}</strong></td>
-                  <td style="font-family:monospace; color:#0266b3; font-weight:600;">${esc(invDisplay)}</td>
-                  <td style="font-family:monospace; color:#b45309; font-weight:600;">${esc(cdDisplay)}</td>
-                  <td style="max-width:260px;" title="${esc(itemsDesc)}">${esc(itemsDesc)}</td>
-                  <td class="align-right num-val qty">${s.totalQuantity.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg</td>
-                  <td class="align-right num-val ${s.currency === 'USD' ? 'money-usd' : 'money-vnd'}" style="font-weight:700;">${fmtMoney(s.totalValue, s.currency)}</td>
-                  <td class="align-center"><span class="badge-status status-draft">${esc(STATUS_VI[s.status] || s.status)}</span></td>
-                  <td class="align-center">
-                    <button type="button" class="ux-btn ux-btn-sm ux-btn-ghost" onclick="event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">Mở lô →</button>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
     } else if (state.activeTab === 'products') {
+      currentTotal = prodGroups.length;
+      currentLabel = 'mặt hàng';
+      const sliced = sliceMisaPage(prodGroups, state.page, state.pageSize);
+      state.page = sliced.page;
       if (prodGroups.length === 0) {
         resEl.innerHTML = `<div style="padding:46px 20px; text-align:center; color:#64748b;">Không có dữ liệu mặt hàng khớp điều kiện lọc.</div>`;
-        return;
-      }
-      resEl.innerHTML = `
-        <table class="misa-report-table">
-          <thead>
-            <tr>
-              <th style="width:40px;"></th>
-              <th style="width:42px; text-align:center;">STT</th>
-              <th>Mã SKU</th>
-              <th>Tên Mặt Hàng</th>
-              <th class="align-right">Lô Nhập</th>
-              <th class="align-right">SL Nhập (KG)</th>
-              <th class="align-right">Lô Xuất</th>
-              <th class="align-right">SL Xuất (KG)</th>
-              <th class="align-right">Giá Trị Nhập</th>
-              <th class="align-right">Giá Trị Xuất</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${prodGroups.map((g, idx) => {
-              const isOpen = state.expandedProductKeys.has(g.key) || prodGroups.length <= 3;
-              return `
-                <tr class="group-parent-row srch-prod-row" data-key="${esc(g.key)}">
-                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">${ICONS.arrowRight}</span></td>
-                  <td style="text-align:center; color:var(--cds-text-muted);">${idx + 1}</td>
-                  <td><span class="badge-code">${esc(g.sku)}</span></td>
-                  <td><strong style="font-weight:600;">${esc(g.productName)}</strong></td>
-                  <td class="align-right num-val ${g.impShipments.size === 0 ? 'num-muted' : ''}">${g.impShipments.size}</td>
-                  <td class="align-right num-val qty ${g.impQty === 0 ? 'num-muted' : ''}">${g.impQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
-                  <td class="align-right num-val ${g.expShipments.size === 0 ? 'num-muted' : ''}">${g.expShipments.size}</td>
-                  <td class="align-right num-val qty ${g.expQty === 0 ? 'num-muted' : ''}">${g.expQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
-                  <td class="align-right num-val money-usd">
-                    ${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '<span class="num-muted">—</span>' : '')}
-                  </td>
-                  <td class="align-right num-val money-usd">
-                    ${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '<span class="num-muted">—</span>' : '')}
-                  </td>
-                </tr>
-                <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
-                  <td colspan="10">
-                    <div class="ux-nested-wrap">
-                      <table class="nested-table">
-                        <thead>
-                          <tr>
-                            <th>Ngày</th>
-                            <th>Mã Lô Hàng</th>
-                            <th>Loại Hình</th>
-                            <th>Đối Tác</th>
-                            <th>Số Invoice</th>
-                            <th>Tờ Khai HQ</th>
-                            <th style="text-align:right;">Số Lượng (KG)</th>
-                            <th style="text-align:right;">Đơn Giá</th>
-                            <th style="text-align:right;">Thành Tiền</th>
-                            <th style="text-align:center;">Xem Lô</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          ${g.lines.map(l => `
-                            <tr class="srch-clickable-row" data-shipment-id="${esc(l.shipmentId)}" style="cursor:pointer;">
-                              <td>${fmtDate(l.date)}</td>
-                              <td><a href="/shipment-detail?id=${esc(l.shipmentId)}" class="badge-code" onclick="event.preventDefault(); event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(l.shipmentId)}')">${esc(l.shipmentCode)}</a></td>
-                              <td>${l.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</td>
-                              <td><strong>${esc(l.partnerName)}</strong></td>
-                              <td style="font-family:monospace;">${esc((l.invoiceNumbers || []).join(', ') || '---')}</td>
-                              <td style="font-family:monospace;">${esc((l.declarationNumbers || []).join(', ') || '---')}</td>
-                              <td style="text-align:right; font-weight:700;">${Number(l.quantity || 0).toLocaleString('vi-VN')} ${esc(l.unit)}</td>
-                              <td style="text-align:right;">${fmtMoney(l.unitPrice, l.currency)}</td>
-                              <td style="text-align:right; font-weight:700;">${fmtMoney(l.totalAmount, l.currency)}</td>
-                              <td style="text-align:center;"><button type="button" class="ux-btn ux-btn-sm ux-btn-ghost" onclick="event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(l.shipmentId)}')">Chi tiết →</button></td>
+      } else {
+        resEl.innerHTML = `
+          <table class="misa-report-table">
+            <thead>
+              <tr>
+                <th style="width:40px;"></th>
+                <th style="width:42px; text-align:center;">STT</th>
+                <th>Mã SKU</th>
+                <th>Tên Mặt Hàng</th>
+                <th class="align-right">Lô Nhập</th>
+                <th class="align-right">SL Nhập (KG)</th>
+                <th class="align-right">Lô Xuất</th>
+                <th class="align-right">SL Xuất (KG)</th>
+                <th class="align-right">Giá Trị Nhập</th>
+                <th class="align-right">Giá Trị Xuất</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sliced.pageItems.map((g, idx) => {
+                const isOpen = state.expandedProductKeys.has(g.key) || sliced.pageItems.length <= 3;
+                return `
+                  <tr class="group-parent-row srch-prod-row" data-key="${esc(g.key)}">
+                    <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">${ICONS.arrowRight}</span></td>
+                    <td style="text-align:center; color:var(--cds-text-muted);">${(state.page - 1) * state.pageSize + idx + 1}</td>
+                    <td><span class="badge-code">${esc(g.sku)}</span></td>
+                    <td><strong style="font-weight:600;">${esc(g.productName)}</strong></td>
+                    <td class="align-right num-val ${g.impShipments.size === 0 ? 'num-muted' : ''}">${g.impShipments.size}</td>
+                    <td class="align-right num-val qty ${g.impQty === 0 ? 'num-muted' : ''}">${g.impQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                    <td class="align-right num-val ${g.expShipments.size === 0 ? 'num-muted' : ''}">${g.expShipments.size}</td>
+                    <td class="align-right num-val qty ${g.expQty === 0 ? 'num-muted' : ''}">${g.expQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                    <td class="align-right num-val money-usd">
+                      ${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '<span class="num-muted">—</span>' : '')}
+                    </td>
+                    <td class="align-right num-val money-usd">
+                      ${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '<span class="num-muted">—</span>' : '')}
+                    </td>
+                  </tr>
+                  <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
+                    <td colspan="10">
+                      <div class="ux-nested-wrap">
+                        <table class="nested-table">
+                          <thead>
+                            <tr>
+                              <th>Ngày</th>
+                              <th>Mã Lô Hàng</th>
+                              <th>Loại Hình</th>
+                              <th>Đối Tác</th>
+                              <th>Số Invoice</th>
+                              <th>Tờ Khai HQ</th>
+                              <th style="text-align:right;">Số Lượng (KG)</th>
+                              <th style="text-align:right;">Đơn Giá</th>
+                              <th style="text-align:right;">Thành Tiền</th>
+                              <th style="text-align:center;">Xem Lô</th>
                             </tr>
-                          `).join('')}
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
+                          </thead>
+                          <tbody>
+                            ${g.lines.map(l => `
+                              <tr class="srch-clickable-row" data-shipment-id="${esc(l.shipmentId)}" style="cursor:pointer;">
+                                <td>${fmtDate(l.date)}</td>
+                                <td><a href="/shipment-detail?id=${esc(l.shipmentId)}" class="badge-code" onclick="event.preventDefault(); event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(l.shipmentId)}')">${esc(l.shipmentCode)}</a></td>
+                                <td>${l.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</td>
+                                <td><strong>${esc(l.partnerName)}</strong></td>
+                                <td style="font-family:monospace;">${esc((l.invoiceNumbers || []).join(', ') || '---')}</td>
+                                <td style="font-family:monospace;">${esc((l.declarationNumbers || []).join(', ') || '---')}</td>
+                                <td style="text-align:right; font-weight:700;">${Number(l.quantity || 0).toLocaleString('vi-VN')} ${esc(l.unit)}</td>
+                                <td style="text-align:right;">${fmtMoney(l.unitPrice, l.currency)}</td>
+                                <td style="text-align:right; font-weight:700;">${fmtMoney(l.totalAmount, l.currency)}</td>
+                                <td style="text-align:center;"><button type="button" class="ux-btn ux-btn-sm ux-btn-ghost" onclick="event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(l.shipmentId)}')">Chi tiết →</button></td>
+                              </tr>
+                            `).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
     } else {
+      currentTotal = partnerGroups.length;
+      currentLabel = 'đối tác';
+      const sliced = sliceMisaPage(partnerGroups, state.page, state.pageSize);
+      state.page = sliced.page;
       if (partnerGroups.length === 0) {
         resEl.innerHTML = `<div style="padding:46px 20px; text-align:center; color:#64748b;">Không có đối tác nào khớp điều kiện lọc.</div>`;
-        return;
-      }
-      resEl.innerHTML = `
-        <table class="misa-report-table">
-          <thead>
-            <tr>
-              <th style="width:40px;"></th>
-              <th style="width:42px; text-align:center;">STT</th>
-              <th>Nhà Cung Cấp / Khách Hàng</th>
-              <th class="align-right">Lô Nhập</th>
-              <th class="align-right">Lô Xuất</th>
-              <th class="align-right">Tổng SL (KG)</th>
-              <th>Các Mặt Hàng Đã Giao Dịch</th>
-              <th class="align-right">Tổng Giá Trị Nhập</th>
-              <th class="align-right">Tổng Giá Trị Xuất</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${partnerGroups.map((g, idx) => {
-              const isOpen = state.expandedPartnerKeys.has(g.key) || partnerGroups.length <= 2;
-              const prodBadges = Array.from(g.productsSummary.values()).map(p =>
-                `<span class="badge-status status-draft" style="margin:1px 3px 1px 0;"><strong>${esc(p.sku || p.name)}</strong>: ${p.qty.toLocaleString('vi-VN')} kg</span>`
-              ).join('');
-              return `
-                <tr class="group-parent-row srch-partner-row" data-key="${esc(g.key)}">
-                  <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">${ICONS.arrowRight}</span></td>
-                  <td style="text-align:center; color:var(--cds-text-muted);">${idx + 1}</td>
-                  <td><strong style="font-weight:600; color:var(--cds-text-primary);">${esc(g.partnerName)}</strong></td>
-                  <td class="align-right num-val ${g.impShipments.length === 0 ? 'num-muted' : ''}">${g.impShipments.length}</td>
-                  <td class="align-right num-val ${g.expShipments.length === 0 ? 'num-muted' : ''}">${g.expShipments.length}</td>
-                  <td class="align-right num-val qty">${g.totalQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
-                  <td style="max-width:300px;">${prodBadges || '---'}</td>
-                  <td class="align-right num-val money-usd">${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '<span class="num-muted">—</span>' : '')}</td>
-                  <td class="align-right num-val money-usd">${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '<span class="num-muted">—</span>' : '')}</td>
-                </tr>
-                <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
-                  <td colspan="9">
-                    <div class="ux-nested-wrap">
-                      <table class="nested-table">
-                        <thead>
-                          <tr>
-                            <th>Ngày</th>
-                            <th>Mã Lô Hàng</th>
-                            <th>Loại Hình</th>
-                            <th>Số Invoice</th>
-                            <th>Số Tờ Khai HQ</th>
-                            <th>Mặt Hàng &amp; SL</th>
-                            <th style="text-align:right;">Tổng KG</th>
-                            <th style="text-align:right;">Giá Trị Lô</th>
-                            <th style="text-align:center;">Chi Tiết</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          ${g.allShipments.map(s => `
-                            <tr class="srch-clickable-row" data-shipment-id="${esc(s.id)}" style="cursor:pointer;">
-                              <td>${fmtDate(s.date)}</td>
-                              <td><a href="/shipment-detail?id=${esc(s.id)}" class="badge-code" onclick="event.preventDefault(); event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">${esc(s.shipmentCode)}</a></td>
-                              <td>${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</td>
-                              <td style="font-family:monospace;">${esc(s.invoiceNumbers.join(', ') || '---')}</td>
-                              <td style="font-family:monospace;">${esc(s.declarationNumbers.join(', ') || '---')}</td>
-                              <td>${esc(s.items.map(it => `${it.sku || it.productName} (${it.quantity.toLocaleString('vi-VN')} ${it.unit})`).join(', ') || '---')}</td>
-                              <td style="text-align:right; font-weight:700;">${s.totalQuantity.toLocaleString('vi-VN')} kg</td>
-                              <td style="text-align:right; font-weight:700;">${fmtMoney(s.totalValue, s.currency)}</td>
-                              <td style="text-align:center;"><button type="button" class="ux-btn ux-btn-sm ux-btn-ghost" onclick="event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">Mở lô →</button></td>
+      } else {
+        resEl.innerHTML = `
+          <table class="misa-report-table">
+            <thead>
+              <tr>
+                <th style="width:40px;"></th>
+                <th style="width:42px; text-align:center;">STT</th>
+                <th>Nhà Cung Cấp / Khách Hàng</th>
+                <th class="align-right">Lô Nhập</th>
+                <th class="align-right">Lô Xuất</th>
+                <th class="align-right">Tổng SL (KG)</th>
+                <th>Các Mặt Hàng Đã Giao Dịch</th>
+                <th class="align-right">Tổng Giá Trị Nhập</th>
+                <th class="align-right">Tổng Giá Trị Xuất</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sliced.pageItems.map((g, idx) => {
+                const isOpen = state.expandedPartnerKeys.has(g.key) || sliced.pageItems.length <= 2;
+                const prodBadges = Array.from(g.productsSummary.values()).map(p =>
+                  `<span class="badge-status status-draft" style="margin:1px 3px 1px 0;"><strong>${esc(p.sku || p.name)}</strong>: ${p.qty.toLocaleString('vi-VN')} kg</span>`
+                ).join('');
+                return `
+                  <tr class="group-parent-row srch-partner-row" data-key="${esc(g.key)}">
+                    <td style="text-align:center;"><span class="expand-chevron ${isOpen ? 'rotated' : ''}">${ICONS.arrowRight}</span></td>
+                    <td style="text-align:center; color:var(--cds-text-muted);">${(state.page - 1) * state.pageSize + idx + 1}</td>
+                    <td><strong style="font-weight:600; color:var(--cds-text-primary);">${esc(g.partnerName)}</strong></td>
+                    <td class="align-right num-val ${g.impShipments.length === 0 ? 'num-muted' : ''}">${g.impShipments.length}</td>
+                    <td class="align-right num-val ${g.expShipments.length === 0 ? 'num-muted' : ''}">${g.expShipments.length}</td>
+                    <td class="align-right num-val qty">${g.totalQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                    <td style="max-width:300px;">${prodBadges || '---'}</td>
+                    <td class="align-right num-val money-usd">${g.impUsd > 0 ? fmtMoney(g.impUsd, 'USD') : ''}${g.impVnd > 0 ? (g.impUsd > 0 ? ' / ' : '') + fmtMoney(g.impVnd, 'VND') : (g.impUsd === 0 ? '<span class="num-muted">—</span>' : '')}</td>
+                    <td class="align-right num-val money-usd">${g.expUsd > 0 ? fmtMoney(g.expUsd, 'USD') : ''}${g.expVnd > 0 ? (g.expUsd > 0 ? ' / ' : '') + fmtMoney(g.expVnd, 'VND') : (g.expUsd === 0 ? '<span class="num-muted">—</span>' : '')}</td>
+                  </tr>
+                  <tr class="nested-detail-row" style="display:${isOpen ? 'table-row' : 'none'};">
+                    <td colspan="9">
+                      <div class="ux-nested-wrap">
+                        <table class="nested-table">
+                          <thead>
+                            <tr>
+                              <th>Ngày</th>
+                              <th>Mã Lô Hàng</th>
+                              <th>Loại Hình</th>
+                              <th>Số Invoice</th>
+                              <th>Số Tờ Khai HQ</th>
+                              <th>Mặt Hàng &amp; SL</th>
+                              <th style="text-align:right;">Tổng KG</th>
+                              <th style="text-align:right;">Giá Trị Lô</th>
+                              <th style="text-align:center;">Chi Tiết</th>
                             </tr>
-                          `).join('')}
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
+                          </thead>
+                          <tbody>
+                            ${g.allShipments.map(s => `
+                              <tr class="srch-clickable-row" data-shipment-id="${esc(s.id)}" style="cursor:pointer;">
+                                <td>${fmtDate(s.date)}</td>
+                                <td><a href="/shipment-detail?id=${esc(s.id)}" class="badge-code" onclick="event.preventDefault(); event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">${esc(s.shipmentCode)}</a></td>
+                                <td>${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</td>
+                                <td style="font-family:monospace;">${esc(s.invoiceNumbers.join(', ') || '---')}</td>
+                                <td style="font-family:monospace;">${esc(s.declarationNumbers.join(', ') || '---')}</td>
+                                <td>${esc(s.items.map(it => `${it.sku || it.productName} (${it.quantity.toLocaleString('vi-VN')} ${it.unit})`).join(', ') || '---')}</td>
+                                <td style="text-align:right; font-weight:700;">${s.totalQuantity.toLocaleString('vi-VN')} kg</td>
+                                <td style="text-align:right; font-weight:700;">${fmtMoney(s.totalValue, s.currency)}</td>
+                                <td style="text-align:center;"><button type="button" class="ux-btn ux-btn-sm ux-btn-ghost" onclick="event.stopPropagation(); window.appNavigateTo('shipment-detail', '${esc(s.id)}')">Mở lô →</button></td>
+                              </tr>
+                            `).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
     }
+
+    renderMisaPagination('srchPaginationBar', {
+      total: currentTotal,
+      page: state.page,
+      pageSize: state.pageSize,
+      storageKey: 'xnk_search_page_size',
+      label: currentLabel,
+      scrollTarget: '#srchResultsContainer',
+      onPageChange: (p) => { state.page = p; renderResults(); },
+      onPageSizeChange: (sz) => { state.pageSize = sz; state.page = 1; renderResults(); }
+    });
 
     resEl.querySelectorAll('.srch-clickable-row').forEach(tr => {
       tr.addEventListener('click', () => {
@@ -1031,6 +1061,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
 
     const sync = () => {
       state[stateArrKey] = Array.from(document.querySelectorAll(`#${listId} .${cbCls}:checked`)).map(c => c.value);
+      state.page = 1;
       renderResults();
     };
     document.querySelectorAll(`#${listId} .${cbCls}`).forEach(cb => cb.addEventListener('change', sync));
@@ -1057,6 +1088,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     container.querySelectorAll('[data-flow]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.flowType = btn.getAttribute('data-flow');
+        state.page = 1;
         renderShell();
       });
     });
@@ -1064,6 +1096,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     container.querySelectorAll('[data-srch-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.activeTab = btn.getAttribute('data-srch-tab');
+        state.page = 1;
         container.querySelectorAll('[data-srch-tab]').forEach(b => b.classList.toggle('active', b === btn));
         renderResults();
       });
@@ -1076,12 +1109,14 @@ export async function renderSearchCenter(container, initialType = 'all', initial
       if (clr) clr.style.display = e.target.value ? 'inline-flex' : 'none';
       kwTimer = setTimeout(() => {
         state.keyword = e.target.value;
+        state.page = 1;
         renderResults();
       }, 200);
     });
 
     document.getElementById('srchClearKwBtn')?.addEventListener('click', () => {
       state.keyword = '';
+      state.page = 1;
       const inp = document.getElementById('srchKeywordInput');
       if (inp) { inp.value = ''; inp.focus(); }
       const clr = document.getElementById('srchClearKwBtn');
@@ -1117,6 +1152,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
       document.getElementById('srchMonthInput').value = '';
       document.getElementById('srchDateFrom').value = state.dateFrom;
       document.getElementById('srchDateTo').value = state.dateTo;
+      state.page = 1;
       renderResults();
     });
 
@@ -1137,6 +1173,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
       document.getElementById('srchDatePreset').value = state.datePreset;
       document.getElementById('srchDateFrom').value = state.dateFrom;
       document.getElementById('srchDateTo').value = state.dateTo;
+      state.page = 1;
       renderResults();
     });
 
@@ -1154,6 +1191,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
           state.datePreset = 'custom';
           document.getElementById('srchDatePreset').value = 'custom';
         }
+        state.page = 1;
         renderResults();
       });
     };
@@ -1171,7 +1209,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
         keyword: '', exactWeight: '', minWeight: '', maxWeight: '',
         exactAmount: '', minAmount: '', maxAmount: '',
         flowType: 'ALL', datePreset: 'all', monthPicker: '', dateFrom: '', dateTo: '',
-        partnerKeys: [], productKeys: [], showAdvanced: false
+        partnerKeys: [], productKeys: [], page: 1, showAdvanced: false
       });
       renderShell();
     });

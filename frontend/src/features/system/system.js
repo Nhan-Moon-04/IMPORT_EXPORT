@@ -1,6 +1,7 @@
 // frontend/src/features/system/system.js
 import { api, API_BASE, getToken, toast, openModal, closeModal, showConfirm } from '../../core/api.js';
 import { auth } from '../../core/auth.js';
+import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
 
 function esc(str) {
   if (str === null || str === undefined) return '';
@@ -996,7 +997,7 @@ async function renderAuditLogsPage(container) {
     fromDate: '',
     toDate: '',
     page: 1,
-    pageSize: 25,
+    pageSize: getMisaPageSize('xnk_audit_page_size', 20),
     items: [],
     totalCount: 0,
     stats: { todayCount: 0, createCount: 0, updateCount: 0, deleteCount: 0, loginCount: 0 }
@@ -1129,17 +1130,20 @@ async function renderAuditLogsPage(container) {
             </table>
           </div>
 
-          <div class="sys-pagination">
-            <span>Hiển thị ${startIdx} - ${endIdx} trên tổng số ${state.totalCount} bản ghi</span>
-            <div style="display:flex; align-items:center; gap:6px;">
-              <button type="button" class="btn btn-default btn-sm" id="audPrevPage" ${state.page <= 1 ? 'disabled' : ''}>‹ Trước</button>
-              <span>Trang ${state.page} / ${totalPages}</span>
-              <button type="button" class="btn btn-default btn-sm" id="audNextPage" ${state.page >= totalPages ? 'disabled' : ''}>Sau ›</button>
-            </div>
-          </div>
+          <div id="auditPaginationBar"></div>
         </div>
       </div>
     `;
+
+    renderMisaPagination('auditPaginationBar', {
+      total: state.totalCount,
+      page: state.page,
+      pageSize: state.pageSize,
+      storageKey: 'xnk_audit_page_size',
+      label: 'nhật ký',
+      onPageChange: (p) => { state.page = p; fetchLogs(); },
+      onPageSizeChange: (sz) => { state.pageSize = sz; state.page = 1; fetchLogs(); }
+    });
 
     let searchDebounce;
     document.getElementById('audSearch')?.addEventListener('input', (e) => {
@@ -1157,8 +1161,6 @@ async function renderAuditLogsPage(container) {
       fetchLogs();
     });
     document.getElementById('btn-reload-audit')?.addEventListener('click', fetchLogs);
-    document.getElementById('audPrevPage')?.addEventListener('click', () => { if (state.page > 1) { state.page--; fetchLogs(); } });
-    document.getElementById('audNextPage')?.addEventListener('click', () => { if (state.page < totalPages) { state.page++; fetchLogs(); } });
 
     container.querySelectorAll('.aud-view-diff').forEach(btn => {
       btn.addEventListener('click', () => {

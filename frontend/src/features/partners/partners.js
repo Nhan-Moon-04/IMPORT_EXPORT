@@ -1,5 +1,6 @@
 // frontend/src/features/partners/partners.js
 import { api, showToast, openModal, closeModal, showConfirm } from '../../core/api.js';
+import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
 
 // =========================================================
 // MODULE STATE (KHÁCH HÀNG /api/customers & NHÀ CUNG CẤP /api/suppliers)
@@ -16,7 +17,7 @@ let ptIncotermFilter = 'ALL';
 let ptSortField = 'code';
 let ptSortAsc = true;
 let ptCurrentPage = 1;
-let ptPageSize = 25;
+let ptPageSize = getMisaPageSize('xnk_partners_page_size', 20);
 let selectedPartnerIds = new Set();
 
 // Table state for Forwarders (Local catalog so no 404 API calls)
@@ -25,7 +26,7 @@ let fwTypeFilter = 'ALL';
 let fwSortField = 'code';
 let fwSortAsc = true;
 let fwCurrentPage = 1;
-let fwPageSize = 25;
+let fwPageSize = getMisaPageSize('xnk_forwarders_page_size', 20);
 let selectedForwarderIds = new Set();
 
 const FW_STORAGE_KEY = 'xnk_forwarders_catalog_v1';
@@ -706,67 +707,16 @@ async function renderPartnersList(container, typeFilter) {
     }
 
     // 3. Render FOOTER / PAGINATION
-    const footer = document.getElementById('partnerTableFooter');
-    if (footer) {
-      const fromRecord = total === 0 ? 0 : startIdx + 1;
-      const toRecord = Math.min(startIdx + ptPageSize, total);
-
-      const pageButtons = [];
-      for (let i = 1; i <= totalPages; i++) {
-        if (i === 1 || i === totalPages || (i >= ptCurrentPage - 1 && i <= ptCurrentPage + 1)) {
-          pageButtons.push(`<button type="button" class="amis-pg-btn ${i === ptCurrentPage ? 'active' : ''}" data-pg="${i}">${i}</button>`);
-        } else if (pageButtons[pageButtons.length - 1] !== '<span class="amis-pg-ellipsis">...</span>') {
-          pageButtons.push('<span class="amis-pg-ellipsis">...</span>');
-        }
-      }
-
-      footer.innerHTML = `
-        <div class="amis-table-info">
-          Tổng số: <strong>${total}</strong> bản ghi
-          ${total > 0 ? `<span style="margin-left:8px; color:var(--text-muted);">(Hiển thị ${fromRecord}–${toRecord})</span>` : ''}
-        </div>
-        <div style="display:flex; align-items:center; gap:14px;">
-          <div class="amis-page-size-select">
-            <span>Số dòng/trang:</span>
-            <select id="partnerPageSizeSelect">
-              ${[15, 25, 50, 100].map(sz => `<option value="${sz}" ${ptPageSize === sz ? 'selected' : ''}>${sz}</option>`).join('')}
-            </select>
-          </div>
-          <div class="amis-pagination-controls">
-            <button type="button" class="amis-pg-btn" id="btnPartnerPrevPg" ${ptCurrentPage <= 1 ? 'disabled' : ''} title="Trang trước">‹</button>
-            ${pageButtons.join('')}
-            <button type="button" class="amis-pg-btn" id="btnPartnerNextPg" ${ptCurrentPage >= totalPages ? 'disabled' : ''} title="Trang tiếp">›</button>
-          </div>
-        </div>
-      `;
-
-      document.getElementById('partnerPageSizeSelect')?.addEventListener('change', (e) => {
-        ptPageSize = parseInt(e.target.value, 10) || 25;
-        ptCurrentPage = 1;
-        refreshPartnerTable();
-      });
-
-      document.getElementById('btnPartnerPrevPg')?.addEventListener('click', () => {
-        if (ptCurrentPage > 1) {
-          ptCurrentPage--;
-          refreshPartnerTable();
-        }
-      });
-
-      document.getElementById('btnPartnerNextPg')?.addEventListener('click', () => {
-        if (ptCurrentPage < totalPages) {
-          ptCurrentPage++;
-          refreshPartnerTable();
-        }
-      });
-
-      footer.querySelectorAll('.amis-pg-btn[data-pg]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          ptCurrentPage = parseInt(btn.getAttribute('data-pg'), 10) || 1;
-          refreshPartnerTable();
-        });
-      });
-    }
+    renderMisaPagination('partnerTableFooter', {
+      total,
+      page: ptCurrentPage,
+      pageSize: ptPageSize,
+      storageKey: 'xnk_partners_page_size',
+      label: 'đối tác',
+      scrollTarget: '.ptx-table-scroll',
+      onPageChange: (p) => { ptCurrentPage = p; refreshPartnerTable(); },
+      onPageSizeChange: (sz) => { ptPageSize = sz; ptCurrentPage = 1; refreshPartnerTable(); }
+    });
 
     syncPartnerToolbarState();
   };
@@ -1823,23 +1773,16 @@ async function renderForwardersList(container) {
       }
     }
 
-    const footer = document.getElementById('fwTableFooter');
-    if (footer) {
-      footer.innerHTML = `
-        <div class="amis-table-info">Tổng số: <strong>${total}</strong> đơn vị vận tải</div>
-        <div class="amis-pagination-controls">
-          <button type="button" class="amis-pg-btn" ${fwCurrentPage <= 1 ? 'disabled' : ''} id="btnFwPrev">‹</button>
-          <button type="button" class="amis-pg-btn active">${fwCurrentPage}</button>
-          <button type="button" class="amis-pg-btn" ${fwCurrentPage >= totalPages ? 'disabled' : ''} id="btnFwNext">›</button>
-        </div>
-      `;
-      document.getElementById('btnFwPrev')?.addEventListener('click', () => {
-        if (fwCurrentPage > 1) { fwCurrentPage--; refreshFwTable(); }
-      });
-      document.getElementById('btnFwNext')?.addEventListener('click', () => {
-        if (fwCurrentPage < totalPages) { fwCurrentPage++; refreshFwTable(); }
-      });
-    }
+    renderMisaPagination('fwTableFooter', {
+      total,
+      page: fwCurrentPage,
+      pageSize: fwPageSize,
+      storageKey: 'xnk_forwarders_page_size',
+      label: 'đơn vị vận tải',
+      scrollTarget: '.ptx-table-scroll',
+      onPageChange: (p) => { fwCurrentPage = p; refreshFwTable(); },
+      onPageSizeChange: (sz) => { fwPageSize = sz; fwCurrentPage = 1; refreshFwTable(); }
+    });
 
     const cnt = selectedForwarderIds.size;
     const btnEdit = document.getElementById('btnFwEdit');

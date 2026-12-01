@@ -4,12 +4,13 @@
  * Giao diện chuẩn MISA AMIS 2025 đồng bộ với Shipments (Lô Hàng Nhập/Xuất)
  */
 import { api, toast, openModal, openDrawer, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
 
 let currentBLs = [];
 let currentFilteredBLs = [];
 let selectedId = null;
 let currentPage = 1;
-let itemsPerPage = 10;
+let itemsPerPage = getMisaPageSize('xnk_bl_page_size', 20);
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -137,20 +138,7 @@ export async function renderBillOfLading(container) {
       </div>
 
       <!-- FOOTER -->
-      <div class="bl-footer">
-        <div id="blPaginationText">Tổng số: 0 bản ghi</div>
-        <div class="bl-pagination-controls" id="blPaginationButtons"></div>
-        <div class="amis-page-size-select">
-          <span>Hiển thị</span>
-          <select id="blItemsPerPage" class="bl-select" style="min-width:62px; height:28px; padding:0 6px;">
-            <option value="10" selected>10</option>
-            <option value="25">25</option>
-            <option value="50">50</option>
-            <option value="100">100</option>
-          </select>
-          <span>dòng/trang</span>
-        </div>
-      </div>
+      <div id="blPaginationBar"></div>
     </div>
   `;
 
@@ -192,13 +180,6 @@ function setupBLEvents() {
     document.getElementById(id)?.addEventListener('change', filterBLsData);
   });
   document.getElementById('blSearchInput')?.addEventListener('input', filterBLsData);
-
-  // Items per page
-  document.getElementById('blItemsPerPage')?.addEventListener('change', (e) => {
-    itemsPerPage = parseInt(e.target.value);
-    currentPage = 1;
-    renderPaginatedBLs();
-  });
 
   // Check all header checkbox
   const chkAll = document.getElementById('chkAllBL');
@@ -320,19 +301,10 @@ function filterBLsData() {
  * Phân trang dữ liệu
  */
 function renderPaginatedBLs() {
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const pageItems = currentFilteredBLs.slice(startIndex, endIndex);
+  const sliced = sliceMisaPage(currentFilteredBLs, currentPage, itemsPerPage);
+  currentPage = sliced.page;
 
-  renderBLTable(pageItems);
-
-  const textEl = document.getElementById('blPaginationText');
-  if (textEl) {
-    textEl.textContent = currentFilteredBLs.length < currentBLs.length
-      ? `Hiển thị: ${currentFilteredBLs.length} / ${currentBLs.length} bản ghi`
-      : `Tổng số: ${currentFilteredBLs.length} bản ghi`;
-  }
-
+  renderBLTable(sliced.pageItems);
   renderPaginationControls();
   syncToolbarButtons();
 }
@@ -550,44 +522,16 @@ function syncToolbarButtons() {
  * Tạo các nút phân trang
  */
 function renderPaginationControls() {
-  const container = document.getElementById('blPaginationButtons');
-  if (!container) return;
-
-  const totalPages = Math.ceil(currentFilteredBLs.length / itemsPerPage) || 1;
-  container.innerHTML = '';
-
-  const prevBtn = document.createElement('button');
-  prevBtn.type = 'button';
-  prevBtn.className = 'bl-page-btn';
-  prevBtn.textContent = 'Trước';
-  prevBtn.disabled = currentPage === 1;
-  prevBtn.onclick = () => { currentPage--; renderPaginatedBLs(); };
-  container.appendChild(prevBtn);
-
-  for (let i = 1; i <= totalPages; i++) {
-    if (i === 1 || i === totalPages || (i >= currentPage - 2 && i <= currentPage + 2)) {
-      const pageBtn = document.createElement('button');
-      pageBtn.type = 'button';
-      pageBtn.className = `bl-page-btn ${i === currentPage ? 'active' : ''}`;
-      pageBtn.textContent = i;
-      pageBtn.onclick = () => { currentPage = i; renderPaginatedBLs(); };
-      container.appendChild(pageBtn);
-    } else if (i === currentPage - 3 || i === currentPage + 3) {
-      const dots = document.createElement('span');
-      dots.textContent = '...';
-      dots.style.padding = '0 4px';
-      dots.style.color = '#94a3b8';
-      container.appendChild(dots);
-    }
-  }
-
-  const nextBtn = document.createElement('button');
-  nextBtn.type = 'button';
-  nextBtn.className = 'bl-page-btn';
-  nextBtn.textContent = 'Sau';
-  nextBtn.disabled = currentPage === totalPages;
-  nextBtn.onclick = () => { currentPage++; renderPaginatedBLs(); };
-  container.appendChild(nextBtn);
+  renderMisaPagination('blPaginationBar', {
+    total: currentFilteredBLs.length,
+    page: currentPage,
+    pageSize: itemsPerPage,
+    storageKey: 'xnk_bl_page_size',
+    label: 'vận đơn',
+    scrollTarget: '.bl-table-wrap',
+    onPageChange: (p) => { currentPage = p; renderPaginatedBLs(); },
+    onPageSizeChange: (sz) => { itemsPerPage = sz; currentPage = 1; renderPaginatedBLs(); }
+  });
 }
 
 /**

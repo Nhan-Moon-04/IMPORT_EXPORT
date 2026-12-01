@@ -3,6 +3,7 @@
  * Lịch sử nhập/xuất, tồn kho luỹ kế, định mức sử dụng từng mặt hàng
  */
 import { api, showToast } from "../../core/api.js";
+import { getMisaPageSize, renderMisaPagination } from "../../core/pagination.js";
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let historyItems      = [];
@@ -13,7 +14,7 @@ let searchQuery       = '';
 let dateFrom          = '';
 let dateTo            = '';
 let currentPage       = 1;
-let pageSize          = 20;
+let pageSize          = getMisaPageSize('xnk_product_history_page_size', 20);
 let sortCol           = 'date';
 let sortDir           = 'desc';
 
@@ -165,19 +166,7 @@ export async function renderProductHistory(container, defaultProductId = null) {
         </div>
 
         <!-- MODERN FOOTER & PAGINATION -->
-        <div class="ph-modern-footer">
-          <div class="ph-ft-info" id="histPaginationText">Tổng số: 0 giao dịch</div>
-          <div class="ph-ft-pagination" id="histPaginationBtns"></div>
-          <div class="ph-ft-pagesize">
-            <span>Hiển thị</span>
-            <select id="histPageSize">
-              <option value="20" selected>20</option>
-              <option value="50">50</option>
-              <option value="100">100</option>
-            </select>
-            <span>dòng / trang</span>
-          </div>
-        </div>
+        <div id="histPaginationBar"></div>
 
       </div>
     </div>
@@ -370,7 +359,6 @@ function renderTable() {
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:.3;margin-bottom:10px"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       <div style="font-weight:500;color:var(--text-muted);font-size:14px">Không tìm thấy giao dịch xuất nhập khẩu nào phù hợp bộ lọc.</div>
     </td></tr>`;
-    document.getElementById("histPaginationText").textContent = "Tổng số: 0 giao dịch";
     renderPagination();
     return;
   }
@@ -475,43 +463,21 @@ function renderTable() {
     });
   });
 
-  const end = Math.min(currentPage * pageSize, total);
-  document.getElementById("histPaginationText").textContent =
-    `Tổng số: ${total} giao dịch${total > 0 ? ` · Đang hiển thị ${start + 1}–${end}` : ''}`;
-
   renderPagination();
 }
 
 // ─── Pagination ───────────────────────────────────────────────────────────────
 function renderPagination() {
-  const ctrl   = document.getElementById("histPaginationBtns");
-  if (!ctrl) return;
-  const total  = historyItems.length;
-  const pages  = Math.ceil(total / pageSize);
-  if (pages <= 1) { ctrl.innerHTML = ''; return; }
-
-  const range = paginationRange(currentPage, pages);
-  let html = `<button class="ph-pg-btn" data-page="${currentPage - 1}" ${currentPage === 1 ? 'disabled' : ''}>‹</button>`;
-  range.forEach(p => {
-    if (p === '…') { html += `<span class="ph-pg-dots">…</span>`; }
-    else { html += `<button class="ph-pg-btn${p === currentPage ? ' active' : ''}" data-page="${p}">${p}</button>`; }
+  renderMisaPagination('histPaginationBar', {
+    total: historyItems.length,
+    page: currentPage,
+    pageSize,
+    storageKey: 'xnk_product_history_page_size',
+    label: 'giao dịch',
+    scrollTarget: '.amis-table-container',
+    onPageChange: (p) => { currentPage = p; renderTable(); },
+    onPageSizeChange: (sz) => { pageSize = sz; currentPage = 1; renderTable(); }
   });
-  html += `<button class="ph-pg-btn" data-page="${currentPage + 1}" ${currentPage === pages ? 'disabled' : ''}>›</button>`;
-  ctrl.innerHTML = html;
-
-  ctrl.querySelectorAll("[data-page]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      currentPage = parseInt(btn.dataset.page);
-      renderTable();
-    });
-  });
-}
-
-function paginationRange(cur, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  if (cur <= 4)   return [1, 2, 3, 4, 5, '…', total];
-  if (cur >= total - 3) return [1, '…', total-4, total-3, total-2, total-1, total];
-  return [1, '…', cur - 1, cur, cur + 1, '…', total];
 }
 
 // ─── Column picker ────────────────────────────────────────────────────────────
@@ -549,10 +515,6 @@ function setupEvents() {
     searchTimer = setTimeout(() => {
       searchQuery = e.target.value.trim(); currentPage = 1; loadHistoryData();
     }, 250);
-  });
-
-  document.getElementById("histPageSize")?.addEventListener("change", e => {
-    pageSize = parseInt(e.target.value, 10) || 20; currentPage = 1; renderTable();
   });
 
   document.getElementById("btnHistRefresh")?.addEventListener("click", () => {

@@ -1,11 +1,16 @@
 import { api, showToast, openModal, closeModal, showConfirm, getToken } from "../../core/api.js";
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
 
 let documentsList = [];
+let filteredDocuments = [];
 let shipments = [];
 let currentCategoryFilter = '';
 let currentSearchQuery = '';
+let docPage = 1;
+let docPageSize = getMisaPageSize('xnk_documents_page_size', 20);
 
 export async function renderDocuments(container) {
+  docPage = 1;
   container.innerHTML = `
     <div style="display: flex; height: 100%; overflow: hidden; background: var(--bg-surface);">
       <!-- LEFT SIDEBAR: CATEGORY FILTER -->
@@ -69,9 +74,7 @@ export async function renderDocuments(container) {
           </table>
         </div>
 
-        <div class="misa-pagination" style="margin-top: 16px;">
-          <div id="docPaginationText">Tổng số: 0 tệp</div>
-        </div>
+        <div id="docsPaginationBar" style="margin-top: 12px; border: 1px solid var(--border-color); border-radius: 8px;"></div>
       </div>
     </div>
   `;
@@ -83,8 +86,8 @@ export async function renderDocuments(container) {
 async function loadDocumentsData() {
   try {
     const [docRes, shpRes] = await Promise.all([
-      api.get("/api/documents?pageSize=100"),
-      api.get("/api/shipments?pageSize=100")
+      api.get("/api/documents?pageSize=500"),
+      api.get("/api/shipments?pageSize=500")
     ]);
     documentsList = docRes.data?.items || [];
     shipments = shpRes.data?.items || [];
@@ -109,23 +112,32 @@ function applyFilters() {
       (d.shipmentCode && d.shipmentCode.toLowerCase().includes(q))
     );
   }
-  renderDocumentsTable(filtered);
+  filteredDocuments = filtered;
+  renderDocumentsTable(filteredDocuments);
 }
 
 function renderDocumentsTable(items) {
   const tbody = document.getElementById("docsTbody");
   if (!tbody) return;
 
-  if (items.length === 0) {
+  const sliced = sliceMisaPage(items, docPage, docPageSize);
+  docPage = sliced.page;
+
+  if (sliced.total === 0) {
     tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 40px; color: var(--text-muted)">
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" style="opacity:0.5; margin-bottom:12px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
       <br>Không có chứng từ nào phù hợp.
     </td></tr>`;
-    document.getElementById("docPaginationText").textContent = "Tổng số: 0 tệp";
+    renderMisaPagination('docsPaginationBar', {
+      total: 0, page: 1, pageSize: docPageSize,
+      storageKey: 'xnk_documents_page_size', label: 'tệp chứng từ',
+      onPageChange: (p) => { docPage = p; renderDocumentsTable(filteredDocuments); },
+      onPageSizeChange: (sz) => { docPageSize = sz; docPage = 1; renderDocumentsTable(filteredDocuments); }
+    });
     return;
   }
 
-  tbody.innerHTML = items.map(d => {
+  tbody.innerHTML = sliced.pageItems.map(d => {
     const sizeStr = d.fileSize ? (d.fileSize > 1024 * 1024 ? (d.fileSize / (1024 * 1024)).toFixed(2) + " MB" : (d.fileSize / 1024).toFixed(1) + " KB") : "-";
     const fileExt = (d.fileType || '').toLowerCase();
     const isImage = ['jpg','jpeg','png','gif'].includes(fileExt);
@@ -158,7 +170,16 @@ function renderDocumentsTable(items) {
     `;
   }).join('');
 
-  document.getElementById("docPaginationText").textContent = `Tổng số: ${items.length} tệp chứng từ`;
+  renderMisaPagination('docsPaginationBar', {
+    total: sliced.total,
+    page: docPage,
+    pageSize: docPageSize,
+    storageKey: 'xnk_documents_page_size',
+    label: 'tệp chứng từ',
+    scrollTarget: '.grid-scroll',
+    onPageChange: (p) => { docPage = p; renderDocumentsTable(filteredDocuments); },
+    onPageSizeChange: (sz) => { docPageSize = sz; docPage = 1; renderDocumentsTable(filteredDocuments); }
+  });
 }
 
 function getCategoryLabel(cat) {
@@ -182,6 +203,7 @@ function setupEvents() {
 
   document.getElementById("docSearchInput")?.addEventListener("input", (e) => {
     currentSearchQuery = e.target.value.trim();
+    docPage = 1;
     applyFilters();
   });
 
@@ -199,6 +221,7 @@ function setupEvents() {
       item.style.color = "var(--misa-blue)";
       
       currentCategoryFilter = item.getAttribute("data-cat");
+      docPage = 1;
       applyFilters();
     });
   });

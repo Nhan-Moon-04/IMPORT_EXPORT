@@ -2,6 +2,7 @@
  * HS Codes & Biểu Thuế — MISA AMIS UI Style
  */
 import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
+import { getMisaPageSize, renderMisaPagination } from "../../core/pagination.js";
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let hsList     = [];
@@ -9,7 +10,7 @@ let filtered   = [];
 let selectedId = null;
 let sortCol    = null;
 let sortDir    = 'asc';
-let pageSize   = 50;
+let pageSize   = getMisaPageSize('xnk_hscodes_page_size', 20);
 let pageCurrent = 1;
 
 // ─── Column definitions ───────────────────────────────────────────────────────
@@ -88,19 +89,7 @@ export async function renderHsCodes(container) {
       </div>
 
       <!-- FOOTER -->
-      <div class="amis-table-footer">
-        <div class="amis-table-info" id="hsPaginationText">Tổng số: 0 bản ghi</div>
-        <div class="amis-pagination-controls" id="hsPaginationBtns"></div>
-        <div class="amis-page-size-select">
-          <span>Hiển thị</span>
-          <select id="hsSizeSelect">
-            <option value="25">25</option>
-            <option value="50" selected>50</option>
-            <option value="100">100</option>
-          </select>
-          <span>dòng/trang</span>
-        </div>
-      </div>
+      <div id="hsPaginationBar"></div>
     </div>
   `;
 
@@ -250,7 +239,7 @@ function renderTable() {
 
   if (items.length === 0) {
     tbody.innerHTML = `<tr><td colspan="${visCols.length + 2}" class="amis-table-empty">Không tìm thấy mã HS Code nào phù hợp.</td></tr>`;
-    document.getElementById("hsPaginationText").textContent = "Tổng số: 0 bản ghi";
+    renderPagination();
     return;
   }
 
@@ -307,9 +296,7 @@ function renderTable() {
     `;
   }).join('');
 
-  const end = Math.min(pageCurrent * pageSize, total);
-  document.getElementById("hsPaginationText").textContent =
-    `Tổng số: ${total} bản ghi${total > 0 ? ` · Hiển thị ${(pageCurrent - 1) * pageSize + 1}–${end}` : ''}`;
+  renderPagination();
 
   // Row click → select
   tbody.querySelectorAll("tr[data-id]").forEach(tr => {
@@ -352,31 +339,16 @@ function coTags(co) {
 
 // ─── Pagination ───────────────────────────────────────────────────────────────
 function renderPagination() {
-  const ctrl  = document.getElementById("hsPaginationBtns");
-  if (!ctrl) return;
-  const total = filtered.length;
-  const pages = Math.ceil(total / pageSize);
-  if (pages <= 1) { ctrl.innerHTML = ''; return; }
-
-  const range = pRange(pageCurrent, pages);
-  let html = `<button class="amis-pg-btn" data-page="${pageCurrent - 1}" ${pageCurrent === 1 ? 'disabled' : ''}>‹</button>`;
-  range.forEach(p => {
-    if (p === '…') html += `<span class="amis-pg-ellipsis">…</span>`;
-    else html += `<button class="amis-pg-btn${p === pageCurrent ? ' active' : ''}" data-page="${p}">${p}</button>`;
+  renderMisaPagination('hsPaginationBar', {
+    total: filtered.length,
+    page: pageCurrent,
+    pageSize,
+    storageKey: 'xnk_hscodes_page_size',
+    label: 'mã HS',
+    scrollTarget: '.amis-table-container',
+    onPageChange: (p) => { pageCurrent = p; renderTable(); },
+    onPageSizeChange: (sz) => { pageSize = sz; pageCurrent = 1; renderTable(); }
   });
-  html += `<button class="amis-pg-btn" data-page="${pageCurrent + 1}" ${pageCurrent === pages ? 'disabled' : ''}>›</button>`;
-  ctrl.innerHTML = html;
-
-  ctrl.querySelectorAll("[data-page]").forEach(btn => {
-    btn.addEventListener("click", () => { pageCurrent = +btn.dataset.page; renderTable(); renderPagination(); });
-  });
-}
-
-function pRange(cur, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  if (cur <= 4)   return [1,2,3,4,5,'…',total];
-  if (cur >= total - 3) return [1,'…',total-4,total-3,total-2,total-1,total];
-  return [1,'…',cur-1,cur,cur+1,'…',total];
 }
 
 function updateToolbar() {
@@ -404,10 +376,6 @@ function setupEvents() {
   document.getElementById("btnHsDelete")?.addEventListener("click", () => { if (selectedId) deleteHs(selectedId); });
 
   document.getElementById("hsSearchInput")?.addEventListener("input", () => applyFilterSort());
-
-  document.getElementById("hsSizeSelect")?.addEventListener("change", e => {
-    pageSize = +e.target.value; pageCurrent = 1; renderTable(); renderPagination();
-  });
 
   // Column picker toggle
   const btnCol  = document.getElementById("btnColPickerHs");
