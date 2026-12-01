@@ -362,19 +362,19 @@ export async function renderReports(container, subTab = 'import') {
         <div class="reports-tabs">
           <button type="button" class="report-tab-btn ${activeReportTab === 'detailed' ? 'active' : ''}" data-tab="detailed" id="tabBtnDetailed">
             <span>Báo Cáo Chi Tiết</span>
-            <span class="report-tab-count" id="badgeDetailedCount">(0)</span>
+            <span class="report-tab-count" id="badgeDetailedCount">0</span>
           </button>
           <button type="button" class="report-tab-btn ${activeReportTab === 'by-supplier' ? 'active' : ''}" data-tab="by-supplier" id="tabBtnBySupplier">
             <span>Tổng Hợp Theo Đối Tác</span>
-            <span class="report-tab-count" id="badgeSupplierCount">(0)</span>
+            <span class="report-tab-count" id="badgeSupplierCount">0</span>
           </button>
           <button type="button" class="report-tab-btn ${activeReportTab === 'by-product' ? 'active' : ''}" data-tab="by-product" id="tabBtnByProduct">
             <span>Tổng Hợp Theo Mặt Hàng</span>
-            <span class="report-tab-count" id="badgeProductCount">(0)</span>
+            <span class="report-tab-count" id="badgeProductCount">0</span>
           </button>
           <button type="button" class="report-tab-btn ${activeReportTab === 'by-partner-shipments' ? 'active' : ''}" data-tab="by-partner-shipments" id="tabBtnByPartnerShipments">
             <span>Số Lô Nhập/Xuất &amp; Giá Trị</span>
-            <span class="report-tab-count" id="badgePartnerShipmentsCount">(0)</span>
+            <span class="report-tab-count" id="badgePartnerShipmentsCount">0</span>
           </button>
         </div>
 
@@ -863,8 +863,14 @@ function updateKpiCards(data) {
   const totalValVnd = vndItems.reduce((sum, it) => sum + (it.totalAmount || 0), 0);
 
   const distinctShipments = new Set(data.map(it => it.shipmentCode || it.shipmentId)).size;
-  const distinctSuppliers = new Set(data.map(it => it.partnerName)).size;
+  const partnerGroupsAll = getPartnerShipmentsGroups();
+  const matchedShipmentsCount = partnerGroupsAll.reduce((s, g) => s + g.totalShipments, 0);
+  const distinctSuppliers = Math.max(
+    new Set(data.map(it => it.partnerName)).size,
+    partnerGroupsAll.length
+  );
   const distinctProducts = new Set(data.map(it => it.sku || it.productName)).size;
+  const displayShipmentsCount = Math.max(distinctShipments, matchedShipmentsCount);
 
   const elQty = document.getElementById('kpiTotalQuantity');
   const elQtySub = document.getElementById('kpiQuantitySub');
@@ -895,7 +901,7 @@ function updateKpiCards(data) {
       : `0 dòng hàng VNĐ`;
   }
 
-  if (elShip) elShip.textContent = `${distinctShipments} lô hàng (${data.length} dòng)`;
+  if (elShip) elShip.textContent = `${displayShipmentsCount} lô hàng (${data.length} dòng)`;
   if (elPart) elPart.textContent = `${distinctSuppliers} ${shipmentTypeMode === 'Import' ? 'NCC' : (shipmentTypeMode === 'Export' ? 'khách hàng' : 'đối tác')} • ${distinctProducts} mã hàng`;
 }
 
@@ -907,16 +913,16 @@ function updateTabCounts(filtered) {
   const badgePartnerShipments = document.getElementById('badgePartnerShipmentsCount');
   const metaResult = document.getElementById('reportsResultMeta');
 
-  if (badgeDetailed) badgeDetailed.textContent = `(${filtered.length})`;
+  if (badgeDetailed) badgeDetailed.textContent = filtered.length;
 
   const supplierGroups = groupDataBySupplier(filtered);
-  if (badgeSupplier) badgeSupplier.textContent = `(${supplierGroups.length})`;
+  if (badgeSupplier) badgeSupplier.textContent = supplierGroups.length;
 
   const productGroups = groupDataByProduct(filtered);
-  if (badgeProduct) badgeProduct.textContent = `(${productGroups.length})`;
+  if (badgeProduct) badgeProduct.textContent = productGroups.length;
 
   const partnerShpGroups = getPartnerShipmentsGroups();
-  if (badgePartnerShipments) badgePartnerShipments.textContent = `(${partnerShpGroups.length})`;
+  if (badgePartnerShipments) badgePartnerShipments.textContent = partnerShpGroups.length;
 
   if (metaResult) {
     metaResult.innerHTML = `Khớp <b>${filtered.length}</b> dòng · <b>${partnerShpGroups.reduce((s, g) => s + g.totalShipments, 0)}</b> lô`;
@@ -1368,7 +1374,12 @@ function renderSupplierSummaryTable(data) {
         <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')} kg</td>
         <td class="align-right num-val money-usd" style="font-weight:700;">${g.totalAmountUsd > 0 ? '$' + g.totalAmountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '<span style="color:#cbd5e1;">-</span>'}</td>
         <td class="align-right num-val money-vnd" style="font-weight:700;">${g.totalAmountVnd > 0 ? Math.round(g.totalAmountVnd).toLocaleString('vi-VN') + ' ₫' : '<span style="color:#cbd5e1;">-</span>'}</td>
-        <td class="align-right num-val" style="font-weight:700; color:#0266b3;">${sharePct}%</td>
+        <td class="align-right num-val" style="font-weight:700; color:var(--ui-primary, #2563eb);">
+          <div class="ux-share-cell">
+            <span class="ux-share-bar"><span class="ux-share-fill" style="width:${Math.min(100, Number(sharePct))}%"></span></span>
+            <span>${sharePct}%</span>
+          </div>
+        </td>
       </tr>
       
       <!-- Nested Detailed Products Accordion Row -->
@@ -1576,7 +1587,12 @@ function renderProductSummaryTable(data) {
         <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')}</td>
         <td class="align-right num-val money-usd" style="font-weight:700;">${g.totalAmountUsd > 0 ? '$' + g.totalAmountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '<span style="color:#cbd5e1;">-</span>'}</td>
         <td class="align-right num-val money-vnd" style="font-weight:700;">${g.totalAmountVnd > 0 ? Math.round(g.totalAmountVnd).toLocaleString('vi-VN') + ' ₫' : '<span style="color:#cbd5e1;">-</span>'}</td>
-        <td class="align-right num-val" style="font-weight:700; color:#0266b3;">${sharePct}%</td>
+        <td class="align-right num-val" style="font-weight:700; color:var(--ui-primary, #2563eb);">
+          <div class="ux-share-cell">
+            <span class="ux-share-bar"><span class="ux-share-fill" style="width:${Math.min(100, Number(sharePct))}%"></span></span>
+            <span>${sharePct}%</span>
+          </div>
+        </td>
       </tr>
 
       <!-- Nested Suppliers Breakdown Row -->
@@ -1963,10 +1979,14 @@ function renderPartnerShipmentsSummaryTable() {
 
 // ─── Pagination Controls ─────────────────────────────────────────────────────
 function updatePagination(data) {
+  const bar = document.getElementById('reportsPaginationBar');
   const infoEl = document.getElementById('paginationInfo');
   const navEl = document.getElementById('paginationNav');
   const sizeSelect = document.getElementById('reportPageSize');
-  if (!infoEl || !navEl) return;
+  if (bar) {
+    bar.style.display = activeReportTab === 'detailed' ? 'flex' : 'none';
+  }
+  if (!infoEl || !navEl || activeReportTab !== 'detailed') return;
 
   const total = data.length;
   if (total === 0) {

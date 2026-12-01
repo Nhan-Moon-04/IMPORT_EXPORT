@@ -548,15 +548,15 @@ export async function renderSearchCenter(container, initialType = 'all', initial
             <div class="reports-tabs">
               <button type="button" class="report-tab-btn ${state.activeTab === 'shipments' ? 'active' : ''}" data-srch-tab="shipments">
                 <span>Chứng Từ &amp; Lô Hàng</span>
-                <span class="report-tab-count" id="srchCountShipments">(0)</span>
+                <span class="report-tab-count" id="srchCountShipments">0</span>
               </button>
               <button type="button" class="report-tab-btn ${state.activeTab === 'products' ? 'active' : ''}" data-srch-tab="products">
                 <span>Mặt Hàng &amp; Lịch Sử</span>
-                <span class="report-tab-count" id="srchCountProducts">(0)</span>
+                <span class="report-tab-count" id="srchCountProducts">0</span>
               </button>
               <button type="button" class="report-tab-btn ${state.activeTab === 'partners' ? 'active' : ''}" data-srch-tab="partners">
                 <span>Theo NCC / Khách Hàng</span>
-                <span class="report-tab-count" id="srchCountPartners">(0)</span>
+                <span class="report-tab-count" id="srchCountPartners">0</span>
               </button>
             </div>
             <div class="reports-tab-meta" id="srchMetaText"></div>
@@ -751,9 +751,9 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     });
     const partnerGroups = Array.from(partnerGroupMap.values()).sort((a, b) => (b.impUsd + b.expUsd) - (a.impUsd + a.expUsd));
 
-    document.getElementById('srchCountShipments').textContent = `(${matchedShipments.length})`;
-    document.getElementById('srchCountProducts').textContent = `(${prodGroups.length})`;
-    document.getElementById('srchCountPartners').textContent = `(${partnerGroups.length})`;
+    document.getElementById('srchCountShipments').textContent = matchedShipments.length;
+    document.getElementById('srchCountProducts').textContent = prodGroups.length;
+    document.getElementById('srchCountPartners').textContent = partnerGroups.length;
     document.getElementById('srchMetaText').textContent = `${matchedShipments.length} lô hàng · ${prodGroups.length} mặt hàng · ${partnerGroups.length} đối tác`;
 
     const resEl = document.getElementById('srchResultsContainer');

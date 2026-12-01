@@ -274,15 +274,15 @@ export async function renderPricingSummary(container) {
             <div class="reports-tabs">
               <button type="button" class="report-tab-btn ${state.activeTab === 'matrix' ? 'active' : ''}" data-ps-tab="matrix">
                 <span>Ma Trận Mua Vào ➔ Bán Ra</span>
-                <span class="report-tab-count" id="psCountMatrix">(0)</span>
+                <span class="report-tab-count" id="psCountMatrix">0</span>
               </button>
               <button type="button" class="report-tab-btn ${state.activeTab === 'by-supplier' ? 'active' : ''}" data-ps-tab="by-supplier">
                 <span>Theo Nhà Cung Cấp</span>
-                <span class="report-tab-count" id="psCountSuppliers">(0)</span>
+                <span class="report-tab-count" id="psCountSuppliers">0</span>
               </button>
               <button type="button" class="report-tab-btn ${state.activeTab === 'by-customer' ? 'active' : ''}" data-ps-tab="by-customer">
                 <span>Theo Khách Hàng</span>
-                <span class="report-tab-count" id="psCountCustomers">(0)</span>
+                <span class="report-tab-count" id="psCountCustomers">0</span>
               </button>
             </div>
             <div class="reports-tab-meta" id="psMetaText"></div>
@@ -389,9 +389,9 @@ export async function renderPricingSummary(container) {
     });
     const cusGroups = Array.from(cusMap.values()).sort((a, b) => a.customerName.localeCompare(b.customerName));
 
-    document.getElementById('psCountMatrix').textContent = `(${rows.length})`;
-    document.getElementById('psCountSuppliers').textContent = `(${supGroups.length})`;
-    document.getElementById('psCountCustomers').textContent = `(${cusGroups.length})`;
+    document.getElementById('psCountMatrix').textContent = rows.length;
+    document.getElementById('psCountSuppliers').textContent = supGroups.length;
+    document.getElementById('psCountCustomers').textContent = cusGroups.length;
     document.getElementById('psMetaText').textContent = `${rows.length} dòng · ${supGroups.length} NCC · ${cusGroups.length} khách hàng`;
 
     const el = document.getElementById('psTableContainer');

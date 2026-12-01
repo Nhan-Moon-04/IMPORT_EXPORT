@@ -5,51 +5,52 @@
 
 .dash-shell {
   --dash-surface: #ffffff;
-  --dash-surface-subtle: #f4f4f4;
-  --dash-border: #e0e0e0;
-  --dash-border-strong: #8d8d8d;
-  --dash-text: #161616;
-  --dash-muted: #525252;
-  --dash-blue: #0f62fe;
-  --dash-blue-soft: rgba(15, 98, 254, 0.09);
-  --dash-emerald: #198038;
-  --dash-emerald-soft: #defbe6;
-  --dash-amber: #8e6a00;
-  --dash-amber-soft: #fcf4d6;
-  --dash-rose: #da1e28;
-  --dash-rose-soft: #fff1f1;
-  --dash-indigo: #0f62fe;
-  --dash-indigo-soft: rgba(15, 98, 254, 0.09);
-  --dash-shadow-card: none;
-  --dash-shadow-hover: none;
+  --dash-surface-subtle: #f8fafc;
+  --dash-border: #e2e8f0;
+  --dash-border-strong: #cbd5e1;
+  --dash-text: #0f172a;
+  --dash-muted: #64748b;
+  --dash-blue: #2563eb;
+  --dash-blue-soft: rgba(37, 99, 235, 0.08);
+  --dash-emerald: #059669;
+  --dash-emerald-soft: #ecfdf5;
+  --dash-amber: #d97706;
+  --dash-amber-soft: #fffbeb;
+  --dash-rose: #dc2626;
+  --dash-rose-soft: #fef2f2;
+  --dash-indigo: #4f46e5;
+  --dash-indigo-soft: rgba(79, 70, 229, 0.09);
+  --dash-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --dash-shadow-hover: 0 6px 16px -4px rgba(15, 23, 42, 0.08);
 
-  font-family: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-bottom: 24px;
+  padding: 4px 4px 28px 4px;
   width: 100%;
+  -webkit-font-smoothing: antialiased;
 }
 
 [data-theme="dark"] .dash-shell {
-  --dash-surface: #262626;
-  --dash-surface-subtle: #161616;
-  --dash-border: #393939;
-  --dash-border-strong: #6f6f6f;
-  --dash-text: #f4f4f4;
-  --dash-muted: #a8a8a8;
-  --dash-blue: #78a9ff;
-  --dash-blue-soft: rgba(120, 169, 255, 0.14);
-  --dash-emerald: #42be65;
-  --dash-emerald-soft: rgba(66, 190, 101, 0.16);
-  --dash-amber: #f1c21b;
-  --dash-amber-soft: rgba(241, 194, 27, 0.16);
-  --dash-rose: #ff8389;
-  --dash-rose-soft: rgba(255, 131, 137, 0.16);
-  --dash-indigo: #78a9ff;
-  --dash-indigo-soft: rgba(120, 169, 255, 0.14);
-  --dash-shadow-card: none;
-  --dash-shadow-hover: none;
+  --dash-surface: #1e293b;
+  --dash-surface-subtle: #162032;
+  --dash-border: #334155;
+  --dash-border-strong: #475569;
+  --dash-text: #f8fafc;
+  --dash-muted: #94a3b8;
+  --dash-blue: #3b82f6;
+  --dash-blue-soft: rgba(59, 130, 246, 0.16);
+  --dash-emerald: #34d399;
+  --dash-emerald-soft: rgba(16, 185, 129, 0.16);
+  --dash-amber: #fbbf24;
+  --dash-amber-soft: rgba(245, 158, 11, 0.16);
+  --dash-rose: #f87171;
+  --dash-rose-soft: rgba(239, 68, 68, 0.16);
+  --dash-indigo: #818cf8;
+  --dash-indigo-soft: rgba(129, 140, 248, 0.16);
+  --dash-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --dash-shadow-hover: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
 /* ── Keyframe Motion System ───────────────────────────────── */
@@ -202,67 +203,70 @@
 
 .dash-segmented {
   display: inline-flex;
-  align-items: stretch;
-  border-radius: 2px;
-  background: var(--dash-surface);
-  border: 1px solid var(--dash-blue);
-  overflow: hidden;
-  height: 34px;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--dash-surface-subtle);
+  border: 1px solid var(--dash-border);
+  height: 36px;
+  box-sizing: border-box;
 }
 
 .dash-seg-btn {
   border: none;
-  border-right: 1px solid var(--dash-border);
   background: transparent;
-  color: var(--dash-text);
-  font-size: 12px;
+  color: var(--dash-muted);
+  font-size: 12.5px;
   font-weight: 500;
+  height: 28px;
   padding: 0 12px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: background 110ms cubic-bezier(0.2, 0, 0.38, 0.9), color 110ms;
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
   white-space: nowrap;
 }
 
-.dash-seg-btn:last-child {
-  border-right: none;
-}
-
 .dash-seg-btn:hover:not(.active) {
-  background: var(--dash-surface-subtle);
+  color: var(--dash-text);
+  background: rgba(148, 163, 184, 0.12);
 }
 
 .dash-seg-btn.active {
-  background: var(--dash-blue);
-  color: #ffffff;
+  background: var(--dash-surface);
+  color: var(--dash-blue);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .dash-actions-group {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .dash-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 36px;
   padding: 0 13px;
-  border-radius: 2px;
+  border-radius: 8px;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   border: 1px solid var(--dash-border);
   background: var(--dash-surface);
   color: var(--dash-text);
-  transition: background 110ms cubic-bezier(0.2, 0, 0.38, 0.9), border-color 110ms;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: all 150ms ease;
   white-space: nowrap;
 }
 
 .dash-btn:hover {
   background: var(--dash-surface-subtle);
+  border-color: var(--dash-border-strong);
 }
 
 .dash-btn-primary {
@@ -273,8 +277,8 @@
 }
 
 .dash-btn-primary:hover {
-  background: #0043ce;
-  border-color: #0043ce;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
   color: #ffffff;
 }
 
@@ -302,30 +306,30 @@
   to { transform: rotate(360deg); }
 }
 
-/* ── 2. KPI Strip (Unified Carbon Hairline Scorecard) ────── */
+/* ── 2. KPI Strip (Modern Elevated Scorecard Grid) ──────── */
 .dash-kpi-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--dash-border);
-  border: 1px solid var(--dash-border);
-  border-radius: 2px;
-  overflow: hidden;
+  gap: 12px;
 }
 
 .dash-kpi-card {
   background: var(--dash-surface);
-  padding: 15px 18px;
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  padding: 15px 17px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   cursor: pointer;
   position: relative;
-  transition: background 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+  box-shadow: var(--dash-shadow-card);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .dash-kpi-card:hover {
-  background: var(--dash-surface-subtle);
+  border-color: var(--dash-border-strong);
+  box-shadow: var(--dash-shadow-hover);
 }
 
 .dash-kpi-card::after {
@@ -340,11 +344,10 @@
 }
 
 .dash-kpi-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--dash-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.01em;
 }
 
 .dash-kpi-icon {
@@ -352,12 +355,12 @@
 }
 
 .dash-kpi-value {
-  font-size: 23px;
-  font-weight: 400;
+  font-size: 22px;
+  font-weight: 700;
   color: var(--dash-text);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .dash-kpi-footer {
@@ -385,17 +388,19 @@
 }
 
 .dash-kpi-track {
-  height: 2px;
+  height: 4px;
+  border-radius: 999px;
   width: 100%;
-  background: var(--dash-border);
+  background: var(--dash-surface-subtle);
   overflow: hidden;
 }
 
 .dash-kpi-fill {
   height: 100%;
+  border-radius: 999px;
   background: var(--dash-accent, var(--dash-blue));
   transform-origin: left center;
-  animation: dashBarGrow 450ms cubic-bezier(0.2, 0, 0.38, 0.9) forwards;
+  animation: dashBarGrow 450ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* ── 3. Main Analytics Row (Chart 8 + Alerts 4) ───────────── */
@@ -413,7 +418,8 @@
 .dash-panel {
   background: var(--dash-surface);
   border: 1px solid var(--dash-border);
-  border-radius: 2px;
+  border-radius: 11px;
+  box-shadow: var(--dash-shadow-card);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -808,11 +814,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px;
-  border-radius: 2px;
+  padding: 7px 10px;
+  border-radius: 7px;
   border: 1px solid var(--dash-border);
   background: var(--dash-surface-subtle);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 /* Upcoming ETA & Top Partners */
@@ -822,12 +828,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 2px;
+  padding: 9px 12px;
+  border-radius: 8px;
   border: 1px solid var(--dash-border);
   background: var(--dash-surface-subtle);
   cursor: pointer;
-  transition: border-color 110ms cubic-bezier(0.2, 0, 0.38, 0.9), background 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+  transition: border-color 140ms ease, background 140ms ease;
 }
 
 .dash-eta-row:hover,
@@ -841,26 +847,25 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .dash-search-input {
-  height: 32px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 11px;
   font-size: 12.5px;
   border: 1px solid var(--dash-border);
-  border-bottom-color: #8d8d8d;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--dash-surface-subtle);
   color: var(--dash-text);
   min-width: 220px;
   outline: none;
-  transition: border-color 110ms cubic-bezier(0.2, 0, 0.38, 0.9), background 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }
 
 .dash-search-input:focus {
   border-color: var(--dash-blue);
-  box-shadow: inset 0 0 0 1px var(--dash-blue);
+  box-shadow: 0 0 0 3px var(--dash-blue-soft);
   background: var(--dash-surface);
 }
 
@@ -922,10 +927,10 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 7px;
-  border-radius: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -943,10 +948,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  border-radius: 2px;
+  padding: 2px 9px;
+  border-radius: 999px;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   background: var(--dash-surface-subtle);
   border: 1px solid var(--dash-border);
   white-space: nowrap;
@@ -963,8 +968,8 @@
 
 .dash-mini-progress {
   width: 48px;
-  height: 4px;
-  border-radius: 0;
+  height: 5px;
+  border-radius: 999px;
   background: var(--dash-border);
   overflow: hidden;
 }
@@ -972,25 +977,25 @@
 .dash-mini-progress > span {
   display: block;
   height: 100%;
-  border-radius: 0;
+  border-radius: 999px;
 }
 
 .dash-row-actions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .dash-row-btn {
   border: 1px solid var(--dash-border);
   background: var(--dash-surface);
   color: var(--dash-text);
-  padding: 3px 8px;
-  border-radius: 2px;
+  padding: 4px 10px;
+  border-radius: 6px;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: border-color 110ms cubic-bezier(0.2, 0, 0.38, 0.9), color 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+  transition: all 140ms ease;
 }
 
 .dash-row-btn:hover {
