@@ -1,26 +1,27 @@
 /**
- * IMEX N — Executive Dashboard Module
- * Real-time trade analytics, ETA alerts, customs donut, lifecycle pipeline & quick operations.
+ * IMEX N — Executive Command & Telemetry Dashboard
+ * Real-time trade analytics, SVG sparklines & radial rings, animated canvas charts,
+ * interactive customs donut, ETA alerts, lifecycle pipeline & quick operations.
  */
 import { api, toast } from '../../core/api.js';
 import { auth } from '../../core/auth.js';
 import { computeSystemNotifications, refreshNotificationBadge } from '../system/system.js';
 
 const STATUS_META = {
-  Draft:              { label: 'Bản nháp',            color: '#94a3b8', stage: 'draft' },
-  PreparingDocuments: { label: 'Chuẩn bị chứng từ',   color: '#f59e0b', stage: 'prep' },
-  BookingRequested:   { label: 'Yêu cầu Booking',     color: '#0ea5e9', stage: 'prep' },
-  BookingConfirmed:   { label: 'Đã xác nhận Booking', color: '#0284c7', stage: 'prep' },
-  InTransit:          { label: 'Đang vận chuyển',     color: '#4f46e5', stage: 'transit' },
-  Arrived:            { label: 'Đã cập cảng',         color: '#0d9488', stage: 'customs' },
-  CustomsProcessing:  { label: 'Thủ tục Hải quan',    color: '#d97706', stage: 'customs' },
-  CustomsCleared:     { label: 'Đã thông quan',       color: '#10b981', stage: 'customs' },
-  PendingPayment:     { label: 'Chờ thanh toán',      color: '#ea580c', stage: 'payment' },
-  Paid30:             { label: 'Đã TT 30%',           color: '#f97316', stage: 'payment' },
-  Paid70:             { label: 'Đã TT 70%',           color: '#2563eb', stage: 'payment' },
-  PendingImport:      { label: 'Chờ nhập kho',        color: '#8b5cf6', stage: 'customs' },
-  Completed:          { label: 'Hoàn thành (Chốt sổ)',color: '#059669', stage: 'completed' },
-  Cancelled:          { label: 'Đã hủy',              color: '#dc2626', stage: 'cancelled' }
+  Draft:              { label: 'Bản nháp',             color: '#94a3b8', stage: 'draft' },
+  PreparingDocuments: { label: 'Chuẩn bị chứng từ',    color: '#f59e0b', stage: 'prep' },
+  BookingRequested:   { label: 'Yêu cầu Booking',      color: '#0ea5e9', stage: 'prep' },
+  BookingConfirmed:   { label: 'Đã xác nhận Booking',  color: '#0284c7', stage: 'prep' },
+  InTransit:          { label: 'Đang vận chuyển',      color: '#4f46e5', stage: 'transit' },
+  Arrived:            { label: 'Đã cập cảng',          color: '#0d9488', stage: 'customs' },
+  CustomsProcessing:  { label: 'Thủ tục Hải quan',     color: '#d97706', stage: 'customs' },
+  CustomsCleared:     { label: 'Đã thông quan',        color: '#10b981', stage: 'customs' },
+  PendingPayment:     { label: 'Chờ thanh toán',       color: '#ea580c', stage: 'payment' },
+  Paid30:             { label: 'Đã TT 30%',            color: '#f97316', stage: 'payment' },
+  Paid70:             { label: 'Đã TT 70%',            color: '#2563eb', stage: 'payment' },
+  PendingImport:      { label: 'Chờ nhập kho',         color: '#8b5cf6', stage: 'customs' },
+  Completed:          { label: 'Hoàn thành (Chốt sổ)', color: '#059669', stage: 'completed' },
+  Cancelled:          { label: 'Đã hủy',               color: '#dc2626', stage: 'cancelled' }
 };
 
 function esc(str) {
@@ -43,9 +44,11 @@ function fmtMoney(val, currency = 'USD') {
 
 function fmtCompactMoney(val) {
   const num = Number(val || 0);
-  if (Math.abs(num) >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)}M`;
-  if (Math.abs(num) >= 1_000) return `$${(num / 1_000).toFixed(1)}k`;
-  return `$${num.toFixed(0)}`;
+  const abs = Math.abs(num);
+  const sign = num < 0 ? '-' : '';
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(1)}k`;
+  return `${sign}$${abs.toFixed(0)}`;
 }
 
 function getEtaBadgeInfo(s) {
@@ -123,16 +126,61 @@ function computeShipmentReadiness(s, invoices, customs, docs) {
   };
 }
 
+function buildSparklineSvg(values, colorVar = 'var(--dash-blue)', gradId = 'sparkGrad') {
+  const nums = (values && values.length ? values : [0, 0]).map(v => Number(v || 0));
+  const min = Math.min(0, ...nums);
+  const max = Math.max(1, ...nums);
+  const range = Math.max(1, max - min);
+  const w = 68;
+  const h = 28;
+  const padY = 4;
+  const pts = nums.map((v, idx) => {
+    const x = nums.length > 1 ? (idx / (nums.length - 1)) * w : w / 2;
+    const y = h - padY - ((v - min) / range) * (h - padY * 2);
+    return { x, y };
+  });
+  const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${h} L ${pts[0].x.toFixed(1)} ${h} Z`;
+  const last = pts[pts.length - 1];
+  return `
+    <svg class="dash-kpi-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${colorVar}" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="${colorVar}" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d="${areaPath}" fill="url(#${gradId})" />
+      <path class="spark-stroke" d="${linePath}" />
+      <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.6" fill="${colorVar}" />
+    </svg>
+  `;
+}
+
+function buildRadialRingSvg(pct, colorVar = 'var(--dash-emerald)') {
+  const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
+  const r = 13;
+  const c = 2 * Math.PI * r;
+  const dash = (clamped / 100) * c;
+  return `
+    <svg class="dash-kpi-ring" viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="17" cy="17" r="${r}" fill="none" stroke="var(--dash-surface-hover)" stroke-width="4" />
+      <circle class="ring-fg" cx="17" cy="17" r="${r}" fill="none" stroke="${colorVar}" stroke-width="4"
+        stroke-dasharray="${dash.toFixed(2)} ${c.toFixed(2)}" />
+    </svg>
+  `;
+}
+
 function renderSkeleton() {
   return `
     <div class="dash-shell" aria-busy="true">
-      <div class="dash-skeleton-card" style="height:82px;">
+      <div class="dash-skeleton-card" style="height:92px;">
         <div class="dash-skeleton-line" style="width:280px; height:18px;"></div>
         <div class="dash-skeleton-line" style="width:420px; height:12px;"></div>
       </div>
       <div class="dash-skeleton-kpi-grid">
         ${Array(5).fill(0).map(() => `
-          <div class="dash-skeleton-card" style="height:122px;">
+          <div class="dash-skeleton-card" style="height:132px;">
             <div class="dash-skeleton-line" style="width:60%; height:12px;"></div>
             <div class="dash-skeleton-line" style="width:82%; height:24px;"></div>
             <div class="dash-skeleton-line" style="width:45%; height:10px; margin-top:auto;"></div>
@@ -140,11 +188,11 @@ function renderSkeleton() {
         `).join('')}
       </div>
       <div class="dash-grid-12">
-        <div class="dash-col-8 dash-skeleton-card" style="height:340px;">
+        <div class="dash-col-8 dash-skeleton-card" style="height:350px;">
           <div class="dash-skeleton-line" style="width:240px; height:16px;"></div>
           <div class="dash-skeleton-box" style="flex:1;"></div>
         </div>
-        <div class="dash-col-4 dash-skeleton-card" style="height:340px;">
+        <div class="dash-col-4 dash-skeleton-card" style="height:350px;">
           <div class="dash-skeleton-line" style="width:180px; height:16px;"></div>
           <div class="dash-skeleton-box" style="flex:1;"></div>
         </div>
@@ -153,7 +201,7 @@ function renderSkeleton() {
   `;
 }
 
-function animateCountUp(el, targetValue, formatter, duration = 620) {
+function animateCountUp(el, targetValue, formatter, duration = 700) {
   if (!el) return;
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (reduced || duration <= 0) {
@@ -163,7 +211,7 @@ function animateCountUp(el, targetValue, formatter, duration = 620) {
   const start = performance.now();
   const step = (now) => {
     const progress = Math.min(1, (now - start) / duration);
-    const eased = 1 - Math.pow(1 - progress, 3);
+    const eased = 1 - Math.pow(1 - progress, 4);
     el.textContent = formatter(targetValue * eased);
     if (progress < 1) {
       requestAnimationFrame(step);
@@ -211,7 +259,7 @@ export async function renderDashboard(container) {
     const state = {
       period: 'all',        // 'all' | 'year' | 'quarter' | 'month'
       typeFilter: 'all',    // 'all' | 'Import' | 'Export'
-      chartMode: 'bar',     // 'bar' | 'trend'
+      chartMode: 'bar',     // 'bar' | 'trend' | 'net'
       alertTab: 'all',      // 'all' | 'eta' | 'docs' | 'customs'
       intelTab: 'eta',      // 'eta' | 'partners'
       recentFilter: 'all',  // 'all' | 'Import' | 'Export' | 'urgent'
@@ -300,15 +348,17 @@ export async function renderDashboard(container) {
       const completedCount = scoped.filter(s => s.status === 'Completed').length;
       const pendingCount = useBackendAllTotals ? Number(dash.pendingShipments ?? activeList.length) : activeList.length;
 
-      const urgentEtaCount = activeList.filter(s => {
+      const urgentEtaList = activeList.filter(s => {
         const info = getEtaBadgeInfo(s);
         return info.cls === 'sev-danger' || info.cls === 'sev-warning';
-      }).length;
+      });
+      const urgentEtaCount = urgentEtaList.length;
 
       const lockReadyCount = activeList.filter(s => readinessMap.get(s.id)?.isLockReady).length;
       const lockReadyPct = activeList.length > 0 ? Math.round((lockReadyCount / activeList.length) * 100) : 100;
+      const pendingRatio = scoped.length > 0 ? Math.round((pendingCount / scoped.length) * 100) : 0;
 
-      // Monthly Trade Data (for Chart)
+      // Monthly Trade Data (for Chart & Sparklines)
       const nowYear = new Date().getFullYear();
       const monthlySeries = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, imp: 0, exp: 0, impCount: 0, expCount: 0 }));
       if (allShipments.length > 0) {
@@ -340,6 +390,10 @@ export async function renderDashboard(container) {
           }
         });
       }
+
+      const impSpark = monthlySeries.map(m => m.imp);
+      const expSpark = monthlySeries.map(m => m.exp);
+      const netSpark = monthlySeries.map(m => m.exp - m.imp);
 
       // Alerts filtered
       const alertCounts = {
@@ -373,7 +427,7 @@ export async function renderDashboard(container) {
       const totalCd = scopedCustoms.length;
       const totalTaxVnd = scopedCustoms.reduce((s, c) => s + Number(c.totalTax || 0), 0);
 
-      // Doc completeness averages across active scoped shipments
+      // Doc completeness matrix
       const docBase = activeList.length ? activeList : scoped;
       const pctOf = (fn) => docBase.length ? Math.round((docBase.filter(s => fn(readinessMap.get(s.id))).length / docBase.length) * 100) : 0;
       const docStats = [
@@ -383,7 +437,7 @@ export async function renderDashboard(container) {
         { label: 'Vận đơn B/L & HQ', pct: pctOf(r => r?.hasBL && r?.hasCustoms) }
       ];
 
-      // Upcoming ETA list
+      // Upcoming ETA & Top Partners
       const upcomingEtaList = [...activeList]
         .sort((a, b) => {
           if (!a.expectedDate && !b.expectedDate) return 0;
@@ -393,7 +447,6 @@ export async function renderDashboard(container) {
         })
         .slice(0, 5);
 
-      // Top Partners ranking
       const partnerAgg = new Map();
       scoped.forEach(s => {
         const name = s.type === 'Export' ? (s.customerName || 'Khách hàng lẻ') : (s.supplierName || 'NCC chưa gán');
@@ -431,37 +484,45 @@ export async function renderDashboard(container) {
       // Donut SVG segments (r=44 => C=276.46)
       const C = 2 * Math.PI * 44;
       const cdSegs = [
-        { label: 'Luồng Xanh', count: greenCd, color: '#10b981' },
-        { label: 'Luồng Vàng', count: yellowCd, color: '#f59e0b' },
-        { label: 'Luồng Đỏ',   count: redCd, color: '#ef4444' },
-        { label: 'Chờ phân luồng', count: otherCd, color: '#94a3b8' }
+        { key: 'green', label: 'Luồng Xanh', count: greenCd, color: '#10b981' },
+        { key: 'yellow', label: 'Luồng Vàng', count: yellowCd, color: '#f59e0b' },
+        { key: 'red', label: 'Luồng Đỏ', count: redCd, color: '#ef4444' },
+        { key: 'other', label: 'Chờ phân luồng', count: otherCd, color: '#94a3b8' }
       ];
       let offsetAcc = 0;
       const donutCircles = totalCd > 0
         ? cdSegs.filter(seg => seg.count > 0).map(seg => {
             const len = (seg.count / totalCd) * C;
-            const el = `<circle cx="62" cy="62" r="44" fill="none" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offsetAcc).toFixed(2)}" transform="rotate(-90 62 62)" style="transition: stroke-dasharray 0.5s ease;" />`;
+            const el = `<circle class="dash-donut-seg" data-donut-label="${esc(seg.label)}" data-donut-count="${seg.count}" cx="64" cy="64" r="44" fill="none" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offsetAcc).toFixed(2)}" transform="rotate(-90 64 64)" />`;
             offsetAcc += len;
             return el;
           }).join('')
-        : `<circle cx="62" cy="62" r="44" fill="none" stroke="var(--dash-border)" stroke-width="14" />`;
+        : `<circle cx="64" cy="64" r="44" fill="none" stroke="var(--dash-border)" stroke-width="14" />`;
 
       const todayVi = new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
       const displayName = user?.fullName || user?.name || user?.username || 'Quản trị viên';
+      const firstUrgent = urgentEtaList[0];
+      const firstUrgentEta = firstUrgent ? getEtaBadgeInfo(firstUrgent) : null;
 
       container.innerHTML = `
         <div class="dash-shell">
-          <!-- 1. EXECUTIVE COMMAND BAR -->
-          <section class="dash-hero-bar dash-animate-in" style="--stagger:0;">
-            <div class="dash-hero-title-group">
-              <div class="dash-hero-eyebrow">
-                <span class="dash-live-pill"><span class="dash-live-dot"></span>Đồng bộ thời gian thực</span>
+          <!-- 1. EXECUTIVE COMMAND BANNER -->
+          <section class="dash-command-banner dash-animate-in" style="--stagger:0;">
+            <div class="dash-banner-left">
+              <div class="dash-banner-meta-row">
+                <span class="dash-live-pill"><span class="dash-live-dot"></span>Live Telemetry</span>
                 <span>${esc(todayVi)}</span>
+                ${firstUrgent ? `
+                  <span class="dash-urgent-chip" data-open-shipment="${esc(firstUrgent.id)}" title="Mở nhanh lô hàng sắp cập cảng">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    ${esc(firstUrgent.shipmentCode)} · ${esc(firstUrgentEta.text)}
+                  </span>
+                ` : ''}
               </div>
-              <h1 class="dash-hero-heading">Trung Tâm Điều Hành Xuất Nhập Khẩu — Xin chào, ${esc(displayName)}</h1>
-              <div class="dash-hero-sub">
-                Theo dõi kim ngạch, lịch tàu ETA, phân luồng hải quan và mức độ sẵn sàng chứng từ toàn hệ thống.
-              </div>
+              <h1 class="dash-hero-heading">Trung Tâm Điều Hành Xuất Nhập Khẩu — ${esc(displayName)}</h1>
+              <p class="dash-hero-sub">
+                Theo dõi kim ngạch, lịch tàu ETA, phân luồng tờ khai và độ sẵn sàng chứng từ toàn hệ thống.
+              </p>
             </div>
 
             <div class="dash-hero-controls">
@@ -491,23 +552,26 @@ export async function renderDashboard(container) {
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                   Kho chứng từ
                 </button>
-                <button type="button" class="dash-btn dash-btn-icon" id="dash-btn-refresh" title="Làm mới dữ liệu Dashboard">
+                <button type="button" class="dash-btn dash-btn-icon" id="dash-btn-refresh" title="Làm mới Dashboard">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                 </button>
               </div>
             </div>
           </section>
 
-          <!-- 2. KPI STRIP (5 PRECISION CARDS) -->
+          <!-- 2. 5 ANIMATED METRIC CARDS WITH SPARKLINES & RADIAL RINGS -->
           <section class="dash-kpi-grid">
             <article class="dash-kpi-card dash-animate-in" style="--stagger:1; --dash-accent:var(--dash-blue); --dash-accent-soft:var(--dash-blue-soft);" data-nav="shipments-import">
-              <div class="dash-kpi-top">
+              <div class="dash-kpi-head">
                 <span class="dash-kpi-label">Kim ngạch Nhập khẩu</span>
-                <span class="dash-kpi-icon">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 20h14"/></svg>
+                <span class="dash-kpi-badge-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 20h14"/></svg>
                 </span>
               </div>
-              <div class="dash-kpi-value" id="kpi-val-import">${fmtMoney(totalImportVal)}</div>
+              <div class="dash-kpi-main">
+                <div class="dash-kpi-value" id="kpi-val-import">${fmtMoney(totalImportVal)}</div>
+                ${buildSparklineSvg(impSpark, 'var(--dash-blue)', 'sparkImp')}
+              </div>
               <div class="dash-kpi-footer">
                 <div class="dash-kpi-meta">
                   <span>${impCount} lô nhập khẩu</span>
@@ -518,13 +582,16 @@ export async function renderDashboard(container) {
             </article>
 
             <article class="dash-kpi-card dash-animate-in" style="--stagger:2; --dash-accent:var(--dash-emerald); --dash-accent-soft:var(--dash-emerald-soft);" data-nav="shipments-export">
-              <div class="dash-kpi-top">
+              <div class="dash-kpi-head">
                 <span class="dash-kpi-label">Kim ngạch Xuất khẩu</span>
-                <span class="dash-kpi-icon">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 15V3"/><polyline points="7 8 12 3 17 8"/><path d="M5 20h14"/></svg>
+                <span class="dash-kpi-badge-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 15V3"/><polyline points="7 8 12 3 17 8"/><path d="M5 20h14"/></svg>
                 </span>
               </div>
-              <div class="dash-kpi-value" id="kpi-val-export">${fmtMoney(totalExportVal)}</div>
+              <div class="dash-kpi-main">
+                <div class="dash-kpi-value" id="kpi-val-export">${fmtMoney(totalExportVal)}</div>
+                ${buildSparklineSvg(expSpark, 'var(--dash-emerald)', 'sparkExp')}
+              </div>
               <div class="dash-kpi-footer">
                 <div class="dash-kpi-meta">
                   <span>${expCount} lô xuất khẩu</span>
@@ -534,15 +601,18 @@ export async function renderDashboard(container) {
               </div>
             </article>
 
-            <article class="dash-kpi-card dash-animate-in" style="--stagger:3; --dash-accent:var(--dash-indigo); --dash-accent-soft:var(--dash-indigo-soft);" data-nav="reports-import">
-              <div class="dash-kpi-top">
+            <article class="dash-kpi-card dash-animate-in" style="--stagger:3; --dash-accent:${netBalance >= 0 ? 'var(--dash-emerald)' : 'var(--dash-rose)'}; --dash-accent-soft:${netBalance >= 0 ? 'var(--dash-emerald-soft)' : 'var(--dash-rose-soft)'};" data-nav="reports-summary">
+              <div class="dash-kpi-head">
                 <span class="dash-kpi-label">Cán cân &amp; Sản lượng</span>
-                <span class="dash-kpi-icon">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                <span class="dash-kpi-badge-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
                 </span>
               </div>
-              <div class="dash-kpi-value" style="color:${netBalance >= 0 ? 'var(--dash-emerald)' : 'var(--dash-rose)'};">
-                ${netBalance >= 0 ? '+' : '-'}${fmtMoney(Math.abs(netBalance))}
+              <div class="dash-kpi-main">
+                <div class="dash-kpi-value" id="kpi-val-net" style="color:${netBalance >= 0 ? 'var(--dash-emerald)' : 'var(--dash-rose)'};">
+                  ${netBalance >= 0 ? '+' : '-'}${fmtMoney(Math.abs(netBalance))}
+                </div>
+                ${buildSparklineSvg(netSpark, netBalance >= 0 ? 'var(--dash-emerald)' : 'var(--dash-rose)', 'sparkNet')}
               </div>
               <div class="dash-kpi-footer">
                 <div class="dash-kpi-meta">
@@ -554,30 +624,36 @@ export async function renderDashboard(container) {
             </article>
 
             <article class="dash-kpi-card dash-animate-in" style="--stagger:4; --dash-accent:var(--dash-amber); --dash-accent-soft:var(--dash-amber-soft);" data-nav="shipments">
-              <div class="dash-kpi-top">
+              <div class="dash-kpi-head">
                 <span class="dash-kpi-label">Lô hàng đang xử lý</span>
-                <span class="dash-kpi-icon">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span class="dash-kpi-badge-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 </span>
               </div>
-              <div class="dash-kpi-value" id="kpi-val-pending">${pendingCount}</div>
+              <div class="dash-kpi-main">
+                <div class="dash-kpi-value" id="kpi-val-pending">${pendingCount}</div>
+                ${buildRadialRingSvg(pendingRatio, 'var(--dash-amber)')}
+              </div>
               <div class="dash-kpi-footer">
                 <div class="dash-kpi-meta">
                   <span>Đã chốt sổ: <strong>${completedCount}</strong> lô</span>
                   <span class="dash-kpi-pill">${urgentEtaCount > 0 ? `${urgentEtaCount} cảnh báo ETA` : 'Lịch ổn định'}</span>
                 </div>
-                <div class="dash-kpi-track"><div class="dash-kpi-fill" style="width:${scoped.length ? Math.round((pendingCount / Math.max(1, scoped.length)) * 100) : 0}%;"></div></div>
+                <div class="dash-kpi-track"><div class="dash-kpi-fill" style="width:${pendingRatio}%;"></div></div>
               </div>
             </article>
 
-            <article class="dash-kpi-card dash-animate-in" style="--stagger:5; --dash-accent:${lockReadyPct >= 80 ? 'var(--dash-emerald)' : 'var(--dash-rose)'}; --dash-accent-soft:${lockReadyPct >= 80 ? 'var(--dash-emerald-soft)' : 'var(--dash-rose-soft)'};" data-nav="system-notifications">
-              <div class="dash-kpi-top">
+            <article class="dash-kpi-card dash-animate-in" style="--stagger:5; --dash-accent:${lockReadyPct >= 80 ? 'var(--dash-emerald)' : 'var(--dash-indigo)'}; --dash-accent-soft:${lockReadyPct >= 80 ? 'var(--dash-emerald-soft)' : 'var(--dash-indigo-soft)'};" data-nav="system-notifications">
+              <div class="dash-kpi-head">
                 <span class="dash-kpi-label">Đủ hồ sơ chốt sổ</span>
-                <span class="dash-kpi-icon">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span class="dash-kpi-badge-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
                 </span>
               </div>
-              <div class="dash-kpi-value" id="kpi-val-ready">${lockReadyPct}%</div>
+              <div class="dash-kpi-main">
+                <div class="dash-kpi-value" id="kpi-val-ready">${lockReadyPct}%</div>
+                ${buildRadialRingSvg(lockReadyPct, lockReadyPct >= 80 ? 'var(--dash-emerald)' : 'var(--dash-indigo)')}
+              </div>
               <div class="dash-kpi-footer">
                 <div class="dash-kpi-meta">
                   <span>${lockReadyCount}/${activeList.length} lô sẵn sàng</span>
@@ -601,7 +677,8 @@ export async function renderDashboard(container) {
                 </div>
                 <div class="dash-segmented">
                   <button type="button" class="dash-seg-btn ${state.chartMode === 'bar' ? 'active' : ''}" data-chart="bar">Cột so sánh</button>
-                  <button type="button" class="dash-seg-btn ${state.chartMode === 'trend' ? 'active' : ''}" data-chart="trend">Đường xu hướng</button>
+                  <button type="button" class="dash-seg-btn ${state.chartMode === 'trend' ? 'active' : ''}" data-chart="trend">Xu hướng</button>
+                  <button type="button" class="dash-seg-btn ${state.chartMode === 'net' ? 'active' : ''}" data-chart="net">Cán cân ròng</button>
                 </div>
               </div>
               <div class="dash-panel-body">
@@ -611,7 +688,7 @@ export async function renderDashboard(container) {
                     <span class="dash-legend-item"><span class="dash-legend-swatch" style="background:var(--dash-emerald);"></span>Xuất khẩu (${fmtCompactMoney(totalExportVal)})</span>
                   </div>
                   <div style="font-size:12px; color:var(--dash-muted);">
-                    Danh mục hiện có: <strong>${dash.totalProducts ?? 0}</strong> SP · <strong>${dash.totalSuppliers ?? 0}</strong> NCC · <strong>${dash.totalCustomers ?? 0}</strong> KH
+                    Danh mục: <strong>${dash.totalProducts ?? 0}</strong> SP · <strong>${dash.totalSuppliers ?? 0}</strong> NCC · <strong>${dash.totalCustomers ?? 0}</strong> KH
                   </div>
                 </div>
                 <div class="dash-chart-stage" id="dashChartStage">
@@ -659,9 +736,8 @@ export async function renderDashboard(container) {
             </div>
           </section>
 
-          <!-- 4. OPERATIONAL INTELLIGENCE ROW (3x4 COLS) -->
+          <!-- 4. OPERATIONAL INTELLIGENCE ROW -->
           <section class="dash-grid-12">
-            <!-- Card A: Shipment Lifecycle Pipeline -->
             <div class="dash-panel dash-col-4 dash-animate-in" style="--stagger:4;">
               <div class="dash-panel-header">
                 <div class="dash-panel-title-wrap">
@@ -691,7 +767,6 @@ export async function renderDashboard(container) {
               </div>
             </div>
 
-            <!-- Card B: Customs Channel Donut & Docs Matrix -->
             <div class="dash-panel dash-col-4 dash-animate-in" style="--stagger:5;">
               <div class="dash-panel-header">
                 <div class="dash-panel-title-wrap">
@@ -703,18 +778,18 @@ export async function renderDashboard(container) {
               <div class="dash-panel-body">
                 <div class="dash-donut-wrap">
                   <div class="dash-donut-svg-box">
-                    <svg viewBox="0 0 124 124" width="124" height="124">
-                      <circle cx="62" cy="62" r="44" fill="none" stroke="var(--dash-surface-subtle)" stroke-width="14"></circle>
+                    <svg viewBox="0 0 128 128" width="128" height="128">
+                      <circle cx="64" cy="64" r="44" fill="none" stroke="var(--dash-surface-subtle)" stroke-width="14"></circle>
                       ${donutCircles}
                     </svg>
                     <div class="dash-donut-center">
-                      <span class="dash-donut-num">${totalCd}</span>
-                      <span class="dash-donut-lbl">Tờ khai</span>
+                      <span class="dash-donut-num" id="dashDonutCenterNum">${totalCd}</span>
+                      <span class="dash-donut-lbl" id="dashDonutCenterLbl">Tờ khai</span>
                     </div>
                   </div>
                   <div class="dash-donut-legend">
                     ${cdSegs.map(seg => `
-                      <div class="dash-donut-leg-row">
+                      <div class="dash-donut-leg-row" data-donut-label="${esc(seg.label)}" data-donut-count="${seg.count}">
                         <span class="dash-pipe-name"><span class="dash-dot" style="background:${seg.color};"></span>${esc(seg.label)}</span>
                         <strong>${seg.count}</strong>
                       </div>
@@ -722,17 +797,22 @@ export async function renderDashboard(container) {
                   </div>
                 </div>
                 <div class="dash-doc-matrix">
-                  ${docStats.map(ds => `
-                    <div class="dash-doc-mini">
-                      <span style="color:var(--dash-muted);">${esc(ds.label)}</span>
-                      <strong style="color:${ds.pct >= 80 ? 'var(--dash-emerald)' : ds.pct >= 40 ? 'var(--dash-amber)' : 'var(--dash-rose)'};">${ds.pct}%</strong>
-                    </div>
-                  `).join('')}
+                  ${docStats.map(ds => {
+                    const barColor = ds.pct >= 80 ? 'var(--dash-emerald)' : ds.pct >= 40 ? 'var(--dash-amber)' : 'var(--dash-rose)';
+                    return `
+                      <div class="dash-doc-mini">
+                        <div class="dash-doc-mini-top">
+                          <span style="color:var(--dash-muted);">${esc(ds.label)}</span>
+                          <strong style="color:${barColor};">${ds.pct}%</strong>
+                        </div>
+                        <div class="dash-doc-mini-bar"><span style="width:${ds.pct}%; background:${barColor};"></span></div>
+                      </div>
+                    `;
+                  }).join('')}
                 </div>
               </div>
             </div>
 
-            <!-- Card C: Upcoming ETA & Top Partners -->
             <div class="dash-panel dash-col-4 dash-animate-in" style="--stagger:6;">
               <div class="dash-panel-header">
                 <div class="dash-panel-title-wrap">
@@ -871,9 +951,24 @@ export async function renderDashboard(container) {
       if (animateNumbers) {
         animateCountUp(document.getElementById('kpi-val-import'), totalImportVal, (v) => fmtMoney(v));
         animateCountUp(document.getElementById('kpi-val-export'), totalExportVal, (v) => fmtMoney(v));
+        animateCountUp(document.getElementById('kpi-val-net'), Math.abs(netBalance), (v) => `${netBalance >= 0 ? '+' : '-'}${fmtMoney(v)}`);
         animateCountUp(document.getElementById('kpi-val-pending'), pendingCount, (v) => String(Math.round(v)));
         animateCountUp(document.getElementById('kpi-val-ready'), lockReadyPct, (v) => `${Math.round(v)}%`);
       }
+
+      // Interactive Donut Hover Readout
+      const centerNum = document.getElementById('dashDonutCenterNum');
+      const centerLbl = document.getElementById('dashDonutCenterLbl');
+      container.querySelectorAll('[data-donut-label]').forEach(el => {
+        el.addEventListener('mouseenter', () => {
+          if (centerNum) centerNum.textContent = el.getAttribute('data-donut-count');
+          if (centerLbl) centerLbl.textContent = el.getAttribute('data-donut-label');
+        });
+        el.addEventListener('mouseleave', () => {
+          if (centerNum) centerNum.textContent = String(totalCd);
+          if (centerLbl) centerLbl.textContent = 'Tờ khai';
+        });
+      });
 
       // Bind interactive controls
       container.querySelectorAll('[data-period]').forEach(btn => {
@@ -992,9 +1087,11 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
 
   const ctx = cvs.getContext('2d');
   const months = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
-  const rawMax = Math.max(10000, ...series.flatMap(s => [s.imp, s.exp]));
+  const rawMax = mode === 'net'
+    ? Math.max(10000, ...series.map(s => Math.abs(s.exp - s.imp)))
+    : Math.max(10000, ...series.flatMap(s => [s.imp, s.exp]));
   const magnitude = Math.pow(10, Math.floor(Math.log10(rawMax)));
-  const niceMax = Math.ceil((rawMax * 1.15) / magnitude) * magnitude;
+  const niceMax = Math.ceil((rawMax * 1.18) / magnitude) * magnitude;
 
   let hoverIndex = -1;
   let animProgress = (animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) ? 0 : 1;
@@ -1005,7 +1102,7 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
     if (!parent) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = parent.clientWidth;
-    const h = parent.clientHeight || 255;
+    const h = parent.clientHeight || 265;
     if (w <= 0) return;
 
     cvs.width = w * dpr;
@@ -1014,20 +1111,74 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
     ctx.clearRect(0, 0, w, h);
 
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.07)';
+    const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.06)';
     const labelColor = isDark ? '#94a3b8' : '#64748b';
-    const impColor = isDark ? '#38bdf8' : '#0266b3';
-    const expColor = isDark ? '#34d399' : '#059669';
+    const impTop = isDark ? '#60a5fa' : '#2563eb';
+    const impBot = isDark ? '#1d4ed8' : '#1e40af';
+    const expTop = isDark ? '#34d399' : '#10b981';
+    const expBot = isDark ? '#059669' : '#047857';
 
     const padL = 56;
     const padR = 16;
-    const padT = 14;
+    const padT = 20;
     const padB = 28;
     const cW = w - padL - padR;
     const cH = h - padT - padB;
     const slotW = cW / 12;
 
-    // Grid lines & Y-axis ticks
+    if (mode === 'net') {
+      const midY = padT + cH / 2;
+      ctx.lineWidth = 1;
+      ctx.font = '600 11px Inter, sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (cH / 4) * i;
+        const val = niceMax * (1 - i / 2);
+        ctx.strokeStyle = i === 2 ? (isDark ? 'rgba(148,163,184,0.38)' : 'rgba(15,23,42,0.18)') : gridColor;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+
+        ctx.fillStyle = labelColor;
+        ctx.textAlign = 'right';
+        ctx.fillText(fmtCompactMoney(val), padL - 8, y + 4);
+      }
+
+      if (hoverIndex >= 0 && hoverIndex < 12) {
+        const hx = padL + hoverIndex * slotW;
+        ctx.fillStyle = isDark ? 'rgba(59, 130, 246, 0.1)' : 'rgba(37, 99, 235, 0.05)';
+        ctx.fillRect(hx + 2, padT, slotW - 4, cH);
+      }
+
+      const barW = Math.max(10, Math.min(24, slotW * 0.42));
+      series.forEach((pt, i) => {
+        const cx = padL + i * slotW + slotW / 2;
+        const net = pt.exp - pt.imp;
+        const bh = (Math.abs(net) / niceMax) * (cH / 2) * animProgress;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = i === hoverIndex ? (isDark ? '#f8fafc' : '#0f172a') : labelColor;
+        ctx.font = i === hoverIndex ? '700 11px Inter, sans-serif' : '500 11px Inter, sans-serif';
+        ctx.fillText(months[i], cx, h - 8);
+
+        if (bh > 1) {
+          const pos = net >= 0;
+          const grad = ctx.createLinearGradient(0, pos ? midY - bh : midY, 0, pos ? midY : midY + bh);
+          grad.addColorStop(0, pos ? expTop : '#f87171');
+          grad.addColorStop(1, pos ? expBot : '#dc2626');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          if (pos) {
+            drawRoundedRect(ctx, cx - barW / 2, midY - bh, barW, bh, 5, true);
+          } else {
+            drawRoundedRect(ctx, cx - barW / 2, midY, barW, bh, 5, false);
+          }
+          ctx.fill();
+        }
+      });
+      return;
+    }
+
+    // Standard Grid lines & Y-axis ticks
     ctx.lineWidth = 1;
     ctx.font = '600 11px Inter, sans-serif';
     for (let i = 0; i <= 4; i++) {
@@ -1044,11 +1195,20 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
       ctx.fillText(fmtCompactMoney(tickVal), padL - 8, y + 4);
     }
 
-    // Hover column highlight
+    // Hover column highlight & dashed crosshair
     if (hoverIndex >= 0 && hoverIndex < 12) {
       const hx = padL + hoverIndex * slotW;
-      ctx.fillStyle = isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(2, 102, 179, 0.05)';
+      ctx.fillStyle = isDark ? 'rgba(59, 130, 246, 0.1)' : 'rgba(37, 99, 235, 0.05)';
       ctx.fillRect(hx + 2, padT, slotW - 4, cH);
+
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(37, 99, 235, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(hx + slotW / 2, padT);
+      ctx.lineTo(hx + slotW / 2, padT + cH);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // X-axis month labels
@@ -1061,18 +1221,43 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
     }
 
     if (mode === 'bar') {
-      const barW = Math.max(6, Math.min(18, slotW * 0.28));
+      const barW = Math.max(8, Math.min(20, slotW * 0.3));
       const gap = 3;
       series.forEach((pt, i) => {
         const cx = padL + i * slotW + slotW / 2;
+
+        // Subtle column backdrop track so empty months stay structurally balanced
+        ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.04)' : 'rgba(15, 23, 42, 0.025)';
+        drawRoundedRect(ctx, cx - barW - gap / 2, padT, barW, cH, 4, true);
+        drawRoundedRect(ctx, cx + gap / 2, padT, barW, cH, 4, true);
+        ctx.fill();
+
         const impH = (pt.imp / niceMax) * cH * animProgress;
         const expH = (pt.exp / niceMax) * cH * animProgress;
 
         if (impH > 0) {
-          drawRoundedTopBar(ctx, cx - barW - gap / 2, padT + cH - impH, barW, impH, 4, impColor);
+          const gImp = ctx.createLinearGradient(0, padT + cH - impH, 0, padT + cH);
+          gImp.addColorStop(0, impTop);
+          gImp.addColorStop(1, impBot);
+          drawRoundedTopBar(ctx, cx - barW - gap / 2, padT + cH - impH, barW, impH, 5, gImp);
+          if (animProgress > 0.88) {
+            ctx.fillStyle = impTop;
+            ctx.font = '700 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(fmtCompactMoney(pt.imp), cx - barW / 2 - gap / 2, Math.max(padT - 5, padT + cH - impH - 6));
+          }
         }
         if (expH > 0) {
-          drawRoundedTopBar(ctx, cx + gap / 2, padT + cH - expH, barW, expH, 4, expColor);
+          const gExp = ctx.createLinearGradient(0, padT + cH - expH, 0, padT + cH);
+          gExp.addColorStop(0, expTop);
+          gExp.addColorStop(1, expBot);
+          drawRoundedTopBar(ctx, cx + gap / 2, padT + cH - expH, barW, expH, 5, gExp);
+          if (animProgress > 0.88) {
+            ctx.fillStyle = expTop;
+            ctx.font = '700 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(fmtCompactMoney(pt.exp), cx + barW / 2 + gap / 2, Math.max(padT - 5, padT + cH - expH - 6));
+          }
         }
       });
     } else {
@@ -1085,14 +1270,28 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
         y: padT + cH - (pt.exp / niceMax) * cH * animProgress
       }));
 
-      drawAreaLine(ctx, impPoints, padT + cH, impColor, isDark ? 'rgba(56,189,248,0.16)' : 'rgba(2,102,179,0.12)');
-      drawAreaLine(ctx, expPoints, padT + cH, expColor, isDark ? 'rgba(52,211,153,0.16)' : 'rgba(5,150,105,0.12)');
+      const impFill = ctx.createLinearGradient(0, padT, 0, padT + cH);
+      impFill.addColorStop(0, isDark ? 'rgba(59, 130, 246, 0.28)' : 'rgba(37, 99, 235, 0.22)');
+      impFill.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
+
+      const expFill = ctx.createLinearGradient(0, padT, 0, padT + cH);
+      expFill.addColorStop(0, isDark ? 'rgba(52, 211, 153, 0.28)' : 'rgba(5, 150, 105, 0.22)');
+      expFill.addColorStop(1, 'rgba(5, 150, 105, 0.0)');
+
+      drawSmoothAreaLine(ctx, impPoints, padT + cH, impTop, impFill);
+      drawSmoothAreaLine(ctx, expPoints, padT + cH, expTop, expFill);
 
       if (hoverIndex >= 0 && hoverIndex < 12) {
         [impPoints[hoverIndex], expPoints[hoverIndex]].forEach((pt, idx) => {
+          const col = idx === 0 ? impTop : expTop;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 9, 0, Math.PI * 2);
+          ctx.fillStyle = idx === 0 ? 'rgba(37,99,235,0.18)' : 'rgba(5,150,105,0.18)';
+          ctx.fill();
+
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = idx === 0 ? impColor : expColor;
+          ctx.fillStyle = col;
           ctx.fill();
           ctx.lineWidth = 2;
           ctx.strokeStyle = isDark ? '#1e293b' : '#ffffff';
@@ -1105,8 +1304,8 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
   if (animProgress < 1) {
     const start = performance.now();
     const tick = (now) => {
-      const t = Math.min(1, (now - start) / 620);
-      animProgress = 1 - Math.pow(1 - t, 3);
+      const t = Math.min(1, (now - start) / 720);
+      animProgress = 1 - Math.pow(1 - t, 4);
       drawFrame();
       if (t < 1) {
         rafId = requestAnimationFrame(tick);
@@ -1141,14 +1340,14 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
       const net = pt.exp - pt.imp;
       tooltip.innerHTML = `
         <div class="dash-tt-title"><span>Tháng ${pt.month}</span><span>${pt.impCount + pt.expCount} lô</span></div>
-        <div class="dash-tt-row"><span style="color:#7dd3fc;">Nhập khẩu (${pt.impCount}):</span><strong>${fmtMoney(pt.imp)}</strong></div>
+        <div class="dash-tt-row"><span style="color:#93c5fd;">Nhập khẩu (${pt.impCount}):</span><strong>${fmtMoney(pt.imp)}</strong></div>
         <div class="dash-tt-row"><span style="color:#6ee7b7;">Xuất khẩu (${pt.expCount}):</span><strong>${fmtMoney(pt.exp)}</strong></div>
         <div class="dash-tt-row" style="margin-top:5px; padding-top:5px; border-top:1px solid rgba(148,163,184,0.2);">
           <span>Cán cân:</span>
           <strong style="color:${net >= 0 ? '#6ee7b7' : '#fca5a5'};">${net >= 0 ? '+' : '-'}${fmtMoney(Math.abs(net))}</strong>
         </div>
       `;
-      const ttW = 200;
+      const ttW = 205;
       const leftPos = Math.min(rect.width - ttW - 8, Math.max(8, x + 14));
       tooltip.style.left = `${leftPos}px`;
       tooltip.style.top = '12px';
@@ -1179,32 +1378,58 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
   };
 }
 
-function drawRoundedTopBar(ctx, x, y, w, h, r, color) {
+function drawRoundedTopBar(ctx, x, y, w, h, r, fill) {
   const rad = Math.min(r, w / 2, h);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x, y + h);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h);
-  ctx.closePath();
+  ctx.fillStyle = fill;
+  drawRoundedRect(ctx, x, y, w, h, rad, true);
   ctx.fill();
 }
 
-function drawAreaLine(ctx, points, baseY, strokeColor, fillColor) {
+function drawRoundedRect(ctx, x, y, w, h, r, topRounded = true) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  if (topRounded) {
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h);
+  } else {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  }
+  ctx.closePath();
+}
+
+function drawSmoothAreaLine(ctx, points, baseY, strokeColor, fillStyle) {
   if (!points.length) return;
   ctx.beginPath();
   ctx.moveTo(points[0].x, baseY);
-  points.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(points[0].x, points[0].y);
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const mx = (p0.x + p1.x) / 2;
+    ctx.bezierCurveTo(mx, p0.y, mx, p1.y, p1.x, p1.y);
+  }
   ctx.lineTo(points[points.length - 1].x, baseY);
   ctx.closePath();
-  ctx.fillStyle = fillColor;
+  ctx.fillStyle = fillStyle;
   ctx.fill();
 
   ctx.beginPath();
-  points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const mx = (p0.x + p1.x) / 2;
+    ctx.bezierCurveTo(mx, p0.y, mx, p1.y, p1.x, p1.y);
+  }
   ctx.strokeStyle = strokeColor;
   ctx.lineWidth = 2.5;
   ctx.lineJoin = 'round';
