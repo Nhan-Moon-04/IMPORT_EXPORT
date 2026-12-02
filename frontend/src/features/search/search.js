@@ -424,11 +424,8 @@ export async function renderSearchCenter(container, initialType = 'all', initial
           </div>
         </div>
 
-        <!-- 2. Hairline KPI Scorecard Strip -->
-        <div class="reports-kpi-grid ux-anim" id="srchKpiGrid" style="--stagger:1;"></div>
-
-        <!-- 3. Unified Carbon Workspace (Filter Toolbar + Tabs + DataTable) -->
-        <div class="ent-workspace ux-anim" style="--stagger:2;">
+        <!-- 2. Unified Carbon Workspace (Filter Toolbar + Tabs + DataTable) -->
+        <div class="ent-workspace ux-anim" style="--stagger:1;">
           <div class="reports-filter-card">
             <div class="ux-filter-grid">
               <div class="ux-filter-cell">
@@ -634,44 +631,6 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     const totalVnd = vndSource.reduce((sum, x) => sum + Number(x.totalAmount ?? x.totalValue ?? 0), 0);
     const distinctInvoices = new Set(matchedShipments.flatMap(s => s.invoiceNumbers)).size;
     const distinctDecls = new Set(matchedShipments.flatMap(s => s.declarationNumbers)).size;
-
-    const kpiGrid = document.getElementById('srchKpiGrid');
-    if (kpiGrid) {
-      kpiGrid.innerHTML = `
-        <div class="kpi-card kpi-blue">
-          <div class="kpi-icon">${ICONS.ship}</div>
-          <div class="kpi-body">
-            <div class="kpi-label">Số Lô Hàng Khớp</div>
-            <div class="kpi-value">${matchedShipments.length} lô</div>
-            <div class="kpi-sub">${impShipments.length} nhập khẩu · ${expShipments.length} xuất khẩu</div>
-          </div>
-        </div>
-        <div class="kpi-card kpi-orange">
-          <div class="kpi-icon">${ICONS.box}</div>
-          <div class="kpi-body">
-            <div class="kpi-label">Tổng Sản Lượng${state.productKeys.length ? ' (Đã chọn)' : ''}</div>
-            <div class="kpi-value">${totalQtyKg.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg</div>
-            <div class="kpi-sub">≈ ${(totalQtyKg / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tấn · ${matchedLines.length} dòng hàng</div>
-          </div>
-        </div>
-        <div class="kpi-card kpi-green">
-          <div class="kpi-icon">${ICONS.dollar}</div>
-          <div class="kpi-body">
-            <div class="kpi-label">Tổng Giá Trị (USD)</div>
-            <div class="kpi-value">$${totalUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-            <div class="kpi-sub">${usdSource.length} giao dịch ngoại tệ USD</div>
-          </div>
-        </div>
-        <div class="kpi-card kpi-indigo">
-          <div class="kpi-icon">${ICONS.doc}</div>
-          <div class="kpi-body">
-            <div class="kpi-label">Tiền VNĐ &amp; Chứng Từ</div>
-            <div class="kpi-value">${Math.round(totalVnd).toLocaleString('vi-VN')} ₫</div>
-            <div class="kpi-sub">${distinctInvoices} Invoice · ${distinctDecls} Tờ khai HQ</div>
-          </div>
-        </div>
-      `;
-    }
 
     // Aggregate Product groups
     const prodGroupMap = new Map();

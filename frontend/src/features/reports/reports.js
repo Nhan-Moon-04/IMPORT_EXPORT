@@ -199,47 +199,8 @@ export async function renderReports(container, subTab = 'import') {
         </div>
       </div>
 
-      <!-- 2. KPI Summary Cards -->
-      <div class="reports-kpi-grid ux-anim" id="reportsKpiGrid" style="--stagger:1;">
-        <div class="kpi-card kpi-blue">
-          <div class="kpi-icon">${ICONS.box}</div>
-          <div class="kpi-body">
-            <div class="kpi-label" id="kpiQtyLabel">Tổng Sản Lượng</div>
-            <div class="kpi-value" id="kpiTotalQuantity">0 kg</div>
-            <div class="kpi-sub" id="kpiQuantitySub">0 tấn</div>
-          </div>
-        </div>
-
-        <div class="kpi-card kpi-green">
-          <div class="kpi-icon">${ICONS.dollar}</div>
-          <div class="kpi-body">
-            <div class="kpi-label">Tổng Kim Ngạch (USD)</div>
-            <div class="kpi-value" id="kpiTotalValueUsd">$0.00</div>
-            <div class="kpi-sub" id="kpiAvgUnitPrice">Đơn giá TB: $0.00 / kg</div>
-          </div>
-        </div>
-
-        <div class="kpi-card kpi-indigo">
-          <div class="kpi-icon">${ICONS.dollar}</div>
-          <div class="kpi-body">
-            <div class="kpi-label">Tổng Tiền (VNĐ)</div>
-            <div class="kpi-value" id="kpiTotalValueVnd">0 ₫</div>
-            <div class="kpi-sub" id="kpiExchangeRateNote">0 dòng hàng VNĐ (nội địa)</div>
-          </div>
-        </div>
-
-        <div class="kpi-card kpi-orange">
-          <div class="kpi-icon">${ICONS.building}</div>
-          <div class="kpi-body">
-            <div class="kpi-label">Số Lô Hàng &amp; Đối Tác</div>
-            <div class="kpi-value" id="kpiTotalShipments">0 lô hàng</div>
-            <div class="kpi-sub" id="kpiPartnersCount">0 đối tác • 0 mã hàng</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. Unified Carbon Workspace (Filter Toolbar + Tabs + Table + Pagination) -->
-      <div class="ent-workspace ux-anim" style="--stagger:2;">
+      <!-- 2. Unified Carbon Workspace (Filter Toolbar + Tabs + Table + Pagination) -->
+      <div class="ent-workspace ux-anim" style="--stagger:1;">
       <div class="reports-filter-card">
         <div class="ux-filter-grid">
           <!-- Keyword Free Search -->

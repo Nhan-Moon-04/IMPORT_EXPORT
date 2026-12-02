@@ -1,163 +1,63 @@
 // frontend/src/features/shipping/shipping.js
-import { toast } from '../../core/api.js';
-import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+/**
+ * Phân hệ Vận chuyển (Booking / Container & Seal / Tracking)
+ * Hiện đang tạm khóa — đang phát triển.
+ */
 
-const SHIPPING_ROWS = [
-  {
-    container: "WHLU9843210 (40'HQ)",
-    bookingNo: 'BKG-WHL-20260801',
-    carrier: 'WAN HAI LINES',
-    vessel: 'WAN HAI 315 / V.024S',
-    route: 'Shanghai ➔ Cat Lai',
-    etd: '03/08/2026',
-    eta: '06/08/2026',
-    etaColor: 'var(--amis-blue)',
-    statusText: 'Đã cập cảng',
-    statusCls: 'chip-delivered',
-    actionLabel: 'Chi Tiết'
+const FEATURE_META = {
+  booking: {
+    title: 'Booking Vận Tải Biển',
+    desc: 'Quản lý yêu cầu đặt chỗ (Booking), xác nhận hãng tàu và lịch cắt máng (SI / VGM / Closing Time).'
   },
-  {
-    container: "EMCU7712390 (40'HQ)",
-    bookingNo: 'BKG-EMC-20260815',
-    carrier: 'EVERGREEN',
-    vessel: 'EVER GIVEN / V.088W',
-    route: 'Kaohsiung ➔ Cat Lai',
-    etd: '16/08/2026',
-    eta: '22/08/2026',
-    etaColor: '#d97706',
-    statusText: 'Đang trên biển',
-    statusCls: 'chip-transit',
-    actionLabel: 'Theo Dõi'
+  containers: {
+    title: 'Quản Lý Container & Số Chì (Seal)',
+    desc: 'Theo dõi danh sách số Container, số Seal, loại cont (20\'DC / 40\'HQ) và tình trạng hạ bãi / trả rỗng.'
   },
-  {
-    container: "MSCU4492100 (40'HQ)",
-    bookingNo: 'BKG-MSC-20260829',
-    carrier: 'MSC',
-    vessel: 'MSC ALEXANDRA / V.102',
-    route: 'Ningbo ➔ Hai Phong',
-    etd: '25/08/2026',
-    eta: '30/08/2026',
-    etaColor: '#0266b3',
-    statusText: 'Đang xếp hàng',
-    statusCls: 'chip-draft',
-    actionLabel: 'Chi Tiết'
+  tracking: {
+    title: 'Theo Dõi Hải Trình Tàu / ETD / ETA',
+    desc: 'Giám sát hành trình tàu biển theo thời gian thực, lịch khởi hành (ETD) và dự kiến cập cảng (ETA).'
   }
-];
+};
 
 export function renderShipping(container, subTab = 'booking') {
-  let btnPrimaryText = "Tạo Mới Booking Tàu";
-  let showContainerFocus = false;
-  let btnPrimaryIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
-
-  if (subTab === 'containers') {
-    btnPrimaryText = "Khai Báo Container";
-    btnPrimaryIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>`;
-    showContainerFocus = true;
-  }
-
-  let currentPage = 1;
-  let pageSize = getMisaPageSize('xnk_shipping_page_size', 20);
-  let searchQuery = '';
+  const meta = FEATURE_META[subTab] || FEATURE_META.booking;
 
   container.innerHTML = `
-    <div class="grid-card">
-      <div class="misa-toolbar">
-        <div class="toolbar-group">
-          <button class="btn btn-primary" id="btn-create-booking">
-            ${btnPrimaryIcon}
-            ${btnPrimaryText}
+    <div style="min-height:calc(100vh - 110px); display:flex; align-items:center; justify-content:center; padding:32px 20px; background:var(--bg-canvas, #f4f6f9);">
+      <div style="max-width:500px; width:100%; background:var(--bg-surface, #ffffff); border:1px solid var(--border-color, #e2e8f0); border-radius:12px; padding:36px 32px; text-align:center; box-shadow:0 4px 16px rgba(15, 23, 42, 0.05);">
+        <div style="width:56px; height:56px; margin:0 auto 16px; border-radius:14px; background:rgba(37, 99, 235, 0.08); border:1px solid rgba(37, 99, 235, 0.18); display:flex; align-items:center; justify-content:center; color:#2563eb;">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+
+        <div style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#b45309; font-size:11.5px; font-weight:600; margin-bottom:12px;">
+          <span style="width:6px; height:6px; border-radius:50%; background:#d97706;"></span>
+          Tính năng đang phát triển
+        </div>
+
+        <h2 style="margin:0 0 8px; font-size:19px; font-weight:700; color:var(--text-primary, #0f172a);">
+          ${meta.title}
+        </h2>
+
+        <p style="margin:0 0 12px; font-size:13px; line-height:1.6; color:var(--text-secondary, #475569);">
+          ${meta.desc}
+        </p>
+
+        <p style="margin:0 0 24px; font-size:12.5px; line-height:1.55; color:var(--text-muted, #64748b); background:var(--bg-subtle, #f8fafc); border:1px solid var(--border-color, #e2e8f0); border-radius:8px; padding:10px 14px;">
+          Phân hệ <strong>Vận chuyển</strong> hiện đang được tạm khóa để tiếp tục hoàn thiện. Trong thời gian này, bạn có thể quản lý số vận đơn (B/L), Container, Seal và ngày ETD/ETA trực tiếp trong chi tiết từng lô hàng.
+        </p>
+
+        <div style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="misa-btn misa-btn-primary" onclick="window.appNavigateTo('shipments')">
+            Về Danh sách lô hàng
           </button>
-          <button class="btn btn-default" id="btn-track-vessel">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a9 9 0 0 0-9 9c0 5.25 9 13 9 13s9-7.75 9-13a9 9 0 0 0-9-9z"></path><circle cx="12" cy="11" r="3"></circle></svg>
-            Cập Nhật Vị Trí Tàu (AIS Live)
+          <button type="button" class="misa-btn misa-btn-default" onclick="window.appNavigateTo('bill-of-lading')">
+            Mở Vận đơn (B/L)
           </button>
         </div>
-        <div class="toolbar-group">
-          <input type="text" id="shippingSearchInput" class="form-input" placeholder="Tìm số cont, số booking..." style="width:220px;">
-        </div>
       </div>
-
-      <div class="grid-scroll">
-        <table class="misa-table">
-          <thead>
-            <tr>
-              <th style="width: 40px; text-align:center;"><input type="checkbox"></th>
-              ${showContainerFocus ? '<th>Số Container / Loại</th>' : ''}
-              <th>Số Booking</th>
-              <th>Hãng Tàu</th>
-              <th>Tên Tàu / Chuyến</th>
-              ${!showContainerFocus ? '<th>Số Container / Loại</th>' : ''}
-              <th>Cảng Đi ➔ Cảng Đến</th>
-              <th>ETD (Khởi hành)</th>
-              <th>ETA (Cập cảng)</th>
-              <th>Trạng Thái</th>
-              <th>Thao Tác</th>
-            </tr>
-          </thead>
-          <tbody id="shippingTbody"></tbody>
-        </table>
-      </div>
-
-      <div id="shippingPaginationBar"></div>
     </div>
   `;
-
-  const renderRows = () => {
-    const tbody = document.getElementById('shippingTbody');
-    if (!tbody) return;
-    const q = searchQuery.toLowerCase().trim();
-    const filtered = q
-      ? SHIPPING_ROWS.filter(r =>
-          [r.container, r.bookingNo, r.carrier, r.vessel, r.route].join(' ').toLowerCase().includes(q)
-        )
-      : SHIPPING_ROWS;
-
-    const sliced = sliceMisaPage(filtered, currentPage, pageSize);
-    currentPage = sliced.page;
-
-    tbody.innerHTML = sliced.total === 0
-      ? `<tr><td colspan="10" style="text-align:center; padding: 28px; color: var(--text-muted);">Không tìm thấy lịch tàu hoặc container phù hợp.</td></tr>`
-      : sliced.pageItems.map(r => `
-        <tr>
-          <td style="text-align:center;"><input type="checkbox"></td>
-          ${showContainerFocus ? `<td style="font-size: 14px;"><strong>${r.container}</strong></td>` : ''}
-          <td style="font-weight:700; color:var(--amis-blue);">${r.bookingNo}</td>
-          <td>${r.carrier}</td>
-          <td>${r.vessel}</td>
-          ${!showContainerFocus ? `<td><strong>${r.container}</strong></td>` : ''}
-          <td>${r.route}</td>
-          <td>${r.etd}</td>
-          <td><strong style="color:${r.etaColor};">${r.eta}</strong></td>
-          <td><span class="status-chip ${r.statusCls}">${r.statusText}</span></td>
-          <td>
-            <button class="btn btn-default btn-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> ${r.actionLabel}</button>
-          </td>
-        </tr>
-      `).join('');
-
-    renderMisaPagination('shippingPaginationBar', {
-      total: sliced.total,
-      page: currentPage,
-      pageSize,
-      storageKey: 'xnk_shipping_page_size',
-      label: 'lịch tàu',
-      scrollTarget: '.grid-scroll',
-      onPageChange: (p) => { currentPage = p; renderRows(); },
-      onPageSizeChange: (sz) => { pageSize = sz; currentPage = 1; renderRows(); }
-    });
-  };
-
-  renderRows();
-
-  document.getElementById('shippingSearchInput')?.addEventListener('input', (e) => {
-    searchQuery = e.target.value;
-    currentPage = 1;
-    renderRows();
-  });
-  document.getElementById('btn-create-booking')?.addEventListener('click', () => {
-    toast('Mở phiếu tạo Booking vận tải biển', 'info');
-  });
-  document.getElementById('btn-track-vessel')?.addEventListener('click', () => {
-    toast('Đã cập nhật tọa độ hải trình tàu qua vệ tinh AIS', 'success');
-  });
 }

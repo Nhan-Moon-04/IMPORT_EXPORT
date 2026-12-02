@@ -164,7 +164,7 @@ async function loadInvoices() {
     } else if (currentDocType === 'SalesContract') {
       data = data.filter(d => d.type === 'SalesContract');
     } else {
-      data = data.filter(d => d.type !== 'PackingList' && d.type !== 'SalesContract');
+      data = data.filter(d => d.type !== 'PackingList' && d.type !== 'SalesContract' && d.type !== 'BillOfLading');
     }
 
     allInvoices = data;

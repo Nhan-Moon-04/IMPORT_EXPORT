@@ -1,6 +1,10 @@
 // frontend/src/features/documents/certificateOfOrigin.js
-import { api, toast, openModal, closeModal, showConfirm } from '../../core/api.js';
-import { renderMisaPagination } from '../../core/pagination.js';
+/**
+ * Quản Lý Chứng Nhận Xuất Xứ (Certificate of Origin - C/O)
+ * Giao diện chuẩn MISA AMIS đồng bộ với Invoice & Vận đơn (B/L)
+ */
+import { api, toast, openDrawer, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
 
 const CO_FORMS = [
   'Form E',
@@ -15,18 +19,19 @@ const CO_FORMS = [
 
 let allShipments = [];
 let allCoDocs = [];
-let filterSearch = '';
-let filterStatus = 'all';
-let filterForm = 'all';
+let filteredRows = [];
+let selectedRowKey = null;
 let currentPage = 1;
-let pageSize = 20;
+let itemsPerPage = getMisaPageSize('xnk_co_page_size', 20);
 
 function esc(str) {
-  return String(str ?? '')
+  if (str === null || str === undefined) return '';
+  return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
 function formatBytes(bytes) {
@@ -42,109 +47,161 @@ function parseCoMeta(desc) {
   const formMatch = CO_FORMS.find(f => text.toLowerCase().includes(f.toLowerCase()));
   const numMatch = text.match(/Số\s*C\/O\s*:\s*([^|]+)/i);
   const dateMatch = text.match(/Ngày\s*cấp\s*:\s*([^|]+)/i);
+  const parts = text.split('|').map(s => s.trim()).filter(Boolean);
+  const extraNotes = parts.filter(p =>
+    (!formMatch || p.toLowerCase() !== formMatch.toLowerCase()) &&
+    !/^Số\s*C\/O\s*:/i.test(p) &&
+    !/^Ngày\s*cấp\s*:/i.test(p)
+  ).join(' · ');
   return {
     form: formMatch || '',
     coNumber: numMatch ? numMatch[1].trim() : '',
     issueDate: dateMatch ? dateMatch[1].trim() : '',
+    note: extraNotes,
     raw: text
   };
 }
 
 export async function renderCertificateOfOrigin(container) {
+  selectedRowKey = null;
   currentPage = 1;
+
   container.innerHTML = `
-    <div class="erp-page-shell" style="padding:16px 20px; display:flex; flex-direction:column; gap:14px;">
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
-        <div>
-          <h2 style="margin:0; font-size:18px; font-weight:700; color:var(--text-primary, #0f172a);">Chứng nhận xuất xứ (C/O)</h2>
-          <p style="margin:3px 0 0; font-size:12.5px; color:var(--text-secondary, #64748b);">
-            Quản lý chứng từ C/O liên kết trực tiếp với các lô hàng xuất nhập khẩu (chỉ áp dụng cho lô hàng có yêu cầu C/O hoặc đã đính kèm C/O).
-          </p>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" class="misa-btn misa-btn-default" id="co-btn-refresh">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            Làm mới
+    <div class="bl-page">
+      <!-- TOOLBAR -->
+      <div class="bl-toolbar">
+        <div class="bl-toolbar-left">
+          <button id="btnCOAdd" class="bl-btn bl-btn-primary" title="Thêm mới / Tải lên chứng nhận xuất xứ (C/O)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Thêm mới
           </button>
-          <button type="button" class="misa-btn misa-btn-primary" id="co-btn-upload-new">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            Tải lên C/O mới
+          <div class="bl-divider"></div>
+          <button id="btnCODownload" class="bl-btn bl-btn-ghost" disabled title="Tải xuống tệp C/O đã chọn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Tải xuống
+          </button>
+          <button id="btnCOViewShipment" class="bl-btn bl-btn-ghost" disabled title="Mở hồ sơ chi tiết lô hàng liên kết">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            Xem lô hàng
+          </button>
+          <button id="btnCODelete" class="bl-btn bl-btn-ghost bl-btn-danger" disabled title="Xóa tệp C/O đã chọn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            Xóa
           </button>
         </div>
-      </div>
 
-      <!-- KPI Strip -->
-      <div id="co-kpi-strip" style="display:grid; grid-template-columns:repeat(4, minmax(150px, 1fr)); gap:12px;"></div>
-
-      <!-- Main Card -->
-      <div style="background:var(--bg-surface, #fff); border:1px solid var(--border-color, #e2e8f0); border-radius:8px; overflow:hidden;">
-        <!-- Toolbar -->
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:12px 14px; border-bottom:1px solid var(--border-color, #e2e8f0); background:var(--bg-subtle, #f8fafc);">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <input type="text" id="co-search-input" class="form-control" placeholder="Tìm mã lô, NCC, số C/O, tên tệp..." value="${esc(filterSearch)}" style="width:270px; height:32px; font-size:12.5px;">
-            <select id="co-status-filter" class="form-select" style="width:170px; height:32px; font-size:12.5px;">
-              <option value="all" ${filterStatus === 'all' ? 'selected' : ''}>Tất cả trạng thái</option>
-              <option value="uploaded" ${filterStatus === 'uploaded' ? 'selected' : ''}>Đã có tệp C/O</option>
-              <option value="missing" ${filterStatus === 'missing' ? 'selected' : ''}>Đang thiếu C/O</option>
-            </select>
-            <select id="co-form-filter" class="form-select" style="width:155px; height:32px; font-size:12.5px;">
-              <option value="all">Tất cả Form C/O</option>
-              ${CO_FORMS.map(f => `<option value="${esc(f)}" ${filterForm === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
-            </select>
+        <div class="bl-toolbar-right">
+          <select id="filterCOStatus" class="bl-select" aria-label="Lọc trạng thái C/O">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="uploaded">Đã có tệp C/O</option>
+            <option value="missing">Đang thiếu C/O</option>
+          </select>
+          <select id="filterCOForm" class="bl-select" aria-label="Lọc Form C/O">
+            <option value="all">Tất cả Form C/O</option>
+            ${CO_FORMS.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
+          </select>
+          <div class="bl-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="coSearchInput" placeholder="Tìm số C/O, mã lô hàng, đối tác...">
           </div>
-          <div id="co-count-badge" style="font-size:12px; color:var(--text-secondary, #64748b);"></div>
+          <button id="btnCORefresh" class="bl-btn bl-btn-ghost bl-btn-icon" title="Nạp lại dữ liệu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </button>
         </div>
-
-        <!-- Table -->
-        <div style="overflow-x:auto;">
-          <table class="sd-table" style="width:100%; border-collapse:collapse;">
-            <thead>
-              <tr>
-                <th style="width:42px; text-align:center;">#</th>
-                <th style="width:140px;">Mã lô hàng</th>
-                <th style="width:95px;">Loại hình</th>
-                <th style="min-width:170px;">Đối tác (NCC / KH)</th>
-                <th style="width:190px;">Form &amp; Số C/O</th>
-                <th style="min-width:200px;">Tệp chứng từ</th>
-                <th style="width:125px;">Trạng thái</th>
-                <th style="width:105px;">Ngày tải lên</th>
-                <th style="width:175px; text-align:center;">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody id="co-table-body">
-              <tr><td colspan="9" style="text-align:center; padding:36px; color:#64748b;">Đang tải dữ liệu chứng từ C/O...</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Pagination -->
-        <div id="co-pagination-bar"></div>
       </div>
+
+      <!-- TABLE -->
+      <div class="bl-table-wrap">
+        <table class="bl-table" id="coTable">
+          <thead>
+            <tr>
+              <th class="bl-col-check"><input type="checkbox" id="chkAllCO" title="Chọn tất cả"></th>
+              <th style="min-width:155px;">Form &amp; Số C/O</th>
+              <th style="min-width:165px;">Lô hàng &amp; Đối tác</th>
+              <th style="width:100px;">Loại hình</th>
+              <th style="min-width:210px;">Tệp Scan C/O</th>
+              <th style="width:105px;">Ngày cấp</th>
+              <th style="width:105px;">Ngày tải lên</th>
+              <th style="width:120px;">Trạng thái</th>
+              <th class="bl-col-actions">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="coTbody">
+            <tr><td colspan="9" class="bl-empty-state">Đang tải danh sách chứng nhận xuất xứ (C/O)...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- FOOTER -->
+      <div id="coPaginationBar"></div>
     </div>
   `;
 
-  document.getElementById('co-btn-refresh')?.addEventListener('click', () => loadData());
-  document.getElementById('co-btn-upload-new')?.addEventListener('click', () => openUploadCOModal(null));
-  document.getElementById('co-search-input')?.addEventListener('input', (e) => {
-    filterSearch = e.target.value;
-    currentPage = 1;
-    renderTable();
-  });
-  document.getElementById('co-status-filter')?.addEventListener('change', (e) => {
-    filterStatus = e.target.value;
-    currentPage = 1;
-    renderTable();
-  });
-  document.getElementById('co-form-filter')?.addEventListener('change', (e) => {
-    filterForm = e.target.value;
-    currentPage = 1;
-    renderTable();
-  });
-
-  await loadData();
+  setupCOEvents();
+  await loadCOData();
 }
 
-async function loadData() {
+function setupCOEvents() {
+  document.getElementById('btnCOAdd')?.addEventListener('click', () => openCODrawer(null));
+
+  document.getElementById('btnCODownload')?.addEventListener('click', () => {
+    const row = getSelectedRow();
+    if (row?.doc) downloadCoFile(row.doc.id, row.doc.originalFileName || row.doc.fileName);
+  });
+
+  document.getElementById('btnCOViewShipment')?.addEventListener('click', () => {
+    const row = getSelectedRow();
+    if (row?.shipment) window.appNavigateTo('shipment-detail', row.shipment.id);
+  });
+
+  document.getElementById('btnCODelete')?.addEventListener('click', () => {
+    const row = getSelectedRow();
+    if (row?.doc) deleteCoDoc(row.doc.id, row.doc.originalFileName || row.doc.fileName);
+  });
+
+  document.getElementById('btnCORefresh')?.addEventListener('click', async () => {
+    await loadCOData();
+    toast('Đã nạp lại danh sách C/O!', 'info');
+  });
+
+  ['filterCOStatus', 'filterCOForm'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', () => {
+      currentPage = 1;
+      applyCOFilter();
+    });
+  });
+
+  document.getElementById('coSearchInput')?.addEventListener('input', () => {
+    currentPage = 1;
+    applyCOFilter();
+  });
+
+  document.getElementById('chkAllCO')?.addEventListener('change', (e) => {
+    const checked = e.target.checked;
+    const chks = document.querySelectorAll('#coTbody .co-row-chk');
+    chks.forEach(c => { c.checked = checked; });
+    selectedRowKey = checked && chks.length === 1 ? chks[0].value : null;
+    updateToolbarState();
+  });
+}
+
+function getSelectedRow() {
+  if (!selectedRowKey) return null;
+  return filteredRows.find(r => r.key === selectedRowKey) || null;
+}
+
+function updateToolbarState() {
+  const row = getSelectedRow();
+  const isLocked = row?.shipment?.status === 'Completed';
+  const btnDl = document.getElementById('btnCODownload');
+  const btnView = document.getElementById('btnCOViewShipment');
+  const btnDel = document.getElementById('btnCODelete');
+  if (btnDl) btnDl.disabled = !row?.doc;
+  if (btnView) btnView.disabled = !row?.shipment;
+  if (btnDel) btnDel.disabled = !row?.doc || isLocked;
+}
+
+async function loadCOData() {
   try {
     const [shpRes, docRes] = await Promise.all([
       api.get('/api/shipments?pageSize=500'),
@@ -152,11 +209,11 @@ async function loadData() {
     ]);
     allShipments = shpRes.data?.items || shpRes.data || [];
     allCoDocs = docRes.data?.items || docRes.data || [];
-    renderKpis();
-    renderTable();
+    selectedRowKey = null;
+    applyCOFilter();
   } catch (err) {
-    const tbody = document.getElementById('co-table-body');
-    if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:32px; color:#dc2626;">Không thể tải dữ liệu C/O. Vui lòng thử lại.</td></tr>`;
+    const tbody = document.getElementById('coTbody');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="bl-empty-state" style="color:#dc2626;">Không thể tải dữ liệu C/O. Vui lòng thử lại.</td></tr>`;
   }
 }
 
@@ -176,12 +233,11 @@ function buildRows() {
   }
 
   const rows = [];
-  // 1. Uploaded C/O docs linked to shipments
   for (const [sid, docs] of docsByShipment.entries()) {
     const shp = shpMap.get(sid);
     for (const doc of docs) {
       rows.push({
-        kind: 'doc',
+        key: `doc-${doc.id}`,
         shipment: shp,
         doc,
         meta: parseCoMeta(doc.description),
@@ -191,25 +247,23 @@ function buildRows() {
     }
   }
 
-  // 2. Shipments requiring C/O but not yet having any C/O file
   for (const shp of allShipments) {
     const sid = String(shp.id).toLowerCase();
     if (shp.requireCO && !docsByShipment.has(sid)) {
       rows.push({
-        kind: 'missing',
+        key: `missing-${shp.id}`,
         shipment: shp,
         doc: null,
-        meta: { form: '', coNumber: '', issueDate: '', raw: '' },
+        meta: { form: '', coNumber: '', issueDate: '', note: '', raw: '' },
         status: 'missing',
         sortDate: new Date(shp.createdAt || 0).getTime()
       });
     }
   }
 
-  // 3. Unlinked C/O docs (if any)
   for (const doc of orphanDocs) {
     rows.push({
-      kind: 'doc',
+      key: `doc-${doc.id}`,
       shipment: null,
       doc,
       meta: parseCoMeta(doc.description),
@@ -226,40 +280,14 @@ function buildRows() {
   return rows;
 }
 
-function renderKpis() {
-  const el = document.getElementById('co-kpi-strip');
-  if (!el) return;
-  const docsByShp = new Set(allCoDocs.map(d => String(d.shipmentId || '').toLowerCase()).filter(Boolean));
-  const reqShipments = allShipments.filter(s => s.requireCO || docsByShp.has(String(s.id).toLowerCase()));
-  const completedCount = reqShipments.filter(s => docsByShp.has(String(s.id).toLowerCase())).length;
-  const missingCount = reqShipments.filter(s => s.requireCO && !docsByShp.has(String(s.id).toLowerCase())).length;
+function applyCOFilter() {
+  const statusVal = document.getElementById('filterCOStatus')?.value || 'all';
+  const formVal = document.getElementById('filterCOForm')?.value || 'all';
+  const q = (document.getElementById('coSearchInput')?.value || '').trim().toLowerCase();
 
-  const card = (label, value, accent, sub) => `
-    <div style="background:var(--bg-surface, #fff); border:1px solid var(--border-color, #e2e8f0); border-radius:8px; padding:12px 14px; border-left:3px solid ${accent};">
-      <div style="font-size:11.5px; font-weight:600; color:var(--text-secondary, #64748b); text-transform:uppercase; letter-spacing:.03em;">${label}</div>
-      <div style="font-size:22px; font-weight:700; color:var(--text-primary, #0f172a); margin-top:4px; font-variant-numeric:tabular-nums;">${value}</div>
-      <div style="font-size:11.5px; color:var(--text-secondary, #64748b); margin-top:2px;">${sub}</div>
-    </div>
-  `;
-
-  el.innerHTML = [
-    card('Lô hàng áp dụng C/O', reqShipments.length, '#2563eb', 'Có bật yêu cầu hoặc đã đính kèm'),
-    card('Đã có chứng từ C/O', completedCount, '#16a34a', 'Lô hàng đã đủ tệp C/O'),
-    card('Đang thiếu C/O', missingCount, missingCount > 0 ? '#dc2626' : '#94a3b8', 'Cần bổ sung bản scan/PDF'),
-    card('Tổng số tệp C/O', allCoDocs.length, '#7c3aed', 'Lưu trữ trong kho chứng từ')
-  ].join('');
-}
-
-function renderTable() {
-  const tbody = document.getElementById('co-table-body');
-  const badge = document.getElementById('co-count-badge');
-  const pagEl = document.getElementById('co-pagination-bar');
-  if (!tbody) return;
-
-  const q = filterSearch.trim().toLowerCase();
-  const rows = buildRows().filter(r => {
-    if (filterStatus !== 'all' && r.status !== filterStatus) return false;
-    if (filterForm !== 'all' && r.meta.form.toLowerCase() !== filterForm.toLowerCase()) return false;
+  filteredRows = buildRows().filter(r => {
+    if (statusVal !== 'all' && r.status !== statusVal) return false;
+    if (formVal !== 'all' && r.meta.form.toLowerCase() !== formVal.toLowerCase()) return false;
     if (q) {
       const hay = [
         r.shipment?.shipmentCode,
@@ -275,132 +303,153 @@ function renderTable() {
     return true;
   });
 
-  if (badge) badge.textContent = `Hiển thị ${rows.length} bản ghi`;
+  renderCOTable();
+}
 
-  const total = rows.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  if (currentPage > totalPages) currentPage = totalPages;
-  const startIdx = (currentPage - 1) * pageSize;
-  const pageItems = rows.slice(startIdx, startIdx + pageSize);
+function renderCOTable() {
+  const tbody = document.getElementById('coTbody');
+  if (!tbody) return;
 
-  if (pageItems.length === 0) {
+  const sliced = sliceMisaPage(filteredRows, currentPage, itemsPerPage);
+  currentPage = sliced.page;
+
+  if (sliced.total === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="9" style="text-align:center; padding:42px 16px; color:#64748b;">
-          <div style="font-weight:600; font-size:13.5px; color:var(--text-primary, #334155);">Chưa có chứng từ C/O nào phù hợp</div>
-          <div style="font-size:12px; margin-top:4px;">Bật tuỳ chọn <strong>Có yêu cầu C/O</strong> khi tạo lô hàng nhập khẩu hoặc bấm <strong>Tải lên C/O mới</strong> ở góc trên.</div>
+        <td colspan="9" class="bl-empty-state">
+          Chưa có chứng nhận xuất xứ (C/O) nào phù hợp. Bấm <strong>"+ Thêm mới"</strong> để tải lên C/O hoặc bật tuỳ chọn <strong>Có yêu cầu C/O</strong> khi tạo lô hàng.
         </td>
       </tr>
     `;
   } else {
-    tbody.innerHTML = pageItems.map((r, i) => {
+    tbody.innerHTML = sliced.pageItems.map(r => {
       const shp = r.shipment;
       const doc = r.doc;
       const isExp = shp?.type === 'Export';
-      const partner = shp ? (shp.supplierName || shp.customerName || '—') : '—';
-      const dateStr = doc?.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '—';
+      const partner = shp ? (shp.supplierName || shp.customerName || '---') : '---';
+      const uploadDate = doc?.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '—';
       const isLocked = shp?.status === 'Completed';
+      const isSelected = selectedRowKey === r.key;
 
-      const formDisplay = r.meta.form
-        ? `<span style="display:inline-block; padding:2px 7px; border-radius:4px; background:#eff6ff; color:#1d4ed8; font-weight:600; font-size:11.5px;">${esc(r.meta.form)}</span>`
-        : '<span style="color:#94a3b8;">—</span>';
-      const numSub = r.meta.coNumber
-        ? `<div style="font-size:11.5px; color:#475569; margin-top:2px; font-family:monospace;">Số: ${esc(r.meta.coNumber)}</div>`
-        : (r.meta.raw && !r.meta.form ? `<div style="font-size:11.5px; color:#64748b; margin-top:2px;">${esc(r.meta.raw)}</div>` : '');
+      const coTitle = r.meta.coNumber
+        ? `<div class="bl-number-cell"><strong>${esc(r.meta.coNumber)}</strong>${r.meta.form ? `<span class="bl-type-pill">${esc(r.meta.form)}</span>` : ''}</div>`
+        : (r.meta.form
+          ? `<div class="bl-number-cell"><strong>${esc(r.meta.form)}</strong></div>`
+          : `<span style="color:#94a3b8;">Chưa cập nhật số C/O</span>`);
+
+      const coSub = r.meta.note ? `<div class="bl-sub-text">${esc(r.meta.note)}</div>` : '';
+
+      const shpCell = shp
+        ? `<div>
+             <a href="javascript:void(0)" class="bl-link" onclick="window.appNavigateTo('shipment-detail', '${shp.id}')">${esc(shp.shipmentCode)}</a>
+             <div class="bl-sub-text" title="${esc(partner)}">${esc(partner)}</div>
+           </div>`
+        : `<span style="color:#94a3b8;">Chưa gán lô</span>`;
+
+      const typeBadge = shp
+        ? `<span class="erp-list-type-badge ${isExp ? 'is-export' : 'is-import'}">${isExp ? 'Xuất khẩu' : 'Nhập khẩu'}</span>`
+        : '—';
 
       const fileCell = doc
-        ? `<a href="#" class="co-btn-dl-link" data-doc-id="${doc.id}" data-file-name="${esc(doc.originalFileName || doc.fileName)}" style="color:#2563eb; font-weight:500; text-decoration:none;">${esc(doc.originalFileName || doc.fileName)}</a>
-           <div style="font-size:11px; color:#94a3b8;">${formatBytes(doc.fileSize)}</div>`
+        ? `<div>
+             <a href="javascript:void(0)" class="bl-link co-dl-link" data-doc-id="${doc.id}" data-file-name="${esc(doc.originalFileName || doc.fileName)}">${esc(doc.originalFileName || doc.fileName)}</a>
+             <div class="bl-sub-text">${formatBytes(doc.fileSize)}</div>
+           </div>`
         : `<span style="color:#94a3b8; font-style:italic; font-size:12px;">Chưa tải lên tệp C/O</span>`;
 
-      const statusBadge = r.status === 'uploaded'
-        ? `<span style="display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:99px; background:#dcfce7; color:#15803d; font-size:11.5px; font-weight:600;"><span style="width:6px; height:6px; border-radius:50%; background:#16a34a;"></span>Đã có C/O</span>`
-        : `<span style="display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:99px; background:#fef2f2; color:#dc2626; font-size:11.5px; font-weight:600;"><span style="width:6px; height:6px; border-radius:50%; background:#dc2626;"></span>Thiếu C/O</span>`;
+      const statusHtml = r.status === 'uploaded'
+        ? `<span class="bl-status-pill bl-st-success">Đã có C/O</span>`
+        : `<span class="bl-status-pill bl-st-warn">Thiếu C/O</span>`;
 
       const actionsHtml = doc
-        ? `<div style="display:inline-flex; gap:4px; align-items:center;">
-             <button type="button" class="misa-btn misa-btn-default co-btn-dl" data-doc-id="${doc.id}" data-file-name="${esc(doc.originalFileName || doc.fileName)}" style="height:26px; padding:0 8px; font-size:12px;">Tải</button>
-             ${shp ? `<button type="button" class="misa-btn misa-btn-default" onclick="window.appNavigateTo('shipment-detail', '${shp.id}')" style="height:26px; padding:0 8px; font-size:12px;">Lô hàng</button>` : ''}
-             ${!isLocked ? `<button type="button" class="misa-btn misa-btn-default co-btn-del" data-doc-id="${doc.id}" data-file-name="${esc(doc.originalFileName || doc.fileName)}" style="height:26px; padding:0 8px; font-size:12px; color:#dc2626;">Xóa</button>` : ''}
+        ? `<div class="bl-row-actions">
+             <button type="button" class="bl-act-btn co-act-dl" data-doc-id="${doc.id}" data-file-name="${esc(doc.originalFileName || doc.fileName)}" title="Tải xuống tệp C/O">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+             </button>
+             ${shp ? `<button type="button" class="bl-act-btn" onclick="window.appNavigateTo('shipment-detail', '${shp.id}')" title="Xem lô hàng">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+             </button>` : ''}
+             ${!isLocked ? `<button type="button" class="bl-act-btn bl-act-danger co-act-del" data-doc-id="${doc.id}" data-file-name="${esc(doc.originalFileName || doc.fileName)}" title="Xóa tệp C/O">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+             </button>` : ''}
            </div>`
-        : `<div style="display:inline-flex; gap:4px; align-items:center;">
-             ${!isLocked && shp ? `<button type="button" class="misa-btn misa-btn-primary co-btn-upload-row" data-shp-id="${shp.id}" style="height:26px; padding:0 9px; font-size:12px;">+ Tải lên C/O</button>` : ''}
-             ${shp ? `<button type="button" class="misa-btn misa-btn-default" onclick="window.appNavigateTo('shipment-detail', '${shp.id}')" style="height:26px; padding:0 8px; font-size:12px;">Xem lô</button>` : ''}
+        : `<div class="bl-row-actions">
+             ${!isLocked && shp ? `<button type="button" class="bl-btn bl-btn-primary co-act-upload" data-shp-id="${shp.id}" style="height:26px; padding:0 8px; font-size:11.5px;">+ Tải C/O</button>` : ''}
            </div>`;
 
       return `
-        <tr>
-          <td style="text-align:center; color:#64748b;">${startIdx + i + 1}</td>
-          <td>
-            ${shp
-              ? `<a href="javascript:void(0)" onclick="window.appNavigateTo('shipment-detail', '${shp.id}')" style="color:#2563eb; font-weight:600; text-decoration:none;">${esc(shp.shipmentCode)}</a>`
-              : '<span style="color:#94a3b8;">Chưa gán lô</span>'}
+        <tr class="bl-row ${isSelected ? 'selected' : ''}" data-key="${esc(r.key)}">
+          <td class="bl-col-check">
+            <input type="checkbox" class="co-row-chk" value="${esc(r.key)}" ${isSelected ? 'checked' : ''}>
           </td>
-          <td>
-            ${shp
-              ? `<span class="erp-list-type-badge ${isExp ? 'is-export' : 'is-import'}">${isExp ? 'Xuất khẩu' : 'Nhập khẩu'}</span>`
-              : '—'}
-          </td>
-          <td style="font-weight:500;">${esc(partner)}</td>
-          <td>${formDisplay}${numSub}</td>
+          <td>${coTitle}${coSub}</td>
+          <td>${shpCell}</td>
+          <td>${typeBadge}</td>
           <td>${fileCell}</td>
-          <td>${statusBadge}</td>
-          <td style="color:#64748b; font-size:12px; font-variant-numeric:tabular-nums;">${dateStr}</td>
-          <td style="text-align:center;">${actionsHtml}</td>
+          <td style="font-variant-numeric:tabular-nums; color:#475569;">${esc(r.meta.issueDate || '—')}</td>
+          <td style="font-variant-numeric:tabular-nums; color:#475569;">${uploadDate}</td>
+          <td>${statusHtml}</td>
+          <td class="bl-col-actions">${actionsHtml}</td>
         </tr>
       `;
     }).join('');
   }
 
-  // Bind row actions
-  tbody.querySelectorAll('.co-btn-dl, .co-btn-dl-link').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      downloadCoFile(btn.dataset.docId, btn.dataset.fileName);
-    });
-  });
-
-  tbody.querySelectorAll('.co-btn-del').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const ok = await showConfirm({
-        title: 'Xóa chứng từ C/O',
-        message: 'Bạn có chắc chắn muốn xóa tệp C/O này không?',
-        highlight: btn.dataset.fileName,
-        type: 'danger',
-        confirmText: 'Xóa',
-        cancelText: 'Hủy'
+  // Bind row events
+  tbody.querySelectorAll('.co-row-chk').forEach(chk => {
+    chk.addEventListener('change', (e) => {
+      e.stopPropagation();
+      if (chk.checked) {
+        tbody.querySelectorAll('.co-row-chk').forEach(other => {
+          if (other !== chk) other.checked = false;
+        });
+        selectedRowKey = chk.value;
+      } else {
+        selectedRowKey = null;
+      }
+      tbody.querySelectorAll('tr.bl-row').forEach(tr => {
+        tr.classList.toggle('selected', tr.dataset.key === selectedRowKey);
       });
-      if (!ok) return;
-      try {
-        await api.delete(`/api/documents/${btn.dataset.docId}`);
-        toast('Đã xóa tệp chứng từ C/O', 'success');
-        await loadData();
-      } catch (_) {}
+      updateToolbarState();
     });
   });
 
-  tbody.querySelectorAll('.co-btn-upload-row').forEach(btn => {
-    btn.addEventListener('click', () => openUploadCOModal(btn.dataset.shpId));
+  tbody.querySelectorAll('.co-dl-link, .co-act-dl').forEach(el => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      downloadCoFile(el.dataset.docId, el.dataset.fileName);
+    });
   });
 
-  if (pagEl) {
-    renderMisaPagination(pagEl, {
-      total,
-      page: currentPage,
-      pageSize,
-      onPageChange: (p) => { currentPage = p; renderTable(); },
-      onPageSizeChange: (ps) => { pageSize = ps; currentPage = 1; renderTable(); }
-    });
-  }
+  tbody.querySelectorAll('.co-act-del').forEach(el => {
+    el.addEventListener('click', () => deleteCoDoc(el.dataset.docId, el.dataset.fileName));
+  });
+
+  tbody.querySelectorAll('.co-act-upload').forEach(el => {
+    el.addEventListener('click', () => openCODrawer(el.dataset.shpId));
+  });
+
+  updateToolbarState();
+
+  renderMisaPagination('coPaginationBar', {
+    total: sliced.total,
+    page: currentPage,
+    pageSize: itemsPerPage,
+    storageKey: 'xnk_co_page_size',
+    label: 'chứng từ C/O',
+    scrollTarget: '.bl-table-wrap',
+    onPageChange: (p) => { currentPage = p; renderCOTable(); },
+    onPageSizeChange: (sz) => { itemsPerPage = sz; currentPage = 1; renderCOTable(); }
+  });
 }
 
 async function downloadCoFile(docId, fileName) {
   try {
-    const token = localStorage.getItem('xnk_token');
-    const res = await fetch(`http://localhost:5000/api/documents/${docId}/download`, {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/documents/${docId}/download`, {
       headers: { Authorization: `Bearer ${token}` }
     });
-    if (!res.ok) throw new Error('Không thể tải tệp');
+    if (!res.ok) throw new Error('Không thể tải tệp C/O');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -410,75 +459,116 @@ async function downloadCoFile(docId, fileName) {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    toast('Đã tải xuống tệp C/O thành công!', 'success');
   } catch (err) {
-    toast('Lỗi khi tải tệp C/O', 'error');
+    toast(`Lỗi khi tải tệp: ${err.message}`, 'error');
   }
 }
 
-function openUploadCOModal(presetShipmentId) {
-  const openShipments = allShipments.filter(s => s.status !== 'Completed');
-  const sortedShipments = [...openShipments].sort((a, b) => {
-    if (a.requireCO !== b.requireCO) return a.requireCO ? -1 : 1;
-    return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+async function deleteCoDoc(docId, fileName) {
+  const ok = await showConfirm({
+    title: 'Xóa Chứng Nhận Xuất Xứ (C/O)',
+    message: 'Bạn có chắc chắn muốn xóa tệp C/O này không?',
+    highlight: fileName,
+    type: 'danger',
+    confirmText: 'Xóa',
+    cancelText: 'Hủy'
   });
+  if (!ok) return;
+  try {
+    await api.delete(`/api/documents/${docId}`);
+    toast('Đã xóa tệp chứng từ C/O', 'success');
+    await loadCOData();
+  } catch (_) {}
+}
 
-  openModal('Tải lên Chứng nhận xuất xứ (C/O)', `
-    <div style="display:flex; flex-direction:column; gap:12px;">
-      <div>
-        <label class="form-label required" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Liên kết Lô hàng *</label>
-        <select id="co-modal-shipment" class="form-select" style="width:100%;">
-          <option value="">-- Chọn lô hàng --</option>
-          ${sortedShipments.map(s => {
-            const partner = s.supplierName || s.customerName || '';
-            const tag = s.requireCO ? ' [Yêu cầu C/O]' : '';
-            const selected = presetShipmentId && String(presetShipmentId).toLowerCase() === String(s.id).toLowerCase() ? 'selected' : '';
-            return `<option value="${s.id}" ${selected}>${esc(s.shipmentCode)} — ${esc(partner)}${tag}</option>`;
-          }).join('')}
-        </select>
+/**
+ * Drawer thêm mới C/O đồng bộ với cách thêm của B/L & Invoice (sdw-form + openDrawer)
+ */
+export function openCODrawer(presetShipmentId = null, onSaved = null) {
+  const openShipments = allShipments
+    .filter(s => s.status !== 'Completed' && s.status !== 'Cancelled')
+    .sort((a, b) => {
+      if (a.requireCO !== b.requireCO) return a.requireCO ? -1 : 1;
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+
+  const shpOptions = openShipments.map(s => {
+    const partner = s.supplierName || s.customerName || '';
+    const tag = s.requireCO ? ' [Yêu cầu C/O]' : '';
+    const selected = presetShipmentId && String(presetShipmentId).toLowerCase() === String(s.id).toLowerCase() ? 'selected' : '';
+    return `<option value="${s.id}" ${selected}>${esc(s.shipmentCode)} — ${esc(partner)}${tag}</option>`;
+  }).join('');
+
+  const today = new Date().toISOString().split('T')[0];
+
+  const content = `
+    <form id="form-co" class="sdw-form">
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">1. Thông tin C/O &amp; Lô hàng liên kết</span>
+          <span class="sdw-section-sub">Liên kết chứng nhận xuất xứ trực tiếp vào hồ sơ lô hàng</span>
+        </div>
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label required">Lô Hàng Liên Kết</label>
+            <select id="co-shipment-id" class="sdw-select" required ${presetShipmentId ? 'disabled' : ''}>
+              <option value="">-- Chọn lô hàng liên kết --</option>
+              ${shpOptions}
+            </select>
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Loại Form C/O</label>
+            <select id="co-form-type" class="sdw-select">
+              ${CO_FORMS.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="sdw-grid-2">
+          <div class="sdw-field">
+            <label class="sdw-label">Số C/O (Reference No.)</label>
+            <input type="text" id="co-number" class="sdw-input" placeholder="VD: E26123456789" style="font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: #0266b3;">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Ngày Cấp C/O</label>
+            <input type="date" id="co-issue-date" class="sdw-input" value="${today}">
+          </div>
+        </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-        <div>
-          <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Loại Form C/O</label>
-          <select id="co-modal-form" class="form-select" style="width:100%;">
-            ${CO_FORMS.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
-          </select>
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">2. Tệp Scan C/O &amp; Ghi chú</span>
+          <span class="sdw-section-sub">Hỗ trợ PDF, ảnh scan, Excel, Word (tối đa 50MB)</span>
         </div>
-        <div>
-          <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Số C/O</label>
-          <input type="text" id="co-modal-number" class="form-control" placeholder="VD: E26123456789">
+        <div class="sdw-field" style="margin-bottom:10px;">
+          <label class="sdw-label required">Chọn Tệp Chứng Từ C/O</label>
+          <input type="file" id="co-file-input" class="sdw-input" required accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.doc,.docx" style="padding-top:5px;">
         </div>
-      </div>
-
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-        <div>
-          <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Ngày cấp C/O</label>
-          <input type="date" id="co-modal-date" class="form-control">
-        </div>
-        <div>
-          <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Ghi chú thêm</label>
-          <input type="text" id="co-modal-note" class="form-control" placeholder="VD: Bản gốc / Điện tử">
+        <div class="sdw-field">
+          <label class="sdw-label">Ghi chú bổ sung</label>
+          <input type="text" id="co-note" class="sdw-input" placeholder="VD: Bản gốc / Điện tử / Kiểm tra dấu chữ ký...">
         </div>
       </div>
 
-      <div>
-        <label class="form-label required" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Chọn tệp C/O (PDF, ảnh, Excel) *</label>
-        <input type="file" id="co-modal-file" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.doc,.docx">
+      <div class="sdw-footer">
+        <button type="button" class="btn btn-default" id="btn-co-cancel">Hủy</button>
+        <button type="submit" class="btn btn-primary" id="btn-co-save">Lưu &amp; Tải lên C/O</button>
       </div>
-    </div>
-  `, `
-    <button type="button" class="btn btn-default" onclick="window.closeModal()">Hủy</button>
-    <button type="button" class="btn btn-primary" id="co-modal-submit">Tải lên C/O</button>
-  `);
+    </form>
+  `;
 
-  document.getElementById('co-modal-submit')?.addEventListener('click', async () => {
-    const shipmentId = document.getElementById('co-modal-shipment')?.value;
-    const formType = document.getElementById('co-modal-form')?.value || 'Form E';
-    const coNum = document.getElementById('co-modal-number')?.value.trim();
-    const issueDate = document.getElementById('co-modal-date')?.value;
-    const note = document.getElementById('co-modal-note')?.value.trim();
-    const fileInput = document.getElementById('co-modal-file');
-    const file = fileInput?.files?.[0];
+  openDrawer('Thêm mới Chứng nhận xuất xứ (C/O)', content, { width: 640 });
+
+  document.getElementById('btn-co-cancel')?.addEventListener('click', closeModal);
+  document.getElementById('form-co')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const shipmentId = presetShipmentId || document.getElementById('co-shipment-id')?.value;
+    const formType = document.getElementById('co-form-type')?.value || 'Form E';
+    const coNum = document.getElementById('co-number')?.value.trim();
+    const issueDate = document.getElementById('co-issue-date')?.value;
+    const note = document.getElementById('co-note')?.value.trim();
+    const file = document.getElementById('co-file-input')?.files?.[0];
 
     if (!shipmentId) {
       toast('Vui lòng chọn lô hàng cần liên kết C/O', 'warning');
@@ -501,19 +591,21 @@ function openUploadCOModal(presetShipmentId) {
     fd.append('entityType', 'CertificateOfOrigin');
     fd.append('description', parts.join(' | '));
 
-    const btn = document.getElementById('co-modal-submit');
-    if (btn) { btn.disabled = true; btn.textContent = 'Đang tải lên...'; }
+    const saveBtn = document.getElementById('btn-co-save');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Đang tải lên...'; }
+
     try {
       await api.upload('/api/documents/upload', fd);
       const shp = allShipments.find(s => String(s.id).toLowerCase() === String(shipmentId).toLowerCase());
       if (shp && !shp.requireCO) {
         try { await api.patch(`/api/shipments/${shipmentId}/require-co`, { requireCO: true }); } catch (_) {}
       }
-      toast('Đã tải lên chứng từ C/O thành công!', 'success');
+      toast('Đã lưu và tải lên chứng từ C/O thành công!', 'success');
       closeModal();
-      await loadData();
+      if (typeof onSaved === 'function') onSaved();
+      else await loadCOData();
     } catch (_) {
-      if (btn) { btn.disabled = false; btn.textContent = 'Tải lên C/O'; }
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Lưu & Tải lên C/O'; }
     }
   });
 }
