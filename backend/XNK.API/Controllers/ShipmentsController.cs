@@ -69,7 +69,7 @@ public class ShipmentsController : ControllerBase
             PortOfDischarge = dto.PortOfDischarge,
             DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt) ? dt : null,
             TotalQuantity = dto.TotalQuantity, TotalGrossWeight = dto.TotalGrossWeight,
-            TotalValue = dto.TotalValue, Currency = dto.Currency, Notes = dto.Notes,
+            TotalValue = dto.TotalValue, Currency = dto.Currency, RequireCO = dto.RequireCO, Notes = dto.Notes,
             SupplierId = dto.SupplierId, CustomerId = dto.CustomerId,
             Status = ShipmentStatus.Draft, CreatedBy = User.Identity?.Name
         };
@@ -97,7 +97,8 @@ public class ShipmentsController : ControllerBase
         entity.PortOfDischarge = dto.PortOfDischarge;
         entity.DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt2) ? dt2 : null;
         entity.TotalQuantity = dto.TotalQuantity; entity.TotalGrossWeight = dto.TotalGrossWeight;
-        entity.TotalValue = dto.TotalValue; entity.Currency = dto.Currency; entity.Notes = dto.Notes;
+        entity.TotalValue = dto.TotalValue; entity.Currency = dto.Currency;
+        entity.RequireCO = dto.RequireCO; entity.Notes = dto.Notes;
         entity.SupplierId = dto.SupplierId; entity.CustomerId = dto.CustomerId;
         entity.UpdatedBy = User.Identity?.Name;
 
@@ -133,6 +134,21 @@ public class ShipmentsController : ControllerBase
         await _uow.Shipments.UpdateAsync(entity);
         await _uow.SaveChangesAsync();
         return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(entity), "Cập nhật trạng thái thành công"));
+    }
+
+    [HttpPatch("{id}/require-co")]
+    public async Task<IActionResult> ToggleRequireCO(Guid id, [FromBody] ToggleRequireCODto dto)
+    {
+        var entity = await _uow.Shipments.GetByIdAsync(id);
+        if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
+        if (entity.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thay đổi tuỳ chọn C/O."));
+
+        entity.RequireCO = dto.RequireCO;
+        entity.UpdatedBy = User.Identity?.Name;
+        await _uow.Shipments.UpdateAsync(entity);
+        await _uow.SaveChangesAsync();
+        return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(entity), dto.RequireCO ? "Đã bật yêu cầu C/O cho lô hàng" : "Đã tắt yêu cầu C/O cho lô hàng"));
     }
 
     private async Task<List<Document>> GetShipmentLinkedDocumentsAsync(Guid shipmentId, Shipment detail)
@@ -218,6 +234,13 @@ public class ShipmentsController : ControllerBase
             DocumentCategory.CustomsDeclaration))
             missing.Add("Tờ khai Hải quan thiếu file đính kèm");
 
+        if (detail.RequireCO)
+        {
+            var hasCO = docs.Any(d => d.Category == DocumentCategory.CertificateOfOrigin);
+            if (!hasCO)
+                missing.Add("Chứng nhận xuất xứ (C/O) thiếu file đính kèm");
+        }
+
         return missing;
     }
 
@@ -288,6 +311,7 @@ public class ShipmentsController : ControllerBase
         PortOfDischarge = s.PortOfDischarge, DeliveryTerm = s.DeliveryTerm?.ToString(),
         TotalQuantity = s.TotalQuantity, TotalGrossWeight = s.TotalGrossWeight,
         TotalValue = s.TotalValue, Currency = s.Currency, Status = s.Status.ToString(),
+        RequireCO = s.RequireCO,
         Notes = s.Notes, SupplierName = s.Supplier?.CompanyName, CustomerName = s.Customer?.CompanyName,
         SupplierCode = s.Supplier?.TradeName ?? s.Supplier?.TaxCode,
         CustomerCode = s.Customer?.TaxCode,

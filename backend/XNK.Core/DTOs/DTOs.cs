@@ -240,6 +240,7 @@ public class ShipmentDto
     public decimal? TotalValue { get; set; }
     public string? Currency { get; set; }
     public string Status { get; set; } = string.Empty;
+    public bool RequireCO { get; set; }
     public string? Notes { get; set; }
     public string? SupplierName { get; set; }
     public string? CustomerName { get; set; }
@@ -361,6 +362,7 @@ public class CreateShipmentDto
     public decimal? TotalGrossWeight { get; set; }
     public decimal? TotalValue { get; set; }
     public string? Currency { get; set; }
+    public bool RequireCO { get; set; }
     public string? Notes { get; set; }
     public Guid? SupplierId { get; set; }
     public Guid? CustomerId { get; set; }
@@ -370,6 +372,11 @@ public class UpdateShipmentStatusDto
 {
     [Required]
     public string Status { get; set; } = string.Empty;
+}
+
+public class ToggleRequireCODto
+{
+    public bool RequireCO { get; set; }
 }
 
 // ==================== INVOICE ====================

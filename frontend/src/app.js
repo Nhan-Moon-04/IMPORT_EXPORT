@@ -16,6 +16,7 @@ import { renderInvoices } from './features/invoices/invoices.js';
 import { renderBillOfLading } from './features/billOfLading/billOfLading.js';
 import { renderPartners } from './features/partners/partners.js';
 import { renderDocuments } from './features/documents/documents.js';
+import { renderCertificateOfOrigin } from './features/documents/certificateOfOrigin.js';
 import { renderExcelTool } from './features/excel/excel.js';
 import { renderCustoms } from './features/customs/customs.js';
 import { renderShipping } from './features/shipping/shipping.js';
@@ -46,6 +47,7 @@ const ROUTE_TITLES = {
   'sales-contracts': 'Hợp Đồng Bán Hàng (Sales Contracts)',
   'packing-lists': 'Phiếu Đóng Gói (Packing Lists)',
   'bill-of-lading': 'Vận Đơn Đường Biển (Bill of Lading - B/L)',
+  'certificate-of-origin': 'Chứng Nhận Xuất Xứ (C/O)',
   'documents': 'Kho Chứng Từ & Upload File',
   'booking': 'Booking Vận Tải Biển',
   'containers': 'Quản Lý Container & Số Chì (Seal)',
@@ -583,6 +585,10 @@ export function navigateTo(tab, updateHistory = true, param = null) {
       break;
     case 'bill-of-lading':
       renderBillOfLading(mainContent);
+      break;
+
+    case 'certificate-of-origin':
+      renderCertificateOfOrigin(mainContent);
       break;
 
     case 'documents':

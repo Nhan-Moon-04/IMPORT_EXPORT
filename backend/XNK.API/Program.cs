@@ -161,6 +161,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
+    await db.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Shipments"" ADD COLUMN IF NOT EXISTS ""RequireCO"" boolean NOT NULL DEFAULT false;");
     await DbInitializer.SeedAsync(db);
 }
 

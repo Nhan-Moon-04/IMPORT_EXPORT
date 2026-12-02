@@ -31,6 +31,8 @@ public class Shipment : BaseEntity
 
     public ShipmentStatus Status { get; set; } = ShipmentStatus.Draft;
 
+    public bool RequireCO { get; set; } = false;
+
     [MaxLength(500)]
     public string? Notes { get; set; }
 

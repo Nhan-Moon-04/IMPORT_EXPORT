@@ -310,13 +310,13 @@ export async function openUploadDocumentModal(defaultShipmentId = null, onUpload
           <div class="form-group">
             <label class="form-label required">Phân loại chứng từ</label>
             <select id="modalDocCategory" class="form-select">
-              <option value="SalesContract">Hợp đồng ngoại thương (Sales Contract)</option>
+              <option value="Contract">Hợp đồng ngoại thương (Sales Contract)</option>
               <option value="CommercialInvoice">Hóa đơn thương mại (Commercial Invoice)</option>
               <option value="PackingList">Phiếu đóng gói (Packing List)</option>
               <option value="BillOfLading">Vận đơn đường biển (Bill of Lading - B/L)</option>
-              <option value="Customs">Tờ khai hải quan (Customs Declaration)</option>
+              <option value="CustomsDeclaration">Tờ khai hải quan (Customs Declaration)</option>
               <option value="CertificateOfOrigin">Chứng nhận xuất xứ (C/O)</option>
-              <option value="Insurance">Chứng từ bảo hiểm hàng hải</option>
+              <option value="InsuranceCertificate">Chứng từ bảo hiểm hàng hải</option>
               <option value="InspectionCertificate">Chứng thư kiểm định / Giám định</option>
               <option value="Other">Chứng từ khác</option>
             </select>

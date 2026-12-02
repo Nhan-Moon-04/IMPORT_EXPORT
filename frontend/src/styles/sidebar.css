@@ -166,6 +166,7 @@
   display: grid;
   grid-template-rows: 0fr;
   transition: grid-template-rows 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
 }
 
 .nav-group.open .nav-group-body {
@@ -173,11 +174,19 @@
 }
 
 .nav-group-inner {
+  min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 0;
+  visibility: hidden;
+  transition: padding 0.22s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.22s;
+}
+
+.nav-group.open .nav-group-inner {
   padding: 2px 0 4px 0;
+  visibility: visible;
 }
 
 /* Nav Items */

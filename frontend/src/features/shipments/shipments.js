@@ -1884,6 +1884,15 @@ export async function renderShipmentForm(container, id) {
           <div class="sd-field-label">Số vận đơn (B/L)</div>
           <input type="text" id="sBlNumber" class="sd-form-input" value="${escapeHtml(draft?.blNumber ?? (existingBl?.invoiceNumber || s?.blNumber || s?.bLNumber || ''))}" placeholder="VD: COSU63289104">
         </div>
+
+        <div class="sd-field sf-co-field" id="requireCoField" style="${currentType === 'Export' ? 'display:none;' : ''}">
+          <div class="sd-field-label">Chứng nhận xuất xứ (C/O)</div>
+          <label class="sf-co-toggle" for="sRequireCO" title="Bật nếu nhà cung cấp lô hàng này có cấp C/O (Form E, Form D, AK...)">
+            <input type="checkbox" id="sRequireCO" ${(draft?.requireCO ?? s?.requireCO) ? 'checked' : ''}>
+            <span class="sf-co-toggle-text">Có yêu cầu C/O</span>
+            <span class="sf-co-toggle-hint">Tuỳ NCC</span>
+          </label>
+        </div>
       </div>
 
       <!-- NỘI DUNG CHÍNH (TOÀN CHIỀU RỘNG, KHÔNG SIDEBAR) -->
@@ -2057,6 +2066,7 @@ export async function renderShipmentForm(container, id) {
       portOfLoading: document.getElementById("sPol")?.value || '',
       portOfDischarge: document.getElementById("sPod")?.value || '',
       blNumber: document.getElementById("sBlNumber")?.value || '',
+      requireCO: Boolean(document.getElementById("sRequireCO")?.checked),
       formItems: [...formItems]
     };
     sessionStorage.setItem('xnk_shipment_draft', JSON.stringify(draftPayload));
@@ -2287,17 +2297,22 @@ export async function renderShipmentForm(container, id) {
     const type = this.value;
     const supField = document.getElementById("supplierField");
     const cusField = document.getElementById("customerField");
+    const coField = document.getElementById("requireCoField");
+    const coChk = document.getElementById("sRequireCO");
     selectedPickerCandidate = null;
 
     if (type === 'Import') {
       supField.style.display = '';
       cusField.style.display = 'none';
+      if (coField) coField.style.display = '';
       document.getElementById("sPol").value = 'Shanghai Port, China';
       document.getElementById("sPod").value = 'Cat Lai Port, Ho Chi Minh City';
       document.getElementById("sSupplierId")?.dispatchEvent(new Event('change'));
     } else {
       supField.style.display = 'none';
       cusField.style.display = '';
+      if (coField) coField.style.display = 'none';
+      if (coChk) coChk.checked = false;
       document.getElementById("sPol").value = 'Cat Lai Port, Ho Chi Minh City';
       document.getElementById("sPod").value = 'Tokyo Port, Japan';
       document.getElementById("sCustomerId")?.dispatchEvent(new Event('change'));
@@ -2447,6 +2462,7 @@ export async function renderShipmentForm(container, id) {
       totalGrossWeight: totalGw,
       totalValue: totalVal,
       currency: document.getElementById("sCurrency")?.value || "USD",
+      requireCO: sType === 'Import' ? Boolean(document.getElementById("sRequireCO")?.checked) : false,
       notes: s?.notes || null
     });
 

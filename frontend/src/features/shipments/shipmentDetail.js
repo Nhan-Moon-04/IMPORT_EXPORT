@@ -775,13 +775,22 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
     `;
 
     // ── Render HTML ─────────────────────────────────────────────────────
-    const hasCO = combinedDocs.some(d => d.category === 'CertificateOfOrigin' || (d.fileName && d.fileName.toLowerCase().includes('co')) || (d.originalFileName && d.originalFileName.toLowerCase().includes('co')));
+    const isCoDoc = (d) => {
+      if (!d) return false;
+      if (d.category === 'CertificateOfOrigin') return true;
+      const fn = String(d.originalFileName || d.fileName || '').toLowerCase();
+      return fn.includes('certificate of origin') || fn.includes('origin') || /(^|[^a-z])c[\/_-]?o([^a-z]|$)/i.test(fn);
+    };
+    const coDocs = combinedDocs.filter(isCoDoc);
+    const hasCO = coDocs.length > 0;
+    const showCO = Boolean(shipment.requireCO) || hasCO;
     const blReleased = primaryBL?.status === 'Surrendered' || primaryBL?.status === 'Released';
     const hasCustoms = customs.length > 0;
     const primaryPackingListNumber = packingLists[0]?.invoiceNumber || packingLists[0]?.packingListNumber || '---';
 
     const isDetailsCollapsed = localStorage.getItem('xnk_sd_amis_collapsed') === 'true';
-    const readyDocsCount = [salesContracts.length > 0, trueInvoices.length > 0, packingLists.length > 0, blList.length > 0, hasCustoms, hasCO].filter(Boolean).length;
+    const totalRequiredDocs = showCO ? 6 : 5;
+    const readyDocsCount = [salesContracts.length > 0, trueInvoices.length > 0, packingLists.length > 0, blList.length > 0, hasCustoms, ...(showCO ? [hasCO] : [])].filter(Boolean).length;
     const etaAlert = getEtaAlertMeta(shipment.expectedDate, shipment.status);
 
     const hasMatchedFile = (entityIds = [], docNumbers = [], categories = []) => {
@@ -849,7 +858,14 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           ok: customs.length > 0 && hasMatchedFile(customs.map(c => c.id), customs.map(c => c.declarationNumber), ['CustomsDeclaration']),
           detail: !customs.length ? 'Chưa lập Tờ khai Hải quan' : (hasMatchedFile(customs.map(c => c.id), customs.map(c => c.declarationNumber), ['CustomsDeclaration']) ? 'Đã lập & có file' : 'Thiếu file đính kèm TKHQ'),
           tab: 'customs'
-        }
+        },
+        ...(shipment.requireCO ? [{
+          key: 'co',
+          label: 'Chứng nhận xuất xứ (C/O) + tệp đính kèm',
+          ok: hasCO,
+          detail: hasCO ? `${coDocs.length} tệp C/O đã đính kèm` : 'Thiếu tệp chứng nhận xuất xứ (C/O)',
+          tab: 'co'
+        }] : [])
       ];
       return {
         checks,
@@ -1036,7 +1052,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 
               <!-- Col 4: Bộ chứng từ (Single source of truth) -->
               <div class="sdx-summary-col">
-                <span class="sdx-col-kicker">Bộ chứng từ (${readyDocsCount}/6)</span>
+                <span class="sdx-col-kicker">Bộ chứng từ (${readyDocsCount}/${totalRequiredDocs})</span>
                 <div class="sdx-doc-checklist">
                   <span class="sdx-doc-item sd-ref-clickable ${salesContracts.length ? 'is-ok' : ''}" data-goto-pane="contracts" title="${primaryContractNumber !== '---' ? escapeHtml(primaryContractNumber) : 'Chưa lập Hợp đồng'}">
                     <span class="sdx-doc-dot"></span>Hợp đồng
@@ -1053,9 +1069,15 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                   <span class="sdx-doc-item sd-ref-clickable ${hasCustoms ? 'is-ok' : ''}" data-goto-pane="customs" title="${primaryDeclarationNumber !== '---' ? escapeHtml(primaryDeclarationNumber) : 'Chưa mở Tờ khai HQ'}">
                     <span class="sdx-doc-dot"></span>Tờ khai HQ
                   </span>
-                  <span class="sdx-doc-item sd-ref-clickable ${hasCO ? 'is-ok' : ''}" data-goto-pane="documents" title="Mở tab Tài liệu đính kèm">
-                    <span class="sdx-doc-dot"></span>C/O
-                  </span>
+                  ${showCO ? `
+                    <span class="sdx-doc-item sd-ref-clickable ${hasCO ? 'is-ok' : ''}" data-goto-pane="co" title="${hasCO ? 'Đã đính kèm C/O — mở tab C/O' : 'Lô hàng yêu cầu C/O — bấm để tải lên'}">
+                      <span class="sdx-doc-dot"></span>C/O
+                    </span>
+                  ` : (!isCompleted && shipment.type !== 'Export' ? `
+                    <span class="sdx-doc-item" id="sd-btn-enable-co" style="cursor:pointer; color:#2563eb; border-style:dashed;" title="Bật yêu cầu chứng nhận xuất xứ C/O cho lô hàng này">
+                      + Thêm C/O
+                    </span>
+                  ` : '')}
                 </div>
               </div>
             </div>
@@ -1095,7 +1117,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               <span>·</span>
               <strong style="color:#00a152;">${formatSdMoney(totalVal, currency)}</strong>
               <span>·</span>
-              <span>Hồ sơ: <strong>${readyDocsCount}/6</strong></span>
+              <span>Hồ sơ: <strong>${readyDocsCount}/${totalRequiredDocs}</strong></span>
             </div>
             <button type="button" class="erp-toggle-text-btn" id="sd-general-toggle-btn">
               ${isDetailsCollapsed ? 'Mở rộng tóm tắt ▾' : 'Thu gọn ▴'}
@@ -1125,6 +1147,11 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               <button class="sd-tab ${currentPane === 'customs' ? 'active' : ''}" data-pane="customs">
                 Hải quan &amp; Thuế <span class="sdx-tab-count">${docCounts.customs}/1</span>
               </button>
+              ${showCO ? `
+                <button class="sd-tab ${currentPane === 'co' ? 'active' : ''}" data-pane="co">
+                  C/O <span class="sdx-tab-count">${coDocs.length}/1</span>
+                </button>
+              ` : ''}
               <button class="sd-tab ${currentPane === 'costs' ? 'active' : ''}" data-pane="costs">
                 Chi phí
               </button>
@@ -1642,25 +1669,108 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               </div>
             </div>
 
-            <!-- ═══ TAB 8: TÀI LIỆU ĐÍNH KÈM ═══ -->
-            <div class="sd-pane ${currentPane === 'documents' ? 'active' : ''}" id="sd-pane-documents">
+            ${showCO ? `
+            <!-- ═══ TAB C/O: CHỨNG NHẬN XUẤT XỨ ═══ -->
+            <div class="sd-pane ${currentPane === 'co' ? 'active' : ''}" id="sd-pane-co">
               <div class="erp-section-card">
                 <div class="erp-section-header">
                   <div class="erp-section-title-group">
-                    <span class="erp-section-title">Danh mục tệp chứng từ đính kèm</span>
-                    <span class="erp-code-tag">${combinedDocs.length} tệp</span>
+                    <span class="erp-section-title">Chứng nhận xuất xứ (C/O)</span>
+                    <span class="erp-code-tag">${coDocs.length} tệp</span>
                   </div>
-                  <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-pane-upload-doc" ${isCompleted ? 'style="display:none;"' : ''}>
-                    + Đính kèm tệp
-                  </button>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    ${!isCompleted && coDocs.length === 0 ? `
+                      <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-disable-co" title="Lô hàng này không cần C/O">
+                        Tắt yêu cầu C/O
+                      </button>
+                    ` : ''}
+                    <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-upload-co" ${isCompleted ? 'style="display:none;"' : ''}>
+                      + Tải lên C/O
+                    </button>
+                  </div>
                 </div>
                 <div class="sdx-table-wrap" style="border:none; border-radius:0;">
                   <table class="sdx-table">
                     <thead>
                       <tr>
+                        <th style="width:40px; text-align:center;">#</th>
+                        <th>Tên tệp C/O</th>
+                        <th style="width:260px;">Form / Số C/O / Ghi chú</th>
+                        <th style="width:95px; text-align:right;">Dung lượng</th>
+                        <th style="width:105px;">Ngày tải lên</th>
+                        <th style="width:140px; text-align:center;">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${coDocs.length ? coDocs.map((doc, idx) => {
+                        const fName = doc.originalFileName || doc.fileName || 'CO.pdf';
+                        const fSize = doc.fileSize
+                          ? (doc.fileSize >= 1024 * 1024 ? `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(doc.fileSize / 1024))} KB`)
+                          : '---';
+                        const fDate = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '---';
+                        return `
+                          <tr>
+                            <td class="erp-td-center erp-td-muted">${idx + 1}</td>
+                            <td>
+                              <span class="erp-link" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để tải tệp">${escapeHtml(fName)}</span>
+                            </td>
+                            <td class="erp-td-muted">${escapeHtml(doc.description || 'Chứng nhận xuất xứ (C/O)')}</td>
+                            <td class="erp-td-num erp-td-mono">${fSize}</td>
+                            <td class="erp-td-mono">${fDate}</td>
+                            <td class="erp-td-center" style="white-space:nowrap;">
+                              <div class="erp-row-actions">
+                                <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')">Tải xuống</button>
+                                <button class="sd-row-btn sd-row-btn-del" onclick="window.deleteShipmentDoc('${doc.id}', '${escapeHtml(fName)}', 'co')" ${isCompleted ? 'disabled' : ''}>Xóa</button>
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      }).join('') : `
+                        <tr>
+                          <td colspan="6" class="erp-empty-cell">
+                            Lô hàng này có yêu cầu <strong>Chứng nhận xuất xứ (C/O)</strong> nhưng chưa có tệp đính kèm. Nhấn <strong>"+ Tải lên C/O"</strong> để bổ sung.
+                          </td>
+                        </tr>
+                      `}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+            ` : ''}
+
+            <!-- ═══ TAB 8: TÀI LIỆU ĐÍNH KÈM ═══ -->
+            <div class="sd-pane ${currentPane === 'documents' ? 'active' : ''}" id="sd-pane-documents">
+              <div class="erp-section-card">
+                <div class="erp-section-header" style="flex-wrap:wrap; gap:8px;">
+                  <div class="erp-section-title-group">
+                    <span class="erp-section-title">Danh mục tệp chứng từ đính kèm</span>
+                    <span class="erp-code-tag">${combinedDocs.length} tệp</span>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    ${combinedDocs.length > 0 ? `
+                      <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-dl-selected-zip" disabled title="Chọn ít nhất 1 chứng từ ở cột checkbox để tải nén">
+                        Tải đã chọn (.zip)
+                      </button>
+                      <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-dl-all-zip" title="Tải toàn bộ ${combinedDocs.length} tệp chứng từ thành 1 tệp nén (.zip, mở trực tiếp bằng WinRAR / Windows)">
+                        Tải tất cả (.zip)
+                      </button>
+                    ` : ''}
+                    <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-pane-upload-doc" ${isCompleted ? 'style="display:none;"' : ''}>
+                      + Đính kèm tệp
+                    </button>
+                  </div>
+                </div>
+                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
+                  <table class="sdx-table">
+                    <thead>
+                      <tr>
+                        <th style="width:36px; text-align:center;">
+                          <input type="checkbox" id="sd-doc-check-all" title="Chọn / bỏ chọn tất cả" style="cursor:pointer; accent-color:#2563eb;" ${combinedDocs.length ? '' : 'disabled'}>
+                        </th>
                         <th style="width:38px; text-align:center;">#</th>
                         <th>Tên tệp chứng từ</th>
-                        <th style="width:200px;">Loại chứng từ</th>
+                        <th style="width:210px;">Loại chứng từ</th>
                         <th>Ghi chú / Mô tả</th>
                         <th style="width:95px; text-align:right;">Dung lượng</th>
                         <th style="width:105px;">Ngày tải lên</th>
@@ -1670,33 +1780,70 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     <tbody>
                       ${combinedDocs.length ? combinedDocs.map((doc, idx) => {
                         const fName = doc.originalFileName || doc.fileName || 'Chung_tu.pdf';
+                        const fLower = fName.toLowerCase();
                         const fSize = doc.fileSize
                           ? (doc.fileSize >= 1024 * 1024 ? `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(doc.fileSize / 1024))} KB`)
                           : '---';
                         const fDate = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '---';
                         const catMap = {
+                          Contract: 'Hợp đồng ngoại thương',
                           SalesContract: 'Hợp đồng ngoại thương',
                           CommercialInvoice: 'Commercial Invoice',
+                          ProformaInvoice: 'Proforma Invoice',
                           Invoice: 'Commercial Invoice',
                           PackingList: 'Packing List',
+                          BookingConfirmation: 'Booking Confirmation',
                           BillOfLading: 'Vận đơn B/L',
                           Customs: 'Tờ khai Hải quan',
                           CustomsDeclaration: 'Tờ khai Hải quan',
                           CertificateOfOrigin: 'Chứng nhận xuất xứ (C/O)',
                           Insurance: 'Bảo hiểm hàng hải',
-                          InspectionCertificate: 'Chứng thư kiểm định',
-                          Other: 'Chứng từ khác'
+                          InsuranceCertificate: 'Bảo hiểm hàng hải',
+                          InspectionCertificate: 'Chứng thư kiểm định'
                         };
-                        const rawCat = doc.category || '';
-                        const fCat = catMap[rawCat] || (fName.toLowerCase().includes('bl') ? 'Vận đơn B/L' : fName.toLowerCase().includes('inv') ? 'Commercial Invoice' : (fName.toLowerCase().includes('pk') || fName.toLowerCase().includes('pack')) ? 'Packing List' : (fName.toLowerCase().includes('sc') || fName.toLowerCase().includes('hd')) ? 'Hợp đồng ngoại thương' : 'Chứng từ khác');
+                        const rawCat = String(doc.category || '').trim();
+                        const entType = String(doc.entityType || '').toLowerCase();
+                        let fCat = (rawCat && rawCat !== 'Other' && catMap[rawCat]) ? catMap[rawCat] : '';
+                        if (!fCat) {
+                          if (fLower.includes('sales contract') || fLower.includes('contract') || fLower.includes('hop dong') || fLower.includes('hopdong') || /(^|[^a-z])(sc|hd)([^a-z]|$)/.test(fLower)) {
+                            fCat = 'Hợp đồng ngoại thương';
+                          } else if (fLower.includes('tokhai') || fLower.includes('to khai') || fLower.includes('tkhq') || fLower.includes('customs') || entType === 'customsdeclaration') {
+                            fCat = 'Tờ khai Hải quan';
+                          } else if (fLower.includes('certificate of origin') || fLower.includes('origin') || /(^|[^a-z])c[\/_-]?o([^a-z]|$)/.test(fLower) || entType === 'certificateoforigin') {
+                            fCat = 'Chứng nhận xuất xứ (C/O)';
+                          } else if (fLower.includes('packing') || /(^|[^a-z])(pk|pl)([^a-z]|$)/.test(fLower) || entType === 'packinglist') {
+                            fCat = 'Packing List';
+                          } else if (fLower.includes('invoice') || /(^|[^a-z])inv([^a-z]|$)/.test(fLower)) {
+                            fCat = 'Commercial Invoice';
+                          } else if (fLower.includes('bill of lading') || fLower.includes('billoflading') || /(^|[^a-z])b[\/_-]?l([^a-z]|$)/.test(fLower)) {
+                            fCat = 'Vận đơn B/L';
+                          } else if (fLower.includes('insurance') || fLower.includes('bao hiem')) {
+                            fCat = 'Bảo hiểm hàng hải';
+                          } else {
+                            fCat = 'Chứng từ khác';
+                          }
+                        }
+                        const catBadgeStyle =
+                          fCat === 'Hợp đồng ngoại thương' ? 'background:#eef2ff; color:#3730a3;' :
+                          fCat === 'Commercial Invoice' || fCat === 'Proforma Invoice' ? 'background:#ecfdf5; color:#047857;' :
+                          fCat === 'Packing List' ? 'background:#fff7ed; color:#c2410c;' :
+                          fCat === 'Vận đơn B/L' ? 'background:#eff6ff; color:#1d4ed8;' :
+                          fCat === 'Tờ khai Hải quan' ? 'background:#fef3c7; color:#b45309;' :
+                          fCat === 'Chứng nhận xuất xứ (C/O)' ? 'background:#f3e8ff; color:#7e22ce;' :
+                          'background:#f1f5f9; color:#475569;';
                         const fDesc = doc.description || 'Đính kèm theo lô hàng';
                         return `
                           <tr>
+                            <td class="erp-td-center">
+                              <input type="checkbox" class="sd-doc-chk" value="${doc.id}" style="cursor:pointer; accent-color:#2563eb;">
+                            </td>
                             <td class="erp-td-center erp-td-muted">${idx + 1}</td>
                             <td>
                               <span class="erp-link" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để tải tệp">${escapeHtml(fName)}</span>
                             </td>
-                            <td>${escapeHtml(fCat)}</td>
+                            <td>
+                              <span style="display:inline-block; padding:2px 8px; border-radius:4px; font-size:11.5px; font-weight:600; ${catBadgeStyle}">${escapeHtml(fCat)}</span>
+                            </td>
                             <td class="erp-td-muted">${escapeHtml(fDesc)}</td>
                             <td class="erp-td-num erp-td-mono">${fSize}</td>
                             <td class="erp-td-mono">${fDate}</td>
@@ -1705,7 +1852,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                                 <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Tải xuống tệp">
                                   Tải xuống
                                 </button>
-                                <button class="sd-row-btn sd-row-btn-del" onclick="window.deleteShipmentDoc('${doc.id}', '${escapeHtml(fName)}')" title="Xóa tệp đính kèm" ${isCompleted ? 'disabled' : ''}>
+                                <button class="sd-row-btn sd-row-btn-del" onclick="window.deleteShipmentDoc('${doc.id}', '${escapeHtml(fName)}', 'documents')" title="Xóa tệp đính kèm" ${isCompleted ? 'disabled' : ''}>
                                   Xóa
                                 </button>
                               </div>
@@ -1714,7 +1861,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                         `;
                       }).join('') : `
                         <tr>
-                          <td colspan="7" class="erp-empty-cell">
+                          <td colspan="8" class="erp-empty-cell">
                             Chưa có tệp đính kèm nào cho lô hàng này. Nhấn <strong>"+ Đính kèm tệp"</strong> để tải lên chứng từ.
                           </td>
                         </tr>
@@ -1924,6 +2071,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
             expectedDate: document.getElementById('misaEditEta')?.value || shipment.expectedDate,
             notes: document.getElementById('misaEditNotes')?.value?.trim() || '',
             currency: shipment.currency || 'USD',
+            requireCO: Boolean(shipment.requireCO),
             totalQuantity: shipment.totalQuantity,
             totalGrossWeight: shipment.totalGrossWeight,
             totalValue: shipment.totalValue,
@@ -1959,6 +2107,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         deliveryTerm: shipment.deliveryTerm || '',
         portOfLoading: shipment.portOfLoading || '',
         portOfDischarge: shipment.portOfDischarge || '',
+        requireCO: Boolean(shipment.requireCO),
         notes: shipment.notes || ''
       }));
       toast(`Đang nhân bản thông tin từ lô ${shpCode}. Nhập mã lô mới và chọn sản phẩm!`, 'info');
@@ -1998,8 +2147,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                 Rà soát tính nhất quán số liệu và tình trạng các chứng từ xuất nhập khẩu bắt buộc.
               </div>
             </div>
-            <div style="font-size:13.5px; font-weight:700; color:${readyDocsCount === 6 ? '#15803d' : '#0266b3'}; background:${readyDocsCount === 6 ? '#dcfce7' : '#eff6ff'}; padding:4px 10px; border-radius:6px;">
-              ${readyDocsCount}/6 chứng từ
+            <div style="font-size:13.5px; font-weight:700; color:${readyDocsCount === totalRequiredDocs ? '#15803d' : '#0266b3'}; background:${readyDocsCount === totalRequiredDocs ? '#dcfce7' : '#eff6ff'}; padding:4px 10px; border-radius:6px;">
+              ${readyDocsCount}/${totalRequiredDocs} chứng từ
             </div>
           </div>
 
@@ -2084,9 +2233,9 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
               </tr>
               <tr>
                 <td><strong>5. C/O (Xuất xứ)</strong></td>
-                <td>${hasCO ? 'Đã đính kèm C/O' : 'Chưa có tệp C/O'}</td>
-                <td>${hasCO ? '<span class="val-match">Đã ghi nhận</span>' : '<span class="val-mismatch">Thiếu C/O</span>'}</td>
-                <td>${hasCO ? 'Đã có chứng nhận xuất xứ' : 'Bổ sung C/O để hưởng ưu đãi thuế quan (nếu có)'}</td>
+                <td>${showCO ? (hasCO ? 'Đã đính kèm C/O' : 'Chưa có tệp C/O') : 'Không yêu cầu'}</td>
+                <td>${showCO ? (hasCO ? '<span class="val-match">Đã ghi nhận</span>' : '<span class="val-mismatch">Thiếu C/O</span>') : '<span class="val-match">Không bắt buộc</span>'}</td>
+                <td>${showCO ? (hasCO ? 'Đã có chứng nhận xuất xứ' : 'Bổ sung C/O trong tab C/O của lô hàng') : 'Nhà cung cấp không yêu cầu chứng nhận xuất xứ C/O'}</td>
               </tr>
               <tr>
                 <td><strong>6. Tờ khai Hải quan</strong></td>
@@ -2139,6 +2288,189 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       document.getElementById(`tl-input-${shipmentId}`)?.focus();
     });
 
+    // Enable / Disable C/O requirement on this shipment
+    container.querySelector('#sd-btn-enable-co')?.addEventListener('click', async () => {
+      if (isCompleted) return;
+      try {
+        await api.patch(`/api/shipments/${shipmentId}/require-co`, { requireCO: true });
+        toast('Đã bật yêu cầu Chứng nhận xuất xứ (C/O) cho lô hàng', 'success');
+        renderShipmentDetail(container, shipmentId, 'co');
+      } catch (err) {
+        toast('Không thể bật yêu cầu C/O: ' + (err.message || ''), 'error');
+      }
+    });
+
+    container.querySelector('#sd-btn-disable-co')?.addEventListener('click', async () => {
+      if (isCompleted) return;
+      try {
+        await api.patch(`/api/shipments/${shipmentId}/require-co`, { requireCO: false });
+        toast('Đã tắt yêu cầu C/O cho lô hàng', 'success');
+        renderShipmentDetail(container, shipmentId, 'items');
+      } catch (err) {
+        toast('Không thể tắt yêu cầu C/O: ' + (err.message || ''), 'error');
+      }
+    });
+
+    // Upload C/O modal inside Shipment Detail
+    container.querySelector('#sd-btn-upload-co')?.addEventListener('click', () => {
+      if (isCompleted) {
+        toast('Lô hàng đã hoàn thành (đã chốt sổ), không thể tải thêm C/O!', 'warning');
+        return;
+      }
+      const coForms = ['Form E', 'Form D', 'Form AK', 'Form AJ', 'Form CPTPP', 'Form EUR.1', 'Form RCEP', 'C/O thường'];
+      openModal(`Tải lên C/O — Lô ${shpCode}`, `
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Loại Form C/O</label>
+              <select id="sd-co-form" class="form-select" style="width:100%;">
+                ${coForms.map(f => `<option value="${f}">${f}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Số C/O</label>
+              <input type="text" id="sd-co-number" class="form-control" placeholder="VD: E26123456789">
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Ngày cấp</label>
+              <input type="date" id="sd-co-date" class="form-control">
+            </div>
+            <div>
+              <label class="form-label" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Ghi chú</label>
+              <input type="text" id="sd-co-note" class="form-control" placeholder="Bản gốc / Điện tử">
+            </div>
+          </div>
+          <div>
+            <label class="form-label required" style="display:block; font-size:12.5px; font-weight:600; margin-bottom:4px;">Tệp C/O *</label>
+            <input type="file" id="sd-co-file" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.doc,.docx">
+          </div>
+        </div>
+      `, `
+        <button type="button" class="btn btn-default" onclick="window.closeModal()">Hủy</button>
+        <button type="button" class="btn btn-primary" id="sd-co-submit-btn">Tải lên C/O</button>
+      `);
+
+      document.getElementById('sd-co-submit-btn')?.addEventListener('click', async () => {
+        const file = document.getElementById('sd-co-file')?.files?.[0];
+        if (!file) {
+          toast('Vui lòng chọn tệp C/O để tải lên', 'warning');
+          return;
+        }
+        const formType = document.getElementById('sd-co-form')?.value || 'Form E';
+        const coNum = document.getElementById('sd-co-number')?.value.trim();
+        const issueDate = document.getElementById('sd-co-date')?.value;
+        const note = document.getElementById('sd-co-note')?.value.trim();
+        const parts = [formType];
+        if (coNum) parts.push(`Số C/O: ${coNum}`);
+        if (issueDate) parts.push(`Ngày cấp: ${new Date(issueDate).toLocaleDateString('vi-VN')}`);
+        if (note) parts.push(note);
+
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('category', 'CertificateOfOrigin');
+        fd.append('shipmentId', shipment.id);
+        fd.append('entityType', 'CertificateOfOrigin');
+        fd.append('description', parts.join(' | '));
+
+        const submitBtn = document.getElementById('sd-co-submit-btn');
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Đang tải lên...'; }
+        try {
+          await api.upload('/api/documents/upload', fd);
+          closeModal();
+          toast('Đã tải lên chứng từ C/O thành công!', 'success');
+          renderShipmentDetail(container, shipmentId, 'co');
+        } catch (err) {
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Tải lên C/O'; }
+        }
+      });
+    });
+
+    // Bulk ZIP download (All or Selected) in Documents tab
+    const downloadDocsAsZip = async (docIds, zipBaseName) => {
+      try {
+        const token = getToken();
+        const payload = docIds && docIds.length > 0
+          ? { documentIds: docIds, zipFileName: zipBaseName }
+          : { shipmentId: shipment.id, zipFileName: zipBaseName };
+        const res = await fetch(`${API_BASE}/api/documents/download-zip`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(errText || 'Không thể nén tệp chứng từ');
+        }
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${zipBaseName}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        toast(`Đã tải xuống tệp nén ${zipBaseName}.zip`, 'success');
+      } catch (e) {
+        toast('Lỗi tải nén chứng từ: ' + (e.message || ''), 'error');
+      }
+    };
+
+    const docCheckAll = container.querySelector('#sd-doc-check-all');
+    const docCheckboxes = Array.from(container.querySelectorAll('.sd-doc-chk'));
+    const btnDlSelected = container.querySelector('#sd-btn-dl-selected-zip');
+    const btnDlAll = container.querySelector('#sd-btn-dl-all-zip');
+
+    const syncDocSelectionUi = () => {
+      const selected = docCheckboxes.filter(c => c.checked);
+      if (btnDlSelected) {
+        btnDlSelected.disabled = selected.length === 0;
+        btnDlSelected.textContent = selected.length > 0
+          ? `Tải đã chọn (${selected.length}) (.zip)`
+          : 'Tải đã chọn (.zip)';
+      }
+      if (docCheckAll && docCheckboxes.length > 0) {
+        docCheckAll.checked = selected.length === docCheckboxes.length;
+        docCheckAll.indeterminate = selected.length > 0 && selected.length < docCheckboxes.length;
+      }
+    };
+
+    docCheckAll?.addEventListener('change', () => {
+      docCheckboxes.forEach(c => { c.checked = docCheckAll.checked; });
+      syncDocSelectionUi();
+    });
+    docCheckboxes.forEach(c => c.addEventListener('change', syncDocSelectionUi));
+
+    btnDlSelected?.addEventListener('click', async () => {
+      const ids = docCheckboxes.filter(c => c.checked).map(c => c.value);
+      if (ids.length === 0) {
+        toast('Vui lòng chọn ít nhất 1 chứng từ để tải', 'warning');
+        return;
+      }
+      btnDlSelected.disabled = true;
+      await downloadDocsAsZip(ids, `${shpCode}_ChungTu_Chon_${ids.length}`);
+      syncDocSelectionUi();
+    });
+
+    btnDlAll?.addEventListener('click', async () => {
+      const allIds = combinedDocs.map(d => d.id).filter(Boolean);
+      if (allIds.length === 0) {
+        toast('Chưa có tệp chứng từ nào để tải xuống', 'warning');
+        return;
+      }
+      btnDlAll.disabled = true;
+      const orig = btnDlAll.textContent;
+      btnDlAll.textContent = 'Đang nén...';
+      await downloadDocsAsZip(allIds, `${shpCode}_TatCaChungTu`);
+      btnDlAll.textContent = orig;
+      btnDlAll.disabled = false;
+    });
+
     window.downloadGeneralDoc = async (docId, fileName) => {
       try {
         const token = getToken();
@@ -2161,7 +2493,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       }
     };
 
-    window.deleteShipmentDoc = async (docId, fileName) => {
+    window.deleteShipmentDoc = async (docId, fileName, returnPane = 'documents') => {
       if (isCompleted) {
         toast('Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tài liệu!', 'warning');
         return;
@@ -2176,7 +2508,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       try {
         await api.delete(`/api/documents/${docId}`);
         toast('Đã xóa tệp đính kèm thành công!', 'success');
-        renderShipmentDetail(container, shipmentId, 'documents');
+        renderShipmentDetail(container, shipmentId, returnPane);
       } catch (err) {
         toast('Lỗi khi xóa tệp: ' + err.message, 'error');
       }
@@ -2311,6 +2643,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           totalGrossWeight: sumGw,
           totalValue: sumVal,
           currency: shipment.currency || 'USD',
+          requireCO: Boolean(shipment.requireCO),
           notes: shipment.notes,
           supplierId: shipment.supplierId,
           customerId: shipment.customerId
@@ -2915,6 +3248,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           totalGrossWeight: 0,
           totalValue: 0,
           currency: shipment.currency || 'USD',
+          requireCO: Boolean(shipment.requireCO),
           notes: shipment.notes,
           supplierId: shipment.supplierId,
           customerId: shipment.customerId
