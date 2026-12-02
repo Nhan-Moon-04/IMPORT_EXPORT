@@ -78,13 +78,16 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 
     public async Task<GlobalProductHistoryDto> GetAllHistoryAsync(Guid? productId, string? search, string? type, DateTime? fromDate, DateTime? toDate)
     {
-        // 1. Fetch ShipmentItems with all related entities
+        // 1. Fetch ShipmentItems with active (non-deleted) Shipment and Product only
         var shipmentQuery = _context.ShipmentItems
             .Include(si => si.Product)
             .Include(si => si.Shipment).ThenInclude(s => s.Supplier)
             .Include(si => si.Shipment).ThenInclude(s => s.Customer)
             .Include(si => si.Shipment).ThenInclude(s => s.Invoices)
             .Include(si => si.Shipment).ThenInclude(s => s.CustomsDeclarations)
+            .Where(si => !si.IsDeleted &&
+                         si.Shipment != null && !si.Shipment.IsDeleted &&
+                         si.Product != null && !si.Product.IsDeleted)
             .AsQueryable();
 
         if (productId.HasValue)
@@ -96,15 +99,19 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
         foreach (var si in shipmentItems)
         {
             var s = si.Shipment;
-            if (s == null) continue;
+            if (s == null || si.Product == null) continue;
 
             var invoices = s.Invoices?
-                .Where(inv => inv.Type != Core.Enums.InvoiceType.PackingList && inv.Type != Core.Enums.InvoiceType.SalesContract && inv.Type != Core.Enums.InvoiceType.BillOfLading && !string.IsNullOrWhiteSpace(inv.InvoiceNumber))
+                .Where(inv => !inv.IsDeleted &&
+                              inv.Type != Core.Enums.InvoiceType.PackingList &&
+                              inv.Type != Core.Enums.InvoiceType.SalesContract &&
+                              inv.Type != Core.Enums.InvoiceType.BillOfLading &&
+                              !string.IsNullOrWhiteSpace(inv.InvoiceNumber))
                 .ToList() ?? new();
 
             var invNum = invoices.Any() ? string.Join(", ", invoices.Select(i => i.InvoiceNumber.Trim()).Distinct()) : null;
             var invDate = invoices.FirstOrDefault()?.InvoiceDate;
-            var declNum = s.CustomsDeclarations?.FirstOrDefault()?.DeclarationNumber;
+            var declNum = s.CustomsDeclarations?.FirstOrDefault(cd => !cd.IsDeleted)?.DeclarationNumber;
 
             historyList.Add(new ProductHistoryItemDto
             {
@@ -118,20 +125,25 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
                 InvoiceDate = invDate,
                 DeclarationNumber = declNum,
                 Quantity = si.Quantity ?? 0,
-                Unit = si.Product?.Unit ?? "kg",
+                Unit = si.Product.Unit ?? "kg",
                 UnitPrice = si.UnitPrice ?? 0,
                 TotalAmount = si.TotalValue ?? ((si.Quantity ?? 0) * (si.UnitPrice ?? 0)),
                 Currency = s.Currency ?? "USD",
                 Status = s.Status.ToString(),
                 ProductId = si.ProductId,
-                SKU = si.Product?.SKU ?? "",
-                ProductName = si.Product?.Name ?? ""
+                SKU = si.Product.SKU ?? "",
+                ProductName = si.Product.Name ?? ""
             });
         }
 
-        // 2. Also check if any InvoiceItems exist for shipments/products not covered
-        var existingKeys = new HashSet<(Guid ShipmentId, Guid ProductId)>(
-            historyList.Where(h => h.ProductId.HasValue).Select(h => (h.ShipmentId, h.ProductId!.Value))
+        // 2. Fallback to InvoiceItems ONLY for standalone invoices or shipments without any active ShipmentItems
+        // (prevents stale/orphan invoice lines or soft-deleted products from leaking into shipments that already have ShipmentItems)
+        var shipmentsWithActiveItems = new HashSet<Guid>(
+            await _context.ShipmentItems
+                .Where(si => !si.IsDeleted && si.Product != null && !si.Product.IsDeleted)
+                .Select(si => si.ShipmentId)
+                .Distinct()
+                .ToListAsync()
         );
 
         var invQuery = _context.InvoiceItems
@@ -139,7 +151,14 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
             .Include(ii => ii.Invoice).ThenInclude(i => i.Shipment).ThenInclude(s => s.Supplier)
             .Include(ii => ii.Invoice).ThenInclude(i => i.Shipment).ThenInclude(s => s.Customer)
             .Include(ii => ii.Invoice).ThenInclude(i => i.Shipment).ThenInclude(s => s.CustomsDeclarations)
-            .Where(ii => ii.ProductId.HasValue && ii.Invoice.Type != Core.Enums.InvoiceType.PackingList && ii.Invoice.Type != Core.Enums.InvoiceType.SalesContract && ii.Invoice.Type != Core.Enums.InvoiceType.BillOfLading);
+            .Where(ii => !ii.IsDeleted &&
+                         ii.ProductId.HasValue &&
+                         ii.Product != null && !ii.Product.IsDeleted &&
+                         ii.Invoice != null && !ii.Invoice.IsDeleted &&
+                         (ii.Invoice.Shipment == null || !ii.Invoice.Shipment.IsDeleted) &&
+                         ii.Invoice.Type != Core.Enums.InvoiceType.PackingList &&
+                         ii.Invoice.Type != Core.Enums.InvoiceType.SalesContract &&
+                         ii.Invoice.Type != Core.Enums.InvoiceType.BillOfLading);
 
         if (productId.HasValue)
             invQuery = invQuery.Where(ii => ii.ProductId == productId.Value);
@@ -148,9 +167,10 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 
         foreach (var ii in standaloneInvoiceItems)
         {
-            var pId = ii.ProductId!.Value;
+            if (ii.Product == null || !ii.ProductId.HasValue) continue;
+            var pId = ii.ProductId.Value;
             var sId = ii.Invoice?.ShipmentId ?? Guid.Empty;
-            if (sId != Guid.Empty && existingKeys.Contains((sId, pId)))
+            if (sId != Guid.Empty && shipmentsWithActiveItems.Contains(sId))
                 continue;
 
             var s = ii.Invoice?.Shipment;
@@ -164,16 +184,16 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
                 PartnerCountry = s?.Type == Core.Enums.ShipmentType.Export ? s?.Customer?.Country : s?.Supplier?.Country,
                 InvoiceNumber = ii.Invoice?.InvoiceNumber,
                 InvoiceDate = ii.Invoice?.InvoiceDate,
-                DeclarationNumber = s?.CustomsDeclarations?.FirstOrDefault()?.DeclarationNumber,
+                DeclarationNumber = s?.CustomsDeclarations?.FirstOrDefault(cd => !cd.IsDeleted)?.DeclarationNumber,
                 Quantity = ii.Quantity ?? 0,
-                Unit = ii.Unit ?? ii.Product?.Unit ?? "kg",
+                Unit = ii.Unit ?? ii.Product.Unit ?? "kg",
                 UnitPrice = ii.UnitPrice ?? 0,
                 TotalAmount = ii.Amount ?? ((ii.Quantity ?? 0) * (ii.UnitPrice ?? 0)),
                 Currency = ii.Invoice?.Currency ?? "USD",
                 Status = s?.Status.ToString() ?? "Completed",
                 ProductId = pId,
-                SKU = ii.Product?.SKU ?? "",
-                ProductName = ii.Product?.Name ?? ""
+                SKU = ii.Product.SKU ?? "",
+                ProductName = ii.Product.Name ?? ""
             });
         }
 

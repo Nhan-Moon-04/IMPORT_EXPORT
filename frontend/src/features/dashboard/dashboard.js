@@ -1,7 +1,6 @@
 /**
- * IMEX N — Executive Command & Telemetry Dashboard
- * Real-time trade analytics, SVG sparklines & radial rings, animated canvas charts,
- * interactive customs donut, ETA alerts, lifecycle pipeline & quick operations.
+ * IMEX N — Enterprise Trade & Accounting Dashboard
+ * Preserves all API bindings, calculations, filters, charts, and navigation flows.
  */
 import { api, toast } from '../../core/api.js';
 import { auth } from '../../core/auth.js';
@@ -9,19 +8,19 @@ import { computeSystemNotifications, refreshNotificationBadge } from '../system/
 
 const STATUS_META = {
   Draft:              { label: 'Bản nháp',             color: '#94a3b8', stage: 'draft' },
-  PreparingDocuments: { label: 'Chuẩn bị chứng từ',    color: '#f59e0b', stage: 'prep' },
-  BookingRequested:   { label: 'Yêu cầu Booking',      color: '#0ea5e9', stage: 'prep' },
-  BookingConfirmed:   { label: 'Đã xác nhận Booking',  color: '#0284c7', stage: 'prep' },
-  InTransit:          { label: 'Đang vận chuyển',      color: '#4f46e5', stage: 'transit' },
-  Arrived:            { label: 'Đã cập cảng',          color: '#0d9488', stage: 'customs' },
-  CustomsProcessing:  { label: 'Thủ tục Hải quan',     color: '#d97706', stage: 'customs' },
-  CustomsCleared:     { label: 'Đã thông quan',        color: '#10b981', stage: 'customs' },
-  PendingPayment:     { label: 'Chờ thanh toán',       color: '#ea580c', stage: 'payment' },
-  Paid30:             { label: 'Đã TT 30%',            color: '#f97316', stage: 'payment' },
-  Paid70:             { label: 'Đã TT 70%',            color: '#2563eb', stage: 'payment' },
-  PendingImport:      { label: 'Chờ nhập kho',         color: '#8b5cf6', stage: 'customs' },
-  Completed:          { label: 'Hoàn thành (Chốt sổ)', color: '#059669', stage: 'completed' },
-  Cancelled:          { label: 'Đã hủy',               color: '#dc2626', stage: 'cancelled' }
+  PreparingDocuments: { label: 'Chuẩn bị chứng từ',    color: '#d97706', stage: 'prep' },
+  BookingRequested:   { label: 'Yêu cầu Booking',      color: '#0284c7', stage: 'prep' },
+  BookingConfirmed:   { label: 'Đã xác nhận Booking',  color: '#0369a1', stage: 'prep' },
+  InTransit:          { label: 'Đang vận chuyển',      color: '#4338ca', stage: 'transit' },
+  Arrived:            { label: 'Đã cập cảng',          color: '#0f766e', stage: 'customs' },
+  CustomsProcessing:  { label: 'Thủ tục Hải quan',     color: '#b45309', stage: 'customs' },
+  CustomsCleared:     { label: 'Đã thông quan',        color: '#047857', stage: 'customs' },
+  PendingPayment:     { label: 'Chờ thanh toán',       color: '#c2410c', stage: 'payment' },
+  Paid30:             { label: 'Đã TT 30%',            color: '#ea580c', stage: 'payment' },
+  Paid70:             { label: 'Đã TT 70%',            color: '#1d4ed8', stage: 'payment' },
+  PendingImport:      { label: 'Chờ nhập kho',         color: '#6d28d9', stage: 'customs' },
+  Completed:          { label: 'Hoàn thành (Chốt sổ)', color: '#047857', stage: 'completed' },
+  Cancelled:          { label: 'Đã hủy',               color: '#b91c1c', stage: 'cancelled' }
 };
 
 function esc(str) {
@@ -69,10 +68,10 @@ function getEtaBadgeInfo(s) {
   const diffDays = Math.round((etaMid.getTime() - todayMid.getTime()) / 86400000);
   const dateStr = eta.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 
-  if (diffDays < 0) return { text: `${dateStr} · Quá ${Math.abs(diffDays)}N`, cls: 'sev-danger', diffDays };
-  if (diffDays === 0) return { text: `${dateStr} · Hôm nay`, cls: 'sev-danger', diffDays };
-  if (diffDays === 1) return { text: `${dateStr} · Ngày mai`, cls: 'sev-warning', diffDays };
-  if (diffDays <= 3) return { text: `${dateStr} · Còn ${diffDays}N`, cls: 'sev-warning', diffDays };
+  if (diffDays < 0) return { text: `${dateStr} (Quá ${Math.abs(diffDays)} ngày)`, cls: 'sev-danger', diffDays };
+  if (diffDays === 0) return { text: `${dateStr} (Hôm nay)`, cls: 'sev-danger', diffDays };
+  if (diffDays === 1) return { text: `${dateStr} (Ngày mai)`, cls: 'sev-warning', diffDays };
+  if (diffDays <= 3) return { text: `${dateStr} (Còn ${diffDays} ngày)`, cls: 'sev-warning', diffDays };
   return { text: `${eta.toLocaleDateString('vi-VN')} (${diffDays}N)`, cls: '', diffDays };
 }
 
@@ -126,100 +125,37 @@ function computeShipmentReadiness(s, invoices, customs, docs) {
   };
 }
 
-function buildSparklineSvg(values, colorVar = 'var(--dash-blue)', gradId = 'sparkGrad') {
-  const nums = (values && values.length ? values : [0, 0]).map(v => Number(v || 0));
-  const min = Math.min(0, ...nums);
-  const max = Math.max(1, ...nums);
-  const range = Math.max(1, max - min);
-  const w = 68;
-  const h = 28;
-  const padY = 4;
-  const pts = nums.map((v, idx) => {
-    const x = nums.length > 1 ? (idx / (nums.length - 1)) * w : w / 2;
-    const y = h - padY - ((v - min) / range) * (h - padY * 2);
-    return { x, y };
-  });
-  const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-  const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${h} L ${pts[0].x.toFixed(1)} ${h} Z`;
-  const last = pts[pts.length - 1];
-  return `
-    <svg class="dash-kpi-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true">
-      <defs>
-        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${colorVar}" stop-opacity="0.28" />
-          <stop offset="100%" stop-color="${colorVar}" stop-opacity="0.0" />
-        </linearGradient>
-      </defs>
-      <path d="${areaPath}" fill="url(#${gradId})" />
-      <path class="spark-stroke" d="${linePath}" />
-      <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.6" fill="${colorVar}" />
-    </svg>
-  `;
-}
-
-function buildRadialRingSvg(pct, colorVar = 'var(--dash-emerald)') {
-  const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
-  const r = 13;
-  const c = 2 * Math.PI * r;
-  const dash = (clamped / 100) * c;
-  return `
-    <svg class="dash-kpi-ring" viewBox="0 0 34 34" aria-hidden="true">
-      <circle cx="17" cy="17" r="${r}" fill="none" stroke="var(--dash-surface-hover)" stroke-width="4" />
-      <circle class="ring-fg" cx="17" cy="17" r="${r}" fill="none" stroke="${colorVar}" stroke-width="4"
-        stroke-dasharray="${dash.toFixed(2)} ${c.toFixed(2)}" />
-    </svg>
-  `;
-}
-
 function renderSkeleton() {
   return `
-    <div class="dash-shell" aria-busy="true">
-      <div class="dash-skeleton-card" style="height:92px;">
-        <div class="dash-skeleton-line" style="width:280px; height:18px;"></div>
-        <div class="dash-skeleton-line" style="width:420px; height:12px;"></div>
+    <div class="dash-root" aria-busy="true">
+      <div class="dash-topbar">
+        <div class="dash-topbar-left">
+          <div class="dash-skel-line" style="width:240px; height:22px;"></div>
+          <div class="dash-skel-line" style="width:320px; height:14px;"></div>
+        </div>
+        <div class="dash-skel-line" style="width:380px; height:32px;"></div>
       </div>
-      <div class="dash-skeleton-kpi-grid">
+      <div class="dash-ledger-strip">
         ${Array(5).fill(0).map(() => `
-          <div class="dash-skeleton-card" style="height:132px;">
-            <div class="dash-skeleton-line" style="width:60%; height:12px;"></div>
-            <div class="dash-skeleton-line" style="width:82%; height:24px;"></div>
-            <div class="dash-skeleton-line" style="width:45%; height:10px; margin-top:auto;"></div>
+          <div class="dash-ledger-cell" style="cursor:default;">
+            <div class="dash-skel-line" style="width:62%; height:13px;"></div>
+            <div class="dash-skel-line" style="width:84%; height:26px;"></div>
+            <div class="dash-skel-line" style="width:50%; height:12px;"></div>
           </div>
         `).join('')}
       </div>
-      <div class="dash-grid-12">
-        <div class="dash-col-8 dash-skeleton-card" style="height:350px;">
-          <div class="dash-skeleton-line" style="width:240px; height:16px;"></div>
-          <div class="dash-skeleton-box" style="flex:1;"></div>
+      <div class="dash-grid-main">
+        <div class="dash-skel-block" style="height:348px;">
+          <div class="dash-skel-line" style="width:220px; height:16px;"></div>
+          <div class="dash-skel-line" style="flex:1; width:100%;"></div>
         </div>
-        <div class="dash-col-4 dash-skeleton-card" style="height:350px;">
-          <div class="dash-skeleton-line" style="width:180px; height:16px;"></div>
-          <div class="dash-skeleton-box" style="flex:1;"></div>
+        <div class="dash-skel-block" style="height:348px;">
+          <div class="dash-skel-line" style="width:180px; height:16px;"></div>
+          <div class="dash-skel-line" style="flex:1; width:100%;"></div>
         </div>
       </div>
     </div>
   `;
-}
-
-function animateCountUp(el, targetValue, formatter, duration = 700) {
-  if (!el) return;
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (reduced || duration <= 0) {
-    el.textContent = formatter(targetValue);
-    return;
-  }
-  const start = performance.now();
-  const step = (now) => {
-    const progress = Math.min(1, (now - start) / duration);
-    const eased = 1 - Math.pow(1 - progress, 4);
-    el.textContent = formatter(targetValue * eased);
-    if (progress < 1) {
-      requestAnimationFrame(step);
-    } else {
-      el.textContent = formatter(targetValue);
-    }
-  };
-  requestAnimationFrame(step);
 }
 
 let activeDashCleanup = null;
@@ -316,7 +252,7 @@ export async function renderDashboard(container) {
 
     let chartCleanup = null;
 
-    const render = (animateNumbers = false) => {
+    const render = (animateChart = false) => {
       if (typeof chartCleanup === 'function') {
         chartCleanup();
         chartCleanup = null;
@@ -358,7 +294,7 @@ export async function renderDashboard(container) {
       const lockReadyPct = activeList.length > 0 ? Math.round((lockReadyCount / activeList.length) * 100) : 100;
       const pendingRatio = scoped.length > 0 ? Math.round((pendingCount / scoped.length) * 100) : 0;
 
-      // Monthly Trade Data (for Chart & Sparklines)
+      // Monthly Trade Data
       const nowYear = new Date().getFullYear();
       const monthlySeries = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, imp: 0, exp: 0, impCount: 0, expCount: 0 }));
       if (allShipments.length > 0) {
@@ -391,10 +327,6 @@ export async function renderDashboard(container) {
         });
       }
 
-      const impSpark = monthlySeries.map(m => m.imp);
-      const expSpark = monthlySeries.map(m => m.exp);
-      const netSpark = monthlySeries.map(m => m.exp - m.imp);
-
       // Alerts filtered
       const alertCounts = {
         all: notifications.length,
@@ -409,11 +341,11 @@ export async function renderDashboard(container) {
       // Pipeline Stages
       const stages = [
         { key: 'draft',     label: 'Bản nháp',              color: '#94a3b8', statuses: ['Draft'] },
-        { key: 'prep',      label: 'Chuẩn bị CT & Booking', color: '#0ea5e9', statuses: ['PreparingDocuments', 'BookingRequested', 'BookingConfirmed'] },
-        { key: 'transit',   label: 'Đang vận chuyển',       color: '#4f46e5', statuses: ['InTransit'] },
-        { key: 'customs',   label: 'Cập cảng & Hải quan',   color: '#d97706', statuses: ['Arrived', 'CustomsProcessing', 'CustomsCleared', 'PendingImport'] },
-        { key: 'payment',   label: 'Thanh toán ngoại tệ',   color: '#f97316', statuses: ['PendingPayment', 'Paid30', 'Paid70'] },
-        { key: 'completed', label: 'Hoàn thành (Chốt sổ)',  color: '#059669', statuses: ['Completed'] }
+        { key: 'prep',      label: 'Chuẩn bị CT & Booking', color: '#0284c7', statuses: ['PreparingDocuments', 'BookingRequested', 'BookingConfirmed'] },
+        { key: 'transit',   label: 'Đang vận chuyển',       color: '#4338ca', statuses: ['InTransit'] },
+        { key: 'customs',   label: 'Cập cảng & Hải quan',   color: '#b45309', statuses: ['Arrived', 'CustomsProcessing', 'CustomsCleared', 'PendingImport'] },
+        { key: 'payment',   label: 'Thanh toán ngoại tệ',   color: '#ea580c', statuses: ['PendingPayment', 'Paid30', 'Paid70'] },
+        { key: 'completed', label: 'Hoàn thành (Chốt sổ)',  color: '#047857', statuses: ['Completed'] }
       ];
       const maxStageCount = Math.max(1, ...stages.map(st => scoped.filter(s => st.statuses.includes(s.status)).length));
 
@@ -431,8 +363,8 @@ export async function renderDashboard(container) {
       const docBase = activeList.length ? activeList : scoped;
       const pctOf = (fn) => docBase.length ? Math.round((docBase.filter(s => fn(readinessMap.get(s.id))).length / docBase.length) * 100) : 0;
       const docStats = [
-        { label: 'Sales Contract', pct: pctOf(r => r?.hasContract) },
-        { label: 'Commercial Inv.', pct: pctOf(r => r?.hasInvoice) },
+        { label: 'Hợp đồng (Contract)', pct: pctOf(r => r?.hasContract) },
+        { label: 'Commercial Invoice', pct: pctOf(r => r?.hasInvoice) },
         { label: 'Packing List', pct: pctOf(r => r?.hasPacking) },
         { label: 'Vận đơn B/L & HQ', pct: pctOf(r => r?.hasBL && r?.hasCustoms) }
       ];
@@ -481,23 +413,23 @@ export async function renderDashboard(container) {
         return true;
       }).slice(0, 10);
 
-      // Donut SVG segments (r=44 => C=276.46)
-      const C = 2 * Math.PI * 44;
+      // Donut SVG segments (r=42 => C=263.89)
+      const C = 2 * Math.PI * 42;
       const cdSegs = [
-        { key: 'green', label: 'Luồng Xanh', count: greenCd, color: '#10b981' },
-        { key: 'yellow', label: 'Luồng Vàng', count: yellowCd, color: '#f59e0b' },
-        { key: 'red', label: 'Luồng Đỏ', count: redCd, color: '#ef4444' },
+        { key: 'green', label: 'Luồng xanh', count: greenCd, color: '#047857' },
+        { key: 'yellow', label: 'Luồng vàng', count: yellowCd, color: '#d97706' },
+        { key: 'red', label: 'Luồng đỏ', count: redCd, color: '#b91c1c' },
         { key: 'other', label: 'Chờ phân luồng', count: otherCd, color: '#94a3b8' }
       ];
       let offsetAcc = 0;
       const donutCircles = totalCd > 0
         ? cdSegs.filter(seg => seg.count > 0).map(seg => {
             const len = (seg.count / totalCd) * C;
-            const el = `<circle class="dash-donut-seg" data-donut-label="${esc(seg.label)}" data-donut-count="${seg.count}" cx="64" cy="64" r="44" fill="none" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offsetAcc).toFixed(2)}" transform="rotate(-90 64 64)" />`;
+            const el = `<circle class="dash-donut-seg" data-donut-label="${esc(seg.label)}" data-donut-count="${seg.count}" cx="58" cy="58" r="42" fill="none" stroke="${seg.color}" stroke-width="11" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-offsetAcc).toFixed(2)}" transform="rotate(-90 58 58)" />`;
             offsetAcc += len;
             return el;
           }).join('')
-        : `<circle cx="64" cy="64" r="44" fill="none" stroke="var(--dash-border)" stroke-width="14" />`;
+        : `<circle cx="58" cy="58" r="42" fill="none" stroke="var(--d-border)" stroke-width="11" />`;
 
       const todayVi = new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
       const displayName = user?.fullName || user?.name || user?.username || 'Quản trị viên';
@@ -505,190 +437,160 @@ export async function renderDashboard(container) {
       const firstUrgentEta = firstUrgent ? getEtaBadgeInfo(firstUrgent) : null;
 
       container.innerHTML = `
-        <div class="dash-shell">
-          <!-- 1. EXECUTIVE COMMAND BANNER -->
-          <section class="dash-command-banner dash-animate-in" style="--stagger:0;">
-            <div class="dash-banner-left">
-              <div class="dash-banner-meta-row">
-                <span class="dash-live-pill"><span class="dash-live-dot"></span>Live Telemetry</span>
-                <span>${esc(todayVi)}</span>
+        <div class="dash-root">
+          <!-- BAND 1: COMMAND TOPBAR -->
+          <header class="dash-topbar">
+            <div class="dash-topbar-left">
+              <div class="dash-title-row">
+                <h1 class="dash-title">Tổng quan xuất nhập khẩu</h1>
                 ${firstUrgent ? `
-                  <span class="dash-urgent-chip" data-open-shipment="${esc(firstUrgent.id)}" title="Mở nhanh lô hàng sắp cập cảng">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                    ${esc(firstUrgent.shipmentCode)} · ${esc(firstUrgentEta.text)}
-                  </span>
+                  <button type="button" class="dash-urgent-pill ${firstUrgentEta.cls === 'sev-danger' ? 'is-critical' : ''}" data-open-shipment="${esc(firstUrgent.id)}" title="Mở hồ sơ lô hàng cần chú ý lịch tàu">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <span>${esc(firstUrgent.shipmentCode)}: ${esc(firstUrgentEta.text)}</span>
+                  </button>
                 ` : ''}
               </div>
-              <h1 class="dash-hero-heading">Trung Tâm Điều Hành Xuất Nhập Khẩu — ${esc(displayName)}</h1>
-              <p class="dash-hero-sub">
-                Theo dõi kim ngạch, lịch tàu ETA, phân luồng tờ khai và độ sẵn sàng chứng từ toàn hệ thống.
-              </p>
+              <p class="dash-subtitle">Xin chào ${esc(displayName)}, ${esc(todayVi)}</p>
             </div>
 
-            <div class="dash-hero-controls">
-              <div class="dash-segmented" role="group" aria-label="Lọc kỳ báo cáo">
+            <div class="dash-topbar-right">
+              <div class="dash-seg-group" role="group" aria-label="Lọc kỳ báo cáo">
                 <button type="button" class="dash-seg-btn ${state.period === 'all' ? 'active' : ''}" data-period="all">Tất cả</button>
                 <button type="button" class="dash-seg-btn ${state.period === 'year' ? 'active' : ''}" data-period="year">Năm nay</button>
                 <button type="button" class="dash-seg-btn ${state.period === 'quarter' ? 'active' : ''}" data-period="quarter">Quý này</button>
                 <button type="button" class="dash-seg-btn ${state.period === 'month' ? 'active' : ''}" data-period="month">Tháng này</button>
               </div>
 
-              <div class="dash-segmented" role="group" aria-label="Lọc loại hình">
+              <div class="dash-seg-group" role="group" aria-label="Lọc loại hình">
                 <button type="button" class="dash-seg-btn ${state.typeFilter === 'all' ? 'active' : ''}" data-type="all">Cả hai</button>
                 <button type="button" class="dash-seg-btn ${state.typeFilter === 'Import' ? 'active' : ''}" data-type="Import">Nhập khẩu</button>
                 <button type="button" class="dash-seg-btn ${state.typeFilter === 'Export' ? 'active' : ''}" data-type="Export">Xuất khẩu</button>
               </div>
 
-              <div class="dash-actions-group">
+              <div class="dash-actions">
                 <button type="button" class="dash-btn dash-btn-primary" id="dash-btn-new-imp">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  Lô nhập mới
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Tạo lô nhập
                 </button>
-                <button type="button" class="dash-btn dash-btn-emerald" id="dash-btn-new-exp">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  Lô xuất mới
+                <button type="button" class="dash-btn dash-btn-export" id="dash-btn-new-exp">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Tạo lô xuất
                 </button>
-                <button type="button" class="dash-btn" id="dash-btn-docs" title="Kho chứng từ & Upload">
+                <button type="button" class="dash-btn" id="dash-btn-docs" title="Mở kho chứng từ">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                   Kho chứng từ
                 </button>
-                <button type="button" class="dash-btn dash-btn-icon" id="dash-btn-refresh" title="Làm mới Dashboard">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                <button type="button" class="dash-btn dash-btn-icon" id="dash-btn-refresh" title="Tải lại dữ liệu">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
                 </button>
               </div>
             </div>
-          </section>
+          </header>
 
-          <!-- 2. 5 ANIMATED METRIC CARDS WITH SPARKLINES & RADIAL RINGS -->
-          <section class="dash-kpi-grid">
-            <article class="dash-kpi-card dash-animate-in" style="--stagger:1; --dash-accent:var(--dash-blue); --dash-accent-soft:var(--dash-blue-soft);" data-nav="shipments-import">
-              <div class="dash-kpi-head">
-                <span class="dash-kpi-label">Kim ngạch Nhập khẩu</span>
-                <span class="dash-kpi-badge-icon">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 20h14"/></svg>
-                </span>
+          <!-- BAND 2: UNIFIED FINANCIAL LEDGER STRIP -->
+          <section class="dash-ledger-strip" aria-label="Chỉ số tổng hợp xuất nhập khẩu">
+            <article class="dash-ledger-cell" style="--cell-accent:var(--d-import); --cell-accent-soft:var(--d-import-soft);" data-nav="shipments-import">
+              <div class="dash-ledger-head">
+                <span class="dash-ledger-label">Kim ngạch nhập khẩu</span>
+                <span class="dash-ledger-tag">${impShare}%</span>
               </div>
-              <div class="dash-kpi-main">
-                <div class="dash-kpi-value" id="kpi-val-import">${fmtMoney(totalImportVal)}</div>
-                ${buildSparklineSvg(impSpark, 'var(--dash-blue)', 'sparkImp')}
-              </div>
-              <div class="dash-kpi-footer">
-                <div class="dash-kpi-meta">
-                  <span>${impCount} lô nhập khẩu</span>
-                  <span class="dash-kpi-pill">${impShare}% tỷ trọng</span>
+              <div class="dash-ledger-value" id="kpi-val-import">${fmtMoney(totalImportVal)}</div>
+              <div class="dash-ledger-foot">
+                <div class="dash-ledger-meta">
+                  <span><strong>${impCount}</strong> lô nhập khẩu</span>
+                  <span>Tỷ trọng nhập</span>
                 </div>
-                <div class="dash-kpi-track"><div class="dash-kpi-fill" style="width:${impShare}%;"></div></div>
+                <div class="dash-meter"><div class="dash-meter-fill" style="width:${impShare}%;"></div></div>
               </div>
             </article>
 
-            <article class="dash-kpi-card dash-animate-in" style="--stagger:2; --dash-accent:var(--dash-emerald); --dash-accent-soft:var(--dash-emerald-soft);" data-nav="shipments-export">
-              <div class="dash-kpi-head">
-                <span class="dash-kpi-label">Kim ngạch Xuất khẩu</span>
-                <span class="dash-kpi-badge-icon">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 15V3"/><polyline points="7 8 12 3 17 8"/><path d="M5 20h14"/></svg>
-                </span>
+            <article class="dash-ledger-cell" style="--cell-accent:var(--d-export); --cell-accent-soft:var(--d-export-soft);" data-nav="shipments-export">
+              <div class="dash-ledger-head">
+                <span class="dash-ledger-label">Kim ngạch xuất khẩu</span>
+                <span class="dash-ledger-tag">${expShare}%</span>
               </div>
-              <div class="dash-kpi-main">
-                <div class="dash-kpi-value" id="kpi-val-export">${fmtMoney(totalExportVal)}</div>
-                ${buildSparklineSvg(expSpark, 'var(--dash-emerald)', 'sparkExp')}
-              </div>
-              <div class="dash-kpi-footer">
-                <div class="dash-kpi-meta">
-                  <span>${expCount} lô xuất khẩu</span>
-                  <span class="dash-kpi-pill">${expShare}% tỷ trọng</span>
+              <div class="dash-ledger-value" id="kpi-val-export">${fmtMoney(totalExportVal)}</div>
+              <div class="dash-ledger-foot">
+                <div class="dash-ledger-meta">
+                  <span><strong>${expCount}</strong> lô xuất khẩu</span>
+                  <span>Tỷ trọng xuất</span>
                 </div>
-                <div class="dash-kpi-track"><div class="dash-kpi-fill" style="width:${expShare}%;"></div></div>
+                <div class="dash-meter"><div class="dash-meter-fill" style="width:${expShare}%;"></div></div>
               </div>
             </article>
 
-            <article class="dash-kpi-card dash-animate-in" style="--stagger:3; --dash-accent:${netBalance >= 0 ? 'var(--dash-emerald)' : 'var(--dash-rose)'}; --dash-accent-soft:${netBalance >= 0 ? 'var(--dash-emerald-soft)' : 'var(--dash-rose-soft)'};" data-nav="reports-summary">
-              <div class="dash-kpi-head">
-                <span class="dash-kpi-label">Cán cân &amp; Sản lượng</span>
-                <span class="dash-kpi-badge-icon">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-                </span>
+            <article class="dash-ledger-cell" style="--cell-accent:${netBalance >= 0 ? 'var(--d-export)' : 'var(--d-crimson)'}; --cell-accent-soft:${netBalance >= 0 ? 'var(--d-export-soft)' : 'var(--d-crimson-soft)'};" data-nav="reports-summary">
+              <div class="dash-ledger-head">
+                <span class="dash-ledger-label">Cán cân thương mại</span>
+                <span class="dash-ledger-tag">${netBalance >= 0 ? 'Xuất siêu' : 'Nhập siêu'}</span>
               </div>
-              <div class="dash-kpi-main">
-                <div class="dash-kpi-value" id="kpi-val-net" style="color:${netBalance >= 0 ? 'var(--dash-emerald)' : 'var(--dash-rose)'};">
-                  ${netBalance >= 0 ? '+' : '-'}${fmtMoney(Math.abs(netBalance))}
-                </div>
-                ${buildSparklineSvg(netSpark, netBalance >= 0 ? 'var(--dash-emerald)' : 'var(--dash-rose)', 'sparkNet')}
+              <div class="dash-ledger-value ${netBalance >= 0 ? 'is-positive' : 'is-negative'}" id="kpi-val-net">
+                ${netBalance >= 0 ? '+' : '-'}${fmtMoney(Math.abs(netBalance))}
               </div>
-              <div class="dash-kpi-footer">
-                <div class="dash-kpi-meta">
-                  <span>Sản lượng: <strong>${(totalQtyKg / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tấn</strong></span>
-                  <span class="dash-kpi-pill">${netBalance >= 0 ? 'Xuất siêu' : 'Nhập siêu'}</span>
+              <div class="dash-ledger-foot">
+                <div class="dash-ledger-meta">
+                  <span>Sản lượng</span>
+                  <strong>${(totalQtyKg / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tấn</strong>
                 </div>
-                <div class="dash-kpi-track"><div class="dash-kpi-fill" style="width:100%;"></div></div>
+                <div class="dash-meter"><div class="dash-meter-fill" style="width:100%;"></div></div>
               </div>
             </article>
 
-            <article class="dash-kpi-card dash-animate-in" style="--stagger:4; --dash-accent:var(--dash-amber); --dash-accent-soft:var(--dash-amber-soft);" data-nav="shipments">
-              <div class="dash-kpi-head">
-                <span class="dash-kpi-label">Lô hàng đang xử lý</span>
-                <span class="dash-kpi-badge-icon">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                </span>
+            <article class="dash-ledger-cell" style="--cell-accent:var(--d-amber); --cell-accent-soft:var(--d-amber-soft);" data-nav="shipments">
+              <div class="dash-ledger-head">
+                <span class="dash-ledger-label">Lô hàng đang xử lý</span>
+                <span class="dash-ledger-tag">${urgentEtaCount > 0 ? `${urgentEtaCount} cảnh báo ETA` : 'Ổn định'}</span>
               </div>
-              <div class="dash-kpi-main">
-                <div class="dash-kpi-value" id="kpi-val-pending">${pendingCount}</div>
-                ${buildRadialRingSvg(pendingRatio, 'var(--dash-amber)')}
-              </div>
-              <div class="dash-kpi-footer">
-                <div class="dash-kpi-meta">
+              <div class="dash-ledger-value" id="kpi-val-pending">${pendingCount}</div>
+              <div class="dash-ledger-foot">
+                <div class="dash-ledger-meta">
                   <span>Đã chốt sổ: <strong>${completedCount}</strong> lô</span>
-                  <span class="dash-kpi-pill">${urgentEtaCount > 0 ? `${urgentEtaCount} cảnh báo ETA` : 'Lịch ổn định'}</span>
+                  <span>${pendingRatio}%</span>
                 </div>
-                <div class="dash-kpi-track"><div class="dash-kpi-fill" style="width:${pendingRatio}%;"></div></div>
+                <div class="dash-meter"><div class="dash-meter-fill" style="width:${pendingRatio}%;"></div></div>
               </div>
             </article>
 
-            <article class="dash-kpi-card dash-animate-in" style="--stagger:5; --dash-accent:${lockReadyPct >= 80 ? 'var(--dash-emerald)' : 'var(--dash-indigo)'}; --dash-accent-soft:${lockReadyPct >= 80 ? 'var(--dash-emerald-soft)' : 'var(--dash-indigo-soft)'};" data-nav="system-notifications">
-              <div class="dash-kpi-head">
-                <span class="dash-kpi-label">Đủ hồ sơ chốt sổ</span>
-                <span class="dash-kpi-badge-icon">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                </span>
+            <article class="dash-ledger-cell" style="--cell-accent:${lockReadyPct >= 80 ? 'var(--d-export)' : 'var(--d-indigo)'}; --cell-accent-soft:${lockReadyPct >= 80 ? 'var(--d-export-soft)' : 'var(--d-indigo-soft)'};" data-nav="system-notifications">
+              <div class="dash-ledger-head">
+                <span class="dash-ledger-label">Hồ sơ đủ chốt sổ</span>
+                <span class="dash-ledger-tag">${notifications.length} cảnh báo</span>
               </div>
-              <div class="dash-kpi-main">
-                <div class="dash-kpi-value" id="kpi-val-ready">${lockReadyPct}%</div>
-                ${buildRadialRingSvg(lockReadyPct, lockReadyPct >= 80 ? 'var(--dash-emerald)' : 'var(--dash-indigo)')}
-              </div>
-              <div class="dash-kpi-footer">
-                <div class="dash-kpi-meta">
-                  <span>${lockReadyCount}/${activeList.length} lô sẵn sàng</span>
-                  <span class="dash-kpi-pill">${notifications.length} thông báo</span>
+              <div class="dash-ledger-value" id="kpi-val-ready">${lockReadyPct}%</div>
+              <div class="dash-ledger-foot">
+                <div class="dash-ledger-meta">
+                  <span><strong>${lockReadyCount}/${activeList.length}</strong> lô sẵn sàng</span>
+                  <span>5 bộ CT</span>
                 </div>
-                <div class="dash-kpi-track"><div class="dash-kpi-fill" style="width:${lockReadyPct}%;"></div></div>
+                <div class="dash-meter"><div class="dash-meter-fill" style="width:${lockReadyPct}%;"></div></div>
               </div>
             </article>
           </section>
 
-          <!-- 3. MAIN ANALYTICS ROW: TRADE CHART + LIVE ALERTS -->
-          <section class="dash-grid-12">
-            <div class="dash-panel dash-col-8 dash-animate-in" style="--stagger:3;">
-              <div class="dash-panel-header">
-                <div class="dash-panel-title-wrap">
-                  <div class="dash-panel-title">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--dash-blue)" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 17v-5"/><path d="M12 17V9"/><path d="M16 17v-7"/></svg>
-                    Biến Động Kim Ngạch Nhập / Xuất Theo Tháng (${nowYear})
-                  </div>
-                  <div class="dash-panel-sub">Di chuột lên từng tháng để xem chi tiết kim ngạch, số lô và cán cân</div>
+          <!-- BAND 3: ASYMMETRIC ANALYTICS WORKSPACE -->
+          <section class="dash-grid-main">
+            <div class="dash-panel">
+              <div class="dash-panel-head">
+                <div class="dash-panel-heading">
+                  <h2 class="dash-panel-title">Kim ngạch nhập xuất theo tháng (${nowYear})</h2>
+                  <span class="dash-panel-sub">Di chuột qua từng tháng để xem chi tiết kim ngạch, số lô và cán cân ròng</span>
                 </div>
-                <div class="dash-segmented">
-                  <button type="button" class="dash-seg-btn ${state.chartMode === 'bar' ? 'active' : ''}" data-chart="bar">Cột so sánh</button>
+                <div class="dash-seg-group" role="group" aria-label="Chế độ biểu đồ">
+                  <button type="button" class="dash-seg-btn ${state.chartMode === 'bar' ? 'active' : ''}" data-chart="bar">So sánh cột</button>
                   <button type="button" class="dash-seg-btn ${state.chartMode === 'trend' ? 'active' : ''}" data-chart="trend">Xu hướng</button>
                   <button type="button" class="dash-seg-btn ${state.chartMode === 'net' ? 'active' : ''}" data-chart="net">Cán cân ròng</button>
                 </div>
               </div>
               <div class="dash-panel-body">
-                <div class="dash-chart-summary-strip">
-                  <div class="dash-chart-legends">
-                    <span class="dash-legend-item"><span class="dash-legend-swatch" style="background:var(--dash-blue);"></span>Nhập khẩu (${fmtCompactMoney(totalImportVal)})</span>
-                    <span class="dash-legend-item"><span class="dash-legend-swatch" style="background:var(--dash-emerald);"></span>Xuất khẩu (${fmtCompactMoney(totalExportVal)})</span>
+                <div class="dash-chart-meta">
+                  <div class="dash-legend">
+                    <span class="dash-legend-item"><span class="dash-legend-mark" style="background:var(--d-import);"></span>Nhập khẩu (${fmtCompactMoney(totalImportVal)})</span>
+                    <span class="dash-legend-item"><span class="dash-legend-mark" style="background:var(--d-export);"></span>Xuất khẩu (${fmtCompactMoney(totalExportVal)})</span>
                   </div>
-                  <div style="font-size:12px; color:var(--dash-muted);">
-                    Danh mục: <strong>${dash.totalProducts ?? 0}</strong> SP · <strong>${dash.totalSuppliers ?? 0}</strong> NCC · <strong>${dash.totalCustomers ?? 0}</strong> KH
+                  <div class="dash-catalog-summary">
+                    <span>Sản phẩm: <strong>${dash.totalProducts ?? 0}</strong></span>
+                    <span>NCC: <strong>${dash.totalSuppliers ?? 0}</strong></span>
+                    <span>Khách hàng: <strong>${dash.totalCustomers ?? 0}</strong></span>
                   </div>
                 </div>
                 <div class="dash-chart-stage" id="dashChartStage">
@@ -698,53 +600,52 @@ export async function renderDashboard(container) {
               </div>
             </div>
 
-            <div class="dash-panel dash-col-4 dash-animate-in" style="--stagger:4;">
-              <div class="dash-panel-header">
-                <div class="dash-panel-title-wrap">
-                  <div class="dash-panel-title">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--dash-amber)" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                    Cảnh Báo Điều Hành Trực Tiếp
-                  </div>
-                  <div class="dash-panel-sub">Tự động quét ETA, file chứng từ &amp; luồng hải quan</div>
+            <div class="dash-panel">
+              <div class="dash-panel-head">
+                <div class="dash-panel-heading">
+                  <h2 class="dash-panel-title">Cảnh báo cần xử lý</h2>
+                  <span class="dash-panel-sub">Quét tự động lịch tàu ETA, chứng từ và tờ khai hải quan</span>
                 </div>
               </div>
-              <div class="dash-alert-tabs">
-                <button type="button" class="dash-filter-pill ${state.alertTab === 'all' ? 'active' : ''}" data-alert-tab="all">Tất cả (${alertCounts.all})</button>
-                <button type="button" class="dash-filter-pill ${state.alertTab === 'eta' ? 'active' : ''}" data-alert-tab="eta">Lịch ETA (${alertCounts.eta})</button>
-                <button type="button" class="dash-filter-pill ${state.alertTab === 'docs' ? 'active' : ''}" data-alert-tab="docs">Chứng từ (${alertCounts.docs})</button>
-                <button type="button" class="dash-filter-pill ${state.alertTab === 'customs' ? 'active' : ''}" data-alert-tab="customs">Hải quan (${alertCounts.customs})</button>
+              <div class="dash-filter-tabs" role="tablist">
+                <button type="button" class="dash-filter-tab ${state.alertTab === 'all' ? 'active' : ''}" data-alert-tab="all">Tất cả (${alertCounts.all})</button>
+                <button type="button" class="dash-filter-tab ${state.alertTab === 'eta' ? 'active' : ''}" data-alert-tab="eta">Lịch ETA (${alertCounts.eta})</button>
+                <button type="button" class="dash-filter-tab ${state.alertTab === 'docs' ? 'active' : ''}" data-alert-tab="docs">Chứng từ (${alertCounts.docs})</button>
+                <button type="button" class="dash-filter-tab ${state.alertTab === 'customs' ? 'active' : ''}" data-alert-tab="customs">Hải quan (${alertCounts.customs})</button>
               </div>
-              <div class="dash-alert-list">
+              <div class="dash-alert-feed">
                 ${shownAlerts.length === 0 ? `
-                  <div style="padding:28px 12px; text-align:center; color:var(--dash-muted); font-size:12.5px;">
-                    Không có cảnh báo nào ở nhóm này. Tất cả nghiệp vụ đang ổn định.
+                  <div class="dash-empty">
+                    <span>Không có cảnh báo nào ở nhóm này.</span>
                   </div>
                 ` : shownAlerts.map(a => `
-                  <div class="dash-alert-item sev-${esc(a.severity)}" data-open-shipment="${esc(a.shipmentId || '')}">
-                    <span class="dash-alert-badge sev-${esc(a.severity)}">${esc(a.severityLabel)}</span>
-                    <div style="min-width:0; flex:1;">
-                      <div class="dash-alert-title">${esc(a.title)}</div>
-                      <div class="dash-alert-desc">${esc(a.desc)}</div>
+                  <div class="dash-alert-row sev-${esc(a.severity)}" data-open-shipment="${esc(a.shipmentId || '')}">
+                    <div class="dash-alert-content">
+                      <div class="dash-alert-top">
+                        <span class="dash-alert-title">${esc(a.title)}</span>
+                        <span class="dash-sev-tag sev-${esc(a.severity)}">${esc(a.severityLabel)}</span>
+                      </div>
+                      <span class="dash-alert-desc">${esc(a.desc)}</span>
                     </div>
                   </div>
                 `).join('')}
               </div>
-              <div class="dash-panel-footer">
-                <span style="color:var(--dash-muted);">Hiển thị ${shownAlerts.length}/${alertCounts[state.alertTab]} cảnh báo</span>
-                <button type="button" class="dash-link-btn" id="dash-btn-all-notifs">Trung tâm Thông báo →</button>
+              <div class="dash-panel-foot">
+                <span>Hiển thị ${shownAlerts.length} trên ${alertCounts[state.alertTab]} cảnh báo</span>
+                <button type="button" class="dash-text-link" id="dash-btn-all-notifs">Trung tâm thông báo</button>
               </div>
             </div>
           </section>
 
-          <!-- 4. OPERATIONAL INTELLIGENCE ROW -->
-          <section class="dash-grid-12">
-            <div class="dash-panel dash-col-4 dash-animate-in" style="--stagger:4;">
-              <div class="dash-panel-header">
-                <div class="dash-panel-title-wrap">
-                  <div class="dash-panel-title">Pipeline Vòng Đời Lô Hàng</div>
-                  <div class="dash-panel-sub">Phân bổ ${scoped.length} lô theo giai đoạn xử lý</div>
+          <!-- BAND 4: OPERATIONAL INTELLIGENCE -->
+          <section class="dash-grid-ops">
+            <div class="dash-panel">
+              <div class="dash-panel-head">
+                <div class="dash-panel-heading">
+                  <h2 class="dash-panel-title">Tiến độ vòng đời lô hàng</h2>
+                  <span class="dash-panel-sub">Phân bổ ${scoped.length} lô theo giai đoạn xử lý</span>
                 </div>
-                <button type="button" class="dash-link-btn" id="dash-btn-all-shipments">Xem tất cả →</button>
+                <button type="button" class="dash-text-link" id="dash-btn-all-shipments">Xem tất cả</button>
               </div>
               <div class="dash-panel-body">
                 <div class="dash-pipeline-list">
@@ -752,10 +653,10 @@ export async function renderDashboard(container) {
                     const cnt = scoped.filter(s => st.statuses.includes(s.status)).length;
                     const pct = Math.round((cnt / maxStageCount) * 100);
                     return `
-                      <div class="dash-pipe-row" data-nav="shipments">
+                      <div class="dash-pipe-item" data-nav="shipments">
                         <div class="dash-pipe-head">
                           <span class="dash-pipe-name"><span class="dash-dot" style="background:${st.color};"></span>${esc(st.label)}</span>
-                          <span class="dash-pipe-stats"><strong>${cnt}</strong> lô</span>
+                          <span class="dash-pipe-count"><strong>${cnt}</strong> lô</span>
                         </div>
                         <div class="dash-bar-track">
                           <div class="dash-bar-fill" style="width:${pct}%; background:${st.color};"></div>
@@ -767,19 +668,19 @@ export async function renderDashboard(container) {
               </div>
             </div>
 
-            <div class="dash-panel dash-col-4 dash-animate-in" style="--stagger:5;">
-              <div class="dash-panel-header">
-                <div class="dash-panel-title-wrap">
-                  <div class="dash-panel-title">Hải Quan &amp; Độ Đủ Hồ Sơ</div>
-                  <div class="dash-panel-sub">Tổng thuế ghi nhận: ${fmtMoney(totalTaxVnd, 'VND')}</div>
+            <div class="dash-panel">
+              <div class="dash-panel-head">
+                <div class="dash-panel-heading">
+                  <h2 class="dash-panel-title">Hải quan và độ đủ hồ sơ</h2>
+                  <span class="dash-panel-sub">Thuế ghi nhận: ${fmtMoney(totalTaxVnd, 'VND')}</span>
                 </div>
-                <button type="button" class="dash-link-btn" id="dash-btn-customs">Tờ khai HQ →</button>
+                <button type="button" class="dash-text-link" id="dash-btn-customs">Mở tờ khai</button>
               </div>
               <div class="dash-panel-body">
-                <div class="dash-donut-wrap">
-                  <div class="dash-donut-svg-box">
-                    <svg viewBox="0 0 128 128" width="128" height="128">
-                      <circle cx="64" cy="64" r="44" fill="none" stroke="var(--dash-surface-subtle)" stroke-width="14"></circle>
+                <div class="dash-donut-layout">
+                  <div class="dash-donut-box">
+                    <svg viewBox="0 0 116 116" width="116" height="116">
+                      <circle cx="58" cy="58" r="42" fill="none" stroke="var(--d-surface-hover)" stroke-width="11"></circle>
                       ${donutCircles}
                     </svg>
                     <div class="dash-donut-center">
@@ -796,16 +697,16 @@ export async function renderDashboard(container) {
                     `).join('')}
                   </div>
                 </div>
-                <div class="dash-doc-matrix">
+                <div class="dash-doc-grid">
                   ${docStats.map(ds => {
-                    const barColor = ds.pct >= 80 ? 'var(--dash-emerald)' : ds.pct >= 40 ? 'var(--dash-amber)' : 'var(--dash-rose)';
+                    const barColor = ds.pct >= 80 ? 'var(--d-export)' : ds.pct >= 40 ? 'var(--d-amber)' : 'var(--d-crimson)';
                     return `
-                      <div class="dash-doc-mini">
-                        <div class="dash-doc-mini-top">
-                          <span style="color:var(--dash-muted);">${esc(ds.label)}</span>
-                          <strong style="color:${barColor};">${ds.pct}%</strong>
+                      <div class="dash-doc-item">
+                        <div class="dash-doc-top">
+                          <span class="dash-doc-name">${esc(ds.label)}</span>
+                          <span class="dash-doc-pct" style="color:${barColor};">${ds.pct}%</span>
                         </div>
-                        <div class="dash-doc-mini-bar"><span style="width:${ds.pct}%; background:${barColor};"></span></div>
+                        <div class="dash-bar-track"><div class="dash-bar-fill" style="width:${ds.pct}%; background:${barColor};"></div></div>
                       </div>
                     `;
                   }).join('')}
@@ -813,93 +714,98 @@ export async function renderDashboard(container) {
               </div>
             </div>
 
-            <div class="dash-panel dash-col-4 dash-animate-in" style="--stagger:6;">
-              <div class="dash-panel-header">
-                <div class="dash-panel-title-wrap">
-                  <div class="dash-panel-title">${state.intelTab === 'eta' ? 'Lịch Tàu Sắp Cập Cảng' : 'Top Đối Tác Giao Dịch'}</div>
-                  <div class="dash-panel-sub">${state.intelTab === 'eta' ? 'Ưu tiên theo ETA gần nhất' : 'Xếp hạng theo kim ngạch ($)'}</div>
+            <div class="dash-panel">
+              <div class="dash-panel-head">
+                <div class="dash-panel-heading">
+                  <h2 class="dash-panel-title">${state.intelTab === 'eta' ? 'Lịch tàu sắp cập cảng' : 'Đối tác theo kim ngạch'}</h2>
+                  <span class="dash-panel-sub">${state.intelTab === 'eta' ? 'Sắp xếp theo ngày ETA gần nhất' : 'Top 5 nhà cung cấp và khách hàng'}</span>
                 </div>
-                <div class="dash-segmented">
+                <div class="dash-seg-group" role="group" aria-label="Chuyển danh sách theo dõi">
                   <button type="button" class="dash-seg-btn ${state.intelTab === 'eta' ? 'active' : ''}" data-intel="eta">Lịch ETA</button>
                   <button type="button" class="dash-seg-btn ${state.intelTab === 'partners' ? 'active' : ''}" data-intel="partners">Đối tác</button>
                 </div>
               </div>
-              <div class="dash-panel-body" style="gap:8px;">
+              <div class="dash-panel-body">
                 ${state.intelTab === 'eta' ? (
-                  upcomingEtaList.length === 0 ? `<div style="padding:26px; text-align:center; color:var(--dash-muted);">Chưa có lô hàng đang chạy lịch tàu.</div>`
-                  : upcomingEtaList.map(s => {
+                  upcomingEtaList.length === 0 ? `
+                    <div class="dash-empty"><span>Chưa có lô hàng nào đang chạy lịch tàu.</span></div>
+                  ` : `<div class="dash-list-stack">${upcomingEtaList.map(s => {
                       const etaInfo = getEtaBadgeInfo(s);
                       const partner = s.type === 'Export' ? (s.customerName || '---') : (s.supplierName || '---');
                       return `
-                        <div class="dash-eta-row" data-open-shipment="${esc(s.id)}">
-                          <div style="min-width:0; flex:1;">
-                            <div style="font-weight:700; font-size:12.5px; color:var(--dash-text);">${esc(s.shipmentCode)} <span style="font-weight:500; color:var(--dash-muted);">· ${s.type === 'Export' ? 'Xuất' : 'Nhập'}</span></div>
-                            <div style="font-size:11.5px; color:var(--dash-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(partner)}</div>
+                        <div class="dash-list-row" data-open-shipment="${esc(s.id)}">
+                          <div class="dash-list-primary">
+                            <span class="dash-code">${esc(s.shipmentCode)} <span style="font-family:var(--d-font); font-weight:500; color:var(--d-ink-muted);">(${s.type === 'Export' ? 'Xuất' : 'Nhập'})</span></span>
+                            <span class="dash-list-sub" title="${esc(partner)}">${esc(partner)}</span>
                           </div>
-                          <span class="dash-alert-badge ${esc(etaInfo.cls || 'sev-info')}">${esc(etaInfo.text)}</span>
+                          <span class="dash-sev-tag ${esc(etaInfo.cls || 'sev-info')}">${esc(etaInfo.text)}</span>
                         </div>
                       `;
-                    }).join('')
+                    }).join('')}</div>`
                 ) : (
-                  topPartners.length === 0 ? `<div style="padding:26px; text-align:center; color:var(--dash-muted);">Chưa có dữ liệu giao dịch đối tác.</div>`
-                  : topPartners.map(p => {
+                  topPartners.length === 0 ? `
+                    <div class="dash-empty"><span>Chưa có dữ liệu giao dịch theo đối tác trong kỳ này.</span></div>
+                  ` : `<div class="dash-list-stack">${topPartners.map(p => {
                       const pct = Math.round((p.value / maxPartnerVal) * 100);
                       return `
-                        <div class="dash-partner-row" data-nav="${p.type === 'Export' ? 'partners-customers' : 'partners-suppliers'}">
-                          <div style="flex:1; min-width:0;">
-                            <div style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px;">
-                              <strong style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(p.name)}</strong>
-                              <span style="font-variant-numeric:tabular-nums; font-weight:700;">${fmtCompactMoney(p.value)}</span>
-                            </div>
-                            <div style="display:flex; align-items:center; gap:8px; margin-top:5px;">
-                              <div class="dash-bar-track" style="flex:1;"><div class="dash-bar-fill" style="width:${pct}%; background:${p.type === 'Export' ? 'var(--dash-emerald)' : 'var(--dash-blue)'};"></div></div>
-                              <span style="font-size:11px; color:var(--dash-muted); white-space:nowrap;">${p.count} lô</span>
-                            </div>
+                        <div class="dash-partner-item" data-nav="${p.type === 'Export' ? 'partners-customers' : 'partners-suppliers'}">
+                          <div class="dash-partner-top">
+                            <span class="dash-partner-name" title="${esc(p.name)}">${esc(p.name)}</span>
+                            <span class="dash-partner-val">${fmtCompactMoney(p.value)}</span>
+                          </div>
+                          <div class="dash-partner-bar-row">
+                            <div class="dash-bar-track" style="flex:1;"><div class="dash-bar-fill" style="width:${pct}%; background:${p.type === 'Export' ? 'var(--d-export)' : 'var(--d-import)'};"></div></div>
+                            <span class="dash-partner-count">${p.count} lô</span>
                           </div>
                         </div>
                       `;
-                    }).join('')
+                    }).join('')}</div>`
                 )}
               </div>
             </div>
           </section>
 
-          <!-- 5. RECENT SHIPMENTS TABLE -->
-          <section class="dash-panel dash-animate-in" style="--stagger:6;">
-            <div class="dash-panel-header">
-              <div class="dash-panel-title-wrap">
-                <div class="dash-panel-title">Danh Sách Lô Hàng XNK Gần Đây</div>
-                <div class="dash-panel-sub">Hiển thị ${recentFiltered.length} lô phù hợp · bấm vào mã lô để mở hồ sơ chi tiết hoặc nhân bản nhanh</div>
+          <!-- BAND 5: RECENT SHIPMENTS LEDGER TABLE -->
+          <section class="dash-panel">
+            <div class="dash-panel-head">
+              <div class="dash-panel-heading">
+                <h2 class="dash-panel-title">Lô hàng xuất nhập khẩu gần đây</h2>
+                <span class="dash-panel-sub">Hiển thị ${recentFiltered.length} lô phù hợp. Chọn mã lô để mở chi tiết hồ sơ hoặc nhân bản.</span>
               </div>
               <div class="dash-table-tools">
-                <div class="dash-segmented">
+                <div class="dash-seg-group" role="group" aria-label="Lọc danh sách lô hàng gần đây">
                   <button type="button" class="dash-seg-btn ${state.recentFilter === 'all' ? 'active' : ''}" data-recent="all">Tất cả</button>
                   <button type="button" class="dash-seg-btn ${state.recentFilter === 'Import' ? 'active' : ''}" data-recent="Import">Nhập khẩu</button>
                   <button type="button" class="dash-seg-btn ${state.recentFilter === 'Export' ? 'active' : ''}" data-recent="Export">Xuất khẩu</button>
                   <button type="button" class="dash-seg-btn ${state.recentFilter === 'urgent' ? 'active' : ''}" data-recent="urgent">Cần xử lý</button>
                 </div>
-                <input type="text" id="dashRecentSearch" class="dash-search-input" value="${esc(state.recentSearch)}" placeholder="Tìm mã lô, đối tác, B/L...">
+                <div class="dash-search-wrap">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input type="text" id="dashRecentSearch" class="dash-search-input" value="${esc(state.recentSearch)}" placeholder="Tìm mã lô, đối tác, B/L...">
+                </div>
               </div>
             </div>
             <div class="dash-table-wrap">
               <table class="dash-table">
                 <thead>
                   <tr>
-                    <th>Mã Lô Hàng</th>
-                    <th>Loại Hình</th>
-                    <th>Đối Tác</th>
-                    <th>ETA Cập Cảng</th>
-                    <th>Độ Đủ Chứng Từ</th>
-                    <th>Trạng Thái</th>
-                    <th style="text-align:right;">Tổng Giá Trị</th>
-                    <th style="text-align:center;">Thao Tác</th>
+                    <th>Mã lô hàng</th>
+                    <th>Loại hình</th>
+                    <th>Đối tác</th>
+                    <th>ETA cập cảng</th>
+                    <th>Độ đủ chứng từ</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right;">Tổng giá trị</th>
+                    <th style="text-align:center;">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${recentFiltered.length === 0 ? `
                     <tr>
-                      <td colspan="8" style="text-align:center; padding:28px; color:var(--dash-muted);">
-                        Không tìm thấy lô hàng nào phù hợp với bộ lọc hiện tại.
+                      <td colspan="8">
+                        <div class="dash-empty">
+                          <span>Không có lô hàng nào phù hợp với bộ lọc hiện tại.</span>
+                        </div>
                       </td>
                     </tr>
                   ` : recentFiltered.map(s => {
@@ -908,19 +814,20 @@ export async function renderDashboard(container) {
                     const ready = readinessMap.get(s.id) || { score: 0, total: 5 };
                     const readyPct = Math.round((ready.score / ready.total) * 100);
                     const partner = s.type === 'Export' ? (s.customerName || s.partnerName || '---') : (s.supplierName || s.partnerName || '---');
+                    const readyColor = readyPct === 100 ? 'var(--d-export)' : readyPct >= 60 ? 'var(--d-import)' : 'var(--d-amber)';
                     return `
                       <tr>
                         <td><span class="dash-code-link" data-open-shipment="${esc(s.id)}">${esc(s.shipmentCode)}</span></td>
-                        <td><span class="dash-type-badge ${s.type === 'Export' ? 'is-export' : 'is-import'}">${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</span></td>
-                        <td style="max-width:210px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(partner)}">${esc(partner)}</td>
+                        <td><span class="dash-type-tag ${s.type === 'Export' ? 'is-export' : 'is-import'}">${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</span></td>
+                        <td style="max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(partner)}">${esc(partner)}</td>
                         <td>
                           ${etaMeta.cls
-                            ? `<span class="dash-alert-badge ${esc(etaMeta.cls)}">${esc(etaMeta.text)}</span>`
-                            : `<span style="color:var(--dash-muted); font-variant-numeric:tabular-nums;">${esc(etaMeta.text)}</span>`}
+                            ? `<span class="dash-sev-tag ${esc(etaMeta.cls)}">${esc(etaMeta.text)}</span>`
+                            : `<span style="color:var(--d-ink-muted); font-variant-numeric:tabular-nums;">${esc(etaMeta.text)}</span>`}
                         </td>
                         <td>
-                          <div class="dash-readiness-chip" title="Đã đủ ${ready.score}/5 bộ chứng từ + file upload">
-                            <span class="dash-mini-progress"><span style="width:${readyPct}%; background:${readyPct === 100 ? 'var(--dash-emerald)' : readyPct >= 60 ? 'var(--dash-blue)' : 'var(--dash-amber)'};"></span></span>
+                          <div class="dash-readiness" title="Đã đủ ${ready.score}/5 bộ chứng từ và file đính kèm">
+                            <span class="dash-readiness-bar"><span style="width:${readyPct}%; background:${readyColor};"></span></span>
                             <span>${ready.score}/5</span>
                           </div>
                         </td>
@@ -930,11 +837,11 @@ export async function renderDashboard(container) {
                             ${esc(stMeta.label)}
                           </span>
                         </td>
-                        <td style="text-align:right; font-weight:700; font-variant-numeric:tabular-nums;">${fmtMoney(s.totalValue, s.currency)}</td>
+                        <td class="dash-money-cell">${fmtMoney(s.totalValue, s.currency)}</td>
                         <td style="text-align:center;">
                           <div class="dash-row-actions">
-                            <button type="button" class="dash-row-btn" data-open-shipment="${esc(s.id)}">Chi tiết</button>
-                            <button type="button" class="dash-row-btn" data-clone-shipment="${esc(s.id)}" title="Nhân bản thông tin lô hàng này">Nhân bản</button>
+                            <button type="button" class="dash-row-action is-primary" data-open-shipment="${esc(s.id)}">Chi tiết</button>
+                            <button type="button" class="dash-row-action" data-clone-shipment="${esc(s.id)}" title="Nhân bản thông tin lô hàng này">Nhân bản</button>
                           </div>
                         </td>
                       </tr>
@@ -946,15 +853,6 @@ export async function renderDashboard(container) {
           </section>
         </div>
       `;
-
-      // Animate KPI values on initial render
-      if (animateNumbers) {
-        animateCountUp(document.getElementById('kpi-val-import'), totalImportVal, (v) => fmtMoney(v));
-        animateCountUp(document.getElementById('kpi-val-export'), totalExportVal, (v) => fmtMoney(v));
-        animateCountUp(document.getElementById('kpi-val-net'), Math.abs(netBalance), (v) => `${netBalance >= 0 ? '+' : '-'}${fmtMoney(v)}`);
-        animateCountUp(document.getElementById('kpi-val-pending'), pendingCount, (v) => String(Math.round(v)));
-        animateCountUp(document.getElementById('kpi-val-ready'), lockReadyPct, (v) => `${Math.round(v)}%`);
-      }
 
       // Interactive Donut Hover Readout
       const centerNum = document.getElementById('dashDonutCenterNum');
@@ -1061,18 +959,18 @@ export async function renderDashboard(container) {
         });
       });
 
-      chartCleanup = initInteractiveChart('dashCanvas', 'dashChartTooltip', monthlySeries, state.chartMode, animateNumbers);
+      chartCleanup = initInteractiveChart('dashCanvas', 'dashChartTooltip', monthlySeries, state.chartMode, animateChart);
       activeDashCleanup = chartCleanup;
     };
 
     render(true);
   } catch (err) {
     container.innerHTML = `
-      <div class="dash-shell">
-        <div class="dash-panel" style="padding:36px; text-align:center;">
-          <div style="font-size:15px; font-weight:700; color:var(--dash-rose); margin-bottom:8px;">Không thể tải dữ liệu Dashboard</div>
-          <div style="font-size:13px; color:var(--dash-muted); margin-bottom:16px;">${esc(err?.message || 'Vui lòng kiểm tra kết nối máy chủ API và thử lại.')}</div>
-          <div><button type="button" class="dash-btn dash-btn-primary" id="dash-retry-btn">Thử tải lại</button></div>
+      <div class="dash-root">
+        <div class="dash-panel dash-error-panel">
+          <h2 class="dash-error-title">Không thể tải dữ liệu Dashboard</h2>
+          <p class="dash-error-desc">${esc(err?.message || 'Kết nối đến máy chủ API bị gián đoạn. Kiểm tra trạng thái máy chủ và thử tải lại.')}</p>
+          <button type="button" class="dash-btn dash-btn-primary" id="dash-retry-btn">Thử tải lại</button>
         </div>
       </div>
     `;
@@ -1102,7 +1000,7 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
     if (!parent) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = parent.clientWidth;
-    const h = parent.clientHeight || 265;
+    const h = parent.clientHeight || 272;
     if (w <= 0) return;
 
     cvs.width = w * dpr;
@@ -1111,16 +1009,17 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
     ctx.clearRect(0, 0, w, h);
 
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.06)';
+    const gridColor = isDark ? 'rgba(148, 163, 184, 0.13)' : 'rgba(15, 23, 42, 0.07)';
+    const zeroColor = isDark ? 'rgba(148, 163, 184, 0.36)' : 'rgba(15, 23, 42, 0.2)';
     const labelColor = isDark ? '#94a3b8' : '#64748b';
-    const impTop = isDark ? '#60a5fa' : '#2563eb';
-    const impBot = isDark ? '#1d4ed8' : '#1e40af';
-    const expTop = isDark ? '#34d399' : '#10b981';
-    const expBot = isDark ? '#059669' : '#047857';
+    const activeLabelColor = isDark ? '#f8fafc' : '#0f172a';
+    const impColor = isDark ? '#60a5fa' : '#1d4ed8';
+    const expColor = isDark ? '#34d399' : '#047857';
+    const negColor = isDark ? '#f87171' : '#b91c1c';
 
-    const padL = 56;
-    const padR = 16;
-    const padT = 20;
+    const padL = 58;
+    const padR = 14;
+    const padT = 18;
     const padB = 28;
     const cW = w - padL - padR;
     const cH = h - padT - padB;
@@ -1129,11 +1028,11 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
     if (mode === 'net') {
       const midY = padT + cH / 2;
       ctx.lineWidth = 1;
-      ctx.font = '600 11px Inter, sans-serif';
+      ctx.font = '500 11px "IBM Plex Sans", Inter, sans-serif';
       for (let i = 0; i <= 4; i++) {
         const y = padT + (cH / 4) * i;
         const val = niceMax * (1 - i / 2);
-        ctx.strokeStyle = i === 2 ? (isDark ? 'rgba(148,163,184,0.38)' : 'rgba(15,23,42,0.18)') : gridColor;
+        ctx.strokeStyle = i === 2 ? zeroColor : gridColor;
         ctx.beginPath();
         ctx.moveTo(padL, y);
         ctx.lineTo(w - padR, y);
@@ -1141,50 +1040,42 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
 
         ctx.fillStyle = labelColor;
         ctx.textAlign = 'right';
-        ctx.fillText(fmtCompactMoney(val), padL - 8, y + 4);
+        ctx.fillText(fmtCompactMoney(val), padL - 10, y + 4);
       }
 
       if (hoverIndex >= 0 && hoverIndex < 12) {
         const hx = padL + hoverIndex * slotW;
-        ctx.fillStyle = isDark ? 'rgba(59, 130, 246, 0.1)' : 'rgba(37, 99, 235, 0.05)';
+        ctx.fillStyle = isDark ? 'rgba(96, 165, 250, 0.08)' : 'rgba(15, 41, 66, 0.04)';
         ctx.fillRect(hx + 2, padT, slotW - 4, cH);
       }
 
-      const barW = Math.max(10, Math.min(24, slotW * 0.42));
+      const barW = Math.max(10, Math.min(22, slotW * 0.42));
       series.forEach((pt, i) => {
         const cx = padL + i * slotW + slotW / 2;
         const net = pt.exp - pt.imp;
         const bh = (Math.abs(net) / niceMax) * (cH / 2) * animProgress;
         ctx.textAlign = 'center';
-        ctx.fillStyle = i === hoverIndex ? (isDark ? '#f8fafc' : '#0f172a') : labelColor;
-        ctx.font = i === hoverIndex ? '700 11px Inter, sans-serif' : '500 11px Inter, sans-serif';
+        ctx.fillStyle = i === hoverIndex ? activeLabelColor : labelColor;
+        ctx.font = i === hoverIndex ? '600 11px "IBM Plex Sans", Inter, sans-serif' : '500 11px "IBM Plex Sans", Inter, sans-serif';
         ctx.fillText(months[i], cx, h - 8);
 
         if (bh > 1) {
           const pos = net >= 0;
-          const grad = ctx.createLinearGradient(0, pos ? midY - bh : midY, 0, pos ? midY : midY + bh);
-          grad.addColorStop(0, pos ? expTop : '#f87171');
-          grad.addColorStop(1, pos ? expBot : '#dc2626');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          if (pos) {
-            drawRoundedRect(ctx, cx - barW / 2, midY - bh, barW, bh, 5, true);
-          } else {
-            drawRoundedRect(ctx, cx - barW / 2, midY, barW, bh, 5, false);
-          }
+          ctx.fillStyle = pos ? expColor : negColor;
+          drawRoundedRect(ctx, cx - barW / 2, pos ? midY - bh : midY, barW, bh, 3, pos);
           ctx.fill();
         }
       });
       return;
     }
 
-    // Standard Grid lines & Y-axis ticks
+    // Standard horizontal gridlines & Y ticks
     ctx.lineWidth = 1;
-    ctx.font = '600 11px Inter, sans-serif';
+    ctx.font = '500 11px "IBM Plex Sans", Inter, sans-serif';
     for (let i = 0; i <= 4; i++) {
       const y = padT + (cH / 4) * i;
       const tickVal = niceMax * (1 - i / 4);
-      ctx.strokeStyle = gridColor;
+      ctx.strokeStyle = i === 4 ? zeroColor : gridColor;
       ctx.beginPath();
       ctx.moveTo(padL, y);
       ctx.lineTo(w - padR, y);
@@ -1192,71 +1083,53 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
 
       ctx.fillStyle = labelColor;
       ctx.textAlign = 'right';
-      ctx.fillText(fmtCompactMoney(tickVal), padL - 8, y + 4);
+      ctx.fillText(fmtCompactMoney(tickVal), padL - 10, y + 4);
     }
 
-    // Hover column highlight & dashed crosshair
+    // Hover column highlight
     if (hoverIndex >= 0 && hoverIndex < 12) {
       const hx = padL + hoverIndex * slotW;
-      ctx.fillStyle = isDark ? 'rgba(59, 130, 246, 0.1)' : 'rgba(37, 99, 235, 0.05)';
+      ctx.fillStyle = isDark ? 'rgba(96, 165, 250, 0.08)' : 'rgba(15, 41, 66, 0.04)';
       ctx.fillRect(hx + 2, padT, slotW - 4, cH);
-
-      ctx.save();
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(37, 99, 235, 0.25)';
-      ctx.beginPath();
-      ctx.moveTo(hx + slotW / 2, padT);
-      ctx.lineTo(hx + slotW / 2, padT + cH);
-      ctx.stroke();
-      ctx.restore();
     }
 
-    // X-axis month labels
+    // X-axis labels
     ctx.textAlign = 'center';
     for (let i = 0; i < 12; i++) {
       const cx = padL + i * slotW + slotW / 2;
-      ctx.fillStyle = i === hoverIndex ? (isDark ? '#f8fafc' : '#0f172a') : labelColor;
-      ctx.font = i === hoverIndex ? '700 11px Inter, sans-serif' : '500 11px Inter, sans-serif';
+      ctx.fillStyle = i === hoverIndex ? activeLabelColor : labelColor;
+      ctx.font = i === hoverIndex ? '600 11px "IBM Plex Sans", Inter, sans-serif' : '500 11px "IBM Plex Sans", Inter, sans-serif';
       ctx.fillText(months[i], cx, h - 8);
     }
 
     if (mode === 'bar') {
-      const barW = Math.max(8, Math.min(20, slotW * 0.3));
+      const barW = Math.max(8, Math.min(18, slotW * 0.28));
       const gap = 3;
       series.forEach((pt, i) => {
         const cx = padL + i * slotW + slotW / 2;
-
-        // Subtle column backdrop track so empty months stay structurally balanced
-        ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.04)' : 'rgba(15, 23, 42, 0.025)';
-        drawRoundedRect(ctx, cx - barW - gap / 2, padT, barW, cH, 4, true);
-        drawRoundedRect(ctx, cx + gap / 2, padT, barW, cH, 4, true);
-        ctx.fill();
-
         const impH = (pt.imp / niceMax) * cH * animProgress;
         const expH = (pt.exp / niceMax) * cH * animProgress;
 
         if (impH > 0) {
-          const gImp = ctx.createLinearGradient(0, padT + cH - impH, 0, padT + cH);
-          gImp.addColorStop(0, impTop);
-          gImp.addColorStop(1, impBot);
-          drawRoundedTopBar(ctx, cx - barW - gap / 2, padT + cH - impH, barW, impH, 5, gImp);
-          if (animProgress > 0.88) {
-            ctx.fillStyle = impTop;
-            ctx.font = '700 10px Inter, sans-serif';
+          ctx.fillStyle = impColor;
+          drawRoundedRect(ctx, cx - barW - gap / 2, padT + cH - impH, barW, impH, 3, true);
+          ctx.fill();
+          if (animProgress > 0.9) {
+            ctx.fillStyle = labelColor;
+            ctx.font = '600 10px "IBM Plex Sans", Inter, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(fmtCompactMoney(pt.imp), cx - barW / 2 - gap / 2, Math.max(padT - 5, padT + cH - impH - 6));
+            ctx.fillText(fmtCompactMoney(pt.imp), cx - barW / 2 - gap / 2, Math.max(padT - 4, padT + cH - impH - 6));
           }
         }
         if (expH > 0) {
-          const gExp = ctx.createLinearGradient(0, padT + cH - expH, 0, padT + cH);
-          gExp.addColorStop(0, expTop);
-          gExp.addColorStop(1, expBot);
-          drawRoundedTopBar(ctx, cx + gap / 2, padT + cH - expH, barW, expH, 5, gExp);
-          if (animProgress > 0.88) {
-            ctx.fillStyle = expTop;
-            ctx.font = '700 10px Inter, sans-serif';
+          ctx.fillStyle = expColor;
+          drawRoundedRect(ctx, cx + gap / 2, padT + cH - expH, barW, expH, 3, true);
+          ctx.fill();
+          if (animProgress > 0.9) {
+            ctx.fillStyle = labelColor;
+            ctx.font = '600 10px "IBM Plex Sans", Inter, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(fmtCompactMoney(pt.exp), cx + barW / 2 + gap / 2, Math.max(padT - 5, padT + cH - expH - 6));
+            ctx.fillText(fmtCompactMoney(pt.exp), cx + barW / 2 + gap / 2, Math.max(padT - 4, padT + cH - expH - 6));
           }
         }
       });
@@ -1271,30 +1144,25 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
       }));
 
       const impFill = ctx.createLinearGradient(0, padT, 0, padT + cH);
-      impFill.addColorStop(0, isDark ? 'rgba(59, 130, 246, 0.28)' : 'rgba(37, 99, 235, 0.22)');
-      impFill.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
+      impFill.addColorStop(0, isDark ? 'rgba(96, 165, 250, 0.2)' : 'rgba(29, 78, 216, 0.14)');
+      impFill.addColorStop(1, 'rgba(29, 78, 216, 0.0)');
 
       const expFill = ctx.createLinearGradient(0, padT, 0, padT + cH);
-      expFill.addColorStop(0, isDark ? 'rgba(52, 211, 153, 0.28)' : 'rgba(5, 150, 105, 0.22)');
-      expFill.addColorStop(1, 'rgba(5, 150, 105, 0.0)');
+      expFill.addColorStop(0, isDark ? 'rgba(52, 211, 153, 0.2)' : 'rgba(4, 120, 87, 0.14)');
+      expFill.addColorStop(1, 'rgba(4, 120, 87, 0.0)');
 
-      drawSmoothAreaLine(ctx, impPoints, padT + cH, impTop, impFill);
-      drawSmoothAreaLine(ctx, expPoints, padT + cH, expTop, expFill);
+      drawSmoothAreaLine(ctx, impPoints, padT + cH, impColor, impFill);
+      drawSmoothAreaLine(ctx, expPoints, padT + cH, expColor, expFill);
 
       if (hoverIndex >= 0 && hoverIndex < 12) {
         [impPoints[hoverIndex], expPoints[hoverIndex]].forEach((pt, idx) => {
-          const col = idx === 0 ? impTop : expTop;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 9, 0, Math.PI * 2);
-          ctx.fillStyle = idx === 0 ? 'rgba(37,99,235,0.18)' : 'rgba(5,150,105,0.18)';
-          ctx.fill();
-
+          const col = idx === 0 ? impColor : expColor;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
           ctx.fillStyle = col;
           ctx.fill();
           ctx.lineWidth = 2;
-          ctx.strokeStyle = isDark ? '#1e293b' : '#ffffff';
+          ctx.strokeStyle = isDark ? '#111827' : '#ffffff';
           ctx.stroke();
         });
       }
@@ -1304,12 +1172,10 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
   if (animProgress < 1) {
     const start = performance.now();
     const tick = (now) => {
-      const t = Math.min(1, (now - start) / 720);
-      animProgress = 1 - Math.pow(1 - t, 4);
+      const t = Math.min(1, (now - start) / 480);
+      animProgress = 1 - Math.pow(1 - t, 3);
       drawFrame();
-      if (t < 1) {
-        rafId = requestAnimationFrame(tick);
-      }
+      if (t < 1) rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
   } else {
@@ -1319,8 +1185,8 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
   const onMove = (e) => {
     const rect = cvs.getBoundingClientRect();
     const x = e.clientX - rect.left;
-    const padL = 56;
-    const padR = 16;
+    const padL = 58;
+    const padR = 14;
     const cW = rect.width - padL - padR;
     if (x < padL || x > rect.width - padR || cW <= 0) {
       if (hoverIndex !== -1) {
@@ -1339,18 +1205,18 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
       const pt = series[idx];
       const net = pt.exp - pt.imp;
       tooltip.innerHTML = `
-        <div class="dash-tt-title"><span>Tháng ${pt.month}</span><span>${pt.impCount + pt.expCount} lô</span></div>
-        <div class="dash-tt-row"><span style="color:#93c5fd;">Nhập khẩu (${pt.impCount}):</span><strong>${fmtMoney(pt.imp)}</strong></div>
-        <div class="dash-tt-row"><span style="color:#6ee7b7;">Xuất khẩu (${pt.expCount}):</span><strong>${fmtMoney(pt.exp)}</strong></div>
-        <div class="dash-tt-row" style="margin-top:5px; padding-top:5px; border-top:1px solid rgba(148,163,184,0.2);">
-          <span>Cán cân:</span>
+        <div class="dash-tt-head"><span>Tháng ${pt.month}</span><span>${pt.impCount + pt.expCount} lô</span></div>
+        <div class="dash-tt-row"><span style="color:#93c5fd;">Nhập khẩu (${pt.impCount})</span><strong>${fmtMoney(pt.imp)}</strong></div>
+        <div class="dash-tt-row"><span style="color:#6ee7b7;">Xuất khẩu (${pt.expCount})</span><strong>${fmtMoney(pt.exp)}</strong></div>
+        <div class="dash-tt-row dash-tt-total">
+          <span>Cán cân</span>
           <strong style="color:${net >= 0 ? '#6ee7b7' : '#fca5a5'};">${net >= 0 ? '+' : '-'}${fmtMoney(Math.abs(net))}</strong>
         </div>
       `;
-      const ttW = 205;
+      const ttW = 208;
       const leftPos = Math.min(rect.width - ttW - 8, Math.max(8, x + 14));
       tooltip.style.left = `${leftPos}px`;
-      tooltip.style.top = '12px';
+      tooltip.style.top = '10px';
       tooltip.classList.add('visible');
     }
   };
@@ -1376,13 +1242,6 @@ function initInteractiveChart(canvasId, tooltipId, series, mode = 'bar', animate
     window.removeEventListener('resize', onResize);
     themeObserver.disconnect();
   };
-}
-
-function drawRoundedTopBar(ctx, x, y, w, h, r, fill) {
-  const rad = Math.min(r, w / 2, h);
-  ctx.fillStyle = fill;
-  drawRoundedRect(ctx, x, y, w, h, rad, true);
-  ctx.fill();
 }
 
 function drawRoundedRect(ctx, x, y, w, h, r, topRounded = true) {
@@ -1431,13 +1290,13 @@ function drawSmoothAreaLine(ctx, points, baseY, strokeColor, fillStyle) {
     ctx.bezierCurveTo(mx, p0.y, mx, p1.y, p1.x, p1.y);
   }
   ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2;
   ctx.lineJoin = 'round';
   ctx.stroke();
 
   points.forEach(p => {
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
     ctx.fillStyle = strokeColor;
     ctx.fill();
   });

@@ -1668,16 +1668,65 @@ export async function refreshNotificationBadge(force = false) {
 window.refreshNotificationBadge = refreshNotificationBadge;
 
 async function renderNotificationsPage(container) {
-  container.innerHTML = `<div class="sys-page"><div class="profile-card" style="padding:36px; text-align:center; color:var(--amis-text-muted);">Đang tổng hợp cảnh báo ETA, chứng từ và thông quan từ dữ liệu thực tế...</div></div>`;
+  container.innerHTML = `
+    <div class="ntf-root" aria-busy="true">
+      <div class="ntf-topbar">
+        <div class="ntf-heading">
+          <div class="ntf-skel-line" style="width:220px; height:22px;"></div>
+          <div class="ntf-skel-line" style="width:360px; height:14px;"></div>
+        </div>
+        <div class="ntf-skel-line" style="width:240px; height:32px;"></div>
+      </div>
+      <div class="ntf-strip">
+        ${Array(4).fill(0).map(() => `
+          <div class="ntf-strip-cell" style="cursor:default;">
+            <div class="ntf-skel-line" style="width:55%; height:13px;"></div>
+            <div class="ntf-skel-line" style="width:40%; height:26px;"></div>
+            <div class="ntf-skel-line" style="width:70%; height:12px;"></div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="ntf-workspace">
+        <div class="ntf-rail" style="height:220px;">
+          <div class="ntf-skel-line" style="width:100%; height:32px;"></div>
+          <div class="ntf-skel-line" style="width:100%; height:32px;"></div>
+          <div class="ntf-skel-line" style="width:100%; height:32px;"></div>
+        </div>
+        <div class="ntf-stream-panel" style="padding:18px; gap:12px;">
+          <div class="ntf-skel-line" style="width:100%; height:56px;"></div>
+          <div class="ntf-skel-line" style="width:100%; height:56px;"></div>
+          <div class="ntf-skel-line" style="width:100%; height:56px;"></div>
+        </div>
+      </div>
+    </div>
+  `;
 
   let allNotifs = [];
+  let loadError = null;
   try {
     allNotifs = await computeSystemNotifications();
-  } catch {
-    allNotifs = [];
+  } catch (err) {
+    loadError = err?.message || 'Không thể tổng hợp cảnh báo từ dữ liệu máy chủ.';
+  }
+
+  if (loadError) {
+    container.innerHTML = `
+      <div class="ntf-root">
+        <div class="ntf-stream-panel">
+          <div class="ntf-empty">
+            <h2 class="ntf-empty-title" style="color:var(--n-crimson);">Không thể tải trung tâm thông báo</h2>
+            <p class="ntf-empty-desc">${escapeNotifHtml(loadError)}</p>
+            <button type="button" class="ntf-btn ntf-btn-primary" id="btn-retry-notifs">Thử tải lại</button>
+          </div>
+        </div>
+      </div>
+    `;
+    container.querySelector('#btn-retry-notifs')?.addEventListener('click', () => renderNotificationsPage(container));
+    return;
   }
 
   let activeFilter = 'all';
+  let activeSeverity = 'all';
   let searchQuery = '';
 
   const renderView = () => {
@@ -1687,6 +1736,7 @@ async function renderNotificationsPage(container) {
     const counts = {
       all: allNotifs.length,
       unread: allNotifs.filter(n => !n.isRead).length,
+      danger: allNotifs.filter(n => n.severity === 'danger').length,
       eta: allNotifs.filter(n => n.category === 'eta').length,
       docs: allNotifs.filter(n => n.category === 'docs').length,
       customs: allNotifs.filter(n => n.category === 'customs').length
@@ -1702,86 +1752,175 @@ async function renderNotificationsPage(container) {
     const filtered = allNotifs.filter(n => {
       if (activeFilter === 'unread' && n.isRead) return false;
       if (['eta', 'docs', 'customs'].includes(activeFilter) && n.category !== activeFilter) return false;
+      if (activeSeverity !== 'all' && n.severity !== activeSeverity) return false;
       if (q) {
-        const hay = `${n.shipmentCode} ${n.title} ${n.desc} ${n.severityLabel}`.toLowerCase();
+        const hay = `${n.shipmentCode} ${n.title} ${n.desc} ${n.severityLabel} ${n.meta}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
     const catIcon = (cat) => {
-      if (cat === 'eta') return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
-      if (cat === 'customs') return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
-      return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+      if (cat === 'eta') return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+      if (cat === 'customs') return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+      return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
     };
 
-    const sevStyles = (sev) => {
-      if (sev === 'danger') return { bg: '#fef2f2', fg: '#b91c1c', bd: '#fecaca' };
-      if (sev === 'warning') return { bg: '#fffbeb', fg: '#b45309', bd: '#fcd34d' };
-      return { bg: '#eff6ff', fg: '#1d4ed8', bd: '#bfdbfe' };
+    const catLabel = (cat) => {
+      if (cat === 'eta') return 'Lịch tàu ETA';
+      if (cat === 'customs') return 'Hải quan';
+      return 'Chứng từ & hồ sơ';
     };
 
     container.innerHTML = `
-      <div class="sys-page">
-        <div class="sys-header">
-          <div>
-            <h2 class="sys-title">Trung Tâm Thông Báo &amp; Cảnh Báo Lô Hàng</h2>
-            <p class="sys-subtitle">Theo dõi thời gian thực các lô hàng thiếu ETA, sắp cập cảng, thiếu chứng từ/file upload và phân luồng hải quan.</p>
+      <div class="ntf-root">
+        <!-- BAND 1: FRAMELESS HEADER -->
+        <header class="ntf-topbar">
+          <div class="ntf-heading">
+            <h1 class="ntf-title">Trung tâm thông báo</h1>
+            <p class="ntf-subtitle">Cảnh báo thời gian thực về lịch tàu ETA, thiếu chứng từ chốt sổ và phân luồng hải quan.</p>
           </div>
-          <div class="sys-actions">
-            <button type="button" class="btn btn-default" id="btn-refresh-notifs">Làm mới</button>
-            <button type="button" class="btn btn-default" id="btn-mark-all-read" ${counts.unread === 0 ? 'disabled' : ''}>
+          <div class="ntf-actions">
+            <button type="button" class="ntf-btn" id="btn-mark-all-read" ${counts.unread === 0 ? 'disabled' : ''}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
               Đánh dấu tất cả đã đọc (${counts.unread})
             </button>
+            <button type="button" class="ntf-btn ntf-btn-primary" id="btn-refresh-notifs">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              Làm mới
+            </button>
           </div>
-        </div>
+        </header>
 
-        <div class="profile-card">
-          <div class="sys-filter-bar" style="justify-content:space-between;">
-            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="notif-filter-tabs">
-              <button type="button" class="btn ${activeFilter === 'all' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="all">Tất cả (${counts.all})</button>
-              <button type="button" class="btn ${activeFilter === 'unread' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="unread">Chưa đọc (${counts.unread})</button>
-              <button type="button" class="btn ${activeFilter === 'eta' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="eta">Lịch tàu &amp; ETA (${counts.eta})</button>
-              <button type="button" class="btn ${activeFilter === 'docs' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="docs">Chứng từ &amp; Khóa sổ (${counts.docs})</button>
-              <button type="button" class="btn ${activeFilter === 'customs' ? 'btn-primary' : 'btn-default'} btn-sm" data-filter="customs">Hải quan (${counts.customs})</button>
-            </div>
-            <input type="text" id="notifSearchInput" class="form-input" value="${escapeNotifHtml(searchQuery)}" placeholder="Tìm mã lô, chứng từ..." style="width:220px;">
+        <!-- BAND 2: UNIFIED TRIAGE STRIP -->
+        <section class="ntf-strip" aria-label="Tổng hợp cảnh báo">
+          <div class="ntf-strip-cell" style="--strip-accent:var(--n-blue);" data-quick-filter="unread">
+            <span class="ntf-strip-label">Chưa đọc</span>
+            <span class="ntf-strip-val">${counts.unread}</span>
+            <span class="ntf-strip-sub">Trên tổng số ${counts.all} cảnh báo</span>
           </div>
+          <div class="ntf-strip-cell" style="--strip-accent:var(--n-crimson);" data-quick-sev="danger">
+            <span class="ntf-strip-label">Mức độ khẩn cấp</span>
+            <span class="ntf-strip-val" style="color:${counts.danger > 0 ? 'var(--n-crimson)' : 'var(--n-ink)'};">${counts.danger}</span>
+            <span class="ntf-strip-sub">Quá ETA, cập hôm nay, luồng đỏ</span>
+          </div>
+          <div class="ntf-strip-cell" style="--strip-accent:var(--n-amber);" data-quick-filter="eta">
+            <span class="ntf-strip-label">Lịch tàu và ETA</span>
+            <span class="ntf-strip-val">${counts.eta}</span>
+            <span class="ntf-strip-sub">Thiếu ETA hoặc sắp cập cảng</span>
+          </div>
+          <div class="ntf-strip-cell" style="--strip-accent:var(--n-emerald);" data-quick-filter="docs">
+            <span class="ntf-strip-label">Chứng từ và hải quan</span>
+            <span class="ntf-strip-val">${counts.docs + counts.customs}</span>
+            <span class="ntf-strip-sub">${counts.docs} hồ sơ thiếu, ${counts.customs} tờ khai phân luồng</span>
+          </div>
+        </section>
 
-          <div style="padding: 8px 12px;">
-            ${filtered.length === 0 ? `
-              <div style="padding: 40px 20px; text-align:center; color:var(--amis-text-muted); font-size:13.5px;">
-                ${allNotifs.length === 0
-                  ? 'Không có cảnh báo nào — tất cả các lô hàng đang hoạt động đều đã có ETA và hồ sơ đầy đủ.'
-                  : 'Không tìm thấy thông báo nào phù hợp với bộ lọc hiện tại.'}
-              </div>
-            ` : filtered.map(n => {
-              const st = sevStyles(n.severity);
-              return `
-                <div class="notif-center-row" data-notif-id="${escapeNotifHtml(n.id)}" data-shipment-id="${escapeNotifHtml(n.shipmentId)}"
-                  style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:12px 14px; border-radius:8px; margin:6px 0; border:1px solid ${n.isRead ? 'var(--border-color)' : st.bd}; background:${n.isRead ? 'transparent' : 'rgba(37,99,235,0.04)'}; cursor:pointer;">
-                  <div style="display:flex; align-items:flex-start; gap:12px; flex:1; min-width:0;">
-                    <div style="width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:${st.bg}; color:${st.fg}; border:1px solid ${st.bd};">
-                      ${catIcon(n.category)}
-                    </div>
-                    <div style="flex:1; min-width:0;">
-                      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <span style="display:inline-flex; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:${st.bg}; color:${st.fg}; border:1px solid ${st.bd};">${escapeNotifHtml(n.severityLabel)}</span>
-                        <span style="font-size:13.5px; font-weight:${n.isRead ? '500' : '700'}; color:var(--amis-text);">${escapeNotifHtml(n.title)}</span>
-                      </div>
-                      <div style="font-size:12.5px; color:var(--amis-text-muted); margin-top:4px; line-height:1.45;">${escapeNotifHtml(n.desc)}</div>
-                      <div style="font-size:11.5px; color:var(--amis-text-muted); margin-top:4px;">${escapeNotifHtml(n.meta)}</div>
-                    </div>
-                  </div>
-                  <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                    ${!n.isRead ? `<button type="button" class="btn btn-default btn-sm btn-mark-one-read" data-mark-id="${escapeNotifHtml(n.id)}" style="font-size:11.5px;">Đã đọc</button>` : `<span style="font-size:11.5px; color:var(--amis-text-muted);">Đã xem</span>`}
-                    <span style="font-size:12px; font-weight:600; color:#2563eb; white-space:nowrap;">Mở lô →</span>
-                  </div>
+        <!-- BAND 3: SPLIT OPERATIONAL INBOX -->
+        <section class="ntf-workspace">
+          <aside class="ntf-rail" id="notif-filter-tabs" aria-label="Lọc theo danh mục">
+            <div class="ntf-rail-heading">Danh mục cảnh báo</div>
+            <button type="button" class="ntf-rail-btn ${activeFilter === 'all' ? 'active' : ''}" data-filter="all">
+              <span class="ntf-rail-btn-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+                Tất cả thông báo
+              </span>
+              <span class="ntf-rail-count">${counts.all}</span>
+            </button>
+            <button type="button" class="ntf-rail-btn ${activeFilter === 'unread' ? 'active' : ''}" data-filter="unread">
+              <span class="ntf-rail-btn-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41"/></svg>
+                Chưa đọc
+              </span>
+              <span class="ntf-rail-count">${counts.unread}</span>
+            </button>
+            <button type="button" class="ntf-rail-btn ${activeFilter === 'eta' ? 'active' : ''}" data-filter="eta">
+              <span class="ntf-rail-btn-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Lịch tàu &amp; ETA
+              </span>
+              <span class="ntf-rail-count">${counts.eta}</span>
+            </button>
+            <button type="button" class="ntf-rail-btn ${activeFilter === 'docs' ? 'active' : ''}" data-filter="docs">
+              <span class="ntf-rail-btn-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Chứng từ &amp; chốt sổ
+              </span>
+              <span class="ntf-rail-count">${counts.docs}</span>
+            </button>
+            <button type="button" class="ntf-rail-btn ${activeFilter === 'customs' ? 'active' : ''}" data-filter="customs">
+              <span class="ntf-rail-btn-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                Hải quan
+              </span>
+              <span class="ntf-rail-count">${counts.customs}</span>
+            </button>
+          </aside>
+
+          <div class="ntf-stream-panel">
+            <div class="ntf-stream-toolbar">
+              <div class="ntf-stream-tools-left">
+                <div class="ntf-seg" role="group" aria-label="Lọc theo mức độ">
+                  <button type="button" class="ntf-seg-btn ${activeSeverity === 'all' ? 'active' : ''}" data-sev="all">Mọi mức độ</button>
+                  <button type="button" class="ntf-seg-btn ${activeSeverity === 'danger' ? 'active' : ''}" data-sev="danger">Khẩn cấp</button>
+                  <button type="button" class="ntf-seg-btn ${activeSeverity === 'warning' ? 'active' : ''}" data-sev="warning">Cảnh báo</button>
+                  <button type="button" class="ntf-seg-btn ${activeSeverity === 'info' ? 'active' : ''}" data-sev="info">Thông tin</button>
                 </div>
-              `;
-            }).join('')}
+              </div>
+              <div class="ntf-search-wrap">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="notifSearchInput" class="ntf-search-input" value="${escapeNotifHtml(searchQuery)}" placeholder="Tìm mã lô, chứng từ, đối tác...">
+              </div>
+            </div>
+
+            <div class="ntf-list">
+              ${filtered.length === 0 ? `
+                <div class="ntf-empty">
+                  <h3 class="ntf-empty-title">${allNotifs.length === 0 ? 'Không có cảnh báo nào cần xử lý' : 'Không tìm thấy thông báo phù hợp'}</h3>
+                  <p class="ntf-empty-desc">
+                    ${allNotifs.length === 0
+                      ? 'Tất cả lô hàng đang hoạt động đều đã có ngày ETA và đủ hồ sơ chứng từ.'
+                      : 'Thử đổi danh mục, mức độ hoặc xóa từ khóa tìm kiếm để xem toàn bộ cảnh báo.'}
+                  </p>
+                  ${allNotifs.length > 0 ? `<button type="button" class="ntf-btn" id="btn-reset-notif-filter">Đặt lại bộ lọc</button>` : ''}
+                </div>
+              ` : filtered.map(n => {
+                const cleanTitle = String(n.title || '').replace(new RegExp(`^${String(n.shipmentCode || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*`), '');
+                return `
+                  <article class="ntf-row notif-center-row sev-${escapeNotifHtml(n.severity)} ${n.isRead ? '' : 'is-unread'}" data-notif-id="${escapeNotifHtml(n.id)}" data-shipment-id="${escapeNotifHtml(n.shipmentId)}">
+                    <div class="ntf-row-main">
+                      <div class="ntf-row-icon sev-${escapeNotifHtml(n.severity)}">${catIcon(n.category)}</div>
+                      <div class="ntf-row-body">
+                        <div class="ntf-row-head">
+                          ${!n.isRead ? `<span class="ntf-unread-dot" title="Chưa đọc"></span>` : ''}
+                          <span class="ntf-code">${escapeNotifHtml(n.shipmentCode)}</span>
+                          <span class="ntf-row-title">${escapeNotifHtml(cleanTitle || n.title)}</span>
+                        </div>
+                        <div class="ntf-row-desc">${escapeNotifHtml(n.desc)}</div>
+                        <div class="ntf-row-meta">
+                          <span class="ntf-sev-tag sev-${escapeNotifHtml(n.severity)}">${escapeNotifHtml(n.severityLabel)}</span>
+                          <span>${escapeNotifHtml(catLabel(n.category))}</span>
+                          <span>${escapeNotifHtml(n.meta)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="ntf-row-right">
+                      ${!n.isRead
+                        ? `<button type="button" class="ntf-action-btn btn-mark-one-read" data-mark-id="${escapeNotifHtml(n.id)}">Đã đọc</button>`
+                        : `<span class="ntf-seen-label">Đã xem</span>`}
+                      <button type="button" class="ntf-action-btn is-open">Mở lô</button>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="ntf-stream-foot">
+              <span>Hiển thị ${filtered.length} trên tổng số ${counts.all} cảnh báo</span>
+              <span>Bấm vào từng dòng để mở trực tiếp hồ sơ lô hàng</span>
+            </div>
           </div>
-        </div>
+        </section>
       </div>
     `;
 
@@ -1790,6 +1929,36 @@ async function renderNotificationsPage(container) {
         activeFilter = btn.getAttribute('data-filter') || 'all';
         renderView();
       });
+    });
+
+    container.querySelectorAll('[data-sev]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeSeverity = btn.getAttribute('data-sev') || 'all';
+        renderView();
+      });
+    });
+
+    container.querySelectorAll('[data-quick-filter]').forEach(el => {
+      el.addEventListener('click', () => {
+        activeFilter = el.getAttribute('data-quick-filter') || 'all';
+        activeSeverity = 'all';
+        renderView();
+      });
+    });
+
+    container.querySelectorAll('[data-quick-sev]').forEach(el => {
+      el.addEventListener('click', () => {
+        activeFilter = 'all';
+        activeSeverity = el.getAttribute('data-quick-sev') || 'all';
+        renderView();
+      });
+    });
+
+    container.querySelector('#btn-reset-notif-filter')?.addEventListener('click', () => {
+      activeFilter = 'all';
+      activeSeverity = 'all';
+      searchQuery = '';
+      renderView();
     });
 
     const sInp = container.querySelector('#notifSearchInput');

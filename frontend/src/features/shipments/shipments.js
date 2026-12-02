@@ -351,7 +351,7 @@ function exportShipmentsToExcel() {
     const conts = (s.containerNumbers && s.containerNumbers.length > 0) ? s.containerNumbers.join('; ') : '';
     const etd = s.bookings?.[0]?.etd ? new Date(s.bookings[0].etd).toLocaleDateString('vi-VN') : '';
     const eta = s.expectedDate ? new Date(s.expectedDate).toLocaleDateString('vi-VN') : '';
-    
+
     return [
       s.shipmentCode || '',
       s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu',
@@ -980,9 +980,9 @@ function renderShipmentPagination(totalPages) {
   }
 
   const iconFirst = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 18L12 12L18 6"/><path d="M6 6v12"/></svg>`;
-  const iconPrev  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
-  const iconNext  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
-  const iconLast  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18l6-6-6-6"/><path d="M18 6v12"/></svg>`;
+  const iconPrev = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+  const iconNext = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+  const iconLast = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18l6-6-6-6"/><path d="M18 6v12"/></svg>`;
 
   let html = `
     <button type="button" class="shipments-pg-btn is-nav" data-page="1" ${currentPage === 1 ? 'disabled' : ''} title="Trang đầu">${iconFirst}</button>
@@ -1089,7 +1089,7 @@ function setupShipmentEvents() {
         selectedIds.clear();
         selectedId = null;
         await loadShipmentsData(currentShipmentFilter);
-      } catch (err) {}
+      } catch (err) { }
     }
   });
   document.getElementById("btnShipmentStatus")?.addEventListener("click", () => {
@@ -1312,7 +1312,7 @@ function addShipmentTimeline(shipmentId, text, by = 'admin') {
     });
     localStorage.setItem(key, JSON.stringify(entries));
     window.dispatchEvent(new CustomEvent('xnk:timeline-updated', { detail: { shipmentId } }));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 
@@ -1448,9 +1448,9 @@ function buildPickerOptionsListHtml(available, keyword = '', isImport = true, to
   const q = String(keyword || '').trim().toLowerCase();
   const filtered = q
     ? available.filter(it =>
-        [it.sku, it.name, it.nameVi, it.origin, it.subLabel, it.notes]
-          .filter(Boolean).join(' ').toLowerCase().includes(q)
-      )
+      [it.sku, it.name, it.nameVi, it.origin, it.subLabel, it.notes]
+        .filter(Boolean).join(' ').toLowerCase().includes(q)
+    )
     : available;
 
   if (totalForPartner === 0) {
@@ -1598,7 +1598,7 @@ export async function renderShipmentForm(container, id) {
     api.get("/api/sale-prices"),
     isEdit ? api.get(`/api/invoices?shipmentId=${id}`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
     (!shipmentsList || shipmentsList.length === 0)
-      ? api.get("/api/shipments?pageSize=200").then(r => { shipmentsList = r.data?.items || r.data || []; }).catch(() => {})
+      ? api.get("/api/shipments?pageSize=200").then(r => { shipmentsList = r.data?.items || r.data || []; }).catch(() => { })
       : Promise.resolve()
   ]);
 
@@ -1617,7 +1617,7 @@ export async function renderShipmentForm(container, id) {
     if (existingBl?.notes && existingBl.notes.startsWith('{')) {
       existingBlMeta = JSON.parse(existingBl.notes);
     }
-  } catch (_) {}
+  } catch (_) { }
 
   const autoGenCode = s?.shipmentCode || generateUniqueShipmentCode();
 
@@ -1704,7 +1704,7 @@ export async function renderShipmentForm(container, id) {
       }
       sessionStorage.removeItem('xnk_shipment_draft');
     }
-  } catch {}
+  } catch { }
 
   if (!id && !draft) {
     try {
@@ -1731,7 +1731,7 @@ export async function renderShipmentForm(container, id) {
           formItems: []
         };
       }
-    } catch {}
+    } catch { }
   }
 
   selectedPickerCandidate = null;
@@ -1816,10 +1816,10 @@ export async function renderShipmentForm(container, id) {
           <select id="sSupplierId" class="sd-form-select">
             <option value="">-- Chọn nhà cung cấp --</option>
             ${suppliers.map(sup => {
-              const code = sup.code || sup.tradeName || sup.taxCode || (sup.id ? 'NCC-' + sup.id.substring(0, 5).toUpperCase() : '');
-              const contactParts = [sup.contactPerson || sup.contactName, sup.phone, sup.email].filter(Boolean);
-              return `<option value="${sup.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(sup.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${String(activeSupplierId).toLowerCase() === String(sup.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(sup.companyName)} (${sup.country || 'VN'})</option>`;
-            }).join('')}
+    const code = sup.code || sup.tradeName || sup.taxCode || (sup.id ? 'NCC-' + sup.id.substring(0, 5).toUpperCase() : '');
+    const contactParts = [sup.contactPerson || sup.contactName, sup.phone, sup.email].filter(Boolean);
+    return `<option value="${sup.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(sup.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${String(activeSupplierId).toLowerCase() === String(sup.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(sup.companyName)} (${sup.country || 'VN'})</option>`;
+  }).join('')}
           </select>
         </div>
 
@@ -1828,10 +1828,10 @@ export async function renderShipmentForm(container, id) {
           <select id="sCustomerId" class="sd-form-select">
             <option value="">-- Chọn khách hàng --</option>
             ${customers.map(c => {
-              const code = c.code || c.tradeName || c.taxCode || (c.id ? 'KH-' + c.id.substring(0, 5).toUpperCase() : '');
-              const contactParts = [c.contactPerson || c.contactName, c.phone, c.email].filter(Boolean);
-              return `<option value="${c.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(c.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${String(activeCustomerId).toLowerCase() === String(c.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`;
-            }).join('')}
+    const code = c.code || c.tradeName || c.taxCode || (c.id ? 'KH-' + c.id.substring(0, 5).toUpperCase() : '');
+    const contactParts = [c.contactPerson || c.contactName, c.phone, c.email].filter(Boolean);
+    return `<option value="${c.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(c.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-sub="${escapeHtml(contactParts.slice(1).join(' • '))}" ${String(activeCustomerId).toLowerCase() === String(c.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`;
+  }).join('')}
           </select>
         </div>
 
@@ -1849,9 +1849,9 @@ export async function renderShipmentForm(container, id) {
           <div class="sd-field-label">Incoterm</div>
           <select id="sTerm" class="sd-form-select">
             ${['CIF', 'FOB', 'EXW', 'CFR', 'DDP', 'DAP', 'FCA'].map(term => {
-              const selectedTerm = draft?.deliveryTerm || s?.deliveryTerm || 'CIF';
-              return `<option value="${term}" ${selectedTerm === term ? 'selected' : ''}>${term}</option>`;
-            }).join('')}
+    const selectedTerm = draft?.deliveryTerm || s?.deliveryTerm || 'CIF';
+    return `<option value="${term}" ${selectedTerm === term ? 'selected' : ''}>${term}</option>`;
+  }).join('')}
           </select>
         </div>
 
@@ -2543,7 +2543,7 @@ export async function renderShipmentForm(container, id) {
             const blCreated = await api.post('/api/invoices', blPayload);
             if (blCreated?.data) existingBl = blCreated.data;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       window.appNavigateTo('shipment-detail', savedId);
@@ -2609,17 +2609,17 @@ function renderFormItemsTable() {
       </thead>
       <tbody>
         ${formItems.map((item, idx) => {
-          const hasQ = item.quantity !== '' && item.quantity !== null && !isNaN(item.quantity);
-          const hasP = item.unitPrice !== '' && item.unitPrice !== null && !isNaN(item.unitPrice);
-          const q = hasQ ? parseFloat(item.quantity) : 0;
-          const p = hasP ? parseFloat(item.unitPrice) : 0;
-          const hasVal = hasQ && hasP && (q * p > 0);
-          const rowVal = hasVal ? (q * p) : 0;
-          const rowValFormatted = hasVal
-            ? (isVnd ? `${Math.round(rowVal).toLocaleString('vi-VN')} ₫` : `$${rowVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
-            : '—';
+    const hasQ = item.quantity !== '' && item.quantity !== null && !isNaN(item.quantity);
+    const hasP = item.unitPrice !== '' && item.unitPrice !== null && !isNaN(item.unitPrice);
+    const q = hasQ ? parseFloat(item.quantity) : 0;
+    const p = hasP ? parseFloat(item.unitPrice) : 0;
+    const hasVal = hasQ && hasP && (q * p > 0);
+    const rowVal = hasVal ? (q * p) : 0;
+    const rowValFormatted = hasVal
+      ? (isVnd ? `${Math.round(rowVal).toLocaleString('vi-VN')} ₫` : `$${rowVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+      : '—';
 
-          return `
+    return `
             <tr>
               <td style="text-align:center; color:#6b7280;">${idx + 1}</td>
               <td>${escapeHtml(item.productCode || item.sku || '—')}</td>
@@ -2652,7 +2652,7 @@ function renderFormItemsTable() {
               </td>
             </tr>
           `;
-        }).join('')}
+  }).join('')}
         <tr class="sd-total-row">
           <td colspan="6" style="text-align:right;">Tổng cộng (${formItems.length} dòng):</td>
           <td style="text-align:right;" id="tblTotalQty">${totalQty > 0 ? `${totalQty.toLocaleString('vi-VN')} kg` : '0 kg'}</td>

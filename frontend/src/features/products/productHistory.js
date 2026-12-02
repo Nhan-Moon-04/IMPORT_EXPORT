@@ -46,15 +46,68 @@ const ALL_COLS = [
 ];
 let columns = ALL_COLS.map(c => ({ ...c }));
 
+const STATUS_LABELS = {
+  Draft: 'Bản nháp',
+  PreparingDocuments: 'Chuẩn bị chứng từ',
+  BookingRequested: 'Yêu cầu Booking',
+  BookingConfirmed: 'Đã xác nhận Booking',
+  InTransit: 'Đang vận chuyển',
+  Arrived: 'Đã cập cảng',
+  CustomsProcessing: 'Thủ tục Hải quan',
+  CustomsCleared: 'Đã thông quan',
+  PendingPayment: 'Chờ thanh toán',
+  Paid30: 'Đã TT 30%',
+  Paid70: 'Đã TT 70%',
+  PendingImport: 'Chờ nhập kho',
+  Completed: 'Hoàn thành',
+  Cancelled: 'Đã hủy'
+};
+
+function fmtPriceCell(val, currency = 'USD', decimals = 2) {
+  const num = Number(val || 0);
+  if (String(currency || 'USD').toUpperCase() === 'VND') {
+    return `${Math.round(num).toLocaleString('vi-VN')} ₫`;
+  }
+  return `$${num.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+}
+
 // ─── Entry ────────────────────────────────────────────────────────────────────
 export async function renderProductHistory(container, defaultProductId = null) {
   selectedProductId = defaultProductId || '';
+  selectedType = '';
+  searchQuery = '';
+  dateFrom = '';
+  dateTo = '';
   currentPage = 1;
   sortCol = 'date';
   sortDir = 'desc';
 
   container.innerHTML = `
     <div class="ph-history-page">
+
+      <!-- SUMMARY STRIP -->
+      <div id="histSummaryStrip" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); background:var(--bg-surface); border:1px solid var(--border-color); border-radius:10px; margin-bottom:12px; overflow:hidden;">
+        <div style="padding:12px 16px; border-right:1px solid var(--border-color);">
+          <div style="font-size:12px; color:var(--text-muted); margin-bottom:4px;">Tổng nhập kho</div>
+          <div id="histSumImpQty" style="font-size:18px; font-weight:700; color:#1d4ed8; font-variant-numeric:tabular-nums;">0 kg</div>
+          <div id="histSumImpVal" style="font-size:12px; color:var(--text-muted); margin-top:2px; font-variant-numeric:tabular-nums;">$0.00</div>
+        </div>
+        <div style="padding:12px 16px; border-right:1px solid var(--border-color);">
+          <div style="font-size:12px; color:var(--text-muted); margin-bottom:4px;">Tổng xuất bán</div>
+          <div id="histSumExpQty" style="font-size:18px; font-weight:700; color:#047857; font-variant-numeric:tabular-nums;">0 kg</div>
+          <div id="histSumExpVal" style="font-size:12px; color:var(--text-muted); margin-top:2px; font-variant-numeric:tabular-nums;">$0.00</div>
+        </div>
+        <div style="padding:12px 16px; border-right:1px solid var(--border-color);">
+          <div style="font-size:12px; color:var(--text-muted); margin-bottom:4px;">Tồn lũy kế (Nhập − Xuất)</div>
+          <div id="histSumRemQty" style="font-size:18px; font-weight:700; color:var(--text-main); font-variant-numeric:tabular-nums;">0 kg</div>
+          <div id="histSumRemTon" style="font-size:12px; color:var(--text-muted); margin-top:2px; font-variant-numeric:tabular-nums;">0 tấn</div>
+        </div>
+        <div style="padding:12px 16px;">
+          <div style="font-size:12px; color:var(--text-muted); margin-bottom:4px;">Giao dịch &amp; mặt hàng</div>
+          <div id="histSumTxCount" style="font-size:18px; font-weight:700; color:var(--text-main); font-variant-numeric:tabular-nums;">0 giao dịch</div>
+          <div id="histSumProdCount" style="font-size:12px; color:var(--text-muted); margin-top:2px; font-variant-numeric:tabular-nums;">0 mã SKU</div>
+        </div>
+      </div>
 
       <!-- TABLE CARD CONTAINER -->
       <div class="ph-table-card">
@@ -225,10 +278,31 @@ async function loadHistoryData() {
       productCount          : data.productCount           || 0,
     };
 
+    updateSummaryStrip();
     applySortAndRender();
   } catch (_) {
     if (tbody) tbody.innerHTML = `<tr><td colspan="20" class="amis-table-empty" style="color:var(--amis-red)">Lỗi tải dữ liệu. Vui lòng bấm Nạp lại.</td></tr>`;
   }
+}
+
+function updateSummaryStrip() {
+  const fmtKg = (v) => `${Number(v || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg`;
+  const impQ = document.getElementById('histSumImpQty');
+  const impV = document.getElementById('histSumImpVal');
+  const expQ = document.getElementById('histSumExpQty');
+  const expV = document.getElementById('histSumExpVal');
+  const remQ = document.getElementById('histSumRemQty');
+  const remT = document.getElementById('histSumRemTon');
+  const txC  = document.getElementById('histSumTxCount');
+  const prC  = document.getElementById('histSumProdCount');
+  if (impQ) impQ.textContent = fmtKg(globalSummary.totalImportQuantity);
+  if (impV) impV.textContent = fmtPriceCell(globalSummary.totalImportValue, 'USD', 2);
+  if (expQ) expQ.textContent = fmtKg(globalSummary.totalExportQuantity);
+  if (expV) expV.textContent = fmtPriceCell(globalSummary.totalExportValue, 'USD', 2);
+  if (remQ) remQ.textContent = fmtKg(globalSummary.totalRemainingQuantity);
+  if (remT) remT.textContent = `${(Number(globalSummary.totalRemainingQuantity || 0) / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tấn`;
+  if (txC)  txC.textContent  = `${globalSummary.totalTransactions} giao dịch`;
+  if (prC)  prC.textContent  = `${globalSummary.productCount} mã SKU`;
 }
 
 function applySortAndRender() {
@@ -410,10 +484,10 @@ function renderTable() {
           </td>`;
         
         case 'unitPrice':
-          return `<td class="${freezeCls}" style="text-align:right;white-space:nowrap"><span class="ph-num" style="color:var(--text-muted)">$${Number(row.unitPrice || 0).toFixed(4)}</span></td>`;
+          return `<td class="${freezeCls}" style="text-align:right;white-space:nowrap"><span class="ph-num" style="color:var(--text-muted)">${fmtPriceCell(row.unitPrice, row.currency, 4)}</span></td>`;
         
         case 'totalAmount':
-          return `<td class="${freezeCls}" style="text-align:right;white-space:nowrap"><span class="ph-num" style="font-weight:600;color:#111827">$${Number(row.totalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></td>`;
+          return `<td class="${freezeCls}" style="text-align:right;white-space:nowrap"><span class="ph-num" style="font-weight:600;color:var(--text-main)">${fmtPriceCell(row.totalAmount, row.currency, 2)}</span></td>`;
         
         case 'balanceQuantity':
           return `<td class="${freezeCls}" style="text-align:right;white-space:nowrap">
@@ -423,7 +497,8 @@ function renderTable() {
         
         case 'status': {
           const isDone = (row.status === 'Completed' || row.status === 'Hoàn tất' || !row.status);
-          return `<td class="${freezeCls}" style="text-align:center"><span class="ph-status-pill ${isDone ? 'ph-status-success' : 'ph-status-draft'}">${row.status || 'Hoàn tất'}</span></td>`;
+          const stText = STATUS_LABELS[row.status] || row.status || 'Hoàn thành';
+          return `<td class="${freezeCls}" style="text-align:center"><span class="ph-status-pill ${isDone ? 'ph-status-success' : 'ph-status-draft'}">${stText}</span></td>`;
         }
         
         default:
