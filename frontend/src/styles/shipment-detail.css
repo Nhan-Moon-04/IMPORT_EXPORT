@@ -3470,3 +3470,6 @@
 
 
 
+
+/* Kéo thả đổi vị trí dòng hàng */
+.sdx-table tr.sdx-drag-over td { box-shadow: inset 0 2px 0 #2563eb; background: #eff6ff; }

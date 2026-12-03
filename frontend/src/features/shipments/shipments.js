@@ -2184,7 +2184,35 @@ export async function renderShipmentForm(container, id) {
       const { totalForPartner, available } = getAvailablePartnerProducts(type, partnerId, partnerName);
       listEl.innerHTML = buildPickerOptionsListHtml(available, keyword, isImport, totalForPartner, partnerName);
       dropdown.classList.add("open");
+      positionPickerDropdown();
     };
+
+    // Dropdown dùng position:fixed để không bị cắt bởi vùng cuộn/overflow của form
+    const positionPickerDropdown = () => {
+      if (!dropdown || !dropdown.classList.contains("open")) return;
+      const box = dropdown.parentElement?.querySelector(".sf-picker-input-box");
+      if (!box) return;
+      const r = box.getBoundingClientRect();
+      const width = Math.max(460, r.width);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      const dropH = dropdown.offsetHeight || 340;
+      const spaceBelow = window.innerHeight - r.bottom - 12;
+      const spaceAbove = r.top - 12;
+      const placeAbove = spaceBelow < Math.min(dropH, 340) && spaceAbove > spaceBelow;
+      dropdown.style.position = "fixed";
+      dropdown.style.left = left + "px";
+      dropdown.style.right = "auto";
+      dropdown.style.width = width + "px";
+      if (placeAbove) {
+        dropdown.style.top = "auto";
+        dropdown.style.bottom = (window.innerHeight - r.top + 4) + "px";
+      } else {
+        dropdown.style.bottom = "auto";
+        dropdown.style.top = (r.bottom + 4) + "px";
+      }
+    };
+    window.addEventListener("resize", positionPickerDropdown);
+    document.addEventListener("scroll", positionPickerDropdown, true);
 
     searchInp?.addEventListener("focus", () => {
       if (searchInp.disabled) return;

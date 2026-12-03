@@ -54,6 +54,9 @@ public class Shipment : BaseEntity
 
 public class ShipmentItem : BaseEntity
 {
+    /// <summary>Thứ tự dòng hàng trong lô (theo thứ tự người dùng nhập)</summary>
+    public int SortOrder { get; set; }
+
     public decimal? Quantity { get; set; }
 
     public decimal? UnitPrice { get; set; }

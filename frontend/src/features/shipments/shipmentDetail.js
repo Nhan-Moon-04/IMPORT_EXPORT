@@ -223,6 +223,9 @@ function formatSdMoney(val, curr = 'USD') {
   return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+// Trạng thái khóa/mở kéo thả đổi vị trí dòng hàng (mặc định: khóa)
+let itemsOrderUnlocked = false;
+
 export async function renderShipmentDetail(container, shipmentId, activePane = null) {
   const currentPane = activePane || container.querySelector('.sd-tab.active')?.dataset?.pane || 'items';
 
@@ -1186,8 +1189,9 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     ${ICON.excel} Xuất Excel
                   </button>
                   <button type="button" class="sdx-btn sdx-btn-danger sdx-btn-sm" id="sd-btn-clear-items" ${isCompleted ? 'disabled' : ''}>
-                    Xóa hết dòng
+                    Xóa hết dòng
                   </button>
+                  <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-lock-items" ${isCompleted ? 'disabled' : ''} title="Mở khóa để kéo thả đổi vị trí dòng hàng"></button>
                 </div>
                 <div class="sdx-pane-toolbar-right">
                   <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-focus-note">
@@ -1210,8 +1214,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       <th style="width:80px; text-align:right;">Số kiện</th>
                       <th style="width:96px; text-align:right;">Đơn giá</th>
                       <th style="width:110px; text-align:right;">Thành tiền</th>
-                      <th style="width:96px; text-align:right;">TL Tịnh (kg)</th>
-                      <th style="width:96px; text-align:right;">TL Cả bì (kg)</th>
+                      <th style="width:96px; text-align:right;">Net Weight (kg)</th>
+                      <th style="width:96px; text-align:right;">Gross Weight (kg)</th>
                       <th style="width:76px; text-align:center;">Thao tác</th>
                     </tr>
                   </thead>
@@ -1521,8 +1525,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                       <th>Số Packing List</th>
                       <th>Ngày lập</th>
                       <th style="text-align:right;">Tổng số kiện</th>
-                      <th style="text-align:right;">TL Tịnh (NW)</th>
-                      <th style="text-align:right;">TL Cả bì (GW)</th>
+                      <th style="text-align:right;">Net Weight (NW)</th>
+                      <th style="text-align:right;">Gross Weight (GW)</th>
                       <th>Quy cách đóng gói</th>
                       <th style="width:130px; text-align:center;">Thao tác</th>
                     </tr></thead>
@@ -2552,8 +2556,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         'Số kiện': Number(it.packages || 0),
         [`Đơn giá (${currency})`]: Number(it.unitPrice || 0),
         [`Thành tiền (${currency})`]: Number(it.totalPrice ?? (Number(it.quantity || 0) * Number(it.unitPrice || 0))),
-        'TL Tịnh (kg)': Number(it.netWeight || 0),
-        'TL Cả bì (kg)': Number(it.grossWeight || 0),
+        'Net Weight (kg)': Number(it.netWeight || 0),
+        'Gross Weight (kg)': Number(it.grossWeight || 0),
       }));
 
       if (typeof XLSX !== 'undefined') {
@@ -2975,7 +2979,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       return true;
     };
 
-    const buildInlineCellsHtml = (model, indexContent) => {
+    const buildInlineCellsHtml = (model, indexContent, lockPrice = false) => {
       const initTot = (Number(model.quantity) || 0) * (Number(model.unitPrice) || 0);
       return `
         <td class="erp-td-center">${indexContent}</td>
@@ -2986,7 +2990,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         <td class="erp-td-center sdx-draft-unit">${escapeHtml(model.unit || 'kg')}</td>
         <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-qty" value="${model.quantity !== '' && model.quantity !== null && model.quantity !== undefined ? model.quantity : ''}" placeholder="0"></td>
         <td><input type="number" step="1" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-pkgs" value="${model.packages !== '' && model.packages !== null && model.packages !== undefined ? model.packages : ''}" placeholder="0"></td>
-        <td><input type="number" step="any" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-price" value="${model.unitPrice !== '' && model.unitPrice !== null && model.unitPrice !== undefined ? model.unitPrice : ''}" placeholder="0"></td>
+        <td><input type="number" step="any" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-price" value="${model.unitPrice !== '' && model.unitPrice !== null && model.unitPrice !== undefined ? model.unitPrice : ''}" placeholder="0" ${lockPrice ? 'readonly tabindex="-1" title="Đơn giá lấy từ Giá mua vào, không được chỉnh sửa" style="background:#f1f5f9; color:#64748b; cursor:not-allowed;"' : ''}></td>
         <td class="erp-td-num erp-td-money sdx-draft-total">${initTot > 0 ? formatSdMoney(initTot, currency) : '0'}</td>
         <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-nw" value="${model.netWeight !== '' && model.netWeight !== null && model.netWeight !== undefined ? model.netWeight : ''}" placeholder="0"></td>
         <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-gw" value="${model.grossWeight !== '' && model.grossWeight !== null && model.grossWeight !== undefined ? model.grossWeight : ''}" placeholder="0"></td>
@@ -3108,7 +3112,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       editingRows.set(idx, editModel);
 
       tr.classList.add('sdx-inline-row');
-      tr.innerHTML = buildInlineCellsHtml(editModel, `<span class="sdx-draft-badge">${idx + 1}</span>`);
+      tr.innerHTML = buildInlineCellsHtml(editModel, `<span class="sdx-draft-badge">${idx + 1}</span>`, true);
 
       const saveEdit = async () => {
         if (!resolveAndValidateRow(editModel, tr, idx)) return;
@@ -3217,6 +3221,73 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
       tr.querySelector('.sdx-draft-sku')?.focus();
     };
 
+    // ── KHÓA / MỞ KHÓA KÉO THẢ ĐỔI VỊ TRÍ DÒNG HÀNG ─────────────────────
+    const lockBtn = container.querySelector('#sd-btn-lock-items');
+    const LOCK_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    const UNLOCK_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+    let dragIdx = null;
+
+    const applyItemsLock = () => {
+      if (lockBtn) {
+        lockBtn.innerHTML = itemsOrderUnlocked ? `${UNLOCK_SVG} Đang mở khóa` : `${LOCK_SVG} Đã khóa`;
+        lockBtn.style.color = itemsOrderUnlocked ? '#b45309' : '';
+        lockBtn.style.borderColor = itemsOrderUnlocked ? '#fcd34d' : '';
+        lockBtn.style.background = itemsOrderUnlocked ? '#fffbeb' : '';
+      }
+      itemsTbody?.querySelectorAll('tr[data-item-idx]').forEach(tr => {
+        const canDrag = itemsOrderUnlocked && !tr.classList.contains('sdx-inline-row');
+        tr.draggable = canDrag;
+        tr.style.cursor = canDrag ? 'grab' : '';
+        tr.classList.remove('sdx-drag-over');
+      });
+    };
+
+    lockBtn?.addEventListener('click', () => {
+      if (isCompleted) return;
+      itemsOrderUnlocked = !itemsOrderUnlocked;
+      applyItemsLock();
+      toast(itemsOrderUnlocked ? 'Đã mở khóa: kéo dòng hàng lên/xuống để đổi vị trí' : 'Đã khóa vị trí dòng hàng', 'info');
+    });
+
+    itemsTbody?.addEventListener('dragstart', (e) => {
+      const tr = e.target.closest?.('tr[data-item-idx]');
+      if (!itemsOrderUnlocked || !tr || tr.classList.contains('sdx-inline-row')) { e.preventDefault(); return; }
+      dragIdx = Number(tr.dataset.itemIdx);
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(dragIdx));
+      tr.style.opacity = '0.5';
+    });
+    itemsTbody?.addEventListener('dragover', (e) => {
+      if (!itemsOrderUnlocked || dragIdx === null) return;
+      const tr = e.target.closest?.('tr[data-item-idx]');
+      if (!tr) return;
+      e.preventDefault();
+      itemsTbody.querySelectorAll('.sdx-drag-over').forEach(x => x.classList.remove('sdx-drag-over'));
+      tr.classList.add('sdx-drag-over');
+    });
+    itemsTbody?.addEventListener('dragend', () => {
+      dragIdx = null;
+      itemsTbody.querySelectorAll('tr[data-item-idx]').forEach(x => { x.style.opacity = ''; x.classList.remove('sdx-drag-over'); });
+    });
+    itemsTbody?.addEventListener('drop', async (e) => {
+      if (!itemsOrderUnlocked || dragIdx === null) return;
+      const tr = e.target.closest?.('tr[data-item-idx]');
+      if (!tr) return;
+      e.preventDefault();
+      const from = dragIdx;
+      const to = Number(tr.dataset.itemIdx);
+      dragIdx = null;
+      if (from === to || isNaN(to)) { applyItemsLock(); return; }
+      const reordered = [...items];
+      const [moved] = reordered.splice(from, 1);
+      reordered.splice(to, 0, moved);
+      try {
+        await persistShipmentItemsList(reordered, 'Đã cập nhật vị trí dòng hàng!');
+      } catch (err) {
+        if (!err?.message) toast('Lỗi khi đổi vị trí dòng hàng', 'error');
+      }
+    });
+    applyItemsLock();
     // Attach line item actions (MISA AMIS inline style)
     container.querySelector('#sd-btn-add-item')?.addEventListener('click', appendInlineDraftRow);
     container.querySelector('#sd-btn-add-row')?.addEventListener('click', appendInlineDraftRow);

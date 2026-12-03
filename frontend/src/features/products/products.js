@@ -2,7 +2,8 @@
  * Products Feature Module — MISA AMIS UI Style
  * Sortable columns, column customisation, icon-only row actions, full CRUD
  */
-import { api, showToast, showConfirm } from "../../core/api.js";
+import { api, showToast, showConfirm, openDrawer } from "../../core/api.js";
+import { HS_CODE_DATA } from "./hsCodes.js";
 import { getMisaPageSize, renderMisaPagination } from "../../core/pagination.js";
 
 // ─── State ───────────────────────────────────────────────────────────────────
@@ -439,6 +440,15 @@ function setupEvents() {
 }
 
 // ─── CRUD: Form modal ─────────────────────────────────────────────────────────
+
+const ORIGIN_OPTIONS = [
+  { value: 'China',    label: 'China – Trung Quốc' },
+  { value: 'Vietnam',  label: 'Vietnam – Việt Nam' },
+  { value: 'Taiwan',   label: 'Taiwan – Đài Loan' },
+  { value: 'Malaysia', label: 'Malaysia' },
+  { value: 'Thailand', label: 'Thailand – Thái Lan' },
+];
+
 async function openProductForm(id) {
   let p = null;
   if (id) {
@@ -452,86 +462,99 @@ async function openProductForm(id) {
   const isEdit = !!p;
   const spec   = p?.specification || {};
 
-  window.openModal();
+  // HS code select (tham chiếu biểu thuế)
+  const curHs = p?.hsCode || '';
+  const hsOpts = HS_CODE_DATA.map(h => {
+    const short = h.description.length > 70 ? h.description.slice(0, 70) + '…' : h.description;
+    return `<option value="${escapeHtml(h.code)}" ${h.code === curHs ? 'selected' : ''}>${escapeHtml(h.code)} — ${escapeHtml(short)}</option>`;
+  }).join('');
+  const hsMissing = curHs && !HS_CODE_DATA.some(h => h.code === curHs)
+    ? `<option value="${escapeHtml(curHs)}" selected>${escapeHtml(curHs)} (chưa có trong biểu thuế)</option>` : '';
 
-  const title  = document.getElementById("modalTitle");
-  const tabs   = document.getElementById("modalTabs");
-  const body   = document.getElementById("modalBody");
-  const footer = document.getElementById("modalFooter");
+  // Origin select
+  const curOrigin = p?.countryOfOrigin || 'Taiwan';
+  const originExtra = ORIGIN_OPTIONS.some(o => o.value === curOrigin)
+    ? '' : `<option value="${escapeHtml(curOrigin)}" selected>${escapeHtml(curOrigin)}</option>`;
+  const originOpts = ORIGIN_OPTIONS.map(o =>
+    `<option value="${o.value}" ${o.value === curOrigin ? 'selected' : ''}>${o.label}</option>`).join('') + originExtra;
 
-  title.innerHTML = isEdit
-    ? `Sửa Mặt Hàng: <strong>${p.sku}</strong>`
-    : `Thêm Mới Mặt Hàng / Sợi Dệt`;
+  const curUnit = p?.unit || 'kg';
+  const unitExtra = curUnit === 'kg' ? '' : `<option value="${escapeHtml(curUnit)}" selected>${escapeHtml(curUnit)}</option>`;
 
-  tabs.style.display = "flex";
-  tabs.innerHTML = `
-    <button class="modal-tab-btn active" onclick="window.switchFormTab('tabGeneral')">1. Thông tin chung</button>
-    <button class="modal-tab-btn"        onclick="window.switchFormTab('tabSpec')">2. Thông số kỹ thuật sợi</button>
-  `;
+  const titleHtml = `<span class="sdw-badge">Mặt hàng</span><span>${isEdit ? `Sửa Mặt Hàng: <strong>${escapeHtml(p.sku)}</strong>` : 'Thêm Mới Mặt Hàng / Sợi Dệt'}</span>`;
 
-  body.innerHTML = `
-    <form id="productModalForm" autocomplete="off">
-      <!-- TAB 1 -->
-      <div id="tabGeneral">
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label required">Mã SKU / Mã Sản Phẩm</label>
-            <input type="text" id="pSku" class="form-input" required value="${escapeHtml(p?.sku || '')}" placeholder="VD: YARN-FDY-10036">
+  const bodyHtml = `
+    <form id="productModalForm" class="sdw-form" autocomplete="off">
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">1. Thông tin chung</span>
+          <span class="sdw-section-sub">Mã SKU, tên hàng và khai báo hải quan</span>
+        </div>
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label required">Mã SKU / Mã Sản Phẩm</label>
+            <input type="text" id="pSku" class="sdw-input" required value="${escapeHtml(p?.sku || '')}" placeholder="VD: YARN-FDY-10036" style="font-weight:600;">
           </div>
-          <div class="form-group">
-            <label class="form-label required">Tên Hàng Hóa</label>
-            <input type="text" id="pName" class="form-input" required value="${escapeHtml(p?.name || '')}" placeholder="VD: Sợi Polyester FDY 100D/36F Semi Dull">
+          <div class="sdw-field">
+            <label class="sdw-label required">Tên Hàng Hóa</label>
+            <input type="text" id="pName" class="sdw-input" required value="${escapeHtml(p?.name || '')}" placeholder="VD: Sợi Polyester FDY 100D/36F Semi Dull">
           </div>
         </div>
-        <div class="form-group" style="margin-bottom: 12px;">
-          <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Tên Hàng Hóa Trên Tờ Khai (Tên HH TK - Tiếng Việt)</span>
-            <small style="font-weight:normal; color:var(--text-muted); font-size:11.5px;">Khai báo hải quan chi tiết</small>
-          </label>
-          <textarea id="pNameVi" class="form-input" rows="2" style="resize:vertical; min-height:54px; line-height:1.4; font-size:12.5px;" placeholder="VD: Sợi filament tổng hợp từ polyeste (chưa tạo chun, chưa gia công độ săn), dạng dệt dập nếp DTY 75D/36F Semi Dull, chưa xoắn, chất lượng loại 1, mới 100%">${escapeHtml(p?.nameVi || '')}</textarea>
+        <div class="sdw-field" style="margin-bottom:10px;">
+          <label class="sdw-label">Tên Hàng Hóa Trên Tờ Khai (Tên HH TK - Tiếng Việt)</label>
+          <textarea id="pNameVi" class="sdw-input" rows="2" style="height:auto; resize:vertical; min-height:54px; line-height:1.4;" placeholder="VD: Sợi filament tổng hợp từ polyeste, dạng DTY 75D/36F Semi Dull, mới 100%">${escapeHtml(p?.nameVi || '')}</textarea>
         </div>
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label">Tên Tiếng Anh</label>
-            <input type="text" id="pNameEn" class="form-input" value="${escapeHtml(p?.nameEn || '')}" placeholder="Polyester Fully Drawn Yarn 100D/36F">
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label">Tên Tiếng Anh</label>
+            <input type="text" id="pNameEn" class="sdw-input" value="${escapeHtml(p?.nameEn || '')}" placeholder="Polyester Fully Drawn Yarn 100D/36F">
           </div>
-          <div class="form-group">
-            <label class="form-label">Nhóm Hàng Hóa</label>
-            <input type="text" id="pGroup" class="form-input" value="${escapeHtml(p?.productGroup || '')}" placeholder="VD: Sợi dệt thoi">
+          <div class="sdw-field">
+            <label class="sdw-label">Nhóm Hàng Hóa</label>
+            <input type="text" id="pGroup" class="sdw-input" value="${escapeHtml(p?.productGroup || '')}" placeholder="VD: Sợi dệt thoi">
           </div>
         </div>
-        <div class="form-row-3">
-          <div class="form-group">
-            <label class="form-label">Mã HS Code</label>
-            <input type="text" id="pHsCode" class="form-input" value="${escapeHtml(p?.hsCode || '5402.47.00')}">
+        <div class="sdw-field" style="margin-bottom:10px;">
+          <label class="sdw-label">Mã HS Code (chọn từ Biểu thuế)</label>
+          <select id="pHsCode" class="sdw-select">
+            <option value="">-- Chọn mã HS từ biểu thuế --</option>
+            ${hsMissing}${hsOpts}
+          </select>
+          <div id="pHsHint" class="sdw-hint"></div>
+        </div>
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label required">Đơn Vị Tính</label>
+            <select id="pUnit" class="sdw-select" required>
+              <option value="kg" ${curUnit === 'kg' ? 'selected' : ''}>kg</option>${unitExtra}
+            </select>
           </div>
-          <div class="form-group">
-            <label class="form-label required">Đơn Vị Tính</label>
-            <input type="text" id="pUnit" class="form-input" required value="${escapeHtml(p?.unit || 'kg')}">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Nước Xuất Xứ</label>
-            <input type="text" id="pOrigin" class="form-input" value="${escapeHtml(p?.countryOfOrigin || 'Taiwan')}">
+          <div class="sdw-field">
+            <label class="sdw-label">Nước Xuất Xứ</label>
+            <select id="pOrigin" class="sdw-select">${originOpts}</select>
           </div>
         </div>
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label">Nhà Sản Xuất</label>
-            <input type="text" id="pManufacturer" class="form-input" value="${escapeHtml(p?.manufacturer || '')}">
+        <div class="sdw-grid-2">
+          <div class="sdw-field">
+            <label class="sdw-label">Nhà Sản Xuất</label>
+            <input type="text" id="pManufacturer" class="sdw-input" value="${escapeHtml(p?.manufacturer || '')}">
           </div>
-          <div class="form-group">
-            <label class="form-label">Ghi Chú</label>
-            <input type="text" id="pNotes" class="form-input" value="${escapeHtml(p?.notes || '')}">
+          <div class="sdw-field">
+            <label class="sdw-label">Ghi Chú</label>
+            <input type="text" id="pNotes" class="sdw-input" value="${escapeHtml(p?.notes || '')}">
           </div>
         </div>
       </div>
 
-      <!-- TAB 2 -->
-      <div id="tabSpec" style="display:none">
-        <div class="form-row-3">
-          <div class="form-group">
-            <label class="form-label">Loại Sợi (Yarn Type)</label>
-            <select id="pYarnType" class="form-select">
+      <div class="sdw-section">
+        <div class="sdw-section-head">
+          <span class="sdw-section-title">2. Thông số kỹ thuật sợi</span>
+          <span class="sdw-section-sub">Loại sợi, denier, đóng gói, chứng chỉ</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label">Loại Sợi (Yarn Type)</label>
+            <select id="pYarnType" class="sdw-select">
               <option value="FDY"  ${spec.yarnType === 'FDY'  ? 'selected' : ''}>FDY – Fully Drawn Yarn</option>
               <option value="DTY"  ${spec.yarnType === 'DTY'  ? 'selected' : ''}>DTY – Drawn Textured Yarn</option>
               <option value="POY"  ${spec.yarnType === 'POY'  ? 'selected' : ''}>POY – Partially Oriented Yarn</option>
@@ -539,74 +562,85 @@ async function openProductForm(id) {
               <option value="Khac" ${spec.yarnType === 'Khac' ? 'selected' : ''}>Khác</option>
             </select>
           </div>
-          <div class="form-group">
-            <label class="form-label">Chỉ số Denier</label>
-            <input type="text" id="pDenier" class="form-input" value="${spec.denierCount || ''}" placeholder="100D, 150D">
+          <div class="sdw-field">
+            <label class="sdw-label">Chỉ số Denier</label>
+            <input type="text" id="pDenier" class="sdw-input" value="${escapeHtml(spec.denierCount || '')}" placeholder="100D, 150D">
           </div>
-          <div class="form-group">
-            <label class="form-label">Số Filament</label>
-            <input type="number" id="pFilament" class="form-input" value="${spec.filamentCount || ''}" placeholder="36, 48, 72">
+          <div class="sdw-field">
+            <label class="sdw-label">Số Filament</label>
+            <input type="number" id="pFilament" class="sdw-input" value="${spec.filamentCount || ''}" placeholder="36, 48, 72">
           </div>
         </div>
-        <div class="form-row-3">
-          <div class="form-group">
-            <label class="form-label">Độ bóng / Quang học</label>
-            <select id="pSdOrTbr" class="form-select">
-              <option value="Semi Dull (SD)"   ${spec.sDorTBR?.includes('Semi Dull')  ? 'selected' : ''}>Semi Dull (SD – Bán mờ)</option>
-              <option value="Bright (BR)"       ${spec.sDorTBR?.includes('Bright')     ? 'selected' : ''}>Bright (BR – Bóng)</option>
-              <option value="Full Dull (FD)"    ${spec.sDorTBR?.includes('Full Dull')  ? 'selected' : ''}>Full Dull (FD – Mờ hoàn toàn)</option>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label">Độ bóng / Quang học</label>
+            <select id="pSdOrTbr" class="sdw-select">
+              <option value="Semi Dull (SD)" ${spec.sDorTBR?.includes('Semi Dull') ? 'selected' : ''}>Semi Dull (SD – Bán mờ)</option>
+              <option value="Bright (BR)"    ${spec.sDorTBR?.includes('Bright')    ? 'selected' : ''}>Bright (BR – Bóng)</option>
+              <option value="Full Dull (FD)" ${spec.sDorTBR?.includes('Full Dull') ? 'selected' : ''}>Full Dull (FD – Mờ hoàn toàn)</option>
             </select>
           </div>
-          <div class="form-group">
-            <label class="form-label">Màu sắc</label>
-            <input type="text" id="pColor" class="form-input" value="${spec.color || 'Raw White'}">
+          <div class="sdw-field">
+            <label class="sdw-label">Màu sắc</label>
+            <input type="text" id="pColor" class="sdw-input" value="${escapeHtml(spec.color || 'Raw White')}">
           </div>
-          <div class="form-group">
-            <label class="form-label">Độ xoắn TPM</label>
-            <input type="text" id="pTpm" class="form-input" value="${spec.tpm || '0'}">
-          </div>
-        </div>
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label">Quy cách đóng gói</label>
-            <input type="text" id="pPackaging" class="form-input" value="${spec.packagingType || 'Carton (6 bobbins/carton)'}">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Trọng lượng mỗi cone/bobin (kg)</label>
-            <input type="number" step="0.01" id="pWeightUnit" class="form-input" value="${spec.weightPerUnit || '5.25'}">
+          <div class="sdw-field">
+            <label class="sdw-label">Độ xoắn TPM</label>
+            <input type="text" id="pTpm" class="sdw-input" value="${escapeHtml(spec.tpm || '0')}">
           </div>
         </div>
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label">Tiêu chuẩn chất lượng</label>
-            <input type="text" id="pQuality" class="form-input" value="${spec.qualityStandard || 'Grade AA'}">
+        <div class="sdw-grid-2" style="margin-bottom:10px;">
+          <div class="sdw-field">
+            <label class="sdw-label">Quy cách đóng gói</label>
+            <input type="text" id="pPackaging" class="sdw-input" value="${escapeHtml(spec.packagingType || 'Carton (6 bobbins/carton)')}">
           </div>
-          <div class="form-group">
-            <label class="form-label">Chứng chỉ liên quan</label>
-            <input type="text" id="pCerts" class="form-input" value="${spec.certifications || 'OEKO-TEX Standard 100, GRS'}">
+          <div class="sdw-field">
+            <label class="sdw-label">Trọng lượng mỗi cone/bobin (kg)</label>
+            <input type="number" step="0.01" id="pWeightUnit" class="sdw-input" value="${spec.weightPerUnit || '5.25'}">
+          </div>
+        </div>
+        <div class="sdw-grid-2">
+          <div class="sdw-field">
+            <label class="sdw-label">Tiêu chuẩn chất lượng</label>
+            <input type="text" id="pQuality" class="sdw-input" value="${escapeHtml(spec.qualityStandard || 'Grade AA')}">
+          </div>
+          <div class="sdw-field">
+            <label class="sdw-label">Chứng chỉ liên quan</label>
+            <input type="text" id="pCerts" class="sdw-input" value="${escapeHtml(spec.certifications || 'OEKO-TEX Standard 100, GRS')}">
           </div>
         </div>
       </div>
     </form>
   `;
 
-  footer.innerHTML = `
-    <button type="button" class="btn btn-default" onclick="window.closeModal()">Hủy</button>
-    <button type="button" id="btnSaveProduct" class="btn btn-primary">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-      Lưu
-    </button>
+  const footerHtml = `
+    <div class="sdw-footer-left">Mã HS lấy từ Biểu thuế để tránh ghi nhầm</div>
+    <div class="sdw-footer-right">
+      <button type="button" class="btn btn-default" id="btnCancelProduct">Hủy</button>
+      <button type="submit" form="productModalForm" id="btnSaveProduct" class="btn btn-primary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        Lưu
+      </button>
+    </div>
   `;
 
-  window.switchFormTab = (tabId) => {
-    document.getElementById("tabGeneral").style.display = tabId === "tabGeneral" ? "block" : "none";
-    document.getElementById("tabSpec").style.display    = tabId === "tabSpec"    ? "block" : "none";
-    tabs.querySelectorAll("button").forEach((b, i) => {
-      b.classList.toggle("active", (i === 0 && tabId === "tabGeneral") || (i === 1 && tabId === "tabSpec"));
-    });
-  };
+  openDrawer(titleHtml, bodyHtml, footerHtml, '740px');
 
-  document.getElementById("btnSaveProduct").onclick = async () => {
+  document.getElementById("btnCancelProduct")?.addEventListener("click", () => window.closeModal());
+
+  const hsSel  = document.getElementById("pHsCode");
+  const hsHint = document.getElementById("pHsHint");
+  const updateHsHint = () => {
+    const h = HS_CODE_DATA.find(x => x.code === hsSel.value);
+    hsHint.textContent = h
+      ? `${h.description} | Thuế NK: ${h.importTax}% · Ưu đãi: ${h.prefTax}% · VAT: ${h.vat}%${h.co ? ' · C/O: ' + h.co : ''}`
+      : '';
+  };
+  hsSel.addEventListener("change", updateHsHint);
+  updateHsHint();
+
+  document.getElementById("productModalForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
     const sku    = document.getElementById("pSku").value.trim();
     const name   = document.getElementById("pName").value.trim();
     const nameVi = document.getElementById("pNameVi")?.value.trim() || null;
@@ -617,9 +651,9 @@ async function openProductForm(id) {
       nameEn:           document.getElementById("pNameEn").value.trim()      || null,
       nameVi:           nameVi || name,
       productGroup:     document.getElementById("pGroup").value.trim()        || null,
-      hsCode:           document.getElementById("pHsCode").value.trim()       || null,
-      unit:             document.getElementById("pUnit").value.trim()         || "kg",
-      countryOfOrigin:  document.getElementById("pOrigin").value.trim()       || null,
+      hsCode:           document.getElementById("pHsCode").value              || null,
+      unit:             document.getElementById("pUnit").value                || "kg",
+      countryOfOrigin:  document.getElementById("pOrigin").value              || null,
       manufacturer:     document.getElementById("pManufacturer").value.trim() || null,
       notes:            document.getElementById("pNotes").value.trim()        || null,
       specification: {
@@ -649,7 +683,7 @@ async function openProductForm(id) {
       selectedIds.clear();
       await loadProductsData();
     } catch (_) {}
-  };
+  });
 }
 
 // ─── Delete ───────────────────────────────────────────────────────────────────

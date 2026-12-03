@@ -550,15 +550,23 @@ async function openAddPurchaseModal(prefill = null) {
     : null;
   const prefillSupCountryKey = prefillSup?.country ? normalizeCountryKey(prefillSup.country) : '';
 
-  const buildProductOptionsHtml = (keyword = '', supCountryKey = '') => {
+  const buildProductOptionsHtml = (keyword = '', supCountryKey = '', supplier = null) => {
     const q = (keyword || '').toLowerCase().trim();
+    if (!supplier || (!supplier.supplierId && !supplier.supplierName)) {
+      return `<option value="">-- Vui lòng chọn Nhà cung cấp trước --</option>`;
+    }
     const filtered = products.filter(p => {
+      // Ẩn SP đã có giá với NCC này
+      if (findDuplicatePurchasePrice({ productId: p.id, supplierId: supplier.supplierId, supplierName: supplier.supplierName })) return false;
+      // Ẩn SP khác nước xuất xứ với NCC
+      const pKey = normalizeCountryKey(p.countryOfOrigin);
+      if (supCountryKey && pKey && supCountryKey !== pKey) return false;
       if (!q) return true;
       return [p.sku, p.name, p.countryOfOrigin, p.manufacturer]
         .filter(Boolean).join(' ').toLowerCase().includes(q);
     });
     if (filtered.length === 0) {
-      return `<option value="">-- Không tìm thấy sản phẩm khớp từ khóa --</option>`;
+      return `<option value="">-- Không còn sản phẩm nào để thêm giá cho NCC này --</option>`;
     }
     return `
       <option value="">-- Chọn sản phẩm từ danh mục (${filtered.length} SP) --</option>
@@ -585,19 +593,6 @@ async function openAddPurchaseModal(prefill = null) {
         </div>
       ` : ''}
 
-      <div style="margin-bottom: 14px;">
-        <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          Chọn Sản Phẩm / Nguyên Liệu Mua Vào
-        </label>
-        <input type="text" id="ppAddProductSearch" class="form-input" value="${escapeHtml(prefill?.keyword || '')}" placeholder="Tìm nhanh theo mã SKU, tên sản phẩm, nước xuất xứ..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-bottom:6px;">
-        <select id="ppAddProductSelect" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
-          ${buildProductOptionsHtml(prefill?.keyword || '', prefillSupCountryKey)}
-        </select>
-        <div id="ppAddProductPreview" style="margin-top:6px; font-size:12px; color:#475569; display:none;">
-          <span style="font-weight:600;">Nước xuất xứ / nước nhập:</span> <span id="ppAddProductCountryBadge"></span>
-        </div>
-      </div>
-
       <!-- Chọn Đối Tác (Nhà Cung Cấp) -->
       <div style="margin-bottom: 14px;">
         <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
@@ -614,7 +609,20 @@ async function openAddPurchaseModal(prefill = null) {
         </select>
         <input type="text" id="ppAddSupplierName" class="form-input" placeholder="Nhập tên Nhà Cung Cấp..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-top:5px; display:none;">
         <div style="font-size:11.5px; color:#64748b; margin-top:3px;">
-          Quốc gia của Nhà Cung Cấp phải trùng với <strong>Nước xuất xứ</strong> của sản phẩm và mỗi (SP + NCC) chỉ có 1 bảng giá đang áp dụng.
+          Chọn NCC trước — danh sách sản phẩm bên dưới chỉ hiện SP cùng nước xuất xứ và chưa có giá với NCC này.
+        </div>
+      </div>
+
+      <div style="margin-bottom: 14px;">
+        <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
+          Chọn Sản Phẩm / Nguyên Liệu Mua Vào
+        </label>
+        <input type="text" id="ppAddProductSearch" class="form-input" value="${escapeHtml(prefill?.keyword || '')}" placeholder="Tìm nhanh theo mã SKU, tên sản phẩm, nước xuất xứ..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-bottom:6px;">
+        <select id="ppAddProductSelect" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
+          ${buildProductOptionsHtml(prefill?.keyword || '', prefillSupCountryKey, prefillSup ? { supplierId: prefillSup.id, supplierName: prefillSup.companyName || prefillSup.name } : null)}
+        </select>
+        <div id="ppAddProductPreview" style="margin-top:6px; font-size:12px; color:#475569; display:none;">
+          <span style="font-weight:600;">Nước xuất xứ / nước nhập:</span> <span id="ppAddProductCountryBadge"></span>
         </div>
       </div>
 
@@ -757,7 +765,7 @@ async function openAddPurchaseModal(prefill = null) {
   searchInp?.addEventListener('input', () => {
     const prevVal = sel?.value || '';
     const { supplierCountry } = getCurrentSupplierInfo();
-    sel.innerHTML = buildProductOptionsHtml(searchInp.value, normalizeCountryKey(supplierCountry));
+    sel.innerHTML = buildProductOptionsHtml(searchInp.value, normalizeCountryKey(supplierCountry), getCurrentSupplierInfo());
     if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
       sel.value = prevVal;
     } else if (sel.options.length === 2 && sel.options[1].value) {
@@ -813,14 +821,20 @@ async function openAddPurchaseModal(prefill = null) {
     // Re-annotate product options based on selected supplier country
     const prevProd = sel?.value || '';
     const { supplierCountry } = getCurrentSupplierInfo();
-    sel.innerHTML = buildProductOptionsHtml(searchInp?.value || '', normalizeCountryKey(supplierCountry));
+    sel.innerHTML = buildProductOptionsHtml(searchInp?.value || '', normalizeCountryKey(supplierCountry), getCurrentSupplierInfo());
     if (prevProd && Array.from(sel.options).some(o => o.value === prevProd)) {
       sel.value = prevProd;
     }
     validatePurchaseState();
   });
 
-  supCustomInp?.addEventListener('input', validatePurchaseState);
+  supCustomInp?.addEventListener('input', () => {
+    const { supplierCountry } = getCurrentSupplierInfo();
+    const prev = sel?.value || '';
+    sel.innerHTML = buildProductOptionsHtml(searchInp?.value || '', normalizeCountryKey(supplierCountry), getCurrentSupplierInfo());
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+    validatePurchaseState();
+  });
 
   // Trigger initial state if prefilled
   if (prefill?.partnerId && supSel) {

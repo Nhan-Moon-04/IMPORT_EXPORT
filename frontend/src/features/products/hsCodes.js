@@ -98,53 +98,20 @@ export async function renderHsCodes(container) {
   await loadData();
 }
 
+// Shared tariff data (also used by product form HS selector)
+
+export const HS_CODE_DATA = [
+  { id: 'hs1', code: '5402.33.10', description: 'Sợi filament tổng hợp từ polyeste, sợi dún (DTY) — Loại có màu trừ màu trắng', importTax: 3, prefTax: 0, vat: 8, exciseTax: 0, co: 'Form E, Form D', notes: 'DTY polyester. Có thể chịu thuế CBPG tùy xuất xứ (TQ, Ấn Độ, Indonesia, Malaysia...)' },
+  { id: 'hs2', code: '5402.33.90', description: 'Sợi filament tổng hợp từ polyeste, sợi dún (DTY) — Loại khác', importTax: 3, prefTax: 0, vat: 8, exciseTax: 0, co: 'Form E, Form D', notes: 'DTY polyester. Có thể chịu thuế CBPG tùy xuất xứ (TQ, Ấn Độ, Indonesia, Malaysia...)' },
+  { id: 'hs3', code: '5402.47.10', description: 'Sợi filament khác từ polyeste, sợi đơn, không xoắn hoặc xoắn ≤ 50 vòng/m (FDY) — Loại có màu trừ màu trắng', importTax: 3, prefTax: 0, vat: 8, exciseTax: 0, co: 'Form E, Form D', notes: 'FDY polyester. Có thể chịu thuế CBPG tùy xuất xứ (TQ, Ấn Độ, Indonesia, Malaysia...)' },
+  { id: 'hs4', code: '5402.47.90', description: 'Sợi filament khác từ polyeste, sợi đơn, không xoắn hoặc xoắn ≤ 50 vòng/m (FDY) — Loại khác', importTax: 3, prefTax: 0, vat: 8, exciseTax: 0, co: 'Form E, Form D', notes: 'FDY polyester. Có thể chịu thuế CBPG tùy xuất xứ (TQ, Ấn Độ, Indonesia, Malaysia...)' },
+  { id: 'hs5', code: '5402.52.00', description: 'Sợi filament khác từ polyeste, Từ các polyeste (xoắn > 50 vòng/m)', importTax: 3, prefTax: 0, vat: 8, exciseTax: 0, co: 'Form E, Form D', notes: '' },
+];
+
 // ─── Data ─────────────────────────────────────────────────────────────────────
 async function loadData() {
   // Static data (no backend endpoint yet)
-  hsList = [
-    {
-      id: 'hs1', code: '5402.47.00',
-      description: 'Các loại sợi dệt khác, bằng polyeste, dạng sợi đơn, không xoắn hoặc có độ xoắn không quá 50 vòng/mét (FDY, Semi Dull)',
-      importTax: 12, prefTax: 0, vat: 8, exciseTax: 0,
-      co: 'Form E, Form D',
-      notes: 'Áp dụng cho FDY/DTY polyester nhập từ Trung Quốc / Đài Loan'
-    },
-    {
-      id: 'hs2', code: '5402.33.00',
-      description: 'Sợi dún, bằng polyeste (DTY — Drawn Textured Yarn)',
-      importTax: 12, prefTax: 0, vat: 8, exciseTax: 0,
-      co: 'Form E, Form D',
-      notes: 'DTY polyester đàn hồi'
-    },
-    {
-      id: 'hs3', code: '5509.51.00',
-      description: 'Sợi (trừ chỉ khâu) chứa từ 85% trở lên tính theo trọng lượng là xơ staple tổng hợp',
-      importTax: 5, prefTax: 0, vat: 8, exciseTax: 0,
-      co: 'Form E',
-      notes: ''
-    },
-    {
-      id: 'hs4', code: '5205.11.00',
-      description: 'Sợi bông (trừ chỉ khâu), chứa từ 85% trở lên tính theo trọng lượng là bông, chưa đóng gói để bán lẻ',
-      importTax: 5, prefTax: 0, vat: 8, exciseTax: 0,
-      co: 'Form D',
-      notes: ''
-    },
-    {
-      id: 'hs5', code: '5402.20.00',
-      description: 'Sợi chỉ khâu bằng polyeste dạng sợi nhiều',
-      importTax: 15, prefTax: 2, vat: 10, exciseTax: 0,
-      co: 'Form E',
-      notes: ''
-    },
-    {
-      id: 'hs6', code: '5503.20.00',
-      description: 'Xơ staple tổng hợp, chưa chải thô, chưa chải kỹ hoặc chưa gia công cách khác để kéo sợi, bằng polyeste',
-      importTax: 0, prefTax: 0, vat: 8, exciseTax: 0,
-      co: 'Form E, Form AK',
-      notes: ''
-    },
-  ];
+  hsList = HS_CODE_DATA.map(x => ({ ...x }));
   applyFilterSort();
 }
 

@@ -344,7 +344,7 @@ public class ShipmentRepository : GenericRepository<Shipment>, IShipmentReposito
         var query = _dbSet
             .Include(s => s.Supplier)
             .Include(s => s.Customer)
-            .Include(s => s.Items).ThenInclude(i => i.Product)
+            .Include(s => s.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt)).ThenInclude(i => i.Product)
             .Include(s => s.Invoices)
             .Include(s => s.Containers)
             .Include(s => s.CustomsDeclarations)
@@ -378,7 +378,7 @@ public class ShipmentRepository : GenericRepository<Shipment>, IShipmentReposito
         => await _dbSet
             .Include(s => s.Supplier)
             .Include(s => s.Customer)
-            .Include(s => s.Items).ThenInclude(i => i.Product)
+            .Include(s => s.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt)).ThenInclude(i => i.Product)
             .Include(s => s.Invoices).ThenInclude(i => i.Items)
             .Include(s => s.PackingLists).ThenInclude(pl => pl.Items)
             .Include(s => s.Documents)

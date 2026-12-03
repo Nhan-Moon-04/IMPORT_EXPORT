@@ -275,10 +275,12 @@ public class ShipmentsController : ControllerBase
 
         // Add new items
         var newItems = new List<ShipmentItem>();
+        var sortIdx = 0;
         foreach (var itemDto in dto.Items)
         {
             var item = new ShipmentItem
             {
+                SortOrder = sortIdx++,
                 ShipmentId = id,
                 ProductId = itemDto.ProductId,
                 Quantity = itemDto.Quantity,
