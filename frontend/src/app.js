@@ -10,8 +10,8 @@ import { renderPricingSummary } from './features/products/pricingSummary.js';
 
 import { renderProductHistory } from './features/products/productHistory.js';
 import { renderHsCodes } from './features/products/hsCodes.js';
-import { renderShipments, renderShipmentForm } from './features/shipments/shipments.js';
-import { renderShipmentsImport } from './features/shipments/shipmentsImport.js';
+import { renderShipmentForm } from './features/shipments/shipments.js';
+import { renderShipmentsImport, renderShipmentsExport, renderShipmentsAll } from './features/shipments/shipmentsImport.js';
 import { renderShipmentDetail } from './features/shipments/shipmentDetail.js';
 import { renderOrders } from './features/orders/orders.js';
 import { renderInvoices } from './features/invoices/invoices.js';
@@ -788,13 +788,13 @@ export function navigateTo(tab, updateHistory = true, param = null) {
       break;
 
     case 'shipments':
-      renderShipments(mainContent, 'All');
+      renderShipmentsAll(mainContent);
       break;
     case 'shipments-import':
       renderShipmentsImport(mainContent);
       break;
     case 'shipments-export':
-      renderShipments(mainContent, 'Export');
+      renderShipmentsExport(mainContent);
       break;
 
     case 'shipment-detail':

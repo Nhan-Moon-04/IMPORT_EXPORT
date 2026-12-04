@@ -1,16 +1,53 @@
 // frontend/src/features/billOfLading/billOfLading.js
 /**
- * Quản Lý Vận Đơn Đường Biển (Bill of Lading - B/L)
- * Giao diện chuẩn MISA AMIS 2025 đồng bộ với Shipments (Lô Hàng Nhập/Xuất)
+ * IMEX N — Quản Lý Vận Đơn Đường Biển (Bill of Lading — /bill-of-lading)
+ * Đồng bộ 100% giao diện & tính năng với Sales Contracts (/sales-contracts)
+ * trên nền tảng Canonical Master Data Workspace (.uwx-*) & .sct-* / .blx-*.
+ * Bảo toàn 100% viewBLDetail, openBLModal, deleteBL, exportBLExcel & liên kết shipmentDetail.js.
  */
 import { api, toast, openModal, openDrawer, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
 
+const MIN_VISIBLE_COLS = 4;
+const BL_COL_STORAGE_KEY = 'xnk_bl_cols_v2';
+
+const DEFAULT_BL_COLUMNS = [
+  { key: 'blNumber',     label: 'Số vận đơn (B/L)',  visible: true,  sortable: true,  width: '172px' },
+  { key: 'issueDate',    label: 'Ngày On-Board',     visible: true,  sortable: true,  width: '110px' },
+  { key: 'shipmentType', label: 'Loại hình',         visible: true,  sortable: true,  width: '115px' },
+  { key: 'shipmentCode', label: 'Mã lô hàng',        visible: true,  sortable: true,  width: '148px' },
+  { key: 'partnerName',  label: 'Đối tác',           visible: true,  sortable: true,  minWidth: '175px' },
+  { key: 'shippingLine', label: 'Hãng tàu & Chuyến', visible: true,  sortable: true,  minWidth: '155px' },
+  { key: 'route',        label: 'Cảng đi → đến',     visible: true,  sortable: false, minWidth: '155px' },
+  { key: 'containerNo',  label: 'Container / Seal',  visible: true,  sortable: true,  width: '142px' },
+  { key: 'grossWeight',  label: 'Khối lượng / Kiện', visible: true,  sortable: true,  width: '122px', right: true },
+  { key: 'status',       label: 'Trạng thái',        visible: true,  sortable: true,  width: '124px' },
+  { key: 'fileScan',     label: 'File Scan',         visible: true,  sortable: false, width: '84px',  center: true }
+];
+
 let currentBLs = [];
 let currentFilteredBLs = [];
 let selectedId = null;
-let currentPage = 1;
-let itemsPerPage = getMisaPageSize('xnk_bl_page_size', 20);
+let selectedIds = new Set();
+let expandedIds = new Set();
+let blCleanupFn = null;
+
+const blState = {
+  keyword: '',
+  flowFilter: 'ALL',
+  blTypeFilter: '',
+  carrierFilter: '',
+  partnerFilter: '',
+  statusFilter: '',
+  dateFrom: '',
+  dateTo: '',
+  preset: '',
+  sortCol: 'issueDate',
+  sortDir: 'desc',
+  page: 1,
+  pageSize: getMisaPageSize('xnk_bl_page_size', 20),
+  cols: loadSavedBLCols()
+};
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -20,6 +57,51 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+function refreshBLIcons() {
+  window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
+}
+
+function toLocalYmd(val) {
+  if (!val) return '';
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return val.trim();
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function fmtBLDate(val) {
+  if (!val) return '—';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function loadSavedBLCols() {
+  try {
+    const raw = localStorage.getItem(BL_COL_STORAGE_KEY);
+    if (!raw) return DEFAULT_BL_COLUMNS.map(c => ({ ...c }));
+    const saved = JSON.parse(raw);
+    const loaded = DEFAULT_BL_COLUMNS.map(c => ({
+      ...c,
+      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
+    }));
+    if (loaded.filter(c => c.visible).length < MIN_VISIBLE_COLS) {
+      return DEFAULT_BL_COLUMNS.map(c => ({ ...c }));
+    }
+    return loaded;
+  } catch {
+    return DEFAULT_BL_COLUMNS.map(c => ({ ...c }));
+  }
+}
+
+function saveBLCols(cols) {
+  try {
+    const map = {};
+    cols.forEach(c => { map[c.key] = c.visible; });
+    localStorage.setItem(BL_COL_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
 }
 
 function getBLTypeShort(blType) {
@@ -32,168 +114,442 @@ function getBLTypeShort(blType) {
 
 function getBLStatusMeta(status) {
   switch (status) {
-    case 'Draft':         return { label: 'Draft B/L', cls: 'bl-st-draft' };
-    case 'Confirmed':     return { label: 'B/L Confirmed', cls: 'bl-st-info' };
-    case 'OnBoard':       return { label: 'On Board', cls: 'bl-st-info' };
+    case 'Draft':         return { label: 'Draft B/L',       cls: 'bl-st-draft',   sctCls: 'is-pending' };
+    case 'Confirmed':     return { label: 'B/L Confirmed',   cls: 'bl-st-info',    sctCls: 'is-pending' };
+    case 'OnBoard':       return { label: 'On Board',        cls: 'bl-st-info',    sctCls: 'is-pending' };
     case 'Surrendered':
-    case 'Telex':         return { label: 'Telex Release', cls: 'bl-st-success' };
-    case 'ArrivalNotice': return { label: 'Arrival Notice', cls: 'bl-st-warn' };
-    case 'EDO':           return { label: 'Đã nhận EDO', cls: 'bl-st-info' };
+    case 'Telex':         return { label: 'Telex Release',   cls: 'bl-st-success', sctCls: 'is-paid' };
+    case 'ArrivalNotice': return { label: 'Arrival Notice',  cls: 'bl-st-warn',    sctCls: 'is-partial' };
+    case 'EDO':           return { label: 'Đã nhận EDO',     cls: 'bl-st-info',    sctCls: 'is-pending' };
     case 'Released':
-    case 'Delivered':     return { label: 'Đã giao hàng', cls: 'bl-st-success' };
-    default:              return { label: 'Bản gốc', cls: 'bl-st-neutral' };
+    case 'Delivered':     return { label: 'Đã giao hàng',    cls: 'bl-st-success', sctCls: 'is-paid' };
+    default:              return { label: 'Bản gốc',         cls: 'bl-st-neutral', sctCls: 'is-pending' };
   }
 }
 
+function getSortSVG(activeCol, sortDir, colKey) {
+  if (activeCol !== colKey) {
+    return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>`;
+  }
+  return sortDir === 'asc'
+    ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`
+    : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+}
+
 /**
- * Render trang Quản lý Vận Đơn (Bill of Lading - B/L)
- * Chuẩn phong cách MISA AMIS tối giản
+ * Render trang Quản lý Vận Đơn (Bill of Lading — đồng bộ Sales Contract)
  */
 export async function renderBillOfLading(container) {
+  if (typeof blCleanupFn === 'function') {
+    blCleanupFn();
+    blCleanupFn = null;
+  }
+
   selectedId = null;
+  selectedIds.clear();
+  expandedIds.clear();
+  Object.assign(blState, {
+    keyword: '',
+    flowFilter: 'ALL',
+    blTypeFilter: '',
+    carrierFilter: '',
+    partnerFilter: '',
+    statusFilter: '',
+    dateFrom: '',
+    dateTo: '',
+    preset: '',
+    sortCol: 'issueDate',
+    sortDir: 'desc',
+    page: 1,
+    pageSize: getMisaPageSize('xnk_bl_page_size', 20),
+    cols: loadSavedBLCols()
+  });
 
   container.innerHTML = `
-    <div class="bl-page">
+    <div class="uwx-workspace">
+      <!-- 1. PRIMARY COMMAND & FILTER BAR (ĐỒNG BỘ SALES CONTRACT) -->
+      <div class="uwx-toolbar">
+        <div class="uwx-tb-left">
+          <button type="button" id="btnBLAdd" class="uwx-btn uwx-btn-primary">
+            <i data-lucide="plus"></i>
+            <span>Lập vận đơn B/L</span>
+          </button>
 
-      <!-- TOOLBAR -->
-      <div class="bl-toolbar">
-        <div class="bl-toolbar-left">
-          <button id="btnBLAdd" class="bl-btn bl-btn-primary" title="Tạo mới vận đơn đường biển">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            Thêm mới
+          <span id="blSelChip" class="uwx-sel-chip" style="display:none;">
+            <span id="blSelText">1 đã chọn</span>
+            <button type="button" id="blBtnClearSel" title="Bỏ chọn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </span>
+
+          <button type="button" id="btnBLEdit" class="uwx-btn" disabled title="Chỉnh sửa vận đơn đang chọn">
+            <i data-lucide="square-pen"></i>
+            <span>Sửa</span>
           </button>
-          <div class="bl-divider"></div>
-          <button id="btnBLEdit" class="bl-btn bl-btn-ghost" disabled title="Chỉnh sửa vận đơn đã chọn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-            Sửa
+
+          <button type="button" id="btnBLPrint" class="uwx-btn" disabled title="In bản vận đơn B/L (A4)">
+            <i data-lucide="printer"></i>
+            <span>In B/L</span>
           </button>
-          <button id="btnBLDetail" class="bl-btn bl-btn-ghost" disabled title="Xem chi tiết vận đơn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            Chi tiết
+
+          <button type="button" id="btnBLDelete" class="uwx-btn uwx-btn-danger" disabled title="Xóa vận đơn đang chọn">
+            <i data-lucide="trash-2"></i>
+            <span>Xóa</span>
           </button>
-          <button id="btnBLPrint" class="bl-btn bl-btn-ghost" disabled title="In bản B/L chuẩn A4">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-            In B/L
-          </button>
-          <button id="btnBLDelete" class="bl-btn bl-btn-ghost bl-btn-danger" disabled title="Xóa vận đơn đã chọn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            Xóa
-          </button>
+
+          <span class="sct-tb-sep" aria-hidden="true"></span>
+
+          <div class="uwx-seg" id="blFlowSeg" role="group" aria-label="Lọc loại hình XNK">
+            <button type="button" class="uwx-seg-item active" data-flow="ALL">Tất cả</button>
+            <button type="button" class="uwx-seg-item" data-flow="Import">B/L Nhập khẩu</button>
+            <button type="button" class="uwx-seg-item" data-flow="Export">B/L Xuất khẩu</button>
+          </div>
         </div>
 
-        <div class="bl-toolbar-right">
-          <select id="filterBLType" class="bl-select" aria-label="Lọc loại B/L">
+        <div class="uwx-tb-right">
+          <select id="blQuickSort" class="uwx-select" title="Sắp xếp danh sách vận đơn">
+            <option value="issueDate:desc">Ngày phát hành mới nhất</option>
+            <option value="issueDate:asc">Ngày phát hành cũ nhất</option>
+            <option value="grossWeight:desc">Gross Weight cao → thấp</option>
+            <option value="blNumber:asc">Số vận đơn A → Z</option>
+          </select>
+
+          <div class="uwx-search">
+            <i data-lucide="search"></i>
+            <input type="text" id="blSearchInput" placeholder="Tìm số B/L, mã lô, hãng tàu, container..." autocomplete="off">
+            <button type="button" id="blBtnClearSearch" class="uwx-search-clear" title="Xóa từ khóa">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+
+          <button type="button" id="btnBLExport" class="uwx-btn" title="Xuất danh sách vận đơn ra Excel (.xlsx)">
+            <i data-lucide="file-spreadsheet"></i>
+            <span id="blExportText">Xuất Excel</span>
+          </button>
+
+          <button type="button" id="btnBLRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+
+          <div class="uwx-col-wrap" id="blColWrap">
+            <button type="button" id="blBtnCols" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS} cột)">
+              <i data-lucide="sliders-horizontal"></i>
+            </button>
+            <div class="uwx-col-popover" id="blColPopover">
+              <div class="uwx-col-head">Cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS})</div>
+              <div class="uwx-col-list" id="blColList"></div>
+              <div class="uwx-col-foot">
+                <button type="button" class="uwx-btn uwx-btn-xs" id="blBtnResetCols">Mặc định</button>
+                <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="blBtnApplyCols">Áp dụng</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. SECONDARY TYPE, CARRIER, PARTNER & DATE RANGE SUBBAR -->
+      <div class="uwx-subbar">
+        <div class="uwx-subbar-left">
+          <select id="filterBLType" class="uwx-select sct-sub-select" aria-label="Lọc loại B/L">
             <option value="">Tất cả loại B/L</option>
             <option value="Master B/L">Master B/L (MBL)</option>
             <option value="House B/L">House B/L (HBL)</option>
             <option value="Telex Release">Surrendered / Telex</option>
             <option value="Seaway Bill">Seaway Bill</option>
           </select>
-          <select id="filterBLCarrier" class="bl-select" aria-label="Lọc hãng tàu">
-            <option value="">Tất cả hãng tàu</option>
-            <option value="COSCO">COSCO</option>
-            <option value="EVERGREEN">Evergreen</option>
-            <option value="ONE">ONE</option>
-            <option value="MAERSK">Maersk</option>
-            <option value="WAN HAI">Wan Hai</option>
-            <option value="SITC">SITC</option>
+
+          <select id="filterBLCarrier" class="uwx-select sct-sub-select" aria-label="Lọc hãng tàu">
+            <option value="">Tất cả Hãng tàu</option>
           </select>
-          <div class="bl-search-box">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="blSearchInput" placeholder="Tìm số B/L, tàu, container...">
+
+          <select id="filterBLPartner" class="uwx-select sct-sub-select" aria-label="Lọc đối tác">
+            <option value="">Tất cả Đối tác</option>
+          </select>
+
+          <select id="filterBLStatus" class="uwx-select sct-sub-select" aria-label="Lọc trạng thái">
+            <option value="">Mọi trạng thái</option>
+          </select>
+
+          <div class="uwx-date-range sct-date-range" id="blDateRangeBox" title="Khoảng ngày On-Board / phát hành B/L">
+            <i data-lucide="calendar"></i>
+            <input type="date" id="blDateFrom" class="uwx-date-input" aria-label="Từ ngày">
+            <span class="uwx-date-sep">→</span>
+            <input type="date" id="blDateTo" class="uwx-date-input" aria-label="Đến ngày">
           </div>
-          <button id="btnBLExport" class="bl-btn bl-btn-ghost" title="Xuất danh sách ra file Excel">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Xuất Excel
-          </button>
-          <button id="btnBLRefresh" class="bl-btn bl-btn-ghost bl-btn-icon" title="Nạp lại dữ liệu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+
+          <button type="button" class="uwx-preset-chip" data-preset="month">Tháng này</button>
+          <button type="button" class="uwx-preset-chip" data-preset="quarter">Quý này</button>
+          <button type="button" class="uwx-preset-chip" data-preset="year">Năm nay</button>
+        </div>
+
+        <div class="uwx-subbar-right">
+          <span id="blDateMeta" class="sct-date-meta">Toàn bộ thời gian</span>
+          <button type="button" id="blBtnResetFilters" class="uwx-btn uwx-btn-xs" style="display:none;">
+            <i data-lucide="rotate-ccw"></i>
+            <span>Đặt lại</span>
           </button>
         </div>
       </div>
 
-      <!-- TABLE -->
-      <div class="bl-table-wrap">
-        <table class="bl-table" id="blTable">
-          <thead>
-            <tr>
-              <th class="bl-col-check"><input type="checkbox" id="chkAllBL" title="Chọn tất cả"></th>
-              <th class="bl-col-expand"></th>
-              <th style="min-width:165px;">Số vận đơn (B/L)</th>
-              <th style="min-width:150px;">Lô hàng &amp; Đối tác</th>
-              <th style="min-width:155px;">Hãng tàu &amp; Chuyến</th>
-              <th style="min-width:155px;">Cảng đi → đến</th>
-              <th style="min-width:135px;">Container / Seal</th>
-              <th style="width:105px; text-align:right;">Khối lượng</th>
-              <th style="width:96px;">On-Board</th>
-              <th style="width:120px;">Trạng thái</th>
-              <th style="width:78px; text-align:center;">File Scan</th>
-              <th class="bl-col-actions">Thao tác</th>
-            </tr>
-          </thead>
+      <!-- 3. FULL-HEIGHT SCROLLABLE TABLE -->
+      <div class="uwx-table-scroll" id="blTableScroll">
+        <table class="uwx-table blx-table" id="blTable">
+          <thead id="blThead"></thead>
           <tbody id="blTbody">
-            <tr><td colspan="12" class="bl-empty-state">Đang tải danh sách vận đơn...</td></tr>
+            <tr>
+              <td colspan="14" class="uwx-empty-cell">
+                <div class="uwx-empty-box">
+                  <div class="spinner"></div>
+                  <span class="uwx-empty-sub">Đang tải danh sách vận đơn đường biển...</span>
+                </div>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- FOOTER -->
+      <!-- 4. QUIET SINGLE-LINE LEDGER FOOTER -->
+      <div class="uwx-ledger-foot" id="blLedgerFoot"></div>
+
+      <!-- 5. PAGINATION BAR -->
       <div id="blPaginationBar"></div>
     </div>
   `;
 
+  refreshBLIcons();
   setupBLEvents();
   await loadBLsData();
 }
 
-/**
- * Gán sự kiện cho các nút Toolbar và Filter
- */
 function setupBLEvents() {
   document.getElementById('btnBLAdd')?.addEventListener('click', () => openBLModal());
+
   document.getElementById('btnBLEdit')?.addEventListener('click', () => {
-    if (selectedId) {
-      const bl = currentBLs.find(b => b.id === selectedId);
+    const id = selectedIds.size === 1 ? Array.from(selectedIds)[0] : selectedId;
+    if (id) {
+      const bl = currentBLs.find(b => b.id === id);
       if (bl) openBLModal(bl);
     }
   });
-  document.getElementById('btnBLDetail')?.addEventListener('click', () => {
-    if (selectedId) viewBLDetail(selectedId);
-  });
+
   document.getElementById('btnBLPrint')?.addEventListener('click', () => {
-    if (selectedId) printBL(selectedId);
+    const id = selectedIds.size === 1 ? Array.from(selectedIds)[0] : selectedId;
+    if (id) window.printBL?.(id);
   });
-  document.getElementById('btnBLDelete')?.addEventListener('click', () => {
-    if (selectedId) {
-      const bl = currentBLs.find(b => b.id === selectedId);
-      if (bl) deleteBL(selectedId, bl.blNumber);
+
+  document.getElementById('btnBLDelete')?.addEventListener('click', async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 1) {
+      const bl = currentBLs.find(b => b.id === ids[0]);
+      if (bl) deleteBL(bl.id, bl.blNumber);
+      return;
+    }
+    if (ids.length > 1) {
+      const ok = await showConfirm({
+        title: `Xóa ${ids.length} vận đơn B/L`,
+        message: `Bạn có chắc chắn muốn xóa ${ids.length} vận đơn đã chọn không? Hành động này không thể hoàn tác.`,
+        type: 'danger',
+        confirmText: `Xóa ${ids.length} vận đơn`,
+        cancelText: 'Hủy bỏ'
+      });
+      if (!ok) return;
+      try {
+        for (const id of ids) await api.delete(`/api/invoices/${id}`);
+        toast(`Đã xóa ${ids.length} vận đơn thành công!`, 'success');
+        selectedIds.clear();
+        selectedId = null;
+        await loadBLsData();
+      } catch (err) {
+        toast(`Lỗi xóa: ${err.message}`, 'error');
+      }
     }
   });
+
+  document.getElementById('blBtnClearSel')?.addEventListener('click', () => {
+    selectedIds.clear();
+    selectedId = null;
+    renderAllBL();
+  });
+
   document.getElementById('btnBLRefresh')?.addEventListener('click', async () => {
     await loadBLsData();
     toast('Đã nạp lại dữ liệu vận đơn!', 'info');
   });
+
   document.getElementById('btnBLExport')?.addEventListener('click', () => exportBLExcel());
 
-  // Filter events
-  ['filterBLType', 'filterBLCarrier'].forEach(id => {
-    document.getElementById(id)?.addEventListener('change', filterBLsData);
-  });
-  document.getElementById('blSearchInput')?.addEventListener('input', filterBLsData);
-
-  // Check all header checkbox
-  const chkAll = document.getElementById('chkAllBL');
-  if (chkAll) {
-    chkAll.addEventListener('change', (e) => {
-      const checkboxes = document.querySelectorAll('.row-checkbox');
-      checkboxes.forEach(cb => { cb.checked = e.target.checked; });
-      if (e.target.checked && checkboxes.length > 0) {
-        selectBLRow(checkboxes[0].value, false);
-      } else {
-        selectBLRow(null, false);
-      }
+  // Flow Segmented Buttons
+  document.querySelectorAll('#blFlowSeg .uwx-seg-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#blFlowSeg .uwx-seg-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      blState.flowFilter = btn.getAttribute('data-flow') || 'ALL';
+      blState.page = 1;
+      renderAllBL();
     });
-  }
+  });
+
+  document.getElementById('blQuickSort')?.addEventListener('change', (e) => {
+    const [col, dir] = String(e.target.value || 'issueDate:desc').split(':');
+    blState.sortCol = col;
+    blState.sortDir = dir || 'desc';
+    blState.page = 1;
+    renderAllBL();
+  });
+
+  // Search Input
+  const searchInp = document.getElementById('blSearchInput');
+  const clearBtn = document.getElementById('blBtnClearSearch');
+  let searchTimer;
+  searchInp?.addEventListener('input', () => {
+    clearBtn?.classList.toggle('visible', searchInp.value.trim().length > 0);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      blState.keyword = searchInp.value;
+      blState.page = 1;
+      renderAllBL();
+    }, 120);
+  });
+  clearBtn?.addEventListener('click', () => {
+    if (searchInp) { searchInp.value = ''; searchInp.focus(); }
+    clearBtn.classList.remove('visible');
+    blState.keyword = '';
+    blState.page = 1;
+    renderAllBL();
+  });
+
+  // Secondary filters
+  document.getElementById('filterBLType')?.addEventListener('change', (e) => {
+    blState.blTypeFilter = e.target.value || '';
+    blState.page = 1;
+    renderAllBL();
+  });
+  document.getElementById('filterBLCarrier')?.addEventListener('change', (e) => {
+    blState.carrierFilter = e.target.value || '';
+    blState.page = 1;
+    renderAllBL();
+  });
+  document.getElementById('filterBLPartner')?.addEventListener('change', (e) => {
+    blState.partnerFilter = e.target.value || '';
+    blState.page = 1;
+    renderAllBL();
+  });
+  document.getElementById('filterBLStatus')?.addEventListener('change', (e) => {
+    blState.statusFilter = e.target.value || '';
+    blState.page = 1;
+    renderAllBL();
+  });
+
+  const fromEl = document.getElementById('blDateFrom');
+  const toEl = document.getElementById('blDateTo');
+  const rangeBox = document.getElementById('blDateRangeBox');
+  const onDateChange = () => {
+    blState.dateFrom = fromEl?.value || '';
+    blState.dateTo = toEl?.value || '';
+    blState.preset = '';
+    rangeBox?.classList.toggle('is-invalid', Boolean(blState.dateFrom && blState.dateTo && blState.dateFrom > blState.dateTo));
+    blState.page = 1;
+    renderAllBL();
+  };
+  fromEl?.addEventListener('change', onDateChange);
+  toEl?.addEventListener('change', onDateChange);
+
+  // Date Presets
+  document.querySelectorAll('.uwx-preset-chip[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.getAttribute('data-preset');
+      if (blState.preset === p) {
+        blState.preset = ''; blState.dateFrom = ''; blState.dateTo = '';
+      } else {
+        const now = new Date();
+        const y = now.getFullYear();
+        blState.preset = p;
+        if (p === 'month') {
+          const m = String(now.getMonth() + 1).padStart(2, '0');
+          const last = new Date(y, now.getMonth() + 1, 0).getDate();
+          blState.dateFrom = `${y}-${m}-01`;
+          blState.dateTo = `${y}-${m}-${String(last).padStart(2, '0')}`;
+        } else if (p === 'quarter') {
+          const qStart = Math.floor(now.getMonth() / 3) * 3;
+          blState.dateFrom = toLocalYmd(new Date(y, qStart, 1));
+          blState.dateTo = toLocalYmd(new Date(y, qStart + 3, 0));
+        } else if (p === 'year') {
+          blState.dateFrom = `${y}-01-01`;
+          blState.dateTo = `${y}-12-31`;
+        }
+      }
+      if (fromEl) fromEl.value = blState.dateFrom;
+      if (toEl) toEl.value = blState.dateTo;
+      rangeBox?.classList.remove('is-invalid');
+      blState.page = 1;
+      renderAllBL();
+    });
+  });
+
+  // Reset Filters
+  document.getElementById('blBtnResetFilters')?.addEventListener('click', () => {
+    Object.assign(blState, {
+      keyword: '', flowFilter: 'ALL', blTypeFilter: '', carrierFilter: '', partnerFilter: '',
+      statusFilter: '', dateFrom: '', dateTo: '', preset: '', page: 1
+    });
+    if (searchInp) searchInp.value = '';
+    clearBtn?.classList.remove('visible');
+    document.querySelectorAll('#blFlowSeg .uwx-seg-item').forEach(b => b.classList.toggle('active', b.getAttribute('data-flow') === 'ALL'));
+    ['filterBLType', 'filterBLCarrier', 'filterBLPartner', 'filterBLStatus'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    rangeBox?.classList.remove('is-invalid');
+    renderAllBL();
+  });
+
+  // Column Popover
+  const colBtn = document.getElementById('blBtnCols');
+  const colPop = document.getElementById('blColPopover');
+  const colList = document.getElementById('blColList');
+  const renderColOpts = () => {
+    if (!colList) return;
+    colList.innerHTML = blState.cols.map(c => `
+      <label class="uwx-col-option">
+        <input type="checkbox" value="${escapeHtml(c.key)}" ${c.visible ? 'checked' : ''}>
+        <span>${escapeHtml(c.label)}</span>
+      </label>
+    `).join('');
+  };
+
+  colBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    renderColOpts();
+    colPop?.classList.toggle('open');
+  });
+  colPop?.addEventListener('click', e => e.stopPropagation());
+
+  document.getElementById('blBtnApplyCols')?.addEventListener('click', () => {
+    const checked = Array.from(colList.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
+    if (checked.length < MIN_VISIBLE_COLS) {
+      toast(`Cần hiển thị tối thiểu ${MIN_VISIBLE_COLS} cột`, 'warning');
+      return;
+    }
+    blState.cols.forEach(c => { c.visible = checked.includes(c.key); });
+    saveBLCols(blState.cols);
+    colPop?.classList.remove('open');
+    renderAllBL();
+  });
+
+  document.getElementById('blBtnResetCols')?.addEventListener('click', () => {
+    blState.cols = DEFAULT_BL_COLUMNS.map(c => ({ ...c }));
+    saveBLCols(blState.cols);
+    colPop?.classList.remove('open');
+    renderAllBL();
+  });
+
+  const onOut = (e) => {
+    if (colPop?.classList.contains('open') && !e.target.closest('#blColWrap')) colPop.classList.remove('open');
+  };
+  document.addEventListener('click', onOut);
+  blCleanupFn = () => { document.removeEventListener('click', onOut); };
 }
 
 /**
@@ -214,15 +570,13 @@ async function loadBLsData() {
     const blDocs = docRes.data?.items || docRes.data || [];
     const shipments = shpRes.data?.items || shpRes.data || [];
 
-    // Filter B/Ls stored as invoices with type = 'BillOfLading'
-    let blList = invoices.filter(i => i.type === 'BillOfLading').map(inv => {
+    currentBLs = invoices.filter(i => i.type === 'BillOfLading').map(inv => {
       let meta = {};
       try {
         if (inv.notes && inv.notes.startsWith('{')) meta = JSON.parse(inv.notes);
       } catch (e) {}
 
-      // Find matching document file strictly belonging to this B/L or shipment
-      const doc = blDocs.find(d => 
+      const doc = blDocs.find(d =>
         (d.entityId && String(d.entityId).toLowerCase() === String(inv.id).toLowerCase()) ||
         (d.shipmentId && inv.shipmentId && String(d.shipmentId).toLowerCase() === String(inv.shipmentId).toLowerCase() &&
           (!d.entityId || String(d.entityId).toLowerCase() === String(inv.id).toLowerCase()))
@@ -255,161 +609,341 @@ async function loadBLsData() {
       };
     });
 
-    currentBLs = blList;
-    filterBLsData();
+    for (const id of Array.from(selectedIds)) {
+      if (!currentBLs.some(b => b.id === id)) selectedIds.delete(id);
+    }
+    selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
+
+    populateBLFilterOptions();
+    renderAllBL();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="12" class="bl-empty-state" style="color:#dc2626;">Lỗi tải dữ liệu vận đơn: ${escapeHtml(err.message)}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" class="uwx-empty-cell" style="color:var(--amis-red);">Lỗi tải dữ liệu vận đơn: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
-/**
- * Bộ lọc dữ liệu bảng
- */
-function filterBLsData() {
-  const q = document.getElementById('blSearchInput')?.value.toLowerCase().trim() || '';
-  const blType = document.getElementById('filterBLType')?.value || '';
-  const carrier = document.getElementById('filterBLCarrier')?.value || '';
+function populateBLFilterOptions() {
+  const cSel = document.getElementById('filterBLCarrier');
+  if (cSel) {
+    const carriers = Array.from(new Set(currentBLs.map(b => (b.shippingLine || '').trim()).filter(v => v && v !== '---')))
+      .sort((a, b) => a.localeCompare(b, 'vi'));
+    cSel.innerHTML = `<option value="">Tất cả Hãng tàu (${carriers.length})</option>` +
+      carriers.map(c => `<option value="${escapeHtml(c)}" ${blState.carrierFilter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+  }
 
-  let filtered = currentBLs;
+  const pSel = document.getElementById('filterBLPartner');
+  if (pSel) {
+    const partners = Array.from(new Set(currentBLs.map(b => (b.partnerName || '').trim()).filter(v => v && v !== '---')))
+      .sort((a, b) => a.localeCompare(b, 'vi'));
+    pSel.innerHTML = `<option value="">Tất cả Đối tác (${partners.length})</option>` +
+      partners.map(p => `<option value="${escapeHtml(p)}" ${blState.partnerFilter === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('');
+  }
 
-  if (q) {
-    filtered = filtered.filter(b => {
-      const blNum = (b.blNumber || '').toLowerCase();
-      const shp = (b.shipmentCode || '').toLowerCase();
-      const line = (b.shippingLine || '').toLowerCase();
-      const vv = (b.vesselVoyage || '').toLowerCase();
-      const cont = (b.containerNo || '').toLowerCase();
-      const partner = (b.partnerName || '').toLowerCase();
-      return blNum.includes(q) || shp.includes(q) || line.includes(q) || vv.includes(q) || cont.includes(q) || partner.includes(q);
+  const sSel = document.getElementById('filterBLStatus');
+  if (sSel) {
+    const statuses = Array.from(new Set(currentBLs.map(b => getBLStatusMeta(b.status).label).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, 'vi'));
+    sSel.innerHTML = `<option value="">Mọi trạng thái</option>` +
+      statuses.map(st => `<option value="${escapeHtml(st)}" ${blState.statusFilter === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('');
+  }
+}
+
+function getFilteredBLs() {
+  let list = [...currentBLs];
+
+  if (blState.flowFilter !== 'ALL') {
+    list = list.filter(b => b.shipmentType === blState.flowFilter);
+  }
+  if (blState.blTypeFilter) {
+    list = list.filter(b => (b.blType || '').toLowerCase().includes(blState.blTypeFilter.toLowerCase()));
+  }
+  if (blState.carrierFilter) {
+    list = list.filter(b => (b.shippingLine || '').trim() === blState.carrierFilter);
+  }
+  if (blState.partnerFilter) {
+    list = list.filter(b => (b.partnerName || '').trim() === blState.partnerFilter);
+  }
+  if (blState.statusFilter) {
+    list = list.filter(b => getBLStatusMeta(b.status).label === blState.statusFilter);
+  }
+
+  const invalidDate = Boolean(blState.dateFrom && blState.dateTo && blState.dateFrom > blState.dateTo);
+  if (!invalidDate && (blState.dateFrom || blState.dateTo)) {
+    list = list.filter(b => {
+      const ymd = toLocalYmd(b.issueDate);
+      if (!ymd) return false;
+      if (blState.dateFrom && ymd < blState.dateFrom) return false;
+      if (blState.dateTo && ymd > blState.dateTo) return false;
+      return true;
     });
   }
 
-  if (blType) {
-    filtered = filtered.filter(b => (b.blType || '').toLowerCase().includes(blType.toLowerCase()));
+  const q = blState.keyword.trim().toLowerCase();
+  if (q) {
+    list = list.filter(b => {
+      const hay = [b.blNumber, b.shipmentCode, b.shippingLine, b.vesselVoyage, b.containerNo, b.sealNo, b.partnerName, b.pol, b.pod]
+        .filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(q);
+    });
   }
 
-  if (carrier) {
-    filtered = filtered.filter(b => (b.shippingLine || '').toLowerCase().includes(carrier.toLowerCase()));
+  if (blState.sortCol) {
+    const dir = blState.sortDir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      switch (blState.sortCol) {
+        case 'issueDate': {
+          const da = a.issueDate ? new Date(a.issueDate).getTime() : 0;
+          const db = b.issueDate ? new Date(b.issueDate).getTime() : 0;
+          return (da - db) * dir;
+        }
+        case 'grossWeight':
+          return (Number(a.grossWeight || 0) - Number(b.grossWeight || 0)) * dir;
+        default: {
+          const va = String(a[blState.sortCol] || '');
+          const vb = String(b[blState.sortCol] || '');
+          return va.localeCompare(vb, 'vi', { numeric: true }) * dir;
+        }
+      }
+    });
   }
 
-  currentFilteredBLs = filtered;
-  currentPage = 1;
-  renderPaginatedBLs();
+  currentFilteredBLs = list;
+  return list;
 }
 
-/**
- * Phân trang dữ liệu
- */
-function renderPaginatedBLs() {
-  const sliced = sliceMisaPage(currentFilteredBLs, currentPage, itemsPerPage);
-  currentPage = sliced.page;
+function renderAllBL() {
+  const items = getFilteredBLs();
+  const hasDate = Boolean(blState.dateFrom || blState.dateTo);
+  const hasAny = Boolean(
+    hasDate || blState.keyword || blState.flowFilter !== 'ALL' ||
+    blState.blTypeFilter || blState.carrierFilter || blState.partnerFilter || blState.statusFilter
+  );
 
-  renderBLTable(sliced.pageItems);
-  renderPaginationControls();
+  const resetBtn = document.getElementById('blBtnResetFilters');
+  if (resetBtn) resetBtn.style.display = hasAny ? 'inline-flex' : 'none';
+
+  const metaEl = document.getElementById('blDateMeta');
+  if (metaEl) {
+    if (blState.dateFrom && blState.dateTo && blState.dateFrom > blState.dateTo) {
+      metaEl.classList.add('is-filtered');
+      metaEl.style.color = 'var(--amis-red)';
+      metaEl.textContent = 'Từ ngày không được lớn hơn Đến ngày!';
+    } else {
+      metaEl.style.color = '';
+      metaEl.classList.toggle('is-filtered', hasDate);
+      if (!hasDate) {
+        metaEl.textContent = `Toàn bộ thời gian (${currentBLs.length} vận đơn)`;
+      } else {
+        const f = blState.dateFrom ? blState.dateFrom.split('-').reverse().join('/') : '…';
+        const t = blState.dateTo ? blState.dateTo.split('-').reverse().join('/') : '…';
+        metaEl.textContent = `${f} → ${t} · ${items.length} vận đơn`;
+      }
+    }
+  }
+
+  document.querySelectorAll('.uwx-preset-chip[data-preset]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-preset') === blState.preset);
+  });
+
+  renderBLHeader();
+  renderBLTable(items);
+  renderBLLedgerSummary(items);
   syncToolbarButtons();
 }
 
-/**
- * Render dữ liệu vào Table chuẩn MISA AMIS
- */
+function renderBLHeader() {
+  const thead = document.getElementById('blThead');
+  if (!thead) return;
+  const visCols = blState.cols.filter(c => c.visible);
+
+  thead.innerHTML = `
+    <tr>
+      <th class="uwx-col-check"><input type="checkbox" id="chkAllBL" title="Chọn tất cả trang này"></th>
+      <th style="width:32px;"></th>
+      ${visCols.map(col => {
+        const st = [
+          col.width ? `width:${col.width};` : '',
+          col.minWidth ? `min-width:${col.minWidth};` : '',
+          col.center ? 'text-align:center;' : ''
+        ].filter(Boolean).join(' ');
+        return `
+          <th class="${col.sortable ? 'is-sortable' : ''} ${col.right ? 'uwx-th-right' : ''}" data-sort="${col.key}" style="${st}">
+            <span class="uwx-th-content" ${col.center ? 'style="justify-content:center;"' : ''}>
+              <span>${escapeHtml(col.label)}</span>
+              ${col.sortable ? `<span class="uwx-sort-ind ${blState.sortCol === col.key ? 'is-sorted' : ''}">${getSortSVG(blState.sortCol, blState.sortDir, col.key)}</span>` : ''}
+            </span>
+          </th>
+        `;
+      }).join('')}
+      <th class="uwx-col-actions blx-col-actions">Thao tác</th>
+    </tr>
+  `;
+
+  thead.querySelectorAll('th.is-sortable').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.getAttribute('data-sort');
+      if (blState.sortCol === col) blState.sortDir = blState.sortDir === 'asc' ? 'desc' : 'asc';
+      else { blState.sortCol = col; blState.sortDir = ['issueDate', 'grossWeight'].includes(col) ? 'desc' : 'asc'; }
+      renderAllBL();
+    });
+  });
+}
+
 function renderBLTable(items) {
   const tbody = document.getElementById('blTbody');
   if (!tbody) return;
 
-  if (items.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="bl-empty-state">Không có vận đơn nào phù hợp điều kiện lọc.</td></tr>`;
+  const visCols = blState.cols.filter(c => c.visible);
+  const totalColSpan = visCols.length + 3;
+  const sliced = sliceMisaPage(items, blState.page, blState.pageSize);
+  blState.page = sliced.page;
+
+  if (sliced.total === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="${totalColSpan}" class="uwx-empty-cell">
+          <div class="uwx-empty-box">
+            <i data-lucide="ship" style="width:28px;height:28px;opacity:0.45;"></i>
+            <span class="uwx-empty-title">Không tìm thấy vận đơn B/L phù hợp</span>
+            <span class="uwx-empty-sub">Thử thay đổi bộ lọc hoặc bấm "Lập vận đơn B/L" để tạo mới</span>
+          </div>
+        </td>
+      </tr>
+    `;
+    refreshBLIcons();
+    renderMisaPagination('blPaginationBar', {
+      total: 0,
+      page: 1,
+      pageSize: blState.pageSize,
+      storageKey: 'xnk_bl_page_size',
+      label: 'vận đơn',
+      scrollTarget: '#blTableScroll',
+      onPageChange: (p) => { blState.page = p; renderAllBL(); },
+      onPageSizeChange: (sz) => { blState.pageSize = sz; blState.page = 1; renderAllBL(); }
+    });
     return;
   }
 
-  tbody.innerHTML = items.map(b => {
-    const isCurSelected = selectedId === b.id;
-    const dateStr = b.issueDate ? new Date(b.issueDate).toLocaleDateString('vi-VN') : '—';
+  const pageItems = sliced.pageItems;
+  tbody.innerHTML = pageItems.map(b => {
+    const idSafe = escapeHtml(b.id);
+    const isSel = selectedIds.has(b.id);
+    const isExp = expandedIds.has(b.id);
+    const dateStr = fmtBLDate(b.issueDate);
     const typeShort = getBLTypeShort(b.blType);
     const st = getBLStatusMeta(b.status);
     const hasFile = !!b.docId;
-    const polShort = b.pol?.split(',')[0] || '—';
-    const podShort = b.pod?.split(',')[0] || '—';
+    const polShort = b.pol && b.pol !== '---' ? b.pol.split(',')[0] : '—';
+    const podShort = b.pod && b.pod !== '---' ? b.pod.split(',')[0] : '—';
     const routeText = `${polShort} → ${podShort}`;
 
+    const cellsHtml = visCols.map(col => {
+      switch (col.key) {
+        case 'blNumber':
+          return `
+            <td>
+              <div class="blx-stack">
+                <div class="blx-num-row">
+                  <button type="button" class="sct-num-btn" data-view="${idSafe}" title="Xem chi tiết vận đơn">${escapeHtml(b.blNumber || '—')}</button>
+                  <span class="blx-type-tag">${typeShort}</span>
+                </div>
+                <div class="blx-sub">${escapeHtml(b.freightTerm || 'Freight Prepaid')}</div>
+              </div>
+            </td>
+          `;
+        case 'issueDate':
+          return `<td><span class="sct-date-txt">${dateStr}</span></td>`;
+        case 'shipmentType':
+          if (b.shipmentType === 'Export') return `<td><span class="sct-flow-badge is-export">Xuất khẩu</span></td>`;
+          return `<td><span class="sct-flow-badge is-import">Nhập khẩu</span></td>`;
+        case 'shipmentCode':
+          return `
+            <td>
+              ${b.shipmentCode && b.shipmentCode !== '---' && b.shipmentId
+                ? `<button type="button" class="sct-ship-pill" data-goto-ship="${escapeHtml(b.shipmentId)}" title="Mở hồ sơ lô hàng ${escapeHtml(b.shipmentCode)}">
+                     <span>${escapeHtml(b.shipmentCode)}</span>
+                     <i data-lucide="arrow-up-right"></i>
+                   </button>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        case 'partnerName':
+          return `<td><div class="sct-partner-name" title="${escapeHtml(b.partnerName || '')}">${escapeHtml(b.partnerName && b.partnerName !== '---' ? b.partnerName : '—')}</div></td>`;
+        case 'shippingLine':
+          return `
+            <td>
+              <div class="blx-stack">
+                <div class="blx-carrier">${escapeHtml(b.shippingLine && b.shippingLine !== '---' ? b.shippingLine : '—')}</div>
+                <div class="blx-sub" title="${escapeHtml(b.vesselVoyage || '')}">${escapeHtml(b.vesselVoyage && b.vesselVoyage !== '---' ? b.vesselVoyage : '—')}</div>
+              </div>
+            </td>
+          `;
+        case 'route':
+          return `<td><div class="blx-route" title="${escapeHtml(`${b.pol || '—'} → ${b.pod || '—'}`)}">${escapeHtml(routeText)}</div></td>`;
+        case 'containerNo':
+          return `
+            <td>
+              <div class="blx-stack">
+                <div class="blx-cont">${escapeHtml(b.containerNo && b.containerNo !== '---' ? b.containerNo : '—')}</div>
+                <div class="blx-sub">Seal: ${escapeHtml(b.sealNo && b.sealNo !== '---' ? b.sealNo : '—')}</div>
+              </div>
+            </td>
+          `;
+        case 'grossWeight':
+          return `
+            <td class="uwx-num-cell">
+              <div class="blx-stack" style="align-items:flex-end;">
+                <span class="blx-weight">${Number(b.grossWeight || 0).toLocaleString('vi-VN')} kg</span>
+                <span class="blx-sub">${Number(b.totalPackages || 0).toLocaleString('vi-VN')} kiện</span>
+              </div>
+            </td>
+          `;
+        case 'status':
+          return `<td><span class="sct-status ${st.sctCls}">${escapeHtml(st.label)}</span></td>`;
+        case 'fileScan':
+          return `
+            <td style="text-align:center;">
+              ${hasFile
+                ? `<button type="button" class="blx-file-pill" data-dl-doc="${escapeHtml(b.docId)}" data-dl-name="${escapeHtml(b.docName || '')}" title="Tải file: ${escapeHtml(b.docName || '')}">
+                     <i data-lucide="paperclip"></i> File
+                   </button>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        default:
+          return `<td></td>`;
+      }
+    }).join('');
+
     return `
-      <tr data-id="${b.id}" class="bl-main-row ${isCurSelected ? 'selected' : ''}">
-        <td class="bl-col-check">
-          <input type="checkbox" class="row-checkbox" value="${b.id}" ${isCurSelected ? 'checked' : ''}>
+      <tr data-id="${idSafe}" class="bl-main-row ${isSel ? 'is-selected' : ''}">
+        <td class="uwx-col-check">
+          <input type="checkbox" class="blx-row-chk" value="${idSafe}" ${isSel ? 'checked' : ''}>
         </td>
-        <td class="bl-col-expand expand-btn" data-id="${b.id}" title="Mở rộng chi tiết">
-          <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        <td style="padding:0 4px !important; text-align:center;">
+          <button type="button" class="blx-exp-btn ${isExp ? 'is-open' : ''}" data-expand="${idSafe}" title="Mở rộng hải trình &amp; container">
+            <i data-lucide="chevron-right"></i>
+          </button>
         </td>
-        <td>
-          <div class="bl-cell-stack">
-            <div class="bl-num-row">
-              <span class="bl-code-link" onclick="window.viewBLDetail('${b.id}')" title="Xem chi tiết vận đơn">${escapeHtml(b.blNumber)}</span>
-              <span class="bl-type-tag">${typeShort}</span>
-            </div>
-            <div class="bl-subline">${escapeHtml(b.freightTerm || 'Freight Prepaid')}</div>
-          </div>
-        </td>
-        <td>
-          <div class="bl-cell-stack">
-            <a href="#" class="bl-shipment-link" onclick="window.appNavigateTo('shipment-detail', '${b.shipmentId}'); return false;" title="Mở lô hàng">${escapeHtml(b.shipmentCode || '—')}</a>
-            <div class="bl-subline" style="max-width:165px;" title="${escapeHtml(b.partnerName || '')}">${escapeHtml(b.partnerName || '—')}</div>
-          </div>
-        </td>
-        <td>
-          <div class="bl-cell-stack">
-            <div class="bl-carrier-name">${escapeHtml(b.shippingLine || '—')}</div>
-            <div class="bl-subline" title="${escapeHtml(b.vesselVoyage || '')}">${escapeHtml(b.vesselVoyage || '—')}</div>
-          </div>
-        </td>
-        <td>
-          <div class="bl-route-text" title="${escapeHtml(`${b.pol || '—'} → ${b.pod || '—'}`)}">${escapeHtml(routeText)}</div>
-        </td>
-        <td>
-          <div class="bl-cell-stack">
-            <div class="bl-cont-code">${escapeHtml(b.containerNo || '—')}</div>
-            <div class="bl-subline">Seal: ${escapeHtml(b.sealNo || '—')}</div>
-          </div>
-        </td>
-        <td class="bl-num-cell">
-          <div class="bl-cell-stack" style="align-items:flex-end;">
-            <span class="bl-weight-val">${Number(b.grossWeight || 0).toLocaleString()} kg</span>
-            <span class="bl-subline">${Number(b.totalPackages || 0).toLocaleString()} kiện</span>
-          </div>
-        </td>
-        <td>
-          <span class="bl-date-text">${dateStr}</span>
-        </td>
-        <td>
-          <span class="bl-status-badge ${st.cls}">
-            <span class="bl-status-dot"></span>
-            ${st.label}
-          </span>
-        </td>
-        <td style="text-align:center;">
-          ${hasFile ? `
-            <button type="button" class="bl-file-btn" onclick="window.downloadBLDoc('${b.docId}', '${escapeHtml(b.docName || '')}')" title="Tải file đính kèm: ${escapeHtml(b.docName || '')}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              File
+        ${cellsHtml}
+        <td class="uwx-col-actions blx-col-actions">
+          <div class="uwx-action-group">
+            <button type="button" class="uwx-icon-btn" data-view="${idSafe}" title="Xem chi tiết / In B/L">
+              <i data-lucide="eye"></i>
             </button>
-          ` : `<span style="color:#94a3b8; font-size:12px;">—</span>`}
-        </td>
-        <td class="bl-col-actions">
-          <div class="bl-row-actions">
-            <button type="button" class="bl-action-btn" title="Xem chi tiết / In B/L" onclick="window.viewBLDetail('${b.id}')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <button type="button" class="uwx-icon-btn" data-edit="${idSafe}" title="Chỉnh sửa vận đơn">
+              <i data-lucide="square-pen"></i>
             </button>
-            <button type="button" class="bl-action-btn" title="Chỉnh sửa" onclick="window.editBL('${b.id}')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+            <button type="button" class="uwx-icon-btn" data-download="${idSafe}" title="Tải chứng từ B/L">
+              <i data-lucide="download"></i>
             </button>
-            <button type="button" class="bl-action-btn bl-action-btn-danger" title="Xóa" onclick="window.deleteBL('${b.id}', '${escapeHtml(b.blNumber)}')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <button type="button" class="uwx-icon-btn is-danger" data-del="${idSafe}" data-num="${escapeHtml(b.blNumber || '')}" title="Xóa vận đơn">
+              <i data-lucide="trash-2"></i>
             </button>
           </div>
         </td>
       </tr>
-
-      <!-- Expandable Sub-Row -->
-      <tr id="expand-row-${b.id}" class="expand-row" style="display: none;">
-        <td colspan="12">
+      <tr id="expand-row-${idSafe}" class="blx-exp-row" style="display:${isExp ? 'table-row' : 'none'};">
+        <td colspan="${totalColSpan}">
           <div class="bl-expand-grid">
             <div class="bl-expand-card">
               <div class="bl-expand-title">Hải trình &amp; Cảng biển</div>
@@ -421,27 +955,25 @@ function renderBLTable(items) {
                 <div><span class="k">Ngày phát hành:</span> <strong>${dateStr}</strong></div>
               </div>
             </div>
-
             <div class="bl-expand-card">
               <div class="bl-expand-title">Container &amp; Quy cách hàng</div>
               <div class="bl-expand-kv">
-                <div><span class="k">Số Container:</span> <strong style="color:#0266b3; font-family:monospace;">${escapeHtml(b.containerNo || '—')}</strong></div>
-                <div><span class="k">Số Chì (Seal):</span> <strong>${escapeHtml(b.sealNo || '—')}</strong></div>
-                <div><span class="k">Số lượng kiện:</span> <strong>${Number(b.totalPackages || 0).toLocaleString()} kiện</strong></div>
-                <div><span class="k">Gross Weight:</span> <strong>${Number(b.grossWeight || 0).toLocaleString()} kg</strong></div>
+                <div><span class="k">Số Container:</span> <strong style="color:var(--brand-primary); font-family:var(--font-mono);">${escapeHtml(b.containerNo || '—')}</strong></div>
+                <div><span class="k">Số Chì (Seal):</span> <strong style="font-family:var(--font-mono);">${escapeHtml(b.sealNo || '—')}</strong></div>
+                <div><span class="k">Số lượng kiện:</span> <strong>${Number(b.totalPackages || 0).toLocaleString('vi-VN')} kiện</strong></div>
+                <div><span class="k">Gross Weight:</span> <strong>${Number(b.grossWeight || 0).toLocaleString('vi-VN')} kg</strong></div>
                 <div><span class="k">Điều kiện cước:</span> <strong>${escapeHtml(b.freightTerm || '—')}</strong></div>
               </div>
             </div>
-
             <div class="bl-expand-card">
               <div class="bl-expand-title">Chứng từ &amp; Ghi chú</div>
               <div class="bl-expand-kv">
-                <div><span class="k">Loại / Trạng thái:</span> <strong>${escapeHtml(b.blType || 'Master B/L')} · ${st.label}</strong></div>
+                <div><span class="k">Loại / Trạng thái:</span> <strong>${escapeHtml(b.blType || 'Master B/L')} · ${escapeHtml(st.label)}</strong></div>
                 <div><span class="k">File đính kèm:</span> <strong>${escapeHtml(b.docName || 'Chưa tải lên')}</strong></div>
                 <div><span class="k">Ghi chú:</span> ${escapeHtml(b.notes || 'Không có ghi chú thêm.')}</div>
-                <div style="margin-top: 6px; display: flex; gap: 6px;">
-                  <button type="button" class="bl-btn bl-btn-ghost" style="height:26px; font-size:12px;" onclick="window.viewBLDetail('${b.id}')">Xem bản in B/L</button>
-                  <button type="button" class="bl-btn bl-btn-ghost" style="height:26px; font-size:12px;" onclick="window.handleDownloadBL('${b.id}')">Tải chứng từ</button>
+                <div style="margin-top:8px; display:flex; gap:6px;">
+                  <button type="button" class="uwx-btn uwx-btn-xs" data-view="${idSafe}">Xem bản in B/L</button>
+                  <button type="button" class="uwx-btn uwx-btn-xs" data-download="${idSafe}">Tải chứng từ</button>
                 </div>
               </div>
             </div>
@@ -451,105 +983,184 @@ function renderBLTable(items) {
     `;
   }).join('');
 
-  // Row click & expand event listeners
-  tbody.querySelectorAll('.bl-main-row').forEach(tr => {
-    tr.addEventListener('click', (e) => {
-      if (e.target.tagName === 'BUTTON' || e.target.closest('button') || e.target.tagName === 'A') return;
-      if (e.target.closest('.expand-btn')) {
-        toggleExpandRow(tr.getAttribute('data-id'));
-        return;
-      }
-      selectBLRow(tr.getAttribute('data-id'));
+  refreshBLIcons();
+
+  // CheckAll Sync
+  const chkAll = document.getElementById('chkAllBL');
+  const syncChkAll = () => {
+    if (!chkAll) return;
+    chkAll.checked = pageItems.length > 0 && pageItems.every(b => selectedIds.has(b.id));
+    chkAll.indeterminate = !chkAll.checked && pageItems.some(b => selectedIds.has(b.id));
+  };
+  syncChkAll();
+
+  chkAll?.addEventListener('change', (e) => {
+    const on = e.target.checked;
+    pageItems.forEach(b => { if (on) selectedIds.add(b.id); else selectedIds.delete(b.id); });
+    selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
+    tbody.querySelectorAll('tr.bl-main-row').forEach(tr => {
+      const sel = selectedIds.has(tr.getAttribute('data-id'));
+      tr.classList.toggle('is-selected', sel);
+      const cb = tr.querySelector('.blx-row-chk');
+      if (cb) cb.checked = sel;
+    });
+    syncChkAll();
+    syncToolbarButtons();
+  });
+
+  tbody.querySelectorAll('.blx-row-chk').forEach(cb => {
+    cb.addEventListener('click', e => e.stopPropagation());
+    cb.addEventListener('change', () => {
+      if (cb.checked) selectedIds.add(cb.value);
+      else selectedIds.delete(cb.value);
+      selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
+      cb.closest('tr.bl-main-row')?.classList.toggle('is-selected', cb.checked);
+      syncChkAll();
+      syncToolbarButtons();
     });
   });
-}
 
-/**
- * Mở/đóng dòng mở rộng chi tiết (Expandable row)
- */
-function toggleExpandRow(id) {
-  const row = document.getElementById(`expand-row-${id}`);
-  const btn = document.querySelector(`.expand-btn[data-id="${id}"] .chevron-icon`);
-  if (!row) return;
-
-  const isHidden = row.style.display === 'none';
-  row.style.display = isHidden ? 'table-row' : 'none';
-  if (btn) {
-    btn.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
-  }
-}
-
-/**
- * Chọn 1 dòng trong bảng và đồng bộ các nút Toolbar MISA AMIS
- */
-function selectBLRow(id, toggle = true) {
-  if (toggle && selectedId === id) {
-    selectedId = null;
-  } else {
-    selectedId = id;
-  }
-
-  const tbody = document.getElementById('blTbody');
-  if (tbody) {
-    tbody.querySelectorAll('.bl-main-row').forEach(tr => {
-      const isCur = tr.getAttribute('data-id') === selectedId;
-      tr.classList.toggle('selected', isCur);
-      const cb = tr.querySelector('.row-checkbox');
-      if (cb) cb.checked = isCur;
+  tbody.querySelectorAll('tr.bl-main-row').forEach(tr => {
+    tr.addEventListener('click', (e) => {
+      if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a')) return;
+      const id = tr.getAttribute('data-id');
+      if (selectedIds.has(id) && selectedIds.size === 1) selectedIds.clear();
+      else { selectedIds.clear(); selectedIds.add(id); }
+      selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
+      tbody.querySelectorAll('tr.bl-main-row').forEach(r => {
+        const on = selectedIds.has(r.getAttribute('data-id'));
+        r.classList.toggle('is-selected', on);
+        const cb = r.querySelector('.blx-row-chk');
+        if (cb) cb.checked = on;
+      });
+      syncChkAll();
+      syncToolbarButtons();
     });
-  }
 
-  syncToolbarButtons();
-}
+    tr.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a')) return;
+      viewBLDetail(tr.getAttribute('data-id'));
+    });
+  });
 
-/**
- * Đồng bộ trạng thái Enable/Disable của các nút trên Toolbar
- */
-function syncToolbarButtons() {
-  const hasSel = !!selectedId;
-  const btnEdit = document.getElementById('btnBLEdit');
-  const btnDetail = document.getElementById('btnBLDetail');
-  const btnPrint = document.getElementById('btnBLPrint');
-  const btnDelete = document.getElementById('btnBLDelete');
+  tbody.querySelectorAll('[data-expand]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.getAttribute('data-expand');
+      if (expandedIds.has(id)) expandedIds.delete(id);
+      else expandedIds.add(id);
+      const row = document.getElementById(`expand-row-${id}`);
+      const isOpen = expandedIds.has(id);
+      if (row) row.style.display = isOpen ? 'table-row' : 'none';
+      btn.classList.toggle('is-open', isOpen);
+    });
+  });
 
-  if (btnEdit) btnEdit.disabled = !hasSel;
-  if (btnDetail) btnDetail.disabled = !hasSel;
-  if (btnPrint) btnPrint.disabled = !hasSel;
-  if (btnDelete) btnDelete.disabled = !hasSel;
-}
+  tbody.querySelectorAll('[data-view]').forEach(btn => {
+    btn.addEventListener('click', (e) => { e.stopPropagation(); viewBLDetail(btn.getAttribute('data-view')); });
+  });
+  tbody.querySelectorAll('[data-edit]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const bl = currentBLs.find(x => x.id === btn.getAttribute('data-edit'));
+      if (bl) openBLModal(bl);
+    });
+  });
+  tbody.querySelectorAll('[data-download]').forEach(btn => {
+    btn.addEventListener('click', (e) => { e.stopPropagation(); window.handleDownloadBL?.(btn.getAttribute('data-download')); });
+  });
+  tbody.querySelectorAll('[data-dl-doc]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.downloadBLDoc?.(btn.getAttribute('data-dl-doc'), btn.getAttribute('data-dl-name'));
+    });
+  });
+  tbody.querySelectorAll('[data-del]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteBL(btn.getAttribute('data-del'), btn.getAttribute('data-num'));
+    });
+  });
+  tbody.querySelectorAll('[data-goto-ship]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.appNavigateTo?.('shipment-detail', btn.getAttribute('data-goto-ship'));
+    });
+  });
 
-/**
- * Tạo các nút phân trang
- */
-function renderPaginationControls() {
   renderMisaPagination('blPaginationBar', {
-    total: currentFilteredBLs.length,
-    page: currentPage,
-    pageSize: itemsPerPage,
+    total: sliced.total,
+    page: blState.page,
+    pageSize: blState.pageSize,
     storageKey: 'xnk_bl_page_size',
     label: 'vận đơn',
-    scrollTarget: '.bl-table-wrap',
-    onPageChange: (p) => { currentPage = p; renderPaginatedBLs(); },
-    onPageSizeChange: (sz) => { itemsPerPage = sz; currentPage = 1; renderPaginatedBLs(); }
+    scrollTarget: '#blTableScroll',
+    onPageChange: (p) => { blState.page = p; renderAllBL(); },
+    onPageSizeChange: (sz) => { blState.pageSize = sz; blState.page = 1; renderAllBL(); }
   });
+}
+
+function renderBLLedgerSummary(items) {
+  const foot = document.getElementById('blLedgerFoot');
+  if (!foot) return;
+  let imp = 0, exp = 0, pkgs = 0, gw = 0, withFile = 0;
+  items.forEach(b => {
+    if (b.shipmentType === 'Export') exp++; else imp++;
+    pkgs += Number(b.totalPackages || 0);
+    gw += Number(b.grossWeight || 0);
+    if (b.docId) withFile++;
+  });
+  const tons = (gw / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+  foot.innerHTML = `
+    <div class="uwx-ledger-metrics">
+      <span class="uwx-ledger-metric">Tổng vận đơn: <strong>${items.length}</strong> <span>(Nhập: ${imp} · Xuất: ${exp})</span></span>
+      <span class="uwx-ledger-metric">Tổng số kiện: <strong>${pkgs.toLocaleString('vi-VN')} kiện</strong></span>
+      <span class="uwx-ledger-metric is-in">Tổng Gross Weight: <strong>${gw.toLocaleString('vi-VN')} kg</strong> <span>(${tons} tấn)</span></span>
+      <span class="uwx-ledger-metric">Đã có File Scan: <strong>${withFile}/${items.length}</strong></span>
+    </div>
+    <div style="font-size:11.5px; color:var(--text-muted);">Nhấp đúp dòng để xem chi tiết &amp; bản in B/L</div>
+  `;
+}
+
+function syncToolbarButtons() {
+  const count = selectedIds.size;
+  const btnEdit = document.getElementById('btnBLEdit');
+  const btnPrint = document.getElementById('btnBLPrint');
+  const btnDelete = document.getElementById('btnBLDelete');
+  const selChip = document.getElementById('blSelChip');
+  const selText = document.getElementById('blSelText');
+  const expText = document.getElementById('blExportText');
+
+  if (btnEdit) btnEdit.disabled = count !== 1;
+  if (btnPrint) btnPrint.disabled = count !== 1;
+  if (btnDelete) btnDelete.disabled = count === 0;
+  if (selChip && selText) {
+    selChip.style.display = count > 0 ? 'inline-flex' : 'none';
+    selText.textContent = `${count} đã chọn`;
+  }
+  if (expText) expText.textContent = count > 0 ? `Xuất Excel (${count})` : 'Xuất Excel';
 }
 
 /**
  * Xuất dữ liệu B/L ra Excel qua SheetJS
  */
 export function exportBLExcel() {
-  if (currentFilteredBLs.length === 0) {
+  const targetList = selectedIds.size > 0
+    ? currentFilteredBLs.filter(b => selectedIds.has(b.id))
+    : currentFilteredBLs;
+
+  if (targetList.length === 0) {
     toast('Không có dữ liệu vận đơn để xuất Excel!', 'warning');
     return;
   }
 
-  if (typeof XLSX === 'undefined') {
+  if (typeof window.XLSX === 'undefined') {
     toast('Thư viện SheetJS chưa được tải!', 'error');
     return;
   }
 
   try {
-    const excelData = currentFilteredBLs.map((b, index) => ({
+    const excelData = targetList.map((b, index) => ({
       'STT': index + 1,
       'Số Vận Đơn (B/L No.)': b.blNumber,
       'Loại B/L': b.blType || 'Master B/L',
@@ -560,24 +1171,24 @@ export function exportBLExcel() {
       'Tên Tàu & Chuyến': b.vesselVoyage || '---',
       'Cảng Đi (POL)': b.pol || '---',
       'Cảng Đến (POD)': b.pod || '---',
-      'Ngày Phát Hành / On-Board': b.issueDate ? new Date(b.issueDate).toLocaleDateString('vi-VN') : '---',
+      'Ngày Phát Hành / On-Board': fmtBLDate(b.issueDate),
       'Số Container': b.containerNo || '---',
       'Số Chì (Seal No.)': b.sealNo || '---',
-      'Số Kiện': b.totalPackages || 0,
-      'Gross Weight (KG)': b.grossWeight || 0,
+      'Số Kiện': Number(b.totalPackages || 0),
+      'Gross Weight (KG)': Number(b.grossWeight || 0),
       'Điều Kiện Cước': b.freightTerm || 'Freight Prepaid',
-      'Trạng Thái': b.status || 'Original',
+      'Trạng Thái': getBLStatusMeta(b.status).label,
       'File Scan': b.docName || 'Chưa đính kèm',
       'Ghi Chú': b.notes || ''
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(excelData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Van_Don_BL');
+    const worksheet = window.XLSX.utils.json_to_sheet(excelData);
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, worksheet, 'Van_Don_BL');
 
-    const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    XLSX.writeFile(workbook, `Danh_Sach_Van_Don_BL_${todayStr}.xlsx`);
-    toast(`Đã xuất ${currentFilteredBLs.length} vận đơn ra Excel thành công!`, 'success');
+    const todayStr = new Date().toISOString().slice(0, 10);
+    window.XLSX.writeFile(workbook, `Danh_Sach_Van_Don_BL_${todayStr}.xlsx`);
+    toast(`Đã xuất ${targetList.length} vận đơn ra Excel thành công!`, 'success');
   } catch (err) {
     toast(`Lỗi khi xuất file Excel: ${err.message}`, 'error');
   }

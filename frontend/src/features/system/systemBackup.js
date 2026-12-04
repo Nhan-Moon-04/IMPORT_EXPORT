@@ -1,0 +1,568 @@
+/**
+ * IMEX N — Sao Lưu & Khôi Phục Cơ Sở Dữ Liệu PostgreSQL (/backup)
+ * Chuẩn .uwx-workspace + .sysx-* (Light/Dark parity).
+ * Bảo toàn 100% API: GET/POST /api/system/backups, download, restore, delete + audit logs.
+ */
+import { api, toast, openDrawer, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+
+function esc(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function refreshIcons() {
+  window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
+}
+
+function fmtDateTimeVi(val) {
+  if (!val) return '—';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+}
+
+function fmtRelativeVi(val) {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (diffMin < 1) return 'Vừa xong';
+  if (diffMin < 60) return `${diffMin} phút trước`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} giờ trước`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay} ngày trước`;
+}
+
+function fmtBytes(bytes) {
+  const b = Number(bytes || 0);
+  if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  if (b >= 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${b} B`;
+}
+
+export async function renderBackupPage(container) {
+  const state = {
+    overview: null,
+    auditEvents: [],
+    selectedFiles: new Set(),
+    typeFilter: 'ALL',     // 'ALL' | 'manual' | 'auto'
+    keyword: '',
+    sortBy: 'createdAt:desc',
+    page: 1,
+    pageSize: getMisaPageSize('xnk_backup_page_size', 20),
+    isBackingUp: false
+  };
+
+  container.innerHTML = `
+    <div class="uwx-workspace">
+      <div class="sysx-health-strip" id="bkpHealthStrip"></div>
+      <div class="uwx-toolbar" id="bkpToolbar"></div>
+      <div class="uwx-table-scroll" id="bkpTableScroll">
+        <div class="uwx-empty-box" style="padding:48px;">
+          <div class="spinner"></div>
+          <span class="uwx-empty-sub">Đang kiểm tra trạng thái PostgreSQL và danh sách bản sao lưu...</span>
+        </div>
+      </div>
+      <div class="sysx-audit-strip" id="bkpAuditStrip" style="display:none;"></div>
+      <div class="uwx-ledger-foot" id="bkpLedgerFoot"></div>
+      <div id="bkpPaginationBar"></div>
+    </div>
+  `;
+
+  const loadData = async () => {
+    try {
+      const [bkpRes, auditRes] = await Promise.all([
+        api.get('/api/system/backups'),
+        api.get('/api/system/audit-logs?module=Backup&pageSize=8').catch(() => ({ data: { items: [] } }))
+      ]);
+      state.overview = bkpRes?.data || null;
+      state.auditEvents = auditRes?.data?.items || [];
+      const validNames = new Set((state.overview?.backups || []).map(b => b.fileName));
+      for (const f of Array.from(state.selectedFiles)) {
+        if (!validNames.has(f)) state.selectedFiles.delete(f);
+      }
+      render();
+    } catch (err) {
+      const sc = document.getElementById('bkpTableScroll');
+      if (sc) {
+        sc.innerHTML = `<div class="uwx-empty-box" style="padding:48px; color:var(--amis-red);">Không thể kết nối API sao lưu: ${esc(err?.message || '')}</div>`;
+      }
+    }
+  };
+
+  const getFilteredBackups = () => {
+    const raw = state.overview?.backups || [];
+    const kw = state.keyword.trim().toLowerCase();
+    let list = raw.filter(b => {
+      const isAuto = String(b.type || '').toLowerCase().includes('tự động') || String(b.fileName || '').toLowerCase().includes('_auto');
+      if (state.typeFilter === 'auto' && !isAuto) return false;
+      if (state.typeFilter === 'manual' && isAuto) return false;
+      if (kw && !String(b.fileName || '').toLowerCase().includes(kw)) return false;
+      return true;
+    });
+
+    const [col, dir] = String(state.sortBy || 'createdAt:desc').split(':');
+    const mul = dir === 'desc' ? -1 : 1;
+    list.sort((a, b) => {
+      if (col === 'sizeBytes') return (Number(a.sizeBytes || 0) - Number(b.sizeBytes || 0)) * mul;
+      if (col === 'fileName') return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'vi') * mul;
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return (ta - tb) * mul;
+    });
+    return list;
+  };
+
+  const render = () => {
+    const o = state.overview || {
+      databaseEngine: 'PostgreSQL 16',
+      databaseName: 'xnk_db',
+      databaseSizeFormatted: '0 MB',
+      activeConnections: 0,
+      totalRecords: 0,
+      connected: false,
+      backups: []
+    };
+
+    const backups = o.backups || [];
+    const latestFile = backups[0] || null;
+    const totalBackupBytes = backups.reduce((s, b) => s + Number(b.sizeBytes || 0), 0);
+
+    // 1. Health Telemetry Strip
+    const healthEl = document.getElementById('bkpHealthStrip');
+    if (healthEl) {
+      healthEl.innerHTML = `
+        <div class="sysx-health-cell">
+          <div class="sysx-health-icon ${o.connected ? 'is-green' : 'is-red'}"><i data-lucide="database"></i></div>
+          <div class="sysx-health-body">
+            <span class="sysx-health-lbl">Hệ quản trị CSDL</span>
+            <span class="sysx-health-val">${esc(o.databaseEngine)} · <span class="${o.connected ? 'is-green' : 'is-red'}" style="font-size:12px;">${o.connected ? 'Hoạt động' : 'Mất kết nối'}</span></span>
+          </div>
+        </div>
+        <div class="sysx-health-cell">
+          <div class="sysx-health-icon"><i data-lucide="server"></i></div>
+          <div class="sysx-health-body">
+            <span class="sysx-health-lbl">Database &amp; Phiên kết nối</span>
+            <span class="sysx-health-val is-mono">${esc(o.databaseName)} <span style="font-weight:500; font-size:11.5px; color:var(--text-muted);">(${o.activeConnections} kết nối)</span></span>
+          </div>
+        </div>
+        <div class="sysx-health-cell">
+          <div class="sysx-health-icon is-violet"><i data-lucide="hard-drive"></i></div>
+          <div class="sysx-health-body">
+            <span class="sysx-health-lbl">Dung lượng DB &amp; Bản ghi</span>
+            <span class="sysx-health-val is-mono">${esc(o.databaseSizeFormatted)} <span style="font-weight:500; font-size:11.5px; color:var(--text-muted);">· ${Number(o.totalRecords || 0).toLocaleString('vi-VN')} dòng</span></span>
+          </div>
+        </div>
+        <div class="sysx-health-cell">
+          <div class="sysx-health-icon is-amber"><i data-lucide="archive"></i></div>
+          <div class="sysx-health-body">
+            <span class="sysx-health-lbl">Kho sao lưu (${backups.length} tệp · ${fmtBytes(totalBackupBytes)})</span>
+            <span class="sysx-health-val" title="${latestFile ? esc(latestFile.fileName) : ''}">${latestFile ? esc(fmtRelativeVi(latestFile.createdAt) || fmtDateTimeVi(latestFile.createdAt)) : 'Chưa có bản sao lưu'}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. Toolbar
+    const selCount = state.selectedFiles.size;
+    const tbEl = document.getElementById('bkpToolbar');
+    if (tbEl) {
+      tbEl.innerHTML = `
+        <div class="uwx-tb-left">
+          <button type="button" id="bkpBtnCreate" class="uwx-btn uwx-btn-primary" ${state.isBackingUp ? 'disabled' : ''}>
+            <i data-lucide="database-backup"></i>
+            <span>${state.isBackingUp ? 'Đang chạy pg_dump...' : 'Tạo bản sao lưu ngay (pg_dump)'}</span>
+          </button>
+
+          <span id="bkpSelChip" class="uwx-sel-chip" style="display:${selCount > 0 ? 'inline-flex' : 'none'};">
+            <span>${selCount} đã chọn</span>
+            <button type="button" id="bkpBtnClearSel" title="Bỏ chọn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </span>
+
+          <button type="button" id="bkpBtnBulkDel" class="uwx-btn uwx-btn-danger" ${selCount === 0 ? 'disabled' : ''}>
+            <i data-lucide="trash-2"></i>
+            <span>Xóa</span>
+          </button>
+
+          <span class="sysx-tb-sep"></span>
+
+          <div class="uwx-seg" id="bkpTypeSeg">
+            <button type="button" class="uwx-seg-item ${state.typeFilter === 'ALL' ? 'active' : ''}" data-btype="ALL">Tất cả</button>
+            <button type="button" class="uwx-seg-item ${state.typeFilter === 'manual' ? 'active' : ''}" data-btype="manual">Thủ công</button>
+            <button type="button" class="uwx-seg-item ${state.typeFilter === 'auto' ? 'active' : ''}" data-btype="auto">Tự động</button>
+          </div>
+        </div>
+
+        <div class="uwx-tb-right">
+          <select id="bkpSortSel" class="uwx-select" title="Sắp xếp bản sao lưu">
+            <option value="createdAt:desc" ${state.sortBy === 'createdAt:desc' ? 'selected' : ''}>Mới nhất trước</option>
+            <option value="createdAt:asc" ${state.sortBy === 'createdAt:asc' ? 'selected' : ''}>Cũ nhất trước</option>
+            <option value="sizeBytes:desc" ${state.sortBy === 'sizeBytes:desc' ? 'selected' : ''}>Dung lượng lớn → nhỏ</option>
+            <option value="fileName:asc" ${state.sortBy === 'fileName:asc' ? 'selected' : ''}>Tên tệp A → Z</option>
+          </select>
+
+          <div class="uwx-search">
+            <i data-lucide="search"></i>
+            <input type="text" id="bkpSearchInp" placeholder="Tìm tên tệp .sql.gz..." value="${esc(state.keyword)}" autocomplete="off">
+            <button type="button" id="bkpClearSearch" class="uwx-search-clear ${state.keyword ? 'visible' : ''}" title="Xóa từ khóa">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+
+          <button type="button" id="bkpBtnRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới danh sách">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+      `;
+    }
+
+    // 3. Backup Table
+    const filtered = getFilteredBackups();
+    const sliced = sliceMisaPage(filtered, state.page, state.pageSize);
+    state.page = sliced.page;
+    const pageItems = sliced.pageItems;
+    const latestName = latestFile?.fileName || '';
+
+    const scrollEl = document.getElementById('bkpTableScroll');
+    if (scrollEl) {
+      scrollEl.innerHTML = `
+        <table class="uwx-table" style="min-width:920px;">
+          <thead>
+            <tr>
+              <th class="uwx-col-check"><input type="checkbox" id="bkpCheckAll" title="Chọn tất cả trang này"></th>
+              <th style="min-width:300px;">Tên tệp sao lưu (.sql.gz)</th>
+              <th style="width:125px;" class="uwx-th-right"><span class="uwx-th-content" style="justify-content:flex-end;">Dung lượng</span></th>
+              <th style="width:205px;">Thời điểm tạo</th>
+              <th style="width:160px;">Phương thức</th>
+              <th style="width:120px;">Trạng thái</th>
+              <th class="uwx-col-actions" style="width:136px;">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pageItems.length === 0 ? `
+              <tr>
+                <td colspan="7" class="uwx-empty-cell">
+                  <div class="uwx-empty-box">
+                    <i data-lucide="database-backup" style="width:28px;height:28px;opacity:0.45;"></i>
+                    <span class="uwx-empty-title">${backups.length === 0 ? 'Chưa có tệp sao lưu PostgreSQL nào' : 'Không tìm thấy tệp sao lưu khớp bộ lọc'}</span>
+                    <span class="uwx-empty-sub">Nhấn <strong>Tạo bản sao lưu ngay (pg_dump)</strong> để sao lưu toàn bộ cơ sở dữ liệu nén .sql.gz</span>
+                  </div>
+                </td>
+              </tr>
+            ` : pageItems.map(b => {
+              const fnSafe = esc(b.fileName);
+              const isSel = state.selectedFiles.has(b.fileName);
+              const isLatest = b.fileName === latestName;
+              const rel = fmtRelativeVi(b.createdAt);
+              return `
+                <tr class="${isSel ? 'is-selected' : ''}">
+                  <td class="uwx-col-check">
+                    <input type="checkbox" class="bkp-row-chk" value="${fnSafe}" ${isSel ? 'checked' : ''}>
+                  </td>
+                  <td>
+                    <span style="font-family:var(--font-mono); font-size:12.5px; font-weight:700; color:var(--brand-primary);">${fnSafe}</span>
+                    ${isLatest ? '<span class="sysx-latest-tag">Mới nhất</span>' : ''}
+                  </td>
+                  <td class="uwx-num-cell" style="font-family:var(--font-mono); font-weight:700;">${esc(b.sizeFormatted)}</td>
+                  <td>
+                    <div class="sysx-date-mono">${esc(fmtDateTimeVi(b.createdAt))}</div>
+                    ${rel ? `<div style="font-size:11px; color:var(--text-muted);">${esc(rel)}</div>` : ''}
+                  </td>
+                  <td><span class="sysx-role-pill is-staff">${esc(b.type)}</span></td>
+                  <td><span class="sysx-st-pill is-active"><span class="sysx-st-dot"></span>Sẵn sàng</span></td>
+                  <td class="uwx-col-actions">
+                    <div class="uwx-action-group">
+                      <button type="button" class="uwx-icon-btn" data-dl="${fnSafe}" title="Tải tệp sao lưu (.sql.gz)">
+                        <i data-lucide="download"></i>
+                      </button>
+                      <button type="button" class="uwx-icon-btn" data-restore="${fnSafe}" title="Khôi phục cơ sở dữ liệu từ bản sao lưu này">
+                        <i data-lucide="rotate-ccw"></i>
+                      </button>
+                      <button type="button" class="uwx-icon-btn is-danger" data-del="${fnSafe}" title="Xóa tệp sao lưu">
+                        <i data-lucide="trash-2"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // 4. Recent Backup Audit Strip
+    const auditEl = document.getElementById('bkpAuditStrip');
+    if (auditEl) {
+      if (state.auditEvents.length > 0) {
+        auditEl.style.display = '';
+        auditEl.innerHTML = `
+          <div class="sysx-audit-head">
+            <span>Lịch sử thao tác Sao lưu &amp; Khôi phục gần đây</span>
+            <span class="sysx-meta-txt">${state.auditEvents.length} sự kiện gần nhất</span>
+          </div>
+          <div class="sysx-audit-list">
+            ${state.auditEvents.slice(0, 5).map(ev => `
+              <div class="sysx-audit-item">
+                <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                  <strong>@${esc(ev.userName || 'admin')}</strong> — ${esc(ev.description || ev.action)}
+                </span>
+                <span class="sysx-date-mono" style="font-size:11px;">${esc(fmtDateTimeVi(ev.timestamp))}</span>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else {
+        auditEl.style.display = 'none';
+      }
+    }
+
+    // 5. Ledger Footer
+    const footEl = document.getElementById('bkpLedgerFoot');
+    if (footEl) {
+      const filtBytes = filtered.reduce((s, b) => s + Number(b.sizeBytes || 0), 0);
+      footEl.innerHTML = `
+        <div class="uwx-ledger-metrics">
+          <span class="uwx-ledger-metric">Hiển thị: <strong>${filtered.length} bản sao lưu</strong></span>
+          <span class="uwx-ledger-metric is-in">Tổng dung lượng: <strong>${fmtBytes(filtBytes)}</strong></span>
+        </div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Khuyến nghị tải tệp .sql.gz về máy cục bộ trước khi thực hiện khôi phục</div>
+      `;
+    }
+
+    renderMisaPagination('bkpPaginationBar', {
+      total: sliced.total,
+      page: state.page,
+      pageSize: state.pageSize,
+      storageKey: 'xnk_backup_page_size',
+      label: 'bản sao lưu',
+      scrollTarget: '#bkpTableScroll',
+      onPageChange: (p) => { state.page = p; render(); },
+      onPageSizeChange: (sz) => { state.pageSize = sz; state.page = 1; render(); }
+    });
+
+    bindEvents(pageItems);
+    refreshIcons();
+  };
+
+  const openRestoreConfirmDrawer = (fileName) => {
+    const titleHtml = `<span class="sdw-badge" style="background:var(--amis-red-light); color:var(--amis-red);">Cảnh báo khôi phục</span><span>Khôi phục PostgreSQL</span>`;
+    const bodyHtml = `
+      <form id="formConfirmRestore" class="sdw-form" autocomplete="off">
+        <div class="sdw-section" style="border-color:rgba(220,38,38,0.35);">
+          <div class="sdw-section-head">
+            <span class="sdw-section-title" style="color:var(--amis-red);">Xác nhận an toàn trước khi ghi đè dữ liệu</span>
+          </div>
+          <p style="font-size:13px; color:var(--text-main); line-height:1.55; margin:0 0 10px 0;">
+            Toàn bộ dữ liệu hiện tại trong database <strong>${esc(state.overview?.databaseName || 'xnk_db')}</strong> sẽ được khôi phục về đúng trạng thái trong tệp:
+          </p>
+          <div style="padding:9px 12px; border-radius:7px; background:var(--bg-subtle); border:1px solid var(--border-color); font-family:var(--font-mono); font-size:12.5px; font-weight:700; color:var(--brand-primary); margin-bottom:14px;">
+            ${esc(fileName)}
+          </div>
+          <div class="acc-field" style="margin-bottom:12px;">
+            <label class="acc-label">Nhập chính xác <strong>KHOI PHUC</strong> để xác nhận <span class="acc-req">*</span></label>
+            <input type="text" id="bkpRestoreCode" class="acc-input" required autocomplete="off">
+          </div>
+          <label style="display:flex; align-items:flex-start; gap:8px; font-size:12.5px; color:var(--text-secondary); cursor:pointer;">
+            <input type="checkbox" id="bkpRestoreAck" style="margin-top:2px; accent-color:#dc2626;" required>
+            <span>Tôi hiểu thao tác này sẽ ghi đè dữ liệu hiện tại và đã tải bản sao lưu dự phòng nếu cần.</span>
+          </label>
+        </div>
+      </form>
+    `;
+    const footerHtml = `
+      <div class="sdw-footer-left"></div>
+      <div class="sdw-footer-right">
+        <button type="button" class="uwx-btn" onclick="window.closeModal()">Hủy bỏ</button>
+        <button type="submit" form="formConfirmRestore" class="uwx-btn uwx-btn-danger" id="bkpDoRestoreBtn" disabled>
+          <i data-lucide="rotate-ccw"></i><span>Tiến hành khôi phục</span>
+        </button>
+      </div>
+    `;
+    openDrawer(titleHtml, bodyHtml, footerHtml, '500px');
+    refreshIcons();
+
+    const codeInp = document.getElementById('bkpRestoreCode');
+    const ackChk = document.getElementById('bkpRestoreAck');
+    const submitBtn = document.getElementById('bkpDoRestoreBtn');
+    const syncGate = () => {
+      const ok = codeInp?.value.trim().toUpperCase() === 'KHOI PHUC' && Boolean(ackChk?.checked);
+      if (submitBtn) submitBtn.disabled = !ok;
+    };
+    codeInp?.addEventListener('input', syncGate);
+    ackChk?.addEventListener('change', syncGate);
+
+    document.getElementById('formConfirmRestore')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Đang khôi phục CSDL...'; }
+      try {
+        const res = await api.post(`/api/system/backups/${encodeURIComponent(fileName)}/restore`, {});
+        toast(res?.message || `Khôi phục từ ${fileName} thành công!`, 'success');
+        closeModal();
+        await loadData();
+      } catch {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Tiến hành khôi phục'; }
+      }
+    });
+  };
+
+  const bindEvents = (pageItems) => {
+    document.getElementById('bkpBtnRefresh')?.addEventListener('click', loadData);
+
+    document.getElementById('bkpBtnCreate')?.addEventListener('click', async () => {
+      if (state.isBackingUp) return;
+      state.isBackingUp = true;
+      render();
+      try {
+        const res = await api.post('/api/system/backups', {});
+        toast(res?.message || 'Đã tạo bản sao lưu PostgreSQL thành công!', 'success');
+      } catch {}
+      state.isBackingUp = false;
+      await loadData();
+    });
+
+    document.getElementById('bkpBtnClearSel')?.addEventListener('click', () => {
+      state.selectedFiles.clear();
+      render();
+    });
+
+    document.getElementById('bkpBtnBulkDel')?.addEventListener('click', async () => {
+      const files = Array.from(state.selectedFiles);
+      if (!files.length) return;
+      const ok = await showConfirm({
+        title: `Xóa ${files.length} tệp sao lưu`,
+        message: 'Các tệp sao lưu bị xóa sẽ không thể khôi phục lại từ máy chủ.',
+        highlight: files.length === 1 ? files[0] : `${files.length} tệp .sql.gz`,
+        type: 'danger',
+        confirmText: `Xóa ${files.length} tệp`,
+        cancelText: 'Hủy bỏ'
+      });
+      if (!ok) return;
+      try {
+        for (const f of files) {
+          await api.delete(`/api/system/backups/${encodeURIComponent(f)}`);
+        }
+        toast(`Đã xóa ${files.length} tệp sao lưu!`, 'success');
+        state.selectedFiles.clear();
+        await loadData();
+      } catch {}
+    });
+
+    document.querySelectorAll('#bkpTypeSeg .uwx-seg-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.typeFilter = btn.getAttribute('data-btype') || 'ALL';
+        state.page = 1;
+        render();
+      });
+    });
+
+    document.getElementById('bkpSortSel')?.addEventListener('change', (e) => {
+      state.sortBy = e.target.value;
+      state.page = 1;
+      render();
+    });
+
+    const sInp = document.getElementById('bkpSearchInp');
+    const cBtn = document.getElementById('bkpClearSearch');
+    let timer;
+    sInp?.addEventListener('input', () => {
+      cBtn?.classList.toggle('visible', sInp.value.trim().length > 0);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        state.keyword = sInp.value;
+        state.page = 1;
+        const pos = sInp.selectionStart;
+        render();
+        const next = document.getElementById('bkpSearchInp');
+        if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+      }, 150);
+    });
+    cBtn?.addEventListener('click', () => {
+      state.keyword = '';
+      state.page = 1;
+      render();
+      document.getElementById('bkpSearchInp')?.focus();
+    });
+
+    const chkAll = document.getElementById('bkpCheckAll');
+    if (chkAll) {
+      chkAll.checked = pageItems.length > 0 && pageItems.every(b => state.selectedFiles.has(b.fileName));
+      chkAll.indeterminate = !chkAll.checked && pageItems.some(b => state.selectedFiles.has(b.fileName));
+      chkAll.addEventListener('change', (e) => {
+        pageItems.forEach(b => {
+          if (e.target.checked) state.selectedFiles.add(b.fileName);
+          else state.selectedFiles.delete(b.fileName);
+        });
+        render();
+      });
+    }
+
+    document.querySelectorAll('.bkp-row-chk').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) state.selectedFiles.add(cb.value);
+        else state.selectedFiles.delete(cb.value);
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-dl]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.getAttribute('data-dl');
+        try {
+          const resp = await fetch(`${API_BASE}/api/system/backups/${encodeURIComponent(name)}/download`, {
+            headers: { Authorization: `Bearer ${getToken()}` }
+          });
+          if (!resp.ok) throw new Error('Không thể tải tệp sao lưu');
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = Object.assign(document.createElement('a'), { href: url, download: name });
+          document.body.appendChild(a); a.click(); a.remove();
+          URL.revokeObjectURL(url);
+          toast(`Đã tải xuống ${name}`, 'success');
+        } catch (err) {
+          toast(err.message || 'Lỗi tải tệp sao lưu', 'error');
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-restore]').forEach(btn => {
+      btn.addEventListener('click', () => openRestoreConfirmDrawer(btn.getAttribute('data-restore')));
+    });
+
+    document.querySelectorAll('[data-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.getAttribute('data-del');
+        const ok = await showConfirm({
+          title: 'Xóa tệp sao lưu',
+          message: 'Bạn có chắc chắn muốn xóa vĩnh viễn bản sao lưu này khỏi máy chủ?',
+          highlight: name,
+          type: 'danger',
+          confirmText: 'Xóa tệp',
+          cancelText: 'Hủy bỏ'
+        });
+        if (!ok) return;
+        try {
+          await api.delete(`/api/system/backups/${encodeURIComponent(name)}`);
+          toast(`Đã xóa bản sao lưu ${name}`, 'success');
+          state.selectedFiles.delete(name);
+          await loadData();
+        } catch {}
+      });
+    });
+  };
+
+  await loadData();
+}

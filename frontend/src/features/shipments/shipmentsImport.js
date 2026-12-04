@@ -1,27 +1,94 @@
 /**
- * IMEX N — Quản Lý Lô Hàng Nhập Khẩu Sợi (/shipments-import)
- * Dedicated modular list view built on Canonical Master Data Workspace (.uwx-*) & shipments-import.css (.shi-*).
- * Strictly isolated from Shipment Form & Shipment Detail business logic — zero mutation risk.
+ * IMEX N — Quản Lý Danh Sách Lô Hàng Hợp Nhất (/shipments-import, /shipments-export, /shipments)
+ * Canonical Master Data Workspace (.uwx-*) & shipments-import.css (.shi-*).
+ * Hỗ trợ 3 chế độ đồng bộ giao diện:
+ *   - 'Import' : /shipments-import (Lô hàng Nhập khẩu)
+ *   - 'Export' : /shipments-export (Lô hàng Xuất khẩu)
+ *   - 'All'    : /shipments        (Tất cả lô hàng XNK)
  */
 import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
 import { openShipmentForm, setShipmentFilterContext } from "./shipments.js";
 
 const MIN_VISIBLE_COLS = 4;
-const COL_STORAGE_KEY = 'xnk_shipments_import_cols_v1';
 
-const DEFAULT_COLUMNS = [
-  { key: 'supplier',     label: 'Nhà cung cấp',        visible: true,  sortable: true,  minWidth: '185px' },
-  { key: 'products',     label: 'Mặt hàng sợi nhập',   visible: true,  sortable: true,  minWidth: '215px' },
-  { key: 'quantity',     label: 'Khối lượng (KG)',     visible: true,  sortable: true,  width: '125px', right: true },
-  { key: 'invoices',     label: 'Số Invoice',          visible: true,  sortable: true,  width: '122px' },
-  { key: 'declarations', label: 'Tờ khai HQ',          visible: true,  sortable: true,  width: '132px' },
-  { key: 'containers',   label: 'Container',           visible: true,  sortable: true,  width: '115px' },
-  { key: 'etd',          label: 'ETD',                 visible: false, sortable: true,  width: '100px' },
-  { key: 'eta',          label: 'Ngày cập cảng (ETA)', visible: true,  sortable: true,  width: '126px' },
-  { key: 'value',        label: 'Tổng giá trị',        visible: true,  sortable: true,  width: '132px', right: true },
-  { key: 'status',       label: 'Trạng thái',          visible: true,  sortable: true,  width: '152px' },
-];
+const MODE_CONFIG = {
+  Import: {
+    mode: 'Import',
+    filterContext: 'Import',
+    addLabel: 'Thêm lô nhập',
+    codeHeader: 'Mã lô nhập',
+    partnerLabel: 'Nhà cung cấp',
+    partnerAllLabel: 'Tất cả Nhà cung cấp',
+    productHeader: 'Mặt hàng sợi nhập',
+    pageLabel: 'lô nhập khẩu',
+    ledgerQtyLabel: 'Tổng khối lượng nhập',
+    excelSheet: 'Lo_Hang_Nhap_Khau',
+    excelPrefix: 'Lo_Hang_Nhap_Khau',
+    colStorageKey: 'xnk_shipments_import_cols_v2',
+    pageSizeKey: 'xnk_shipments_import_page_size',
+    searchPlaceholder: 'Tìm mã lô, NCC, Invoice, tờ khai, cont...',
+    emptyTitle: 'Không tìm thấy lô hàng nhập khẩu phù hợp',
+    loadingText: 'Đang tải danh sách lô hàng nhập khẩu...'
+  },
+  Export: {
+    mode: 'Export',
+    filterContext: 'Export',
+    addLabel: 'Thêm lô xuất',
+    codeHeader: 'Mã lô xuất',
+    partnerLabel: 'Khách hàng',
+    partnerAllLabel: 'Tất cả Khách hàng',
+    productHeader: 'Mặt hàng sợi xuất',
+    pageLabel: 'lô xuất khẩu',
+    ledgerQtyLabel: 'Tổng khối lượng xuất',
+    excelSheet: 'Lo_Hang_Xuat_Khau',
+    excelPrefix: 'Lo_Hang_Xuat_Khau',
+    colStorageKey: 'xnk_shipments_export_cols_v1',
+    pageSizeKey: 'xnk_shipments_export_page_size',
+    searchPlaceholder: 'Tìm mã lô, Khách hàng, Invoice, tờ khai, cont...',
+    emptyTitle: 'Không tìm thấy lô hàng xuất khẩu phù hợp',
+    loadingText: 'Đang tải danh sách lô hàng xuất khẩu...'
+  },
+  All: {
+    mode: 'All',
+    filterContext: 'All',
+    addLabel: 'Thêm lô hàng',
+    codeHeader: 'Mã lô hàng',
+    partnerLabel: 'Đối tác (NCC / KH)',
+    partnerAllLabel: 'Tất cả Đối tác',
+    productHeader: 'Mặt hàng sợi XNK',
+    pageLabel: 'lô hàng',
+    ledgerQtyLabel: 'Tổng khối lượng',
+    excelSheet: 'Tat_Ca_Lo_Hang_XNK',
+    excelPrefix: 'Tat_Ca_Lo_Hang_XNK',
+    colStorageKey: 'xnk_shipments_all_cols_v1',
+    pageSizeKey: 'xnk_shipments_all_page_size',
+    searchPlaceholder: 'Tìm mã lô, NCC/KH, Invoice, tờ khai, cont...',
+    emptyTitle: 'Không tìm thấy lô hàng phù hợp',
+    loadingText: 'Đang tải danh sách toàn bộ lô hàng...'
+  }
+};
+
+function getDefaultColumnsForMode(mode) {
+  const cfg = MODE_CONFIG[mode] || MODE_CONFIG.Import;
+  const cols = [];
+  if (mode === 'All') {
+    cols.push({ key: 'flow', label: 'Loại hình', visible: true, sortable: true, width: '104px' });
+  }
+  cols.push(
+    { key: 'partner',      label: cfg.partnerLabel,        visible: true,  sortable: true,  minWidth: '185px' },
+    { key: 'products',     label: cfg.productHeader,       visible: true,  sortable: true,  minWidth: '210px' },
+    { key: 'quantity',     label: 'Khối lượng (KG)',       visible: true,  sortable: true,  width: '125px', right: true },
+    { key: 'invoices',     label: 'Số Invoice',            visible: true,  sortable: true,  width: '122px' },
+    { key: 'declarations', label: 'Tờ khai HQ',            visible: true,  sortable: true,  width: '132px' },
+    { key: 'containers',   label: 'Container',             visible: true,  sortable: true,  width: '115px' },
+    { key: 'etd',          label: 'ETD',                   visible: false, sortable: true,  width: '100px' },
+    { key: 'eta',          label: 'Ngày cập cảng (ETA)',   visible: true,  sortable: true,  width: '126px' },
+    { key: 'value',        label: 'Tổng giá trị',          visible: true,  sortable: true,  width: '132px', right: true },
+    { key: 'status',       label: 'Trạng thái',            visible: true,  sortable: true,  width: '152px' }
+  );
+  return cols;
+}
 
 function esc(str) {
   if (str === null || str === undefined) return '';
@@ -37,29 +104,41 @@ function refreshIcons() {
   window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
 }
 
-function loadSavedCols() {
+function isExportShipment(s) {
+  return String(s?.type || '').toLowerCase() === 'export';
+}
+
+function getPartnerName(s) {
+  if (isExportShipment(s)) return (s?.customerName || s?.supplierName || '').trim();
+  return (s?.supplierName || s?.customerName || '').trim();
+}
+
+function loadSavedCols(mode) {
+  const cfg = MODE_CONFIG[mode] || MODE_CONFIG.Import;
+  const defaults = getDefaultColumnsForMode(mode);
   try {
-    const raw = localStorage.getItem(COL_STORAGE_KEY);
-    if (!raw) return DEFAULT_COLUMNS.map(c => ({ ...c }));
+    const raw = localStorage.getItem(cfg.colStorageKey);
+    if (!raw) return defaults.map(c => ({ ...c }));
     const saved = JSON.parse(raw);
-    const loaded = DEFAULT_COLUMNS.map(c => ({
+    const loaded = defaults.map(c => ({
       ...c,
       visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
     }));
     if (loaded.filter(c => c.visible).length < MIN_VISIBLE_COLS) {
-      return DEFAULT_COLUMNS.map(c => ({ ...c }));
+      return defaults.map(c => ({ ...c }));
     }
     return loaded;
   } catch {
-    return DEFAULT_COLUMNS.map(c => ({ ...c }));
+    return defaults.map(c => ({ ...c }));
   }
 }
 
-function saveCols(cols) {
+function saveCols(mode, cols) {
+  const cfg = MODE_CONFIG[mode] || MODE_CONFIG.Import;
   try {
     const map = {};
     cols.forEach(c => { map[c.key] = c.visible; });
-    localStorage.setItem(COL_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(cfg.colStorageKey, JSON.stringify(map));
   } catch {}
 }
 
@@ -138,7 +217,7 @@ function getEtaWarning(s) {
     return {
       level: 'missing',
       badge: 'Chưa có ETA',
-      hint: 'Lô nhập chưa cập nhật ngày dự kiến cập cảng (ETA)',
+      hint: 'Lô hàng chưa cập nhật ngày dự kiến cập cảng (ETA)',
       dateStr: '',
       sortTs: 0
     };
@@ -203,7 +282,8 @@ function getSortSVG(activeCol, sortDir, colKey) {
 }
 
 // ─── Module State ─────────────────────────────────────────────────────────────
-let importShipments = [];
+let activeMode = 'Import';
+let loadedShipments = [];
 let selectedIds = new Set();
 let expandedIds = new Set();
 let docCleanupFn = null;
@@ -211,21 +291,25 @@ let rowMenuCleanupFn = null;
 
 const state = {
   keyword: '',
-  supplierFilter: '',
-  statusTab: 'ALL',       // 'ALL' | 'DRAFT' | 'PAYMENT' | 'TRANSIT' | 'ARRIVED' | 'COMPLETED'
+  flowFilter: 'ALL',      // Chỉ dùng ở chế độ 'All' ('ALL' | 'Import' | 'Export')
+  partnerFilter: '',
   onlyEtaAlert: false,
   dateField: 'auto',      // 'auto' | 'eta' | 'etd' | 'created'
   year: '',
   month: '',
   dateFrom: '',
   dateTo: '',
-  preset: '',             // '' | 'today' | 'next7' | 'month' | 'quarter'
+  preset: '',             // '' | 'next7' | 'month' | 'quarter'
   sortCol: 'createdAt',
   sortDir: 'desc',
   page: 1,
-  pageSize: getMisaPageSize('xnk_shipments_import_page_size', 20),
-  cols: loadSavedCols()
+  pageSize: 20,
+  cols: []
 };
+
+function getActiveConfig() {
+  return MODE_CONFIG[activeMode] || MODE_CONFIG.Import;
+}
 
 function closeFloatingRowMenu() {
   if (typeof rowMenuCleanupFn === 'function') {
@@ -236,19 +320,34 @@ function closeFloatingRowMenu() {
 }
 
 export async function renderShipmentsImport(container) {
+  return renderShipmentsWorkspace(container, 'Import');
+}
+
+export async function renderShipmentsExport(container) {
+  return renderShipmentsWorkspace(container, 'Export');
+}
+
+export async function renderShipmentsAll(container) {
+  return renderShipmentsWorkspace(container, 'All');
+}
+
+export async function renderShipmentsWorkspace(container, mode = 'Import') {
   if (typeof docCleanupFn === 'function') {
     docCleanupFn();
     docCleanupFn = null;
   }
   closeFloatingRowMenu();
-  setShipmentFilterContext('Import');
+
+  activeMode = MODE_CONFIG[mode] ? mode : 'Import';
+  const cfg = getActiveConfig();
+  setShipmentFilterContext(cfg.filterContext);
 
   selectedIds.clear();
   expandedIds.clear();
   Object.assign(state, {
     keyword: '',
-    supplierFilter: '',
-    statusTab: 'ALL',
+    flowFilter: 'ALL',
+    partnerFilter: '',
     onlyEtaAlert: false,
     dateField: 'auto',
     year: '',
@@ -259,7 +358,8 @@ export async function renderShipmentsImport(container) {
     sortCol: 'createdAt',
     sortDir: 'desc',
     page: 1,
-    cols: loadSavedCols()
+    pageSize: getMisaPageSize(cfg.pageSizeKey, 20),
+    cols: loadSavedCols(activeMode)
   });
 
   container.innerHTML = `
@@ -269,7 +369,7 @@ export async function renderShipmentsImport(container) {
         <div class="uwx-tb-left">
           <button type="button" id="shiBtnAdd" class="uwx-btn uwx-btn-primary">
             <i data-lucide="plus"></i>
-            <span>Thêm lô nhập</span>
+            <span>${esc(cfg.addLabel)}</span>
           </button>
 
           <span id="shiSelChip" class="uwx-sel-chip" style="display:none;">
@@ -279,24 +379,24 @@ export async function renderShipmentsImport(container) {
             </button>
           </span>
 
-          <button type="button" id="shiBtnEdit" class="uwx-btn" disabled title="Chỉnh sửa lô nhập đang chọn">
+          <button type="button" id="shiBtnEdit" class="uwx-btn" disabled title="Chỉnh sửa lô hàng đang chọn">
             <i data-lucide="square-pen"></i>
             <span>Sửa</span>
           </button>
 
-          <button type="button" id="shiBtnStatus" class="uwx-btn" disabled title="Cập nhật trạng thái lô nhập">
+          <button type="button" id="shiBtnStatus" class="uwx-btn" disabled title="Cập nhật trạng thái lô hàng">
             <i data-lucide="refresh-ccw"></i>
             <span>Trạng thái</span>
           </button>
 
-          <button type="button" id="shiBtnDelete" class="uwx-btn uwx-btn-danger" disabled title="Xóa lô nhập đang chọn">
+          <button type="button" id="shiBtnDelete" class="uwx-btn uwx-btn-danger" disabled title="Xóa lô hàng đang chọn">
             <i data-lucide="trash-2"></i>
             <span>Xóa</span>
           </button>
         </div>
 
         <div class="uwx-tb-right">
-          <select id="shiQuickSort" class="uwx-select" title="Sắp xếp nhanh danh sách lô nhập">
+          <select id="shiQuickSort" class="uwx-select" title="Sắp xếp nhanh danh sách lô hàng">
             <option value="createdAt:desc">Mới tạo gần nhất</option>
             <option value="eta:asc">ETA cập cảng sớm nhất</option>
             <option value="eta:desc">ETA muộn nhất</option>
@@ -307,13 +407,13 @@ export async function renderShipmentsImport(container) {
 
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="shiSearchInput" placeholder="Tìm mã lô, NCC, Invoice, tờ khai, cont..." autocomplete="off">
+            <input type="text" id="shiSearchInput" placeholder="${esc(cfg.searchPlaceholder)}" autocomplete="off">
             <button type="button" id="shiBtnClearSearch" class="uwx-search-clear" title="Xóa từ khóa">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
 
-          <button type="button" id="shiBtnExportExcel" class="uwx-btn" title="Xuất danh sách lô nhập khẩu ra tệp Excel (.xlsx)">
+          <button type="button" id="shiBtnExportExcel" class="uwx-btn" title="Xuất danh sách lô hàng ra tệp Excel (.xlsx)">
             <i data-lucide="file-spreadsheet"></i>
             <span id="shiExportBtnText">Xuất Excel</span>
           </button>
@@ -338,46 +438,19 @@ export async function renderShipmentsImport(container) {
         </div>
       </div>
 
-      <!-- 2. STATUS PIPELINE BAR -->
-      <div class="shi-pipeline-bar">
-        <div class="shi-status-tabs" id="shiStatusTabs" role="tablist">
-          <button type="button" class="shi-status-tab active" data-tab="ALL">
-            <span>Tất cả</span>
-            <span class="shi-tab-count" id="shiCntALL">0</span>
-          </button>
-          <button type="button" class="shi-status-tab" data-tab="DRAFT">
-            <span>Bản nháp</span>
-            <span class="shi-tab-count" id="shiCntDRAFT">0</span>
-          </button>
-          <button type="button" class="shi-status-tab" data-tab="PAYMENT">
-            <span>Thanh toán</span>
-            <span class="shi-tab-count" id="shiCntPAYMENT">0</span>
-          </button>
-          <button type="button" class="shi-status-tab" data-tab="TRANSIT">
-            <span>Đang vận chuyển</span>
-            <span class="shi-tab-count" id="shiCntTRANSIT">0</span>
-          </button>
-          <button type="button" class="shi-status-tab" data-tab="ARRIVED">
-            <span>Cập cảng &amp; HQ</span>
-            <span class="shi-tab-count" id="shiCntARRIVED">0</span>
-          </button>
-          <button type="button" class="shi-status-tab" data-tab="COMPLETED">
-            <span>Hoàn tất</span>
-            <span class="shi-tab-count" id="shiCntCOMPLETED">0</span>
-          </button>
-        </div>
-
-        <button type="button" id="shiBtnEtaAlert" class="shi-eta-chip" title="Lọc nhanh các lô quá ETA, sắp cập cảng trong 3 ngày hoặc chưa có ETA">
-          <i data-lucide="ship"></i>
-          <span id="shiEtaAlertText">Cảnh báo ETA (0)</span>
-        </button>
-      </div>
-
-      <!-- 3. DATE RANGE, PRESETS & SUPPLIER FILTER SUBBAR -->
+      <!-- 2. DATE RANGE, PRESETS & PARTNER FILTER SUBBAR (KHÔNG CÓ THANH 6 TRẠNG THÁI RƯỜM RÀ) -->
       <div class="uwx-subbar">
         <div class="uwx-subbar-left">
-          <select id="shiSupplierSelect" class="uwx-select shi-sub-select" title="Lọc theo Nhà cung cấp">
-            <option value="">Tất cả Nhà cung cấp</option>
+          ${activeMode === 'All' ? `
+            <select id="shiFlowSelect" class="uwx-select shi-sub-select" title="Lọc theo loại hình XNK">
+              <option value="ALL">Mọi loại hình</option>
+              <option value="Import">Nhập khẩu</option>
+              <option value="Export">Xuất khẩu</option>
+            </select>
+          ` : ''}
+
+          <select id="shiSupplierSelect" class="uwx-select shi-sub-select" title="Lọc theo ${esc(cfg.partnerLabel)}">
+            <option value="">${esc(cfg.partnerAllLabel)}</option>
           </select>
 
           <select id="shiDateField" class="uwx-select shi-sub-select" title="Chọn mốc thời gian lọc">
@@ -420,6 +493,10 @@ export async function renderShipmentsImport(container) {
         </div>
 
         <div class="uwx-subbar-right">
+          <button type="button" id="shiBtnEtaAlert" class="shi-eta-chip" title="Lọc nhanh các lô quá ETA, sắp cập cảng trong 3 ngày hoặc chưa có ETA">
+            <i data-lucide="ship"></i>
+            <span id="shiEtaAlertText">Cảnh báo ETA (0)</span>
+          </button>
           <span id="shiDateMeta" class="shi-date-meta">Toàn bộ thời gian</span>
           <button type="button" id="shiBtnResetFilters" class="uwx-btn uwx-btn-xs" style="display:none;" title="Xóa toàn bộ bộ lọc">
             <i data-lucide="rotate-ccw"></i>
@@ -428,16 +505,16 @@ export async function renderShipmentsImport(container) {
         </div>
       </div>
 
-      <!-- 4. FULL-HEIGHT SCROLLABLE DATA TABLE -->
+      <!-- 3. FULL-HEIGHT SCROLLABLE DATA TABLE -->
       <div class="uwx-table-scroll" id="shiTableScroll">
         <table class="uwx-table shi-table" id="shiTable">
           <thead id="shiThead"></thead>
           <tbody id="shiTbody">
             <tr>
-              <td colspan="13" class="uwx-empty-cell">
+              <td colspan="14" class="uwx-empty-cell">
                 <div class="uwx-empty-box">
                   <div class="spinner"></div>
-                  <span class="uwx-empty-sub">Đang tải danh sách lô hàng nhập khẩu...</span>
+                  <span class="uwx-empty-sub">${esc(cfg.loadingText)}</span>
                 </div>
               </td>
             </tr>
@@ -445,53 +522,62 @@ export async function renderShipmentsImport(container) {
         </table>
       </div>
 
-      <!-- 5. QUIET SINGLE-LINE LEDGER SUMMARY BAR -->
+      <!-- 4. QUIET SINGLE-LINE LEDGER SUMMARY BAR -->
       <div class="uwx-ledger-foot" id="shiLedgerFoot"></div>
 
-      <!-- 6. PAGINATION BAR -->
+      <!-- 5. PAGINATION BAR -->
       <div id="shiPaginationBar"></div>
     </div>
   `;
 
   refreshIcons();
   bindEvents();
-  await loadImportShipments();
+  await loadShipmentsList();
 }
 
-async function loadImportShipments() {
+async function loadShipmentsList() {
+  const cfg = getActiveConfig();
   try {
-    setShipmentFilterContext('Import');
+    setShipmentFilterContext(cfg.filterContext);
     const res = await api.get("/api/shipments?pageSize=500");
     const raw = res?.data?.items || res?.data || [];
-    importShipments = raw.filter(s => String(s.type || '').toLowerCase() === 'import');
 
-    for (const id of Array.from(selectedIds)) {
-      if (!importShipments.some(s => s.id === id)) selectedIds.delete(id);
+    if (activeMode === 'Import') {
+      loadedShipments = raw.filter(s => String(s.type || '').toLowerCase() === 'import');
+    } else if (activeMode === 'Export') {
+      loadedShipments = raw.filter(s => String(s.type || '').toLowerCase() === 'export');
+    } else {
+      loadedShipments = raw;
     }
 
-    populateSupplierAndYearOptions();
+    for (const id of Array.from(selectedIds)) {
+      if (!loadedShipments.some(s => s.id === id)) selectedIds.delete(id);
+    }
+
+    populatePartnerAndYearOptions();
     renderAll();
   } catch {
-    showToast('Không thể tải danh sách lô hàng nhập khẩu', 'error');
+    showToast(`Không thể tải danh sách ${cfg.pageLabel}`, 'error');
   }
 }
 
-function populateSupplierAndYearOptions() {
+function populatePartnerAndYearOptions() {
+  const cfg = getActiveConfig();
   const supSel = document.getElementById('shiSupplierSelect');
   if (supSel) {
-    const sups = Array.from(new Set(
-      importShipments.map(s => (s.supplierName || '').trim()).filter(Boolean)
+    const partners = Array.from(new Set(
+      loadedShipments.map(s => getPartnerName(s)).filter(Boolean)
     )).sort((a, b) => a.localeCompare(b, 'vi'));
 
-    supSel.innerHTML = `<option value="">Tất cả Nhà cung cấp (${sups.length})</option>` +
-      sups.map(n => `<option value="${esc(n)}" ${state.supplierFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    supSel.innerHTML = `<option value="">${esc(cfg.partnerAllLabel)} (${partners.length})</option>` +
+      partners.map(n => `<option value="${esc(n)}" ${state.partnerFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('');
   }
 
   const yearSel = document.getElementById('shiYearSelect');
   if (yearSel) {
     const nowY = new Date().getFullYear();
     const years = new Set([String(nowY - 1), String(nowY), String(nowY + 1)]);
-    importShipments.forEach(s => {
+    loadedShipments.forEach(s => {
       const ymd = getEffectiveDateYmd(s, 'auto');
       if (ymd && ymd.length >= 4) years.add(ymd.slice(0, 4));
     });
@@ -501,15 +587,20 @@ function populateSupplierAndYearOptions() {
   }
 }
 
-function getFilteredShipments({ skipStatusTab = false } = {}) {
-  let list = [...importShipments];
+function getFilteredShipments({ skipEtaFilter = false } = {}) {
+  let list = [...loadedShipments];
 
-  // 1. Supplier filter
-  if (state.supplierFilter) {
-    list = list.filter(s => (s.supplierName || '').trim() === state.supplierFilter);
+  // 1. Flow filter (only on 'All')
+  if (activeMode === 'All' && state.flowFilter !== 'ALL') {
+    list = list.filter(s => String(s.type || '').toLowerCase() === state.flowFilter.toLowerCase());
   }
 
-  // 2. Date range / Year / Month filter (only if valid range)
+  // 2. Partner filter
+  if (state.partnerFilter) {
+    list = list.filter(s => getPartnerName(s) === state.partnerFilter);
+  }
+
+  // 3. Date range / Year / Month filter
   const hasInvalidRange = Boolean(state.dateFrom && state.dateTo && state.dateFrom > state.dateTo);
   if (!hasInvalidRange && (state.dateFrom || state.dateTo || state.year || state.month)) {
     list = list.filter(s => {
@@ -527,13 +618,14 @@ function getFilteredShipments({ skipStatusTab = false } = {}) {
     });
   }
 
-  // 3. Keyword search
+  // 4. Keyword search
   const q = state.keyword.trim().toLowerCase();
   if (q) {
     list = list.filter(s => {
       const hay = [
         s.shipmentCode,
         s.supplierName,
+        s.customerName,
         s.originCountry,
         s.incoterms || s.deliveryTerm,
         s.blNumber,
@@ -548,24 +640,11 @@ function getFilteredShipments({ skipStatusTab = false } = {}) {
     });
   }
 
-  // 4. ETA alert filter
-  if (!skipStatusTab && state.onlyEtaAlert) {
+  // 5. ETA alert filter
+  if (!skipEtaFilter && state.onlyEtaAlert) {
     list = list.filter(s => {
       const w = getEtaWarning(s).level;
       return w === 'overdue' || w === 'today' || w === 'soon' || w === 'missing';
-    });
-  }
-
-  // 5. Status pipeline tab filter
-  if (!skipStatusTab && state.statusTab !== 'ALL') {
-    list = list.filter(s => {
-      const st = String(s.status ?? '').trim();
-      if (state.statusTab === 'DRAFT') return ['Draft', '0'].includes(st);
-      if (state.statusTab === 'PAYMENT') return ['PendingPayment', 'Paid30', 'Paid70', '10', '11', '12'].includes(st);
-      if (state.statusTab === 'TRANSIT') return ['PreparingDocuments', 'BookingRequested', 'BookingConfirmed', 'InTransit', 'PendingImport', '1', '2', '3', '4', '13'].includes(st);
-      if (state.statusTab === 'ARRIVED') return ['Arrived', 'CustomsProcessing', '5', '6'].includes(st);
-      if (state.statusTab === 'COMPLETED') return ['CustomsCleared', 'WarehouseStored', 'Completed', '7', '8'].includes(st);
-      return true;
     });
   }
 
@@ -582,8 +661,10 @@ function getFilteredShipments({ skipStatusTab = false } = {}) {
         }
         case 'code':
           return String(a.shipmentCode || '').localeCompare(String(b.shipmentCode || ''), 'vi', { numeric: true }) * dir;
-        case 'supplier':
-          return String(a.supplierName || '').localeCompare(String(b.supplierName || ''), 'vi', { numeric: true }) * dir;
+        case 'flow':
+          return String(a.type || '').localeCompare(String(b.type || ''), 'vi') * dir;
+        case 'partner':
+          return getPartnerName(a).localeCompare(getPartnerName(b), 'vi', { numeric: true }) * dir;
         case 'products':
           return String(a.productNames?.[0] || '').localeCompare(String(b.productNames?.[0] || ''), 'vi', { numeric: true }) * dir;
         case 'quantity':
@@ -618,28 +699,15 @@ function getFilteredShipments({ skipStatusTab = false } = {}) {
 }
 
 function renderAll() {
-  const baseList = getFilteredShipments({ skipStatusTab: true });
-  const finalItems = getFilteredShipments({ skipStatusTab: false });
+  const cfg = getActiveConfig();
+  const baseList = getFilteredShipments({ skipEtaFilter: true });
+  const finalItems = getFilteredShipments({ skipEtaFilter: false });
 
-  // 1. Update Status Pipeline Counts & ETA Alert Count
-  const counts = { ALL: baseList.length, DRAFT: 0, PAYMENT: 0, TRANSIT: 0, ARRIVED: 0, COMPLETED: 0 };
+  // 1. Update ETA Alert Chip
   let etaAlertCount = 0;
-
   baseList.forEach(s => {
-    const st = String(s.status ?? '').trim();
-    if (['Draft', '0'].includes(st)) counts.DRAFT++;
-    else if (['PendingPayment', 'Paid30', 'Paid70', '10', '11', '12'].includes(st)) counts.PAYMENT++;
-    else if (['PreparingDocuments', 'BookingRequested', 'BookingConfirmed', 'InTransit', 'PendingImport', '1', '2', '3', '4', '13'].includes(st)) counts.TRANSIT++;
-    else if (['Arrived', 'CustomsProcessing', '5', '6'].includes(st)) counts.ARRIVED++;
-    else if (['CustomsCleared', 'WarehouseStored', 'Completed', '7', '8'].includes(st)) counts.COMPLETED++;
-
     const w = getEtaWarning(s).level;
     if (w === 'overdue' || w === 'today' || w === 'soon' || w === 'missing') etaAlertCount++;
-  });
-
-  Object.keys(counts).forEach(k => {
-    const el = document.getElementById(`shiCnt${k}`);
-    if (el) el.textContent = counts[k];
   });
 
   const etaChip = document.getElementById('shiBtnEtaAlert');
@@ -655,8 +723,8 @@ function renderAll() {
   const hasAnyFilter = Boolean(
     hasDateFilter ||
     state.keyword ||
-    state.supplierFilter ||
-    state.statusTab !== 'ALL' ||
+    state.partnerFilter ||
+    state.flowFilter !== 'ALL' ||
     state.onlyEtaAlert
   );
 
@@ -673,7 +741,7 @@ function renderAll() {
       metaEl.style.color = '';
       metaEl.classList.toggle('is-filtered', hasDateFilter);
       if (!hasDateFilter) {
-        metaEl.textContent = `Toàn bộ thời gian (${importShipments.length} lô nhập)`;
+        metaEl.textContent = `Toàn bộ thời gian (${loadedShipments.length} ${cfg.pageLabel})`;
       } else if (state.month && state.year) {
         metaEl.textContent = `Tháng ${Number(state.month)}/${state.year} · ${baseList.length} lô`;
       } else if (state.year && !state.preset) {
@@ -690,7 +758,6 @@ function renderAll() {
     btn.classList.toggle('active', btn.getAttribute('data-preset') === state.preset);
   });
 
-  // Sync quick sort dropdown if matches
   const quickSortSel = document.getElementById('shiQuickSort');
   if (quickSortSel) {
     const curPair = `${state.sortCol}:${state.sortDir}`;
@@ -706,6 +773,7 @@ function renderAll() {
 }
 
 function renderHeader() {
+  const cfg = getActiveConfig();
   const thead = document.getElementById('shiThead');
   if (!thead) return;
   const visCols = state.cols.filter(c => c.visible);
@@ -717,7 +785,7 @@ function renderHeader() {
       </th>
       <th class="shi-col-code is-sortable" data-sort="code">
         <span class="uwx-th-content">
-          <span>Mã lô nhập</span>
+          <span>${esc(cfg.codeHeader)}</span>
           <span class="uwx-sort-ind ${state.sortCol === 'code' ? 'is-sorted' : ''}">${getSortSVG(state.sortCol, state.sortDir, 'code')}</span>
         </span>
       </th>
@@ -762,6 +830,7 @@ function renderDocPills(arr, variant = '') {
 }
 
 function renderTable(items) {
+  const cfg = getActiveConfig();
   const tbody = document.getElementById('shiTbody');
   if (!tbody) return;
 
@@ -776,8 +845,8 @@ function renderTable(items) {
         <td colspan="${totalColSpan}" class="uwx-empty-cell">
           <div class="uwx-empty-box">
             <i data-lucide="ship" style="width:28px;height:28px;opacity:0.45;"></i>
-            <span class="uwx-empty-title">Không tìm thấy lô hàng nhập khẩu phù hợp</span>
-            <span class="uwx-empty-sub">Thử thay đổi từ khóa tìm kiếm, khoảng ngày hoặc trạng thái lô hàng</span>
+            <span class="uwx-empty-title">${esc(cfg.emptyTitle)}</span>
+            <span class="uwx-empty-sub">Thử thay đổi từ khóa tìm kiếm, đối tác hoặc khoảng ngày</span>
           </div>
         </td>
       </tr>
@@ -787,8 +856,8 @@ function renderTable(items) {
       total: 0,
       page: 1,
       pageSize: state.pageSize,
-      storageKey: 'xnk_shipments_import_page_size',
-      label: 'lô nhập khẩu',
+      storageKey: cfg.pageSizeKey,
+      label: cfg.pageLabel,
       scrollTarget: '#shiTableScroll',
       onPageChange: (p) => { state.page = p; renderAll(); },
       onPageSizeChange: (sz) => { state.pageSize = sz; state.page = 1; renderAll(); }
@@ -805,6 +874,7 @@ function renderTable(items) {
     const rawSt = String(s.status || '').trim();
     const isCompleted = rawSt === 'Completed' || rawSt === '8';
     const isCancelled = rawSt === 'Cancelled' || rawSt === '9';
+    const isExpFlow = isExportShipment(s);
 
     const stMeta = getStatusMeta(s.status);
     const tlEntries = (() => {
@@ -815,9 +885,9 @@ function renderTable(items) {
     const statusLabel = (!isDraft || !latestText) ? stMeta.label : latestText;
 
     const curr = String(s.currency || 'USD').toUpperCase() === 'VND' ? 'VND' : 'USD';
-    const incoterm = s.incoterms || s.deliveryTerm || 'CIF';
-    const supplierName = s.supplierName || '—';
-    const supMeta = [incoterm, curr, s.originCountry].filter(Boolean).join(' · ');
+    const incoterm = s.incoterms || s.deliveryTerm || (isExpFlow ? 'FOB' : 'CIF');
+    const partnerName = getPartnerName(s) || '—';
+    const partnerMeta = [incoterm, curr, s.originCountry].filter(Boolean).join(' · ');
 
     const prodList = (s.productNames && s.productNames.length > 0)
       ? s.productNames
@@ -858,12 +928,20 @@ function renderTable(items) {
 
     const cellsHtml = visCols.map(col => {
       switch (col.key) {
-        case 'supplier':
+        case 'flow':
+          return `
+            <td>
+              <span class="shi-flow-badge ${isExpFlow ? 'is-export' : 'is-import'}">
+                ${isExpFlow ? 'Xuất khẩu' : 'Nhập khẩu'}
+              </span>
+            </td>
+          `;
+        case 'partner':
           return `
             <td>
               <div class="shi-stack">
-                <div class="shi-sup-name" title="${esc(supplierName)}">${esc(supplierName)}</div>
-                <div class="shi-sup-meta">${esc(supMeta)}</div>
+                <div class="shi-sup-name" title="${esc(partnerName)}">${esc(partnerName)}</div>
+                <div class="shi-sup-meta">${esc(partnerMeta)}</div>
               </div>
             </td>
           `;
@@ -918,7 +996,7 @@ function renderTable(items) {
             <button type="button" class="shi-expand-btn ${isExp ? 'is-open' : ''}" data-expand="${idSafe}" title="Xem nhanh chứng từ &amp; danh sách sợi trong lô">
               <i data-lucide="chevron-right"></i>
             </button>
-            <button type="button" class="shi-code-link" data-view="${idSafe}" title="Mở hồ sơ chi tiết lô hàng nhập khẩu">
+            <button type="button" class="shi-code-link" data-view="${idSafe}" title="Mở hồ sơ chi tiết lô hàng">
               ${esc(s.shipmentCode)}
             </button>
           </div>
@@ -956,11 +1034,8 @@ function renderTable(items) {
 
   refreshIcons();
 
-  // Re-populate any currently expanded rows
   pageItems.forEach(s => {
-    if (expandedIds.has(s.id)) {
-      loadInlineExpandDetail(s.id);
-    }
+    if (expandedIds.has(s.id)) loadInlineExpandDetail(s.id);
   });
 
   // CheckAll Sync
@@ -1001,7 +1076,6 @@ function renderTable(items) {
     });
   });
 
-  // Row selection & double-click detail navigation
   tbody.querySelectorAll('tr.shi-main-row').forEach(tr => {
     tr.addEventListener('click', (e) => {
       if (e.target.closest('button') || e.target.closest('input')) return;
@@ -1042,7 +1116,7 @@ function renderTable(items) {
   tbody.querySelectorAll('[data-edit]').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      setShipmentFilterContext('Import');
+      setShipmentFilterContext(cfg.filterContext);
       openShipmentForm(btn.getAttribute('data-edit'));
     });
   });
@@ -1050,7 +1124,7 @@ function renderTable(items) {
   tbody.querySelectorAll('[data-unlock]').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      unlockImportShipment(btn.getAttribute('data-unlock'));
+      unlockShipmentRow(btn.getAttribute('data-unlock'));
     });
   });
 
@@ -1065,8 +1139,8 @@ function renderTable(items) {
     total: sliced.total,
     page: state.page,
     pageSize: state.pageSize,
-    storageKey: 'xnk_shipments_import_page_size',
-    label: 'lô nhập khẩu',
+    storageKey: cfg.pageSizeKey,
+    label: cfg.pageLabel,
     scrollTarget: '#shiTableScroll',
     onPageChange: (p) => { state.page = p; renderAll(); },
     onPageSizeChange: (sz) => { state.pageSize = sz; state.page = 1; renderAll(); }
@@ -1074,6 +1148,7 @@ function renderTable(items) {
 }
 
 function renderLedgerSummary(items) {
+  const cfg = getActiveConfig();
   const foot = document.getElementById('shiLedgerFoot');
   if (!foot) return;
 
@@ -1102,7 +1177,7 @@ function renderLedgerSummary(items) {
   foot.innerHTML = `
     <div class="uwx-ledger-metrics">
       <span class="uwx-ledger-metric">Tổng lô hiển thị: <strong>${items.length} lô</strong></span>
-      <span class="uwx-ledger-metric is-in">Tổng khối lượng nhập: <strong>${totalKg.toLocaleString('vi-VN')} kg</strong> <span>(${tons} tấn)</span></span>
+      <span class="uwx-ledger-metric is-in">${esc(cfg.ledgerQtyLabel)}: <strong>${totalKg.toLocaleString('vi-VN')} kg</strong> <span>(${tons} tấn)</span></span>
       ${usdCount > 0 || vndCount === 0 ? `<span class="uwx-ledger-metric">Giá trị USD (${usdCount} lô): <strong>$${totalUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>` : ''}
       ${vndCount > 0 ? `<span class="uwx-ledger-metric">Giá trị VNĐ (${vndCount} lô): <strong>${Math.round(totalVnd).toLocaleString('vi-VN')} ₫</strong></span>` : ''}
     </div>
@@ -1245,7 +1320,7 @@ async function loadInlineExpandDetail(id) {
     `;
     box.dataset.loaded = '1';
   } catch {
-    box.innerHTML = `<div style="padding:16px; color:var(--amis-red); font-size:12.5px;">Không thể tải chi tiết mặt hàng của lô nhập.</div>`;
+    box.innerHTML = `<div style="padding:16px; color:var(--amis-red); font-size:12.5px;">Không thể tải chi tiết mặt hàng của lô hàng.</div>`;
   }
 }
 
@@ -1268,7 +1343,7 @@ function openFloatingRowMenu(triggerBtn, id, isCompleted) {
     </button>
     <button type="button" class="shi-row-menu-item" data-menu-act="clone">
       <i data-lucide="copy"></i>
-      <span>Nhân bản lô nhập</span>
+      <span>Nhân bản lô hàng</span>
     </button>
     <button type="button" class="shi-row-menu-item" data-menu-act="docs">
       <i data-lucide="folder-down"></i>
@@ -1308,10 +1383,10 @@ function openFloatingRowMenu(triggerBtn, id, isCompleted) {
       const act = item.getAttribute('data-menu-act');
       closeFloatingRowMenu();
       if (act === 'detail') window.appNavigateTo?.('shipment-detail', id);
-      else if (act === 'clone') cloneImportShipment(id);
+      else if (act === 'clone') cloneShipmentRow(id);
       else if (act === 'docs') window.xnkDownloadAllShipmentDocs?.(id);
-      else if (act === 'status') openImportStatusDrawer(id);
-      else if (act === 'delete') deleteImportShipment(id);
+      else if (act === 'status') openShipmentStatusDrawer(id);
+      else if (act === 'delete') deleteShipmentRow(id);
     });
   });
 
@@ -1336,8 +1411,8 @@ function openFloatingRowMenu(triggerBtn, id, isCompleted) {
   }, 0);
 }
 
-async function cloneImportShipment(id) {
-  let src = importShipments.find(x => x.id === id);
+async function cloneShipmentRow(id) {
+  let src = loadedShipments.find(x => x.id === id);
   if (!src) {
     try {
       src = (await api.get(`/api/shipments/${id}`)).data;
@@ -1348,25 +1423,27 @@ async function cloneImportShipment(id) {
   }
   if (!src) return;
 
+  const srcType = isExportShipment(src) ? 'Export' : 'Import';
   sessionStorage.setItem('xnk_shipment_clone', JSON.stringify({
     sourceCode: src.shipmentCode || '',
-    type: 'Import',
+    type: srcType,
     currency: src.currency || 'USD',
-    supplierId: src.supplierId || '',
-    customerId: '',
+    supplierId: srcType === 'Import' ? (src.supplierId || '') : '',
+    customerId: srcType === 'Export' ? (src.customerId || '') : '',
     contactPerson: src.contactPerson || '',
-    deliveryTerm: src.deliveryTerm || 'CIF',
+    deliveryTerm: src.deliveryTerm || (srcType === 'Export' ? 'FOB' : 'CIF'),
     portOfLoading: src.portOfLoading || '',
     portOfDischarge: src.portOfDischarge || '',
+    requireCO: Boolean(src.requireCO),
     notes: src.notes || ''
   }));
-  setShipmentFilterContext('Import');
+  setShipmentFilterContext(srcType);
   showToast(`Đang nhân bản thông tin từ lô ${src.shipmentCode}. Vui lòng kiểm tra mã lô mới và chọn mặt hàng!`, 'info');
   openShipmentForm(null);
 }
 
-async function openImportStatusDrawer(id) {
-  let s = importShipments.find(x => x.id === id);
+async function openShipmentStatusDrawer(id) {
+  let s = loadedShipments.find(x => x.id === id);
   if (!s) {
     try {
       s = (await api.get(`/api/shipments/${id}`)).data;
@@ -1377,19 +1454,20 @@ async function openImportStatusDrawer(id) {
   }
   if (!s) return;
 
+  const isExpFlow = isExportShipment(s);
   const stMeta = getStatusMeta(s.status);
   const titleHtml = `
     <span style="display:inline-flex; align-items:center; gap:8px;">
       <span class="shi-doc-pill is-inv">${esc(s.shipmentCode)}</span>
-      <span style="font-size:14px; font-weight:600;">Cập nhật trạng thái lô nhập</span>
+      <span style="font-size:14px; font-weight:600;">Cập nhật trạng thái lô ${isExpFlow ? 'xuất' : 'nhập'}</span>
     </span>
   `;
 
   const content = `
     <div class="shi-status-form">
       <div class="shi-status-card">
-        <div style="color:var(--text-muted); font-size:11.5px;">Nhà cung cấp</div>
-        <div style="font-weight:600; color:var(--text-main);">${esc(s.supplierName || '—')}</div>
+        <div style="color:var(--text-muted); font-size:11.5px;">${isExpFlow ? 'Khách hàng' : 'Nhà cung cấp'}</div>
+        <div style="font-weight:600; color:var(--text-main);">${esc(getPartnerName(s) || '—')}</div>
         <div style="margin-top:4px; font-size:12px; color:var(--text-secondary);">
           Trạng thái hiện tại: <strong>${esc(stMeta.label)}</strong>
         </div>
@@ -1398,7 +1476,7 @@ async function openImportStatusDrawer(id) {
       <div style="display:flex; flex-direction:column; gap:6px;">
         <label style="font-size:12.5px; font-weight:600; color:var(--text-secondary);">Chọn trạng thái nghiệp vụ mới</label>
         <select id="shiNewStatusSelect" class="shi-status-select">
-          <optgroup label="Quy trình Vận tải &amp; Hải quan Nhập khẩu">
+          <optgroup label="Quy trình Vận tải &amp; Hải quan">
             <option value="Draft">Bản nháp (Draft)</option>
             <option value="PreparingDocuments">Chuẩn bị chứng từ</option>
             <option value="BookingRequested">Yêu cầu Booking hãng tàu</option>
@@ -1407,7 +1485,7 @@ async function openImportStatusDrawer(id) {
             <option value="Arrived">Đã cập cảng đích</option>
             <option value="CustomsProcessing">Đang làm thủ tục hải quan</option>
             <option value="CustomsCleared">Đã thông quan hải quan</option>
-            <option value="Completed">Đã hoàn thành / Nhập kho</option>
+            <option value="Completed">Đã hoàn thành / Chốt sổ</option>
           </optgroup>
           <optgroup label="Thanh toán &amp; Nghiệp vụ kế toán">
             <option value="PendingPayment">Chờ thanh toán</option>
@@ -1449,18 +1527,18 @@ async function openImportStatusDrawer(id) {
       entries.push({ id: Date.now().toString(), text: statusText, ts: new Date().toLocaleString('vi-VN'), by: currentUser });
       localStorage.setItem('xnk_timeline_' + id, JSON.stringify(entries));
 
-      showToast('Đã cập nhật trạng thái lô nhập khẩu!', 'success');
+      showToast('Đã cập nhật trạng thái lô hàng!', 'success');
       closeModal();
-      await loadImportShipments();
+      await loadShipmentsList();
       window.refreshNotificationBadge?.();
     } catch {}
   });
 }
 
-async function unlockImportShipment(id) {
-  const s = importShipments.find(x => x.id === id);
+async function unlockShipmentRow(id) {
+  const s = loadedShipments.find(x => x.id === id);
   const confirmed = await showConfirm({
-    title: 'Mở khóa lô hàng nhập khẩu',
+    title: 'Mở khóa lô hàng đã chốt sổ',
     message: 'Lô hàng đang ở trạng thái Hoàn tất (đã chốt sổ). Bạn có muốn mở khóa để tiếp tục cập nhật chứng từ không?',
     highlight: s?.shipmentCode || id,
     type: 'warning',
@@ -1473,19 +1551,19 @@ async function unlockImportShipment(id) {
     await api.patch(`/api/shipments/${id}/status`, { status: 'PendingImport' });
     const currentUser = (() => { try { return JSON.parse(localStorage.getItem('xnk_user') || '{}').username || 'admin'; } catch { return 'admin'; } })();
     const entries = (() => { try { return JSON.parse(localStorage.getItem('xnk_timeline_' + id) || '[]'); } catch { return []; } })();
-    entries.push({ id: Date.now().toString(), text: 'Chờ nhập hàng (Đã mở khóa)', ts: new Date().toLocaleString('vi-VN'), by: currentUser });
+    entries.push({ id: Date.now().toString(), text: 'Đã mở khóa lô hàng', ts: new Date().toLocaleString('vi-VN'), by: currentUser });
     localStorage.setItem('xnk_timeline_' + id, JSON.stringify(entries));
 
     showToast(`Đã mở khóa lô hàng ${s?.shipmentCode || ''}!`, 'success');
-    await loadImportShipments();
+    await loadShipmentsList();
     window.refreshNotificationBadge?.();
   } catch {}
 }
 
-async function deleteImportShipment(id) {
-  const s = importShipments.find(x => x.id === id);
+async function deleteShipmentRow(id) {
+  const s = loadedShipments.find(x => x.id === id);
   const confirmed = await showConfirm({
-    title: 'Xóa lô hàng nhập khẩu',
+    title: 'Xóa lô hàng',
     message: 'Bạn có chắc chắn muốn xóa lô hàng này không? Hành động này không thể hoàn tác.',
     highlight: s?.shipmentCode || id,
     type: 'danger',
@@ -1499,30 +1577,33 @@ async function deleteImportShipment(id) {
     showToast(`Đã xóa lô hàng ${s?.shipmentCode || ''} thành công!`, 'success');
     selectedIds.delete(id);
     expandedIds.delete(id);
-    await loadImportShipments();
+    await loadShipmentsList();
   } catch {}
 }
 
 // ─── Excel (.xlsx) Export ─────────────────────────────────────────────────────
-function exportImportShipmentsExcel() {
+function exportShipmentsExcel() {
+  const cfg = getActiveConfig();
   const filtered = getFilteredShipments();
   const targetList = selectedIds.size > 0
     ? filtered.filter(s => selectedIds.has(s.id))
     : filtered;
 
   if (!targetList.length) {
-    showToast('Không có dữ liệu lô hàng nhập khẩu để xuất', 'warning');
+    showToast(`Không có dữ liệu ${cfg.pageLabel} để xuất`, 'warning');
     return;
   }
 
+  const isAll = activeMode === 'All';
   const headers = [
     "STT",
-    "Mã Lô Nhập",
-    "Nhà Cung Cấp",
+    cfg.codeHeader,
+    ...(isAll ? ["Loại Hình"] : []),
+    cfg.partnerLabel,
     "Xuất Xứ",
     "Incoterms",
     "Tiền Tệ",
-    "Mặt Hàng Nhập Khẩu",
+    cfg.productHeader,
     "Khối Lượng (KG)",
     "Số Invoice",
     "Tờ Khai HQ",
@@ -1540,9 +1621,10 @@ function exportImportShipmentsExcel() {
     return [
       idx + 1,
       s.shipmentCode || '',
-      s.supplierName || '',
+      ...(isAll ? [isExportShipment(s) ? 'Xuất khẩu' : 'Nhập khẩu'] : []),
+      getPartnerName(s),
       s.originCountry || '',
-      s.incoterms || s.deliveryTerm || 'CIF',
+      s.incoterms || s.deliveryTerm || (isExportShipment(s) ? 'FOB' : 'CIF'),
       s.currency || 'USD',
       (s.productNames || []).join('; '),
       Number(s.totalQuantity || 0),
@@ -1562,13 +1644,13 @@ function exportImportShipmentsExcel() {
     const wb = window.XLSX.utils.book_new();
     const ws = window.XLSX.utils.aoa_to_sheet([headers, ...rows]);
     ws['!cols'] = [
-      { wch: 6 }, { wch: 18 }, { wch: 28 }, { wch: 14 }, { wch: 10 },
+      { wch: 6 }, { wch: 18 }, ...(isAll ? [{ wch: 12 }] : []), { wch: 28 }, { wch: 14 }, { wch: 10 },
       { wch: 9 }, { wch: 34 }, { wch: 15 }, { wch: 18 }, { wch: 18 },
       { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 20 }
     ];
-    window.XLSX.utils.book_append_sheet(wb, ws, 'Lo_Hang_Nhap_Khau');
-    window.XLSX.writeFile(wb, `Lo_Hang_Nhap_Khau_${dateStamp}.xlsx`);
-    showToast(`Đã xuất ${targetList.length} lô nhập khẩu ra file Excel (.xlsx)!`, 'success');
+    window.XLSX.utils.book_append_sheet(wb, ws, cfg.excelSheet);
+    window.XLSX.writeFile(wb, `${cfg.excelPrefix}_${dateStamp}.xlsx`);
+    showToast(`Đã xuất ${targetList.length} ${cfg.pageLabel} ra file Excel (.xlsx)!`, 'success');
     return;
   }
 
@@ -1581,39 +1663,49 @@ function exportImportShipmentsExcel() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `Lo_Hang_Nhap_Khau_${dateStamp}.csv`;
+  a.download = `${cfg.excelPrefix}_${dateStamp}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  showToast(`Đã xuất ${targetList.length} lô nhập khẩu ra CSV!`, 'success');
+  showToast(`Đã xuất ${targetList.length} ${cfg.pageLabel} ra CSV!`, 'success');
 }
 
 // ─── Event Wiring ─────────────────────────────────────────────────────────────
 function bindEvents() {
+  const cfg = getActiveConfig();
+
   document.getElementById('shiBtnAdd')?.addEventListener('click', () => {
-    setShipmentFilterContext('Import');
+    const defaultType = activeMode === 'Export' ? 'Export' : 'Import';
+    sessionStorage.removeItem('xnk_shipment_clone');
+    sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({
+      shipmentId: null,
+      type: defaultType,
+      currency: 'USD',
+      formItems: []
+    }));
+    setShipmentFilterContext(defaultType);
     openShipmentForm(null);
   });
 
   document.getElementById('shiBtnEdit')?.addEventListener('click', () => {
     if (selectedIds.size === 1) {
-      setShipmentFilterContext('Import');
+      setShipmentFilterContext(cfg.filterContext);
       openShipmentForm(Array.from(selectedIds)[0]);
     }
   });
 
   document.getElementById('shiBtnStatus')?.addEventListener('click', () => {
-    if (selectedIds.size === 1) openImportStatusDrawer(Array.from(selectedIds)[0]);
+    if (selectedIds.size === 1) openShipmentStatusDrawer(Array.from(selectedIds)[0]);
   });
 
   document.getElementById('shiBtnDelete')?.addEventListener('click', async () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 1) {
-      await deleteImportShipment(ids[0]);
+      await deleteShipmentRow(ids[0]);
     } else if (ids.length > 1) {
       const confirmed = await showConfirm({
-        title: 'Xóa nhiều lô hàng nhập khẩu',
+        title: 'Xóa nhiều lô hàng',
         message: `Bạn có chắc chắn muốn xóa ${ids.length} lô hàng đã chọn không? Hành động này không thể hoàn tác.`,
         type: 'danger',
         confirmText: `Xóa ${ids.length} lô`,
@@ -1624,9 +1716,9 @@ function bindEvents() {
         for (const id of ids) {
           await api.delete(`/api/shipments/${id}`);
         }
-        showToast(`Đã xóa ${ids.length} lô hàng nhập khẩu!`, 'success');
+        showToast(`Đã xóa ${ids.length} lô hàng!`, 'success');
         selectedIds.clear();
-        await loadImportShipments();
+        await loadShipmentsList();
       } catch {}
     }
   });
@@ -1636,8 +1728,8 @@ function bindEvents() {
     renderAll();
   });
 
-  document.getElementById('shiBtnRefresh')?.addEventListener('click', loadImportShipments);
-  document.getElementById('shiBtnExportExcel')?.addEventListener('click', exportImportShipmentsExcel);
+  document.getElementById('shiBtnRefresh')?.addEventListener('click', loadShipmentsList);
+  document.getElementById('shiBtnExportExcel')?.addEventListener('click', exportShipmentsExcel);
 
   // Quick Sort Dropdown
   document.getElementById('shiQuickSort')?.addEventListener('change', (e) => {
@@ -1674,26 +1766,23 @@ function bindEvents() {
     renderAll();
   });
 
-  // Status Pipeline Tabs & ETA Alert Chip
-  document.querySelectorAll('#shiStatusTabs .shi-status-tab').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#shiStatusTabs .shi-status-tab').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.statusTab = btn.getAttribute('data-tab') || 'ALL';
-      state.page = 1;
-      renderAll();
-    });
-  });
-
+  // ETA Alert Chip
   document.getElementById('shiBtnEtaAlert')?.addEventListener('click', () => {
     state.onlyEtaAlert = !state.onlyEtaAlert;
     state.page = 1;
     renderAll();
   });
 
-  // Supplier, Date Field, Year, Month & Custom Range
+  // Flow Filter (only in 'All' mode)
+  document.getElementById('shiFlowSelect')?.addEventListener('change', (e) => {
+    state.flowFilter = e.target.value || 'ALL';
+    state.page = 1;
+    renderAll();
+  });
+
+  // Partner, Date Field, Year, Month & Custom Range
   document.getElementById('shiSupplierSelect')?.addEventListener('change', (e) => {
-    state.supplierFilter = e.target.value;
+    state.partnerFilter = e.target.value;
     state.page = 1;
     renderAll();
   });
@@ -1764,7 +1853,6 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const p = btn.getAttribute('data-preset');
       if (state.preset === p) {
-        // Toggle off preset
         state.preset = '';
         state.dateFrom = '';
         state.dateTo = '';
@@ -1824,8 +1912,8 @@ function bindEvents() {
   document.getElementById('shiBtnResetFilters')?.addEventListener('click', () => {
     Object.assign(state, {
       keyword: '',
-      supplierFilter: '',
-      statusTab: 'ALL',
+      flowFilter: 'ALL',
+      partnerFilter: '',
       onlyEtaAlert: false,
       dateField: 'auto',
       year: '',
@@ -1837,6 +1925,7 @@ function bindEvents() {
     });
     if (searchInp) searchInp.value = '';
     clearSearchBtn?.classList.remove('visible');
+    if (document.getElementById('shiFlowSelect')) document.getElementById('shiFlowSelect').value = 'ALL';
     if (document.getElementById('shiSupplierSelect')) document.getElementById('shiSupplierSelect').value = '';
     if (dateFieldEl) dateFieldEl.value = 'auto';
     if (yearEl) yearEl.value = '';
@@ -1844,9 +1933,6 @@ function bindEvents() {
     if (fromEl) fromEl.value = '';
     if (toEl) toEl.value = '';
     rangeBox?.classList.remove('is-invalid');
-    document.querySelectorAll('#shiStatusTabs .shi-status-tab').forEach(b => {
-      b.classList.toggle('active', b.getAttribute('data-tab') === 'ALL');
-    });
     renderAll();
   });
 
@@ -1880,14 +1966,14 @@ function bindEvents() {
       return;
     }
     state.cols.forEach(c => { c.visible = checked.includes(c.key); });
-    saveCols(state.cols);
+    saveCols(activeMode, state.cols);
     colPop?.classList.remove('open');
     renderAll();
   });
 
   document.getElementById('shiBtnResetCols')?.addEventListener('click', () => {
-    state.cols = DEFAULT_COLUMNS.map(c => ({ ...c }));
-    saveCols(state.cols);
+    state.cols = getDefaultColumnsForMode(activeMode);
+    saveCols(activeMode, state.cols);
     colPop?.classList.remove('open');
     renderAll();
   });
