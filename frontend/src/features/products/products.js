@@ -105,27 +105,29 @@ export async function renderProducts(container) {
       <div class="uwx-toolbar">
         <div class="uwx-tb-left">
           <button type="button" id="btnProductAdd" class="uwx-btn uwx-btn-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <i data-lucide="plus"></i>
             <span>Thêm mặt hàng</span>
           </button>
 
           <span id="prodSelectionChip" class="uwx-sel-chip" style="display:none;">
             <span id="prodSelectionText">1 đã chọn</span>
-            <button type="button" id="btnClearProdSelection" title="Bỏ chọn">&times;</button>
+            <button type="button" id="btnClearProdSelection" title="Bỏ chọn" aria-label="Bỏ chọn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </span>
 
           <button type="button" id="btnProductEdit" class="uwx-btn" disabled title="Chỉnh sửa mặt hàng đang chọn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <i data-lucide="pencil"></i>
             <span>Sửa</span>
           </button>
 
           <button type="button" id="btnProductHistory" class="uwx-btn" disabled title="Xem lịch sử nhập/xuất của mặt hàng">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
+            <i data-lucide="history"></i>
             <span>Lịch sử GD</span>
           </button>
 
           <button type="button" id="btnProductDelete" class="uwx-btn uwx-btn-danger" disabled title="Xóa mặt hàng đang chọn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <i data-lucide="trash-2"></i>
             <span>Xóa</span>
           </button>
         </div>
@@ -146,29 +148,31 @@ export async function renderProducts(container) {
 
           <!-- Search Input -->
           <div class="uwx-search">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <i data-lucide="search"></i>
             <input type="text" id="productSearchInput" placeholder="Tìm mã SKU, tên sợi, mã HS..." autocomplete="off">
-            <button type="button" id="btnClearProdSearch" class="uwx-search-clear" title="Xóa từ khóa">&times;</button>
+            <button type="button" id="btnClearProdSearch" class="uwx-search-clear" title="Xóa từ khóa">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </div>
 
           <!-- Export Excel -->
           <button type="button" id="btnProductExportExcel" class="uwx-btn" title="Xuất danh mục sản phẩm ra tệp Excel (.xlsx)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <i data-lucide="file-spreadsheet"></i>
             <span>Xuất Excel</span>
           </button>
 
           <!-- Refresh -->
           <button type="button" id="btnProductRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <i data-lucide="refresh-cw"></i>
           </button>
 
           <!-- Column Picker -->
           <div class="uwx-col-wrap" id="colPickerWrap">
-            <button type="button" id="btnColPicker" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+            <button type="button" id="btnColPicker" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu 3 cột)">
+              <i data-lucide="sliders-horizontal"></i>
             </button>
             <div class="uwx-col-popover" id="colDropdown">
-              <div class="uwx-col-head">Cột hiển thị</div>
+              <div class="uwx-col-head">Cột hiển thị (tối thiểu 3)</div>
               <div class="uwx-col-list" id="colCheckList"></div>
               <div class="uwx-col-foot">
                 <button type="button" class="uwx-btn uwx-btn-xs" id="btnResetCols">Mặc định</button>
@@ -201,6 +205,7 @@ export async function renderProducts(container) {
     </div>
   `;
 
+  window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
   setupEvents();
   renderColumnHeader();
   await loadProductsData();
@@ -412,13 +417,13 @@ function renderTable() {
         <td class="uwx-col-actions">
           <div class="uwx-action-group">
             <button type="button" class="uwx-icon-btn" data-hist-id="${esc(p.id)}" title="Lịch sử giao dịch">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
+              <i data-lucide="history"></i>
             </button>
             <button type="button" class="uwx-icon-btn" data-edit-id="${esc(p.id)}" title="Chỉnh sửa">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <i data-lucide="pencil"></i>
             </button>
             <button type="button" class="uwx-icon-btn is-danger" data-del-id="${esc(p.id)}" title="Xóa">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <i data-lucide="trash-2"></i>
             </button>
           </div>
         </td>
@@ -426,6 +431,7 @@ function renderTable() {
     `;
   }).join('');
 
+  window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
   renderPagination();
   syncCheckAll();
 
@@ -532,6 +538,15 @@ function openColPicker() {
       <span>${esc(col.label)}</span>
     </label>
   `).join('');
+
+  list.querySelectorAll("input[type=checkbox]").forEach(cb => {
+    cb.addEventListener("change", () => {
+      if (list.querySelectorAll("input[type=checkbox]:checked").length < 3) {
+        cb.checked = true;
+        showToast("Ràng buộc hiển thị: Cần giữ lại ít nhất 3 cột dữ liệu", "warning");
+      }
+    });
+  });
 }
 
 function exportProductsExcel() {
