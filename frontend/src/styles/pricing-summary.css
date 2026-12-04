@@ -1,0 +1,749 @@
+/* ==========================================================================
+   IMEX N — TỔNG HỢP & ĐỐI SOÁT GIÁ MUA / BÁN (pricing-summary.css)
+   Dedicated modular stylesheet exclusively for /pricing-summary & its drawers.
+   Built on design tokens (Light & Dark parity) with zero cross-page leakage.
+   ========================================================================== */
+
+/* ── 1. Toolbar & Subbar Controls (.psm-*) ────────────────────────────────── */
+.psm-tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.psm-seg-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: inherit;
+}
+
+[data-theme="dark"] .psm-seg-count {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.uwx-seg-item.active .psm-seg-count {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+}
+
+/* Subbar Filter Controls & FX Rate Simulator */
+.psm-fx-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.psm-fx-group:focus-within {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.psm-fx-group.is-invalid {
+  border-color: var(--amis-red);
+  background: var(--amis-red-light);
+}
+
+.psm-fx-group svg {
+  width: 13px;
+  height: 13px;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+.psm-fx-input {
+  width: 68px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.psm-fx-unit {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.psm-sub-select {
+  height: 28px !important;
+  font-size: 12px !important;
+  padding: 0 26px 0 9px !important;
+  border-radius: 6px !important;
+  background-color: var(--bg-surface) !important;
+}
+
+.psm-warn-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.psm-warn-chip svg {
+  width: 13px;
+  height: 13px;
+  color: var(--amis-orange);
+}
+
+.psm-warn-chip.has-issues {
+  border-color: rgba(217, 119, 6, 0.32);
+  background: var(--amis-orange-light);
+  color: var(--amis-orange);
+}
+
+.psm-warn-chip.active {
+  border-color: var(--amis-red);
+  background: var(--amis-red);
+  color: #ffffff;
+}
+
+.psm-warn-chip.active svg {
+  color: #ffffff;
+}
+
+/* ── 2. Matrix & Grouped Master-Detail Tables (.psm-table) ────────────────── */
+.psm-table {
+  min-width: 1240px;
+}
+
+.psm-group-table {
+  min-width: 1020px;
+}
+
+.psm-col-stt {
+  position: sticky;
+  left: 0;
+  width: 46px;
+  min-width: 46px;
+  max-width: 46px;
+  text-align: center !important;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted) !important;
+  border-right: 1px solid var(--border-color);
+  z-index: 6;
+}
+
+.uwx-table thead th.psm-col-stt {
+  z-index: 22;
+}
+
+.psm-col-actions {
+  width: 128px !important;
+  min-width: 128px !important;
+}
+
+/* Matrix Cell Typography */
+.psm-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.psm-partner-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 205px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psm-partner-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.psm-sku-in {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.18);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.psm-sku-out {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--amis-green-light);
+  border: 1px solid rgba(4, 120, 87, 0.2);
+  color: var(--amis-green);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.psm-item-name {
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 195px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psm-cust-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.psm-cust-badge.is-parent {
+  background: var(--amis-orange-light);
+  color: var(--amis-orange);
+  border-color: rgba(217, 119, 6, 0.22);
+}
+
+.psm-cust-badge.is-foreign {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  border-color: rgba(29, 78, 216, 0.18);
+}
+
+.psm-cust-badge.is-domestic {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+  border-color: rgba(4, 120, 87, 0.2);
+}
+
+.psm-cust-badge.is-general {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+
+.psm-unmapped-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--amis-orange-light);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+  color: var(--amis-orange);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.psm-unmapped-pill svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.psm-map-cta {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(29, 78, 216, 0.25);
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.psm-map-cta:hover {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.psm-map-cta svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Money & Margin Cells */
+.psm-money {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.psm-money.is-sale {
+  font-weight: 700;
+}
+
+.psm-money small {
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.psm-margin-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.psm-margin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.psm-margin-pill.is-good {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+.psm-margin-pill.is-thin {
+  background: var(--amis-orange-light);
+  color: var(--amis-orange);
+}
+
+.psm-margin-pill.is-loss {
+  background: var(--amis-red-light);
+  color: var(--amis-red);
+}
+
+.psm-margin-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Row Highlight on Loss */
+.uwx-table tbody tr.psm-row-loss td {
+  background: rgba(220, 38, 38, 0.03);
+}
+
+[data-theme="dark"] .uwx-table tbody tr.psm-row-loss td {
+  background: rgba(239, 68, 68, 0.06);
+}
+
+/* ── 3. Expandable Master-Detail Rows (By Supplier / By Customer) ─────────── */
+.psm-parent-row {
+  cursor: pointer;
+}
+
+.psm-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  transition: transform 0.16s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.psm-parent-row:hover .psm-chevron {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+}
+
+.psm-chevron.is-open {
+  transform: rotate(90deg);
+  color: var(--brand-primary);
+}
+
+.psm-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.psm-sku-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.psm-sku-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.psm-sku-chip strong {
+  color: var(--brand-primary);
+}
+
+.psm-nested-tr > td {
+  padding: 0 !important;
+  background: var(--bg-subtle) !important;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.psm-nested-wrap {
+  padding: 12px 18px 14px 48px;
+}
+
+.psm-nested-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-surface);
+  font-size: 12.5px;
+}
+
+.psm-nested-table thead th {
+  height: 32px;
+  padding: 0 12px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.psm-nested-table tbody td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  vertical-align: middle;
+}
+
+.psm-nested-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.psm-nested-channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.psm-nested-channel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+}
+
+/* ── 4. Slide-Over Analytics & Landed-Cost Simulator Drawers (.psm-drw-*) ── */
+.psm-drw-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.psm-drw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.psm-drw-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.psm-drw-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.psm-drw-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.psm-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .psm-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.psm-kpi-box {
+  padding: 11px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.psm-kpi-lbl {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.psm-kpi-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.psm-kpi-val.is-primary { color: var(--brand-primary); }
+.psm-kpi-val.is-good    { color: var(--amis-green); }
+.psm-kpi-val.is-warn    { color: var(--amis-orange); }
+.psm-kpi-val.is-danger  { color: var(--amis-red); }
+
+.psm-card {
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.psm-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.psm-card-title-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.psm-card-title-left svg {
+  width: 14px;
+  height: 14px;
+  color: var(--brand-primary);
+}
+
+.psm-chart-canvas {
+  width: 100%;
+  height: 250px;
+}
+
+/* Flow Comparison Card inside Row Simulator Drawer */
+.psm-flow-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (max-width: 620px) {
+  .psm-flow-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.psm-flow-side {
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.psm-flow-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.psm-sim-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .psm-sim-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.psm-sim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.psm-sim-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.psm-sim-input {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.psm-sim-input:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.psm-sim-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+
+@media (max-width: 620px) {
+  .psm-sim-results {
+    grid-template-columns: 1fr;
+  }
+}
+
+.psm-sim-res-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.psm-sim-res-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.psm-sim-res-val {
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.psm-sim-res-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}

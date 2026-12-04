@@ -1249,6 +1249,10 @@ function openColumnConfigModal() {
 }
 
 // ==================== SHIPMENT FORM ====================
+export function setShipmentFilterContext(type) {
+  currentShipmentFilter = type || 'Import';
+}
+
 export function openShipmentForm(id) {
   window.appNavigateTo('shipment-form', id);
 }

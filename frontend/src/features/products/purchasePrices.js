@@ -1190,7 +1190,8 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
       });
       showToast('Đã lưu mức giá mới và bảo lưu giá cũ vào lịch sử!', 'success');
       closeModal();
-      await loadPurchasePrices();
+      if (document.getElementById('purchaseTbody')) await loadPurchasePrices();
+      window.dispatchEvent(new CustomEvent('xnk:pricing-updated'));
     } catch {
       // api.post đã hiển thị lỗi chi tiết
     }
