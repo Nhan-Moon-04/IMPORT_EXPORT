@@ -4,7 +4,8 @@ import { api, toast, openModal, closeModal, showConfirm } from './core/api.js';
 
 import { renderDashboard } from './features/dashboard/dashboard.js';
 import { renderProducts } from './features/products/products.js';
-import { renderPurchasePrices, renderSalePrices } from './features/products/pricing.js';
+import { renderPurchasePrices } from './features/products/purchasePrices.js';
+import { renderSalePrices } from './features/products/salePrices.js';
 import { renderPricingSummary } from './features/products/pricingSummary.js';
 
 import { renderProductHistory } from './features/products/productHistory.js';

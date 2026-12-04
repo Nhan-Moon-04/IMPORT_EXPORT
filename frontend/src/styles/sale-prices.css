@@ -1,0 +1,1114 @@
+/* ==========================================================================
+   IMEX N — BẢNG GIÁ BÁN RA & ÁNH XẠ XUẤT KHẨU (sale-prices.css)
+   Dedicated modular stylesheet exclusively for /sale-prices & its drawers.
+   Built on design tokens (Light & Dark parity) with zero cross-page leakage.
+   ========================================================================== */
+
+/* ── 1. Toolbar Refinements on /sale-prices ───────────────────────────────── */
+.slp-tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.slp-cust-select {
+  min-width: 168px;
+}
+
+/* ── 2. Sale Prices Data Table Cells & Sticky Columns ─────────────────────── */
+.slp-table {
+  min-width: 1220px;
+}
+
+.slp-col-stt {
+  position: sticky;
+  left: 0;
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  text-align: center !important;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted) !important;
+  border-right: 1px solid var(--border-color);
+  z-index: 6;
+}
+
+.uwx-table thead th.slp-col-stt {
+  z-index: 22;
+}
+
+.slp-col-actions {
+  width: 108px !important;
+  min-width: 108px !important;
+}
+
+/* Input Material Cell */
+.slp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.slp-in-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.slp-sku-in {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.18);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.slp-in-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+
+.slp-subline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Output SKU & Product Name */
+.slp-sku-out-btn {
+  appearance: none;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.slp-sku-out-btn:hover {
+  background: var(--amis-green-light);
+  border-color: rgba(4, 120, 87, 0.28);
+  color: var(--amis-green);
+}
+
+.slp-out-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.38;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Customer & Classification Tags */
+.slp-cust-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slp-cust-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 1px;
+}
+
+.slp-cust-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.slp-cust-badge.is-parent {
+  background: var(--amis-orange-light);
+  color: var(--amis-orange);
+  border-color: rgba(217, 119, 6, 0.22);
+}
+
+.slp-cust-badge.is-foreign {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  border-color: rgba(29, 78, 216, 0.18);
+}
+
+.slp-cust-badge.is-domestic {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+  border-color: rgba(4, 120, 87, 0.2);
+}
+
+.slp-cust-badge.is-general {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+
+.slp-flow-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.slp-market-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Money & Margin Cells */
+.slp-money-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.slp-cost-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.slp-sale-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.slp-unit {
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.slp-margin-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.slp-margin-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.slp-margin-pill.is-pos {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+.slp-margin-pill.is-neg {
+  background: var(--amis-red-light);
+  color: var(--amis-red);
+}
+
+.slp-margin-pill.is-neu {
+  color: var(--text-muted);
+}
+
+.slp-margin-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.slp-date-cell {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── 3. Drawer Header & Footer Primitives (.slp-*) ────────────────────────── */
+.slp-drawer-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.slp-sku-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--amis-green-light);
+  border: 1px solid rgba(4, 120, 87, 0.22);
+  color: var(--amis-green);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.slp-drawer-sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.slp-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.slp-drawer-footer.is-split {
+  justify-content: space-between;
+}
+
+/* ── 4. Add & Update Sale Price Drawer Forms (.slp-form-*) ────────────────── */
+.slp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.slp-context-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.22);
+  color: var(--brand-primary);
+  font-size: 12.5px;
+}
+
+.slp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.slp-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--text-muted);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.slp-section-title svg {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--brand-primary);
+}
+
+.slp-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 540px) {
+  .slp-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.slp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.slp-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.slp-label.is-req::after {
+  content: " *";
+  color: var(--amis-red);
+}
+
+.slp-label-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slp-label-flex.is-req::after {
+  display: none;
+}
+
+.slp-label-flex.is-req > span:first-child::after {
+  content: " *";
+  color: var(--amis-red);
+}
+
+.slp-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.slp-lock-tag svg {
+  width: 11px;
+  height: 11px;
+}
+
+.slp-margin-inline {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.slp-margin-inline.is-pos {
+  color: var(--amis-green);
+}
+
+.slp-margin-inline.is-neg {
+  color: var(--amis-red);
+}
+
+.slp-input,
+.slp-select,
+.slp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.slp-input,
+.slp-select {
+  height: 36px;
+  padding: 0 11px;
+}
+
+.slp-textarea {
+  padding: 8px 11px;
+  min-height: 64px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.slp-input:hover,
+.slp-select:hover,
+.slp-textarea:hover {
+  border-color: var(--border-strong);
+}
+
+.slp-input:focus,
+.slp-select:focus,
+.slp-textarea:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.slp-input-sku {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--brand-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.slp-input-locked {
+  background: var(--bg-subtle) !important;
+  color: var(--text-secondary) !important;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: not-allowed;
+}
+
+.slp-input-sell {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--amis-green);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cross-Currency Exchange Rate Box */
+.slp-rate-box {
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slp-rate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.slp-rate-input {
+  width: 132px;
+  height: 32px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.slp-rate-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.slp-rate-meta strong {
+  font-family: var(--font-mono);
+  color: var(--text-main);
+}
+
+.slp-rate-meta strong.is-pos {
+  color: var(--amis-green);
+}
+
+.slp-rate-meta strong.is-neg {
+  color: var(--amis-red);
+}
+
+/* Mapping Summary Card inside Update & History Drawers */
+.slp-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 15px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.slp-map-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.slp-map-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.slp-map-arrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+.slp-summary-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.4;
+}
+
+.slp-summary-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.slp-summary-prices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.slp-sum-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.slp-sum-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.slp-sum-val {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.slp-sum-val.is-sale {
+  color: var(--amis-green);
+}
+
+.slp-sum-val small {
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+/* Validation Alert & Integrity Notice */
+.slp-alert-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--amis-red-light);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  color: var(--amis-red);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.slp-alert-box svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.slp-integrity-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.slp-integrity-note svg {
+  width: 16px;
+  height: 16px;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.slp-integrity-note strong {
+  color: var(--text-main);
+}
+
+.slp-link-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.slp-link-btn:hover {
+  text-decoration: underline;
+}
+
+.slp-link-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ── 5. Searchable Combobox inside Sale Forms (.slp-combo) ────────────────── */
+.slp-combo {
+  position: relative;
+  width: 100%;
+}
+
+.slp-combo-trigger {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.slp-combo-trigger:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.slp-combo.is-open .slp-combo-trigger {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.slp-combo.is-disabled .slp-combo-trigger {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.slp-combo-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.slp-combo-label.is-placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.slp-combo-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.slp-combo.is-open .slp-combo-chevron {
+  transform: rotate(180deg);
+  color: var(--brand-primary);
+}
+
+.slp-combo-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  box-shadow: var(--shadow-dropdown);
+  overflow: hidden;
+}
+
+.slp-combo.is-open .slp-combo-menu {
+  display: block;
+}
+
+.slp-combo-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.slp-combo-search-wrap svg {
+  width: 13.5px;
+  height: 13.5px;
+  flex-shrink: 0;
+}
+
+.slp-combo-search {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+
+.slp-combo-search::placeholder {
+  color: var(--text-muted);
+}
+
+.slp-combo-list {
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.slp-combo-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.12s ease;
+}
+
+.slp-combo-option:hover {
+  background: var(--amis-row-hover);
+}
+
+.slp-combo-option.is-selected {
+  background: var(--amis-blue-light);
+}
+
+.slp-combo-opt-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.slp-combo-opt-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.35;
+}
+
+.slp-combo-option.is-selected .slp-combo-opt-label,
+.slp-combo-option.is-special .slp-combo-opt-label {
+  color: var(--brand-primary);
+}
+
+.slp-combo-opt-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slp-combo-opt-right {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.slp-combo-empty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* ── 6. Sale Price History Slide-Over Drawer (.slp-hist-*) ────────────────── */
+.slp-hist-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.slp-hist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.slp-hist-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.slp-hist-title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--brand-primary);
+}
+
+.slp-hist-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.slp-timeline {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  padding: 4px 14px;
+}
+
+.slp-audit-row {
+  display: flex;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.slp-audit-row:last-child {
+  border-bottom: none;
+}
+
+.slp-audit-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.slp-audit-row.is-active .slp-audit-dot {
+  background: var(--amis-green);
+  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.16);
+}
+
+.slp-audit-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.slp-audit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.slp-audit-price-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.slp-audit-price {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.slp-audit-row.is-active .slp-audit-price {
+  color: var(--amis-green);
+}
+
+.slp-audit-price span {
+  font-family: var(--font-sans, inherit);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.slp-delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.slp-delta.is-up {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+.slp-delta.is-down {
+  background: var(--amis-red-light);
+  color: var(--amis-red);
+}
+
+.slp-active-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+.slp-old-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+
+.slp-audit-date {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.slp-audit-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.slp-audit-note {
+  margin-top: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border-left: 2px solid var(--amis-green);
+  font-size: 12px;
+  color: var(--text-secondary);
+}

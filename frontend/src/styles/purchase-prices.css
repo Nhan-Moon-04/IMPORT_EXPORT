@@ -1,0 +1,1073 @@
+/* ==========================================================================
+   IMEX N — BẢNG GIÁ MUA VÀO SỢI NGUYÊN LIỆU (purchase-prices.css)
+   Dedicated modular stylesheet exclusively for /purchase-prices & its drawers.
+   Built on design tokens (Light & Dark parity) with zero cross-page leakage.
+   ========================================================================== */
+
+/* ── 1. Toolbar Refinements on /purchase-prices ───────────────────────────── */
+.pp-tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.pp-policy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pp-policy-pill svg {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+.pp-policy-pill strong {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.pp-policy-dot {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+
+@media (max-width: 960px) {
+  .pp-policy-sub {
+    display: none;
+  }
+}
+
+/* ── 2. Purchase Prices Data Table Cells & Sticky Columns ─────────────────── */
+.pp-table {
+  min-width: 1120px;
+}
+
+.pp-col-stt {
+  position: sticky;
+  left: 0;
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  text-align: center !important;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted) !important;
+  border-right: 1px solid var(--border-color);
+  z-index: 6;
+}
+
+.uwx-table thead th.pp-col-stt {
+  z-index: 22;
+}
+
+.pp-col-actions {
+  width: 134px !important;
+  min-width: 134px !important;
+}
+
+.pp-sku-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 7px;
+  margin-left: -7px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pp-sku-btn:hover {
+  background: var(--amis-blue-light);
+  text-decoration: underline;
+}
+
+.pp-prod-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.38;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp-sup-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  line-height: 1.38;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp-origin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pp-curr-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.pp-curr-badge.is-usd {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  border-color: rgba(29, 78, 216, 0.18);
+}
+
+.pp-curr-badge.is-vnd {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+  border-color: rgba(4, 120, 87, 0.2);
+}
+
+.pp-price-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.pp-price-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.pp-price-unit {
+  font-family: var(--font-sans, inherit);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.pp-date-cell {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pp-note-cell {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.pp-author-cell {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pp-act-sales {
+  color: var(--brand-primary);
+}
+
+/* ── 3. Drawer Header Badge & Shared Drawer Layout (.pp-*) ────────────────── */
+.pp-drawer-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pp-sku-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.pp-drawer-sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.pp-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.pp-drawer-footer.is-split {
+  justify-content: space-between;
+}
+
+/* ── 4. Add & Update Purchase Price Forms (.pp-form-*) ────────────────────── */
+.pp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pp-context-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.22);
+  color: var(--brand-primary);
+  font-size: 12.5px;
+}
+
+.pp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.pp-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--text-muted);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pp-section-title svg {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--brand-primary);
+}
+
+.pp-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 540px) {
+  .pp-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pp-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pp-label.is-req::after {
+  content: " *";
+  color: var(--amis-red);
+}
+
+.pp-input,
+.pp-select,
+.pp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.pp-input,
+.pp-select {
+  height: 36px;
+  padding: 0 11px;
+}
+
+.pp-textarea {
+  padding: 8px 11px;
+  min-height: 68px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.pp-input:hover,
+.pp-select:hover,
+.pp-textarea:hover {
+  border-color: var(--border-strong);
+}
+
+.pp-input:focus,
+.pp-select:focus,
+.pp-textarea:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.pp-input-price {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Current Item Summary Card inside Update Drawer */
+.pp-current-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.pp-current-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pp-current-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.pp-current-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pp-current-price-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  flex-wrap: wrap;
+}
+
+.pp-current-price-lbl {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.pp-current-price-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-current-price-val small {
+  font-family: var(--font-sans, inherit);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 3px;
+}
+
+/* Validation Alert & Integrity Notice */
+.pp-alert-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--amis-red-light);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  color: var(--amis-red);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pp-alert-box svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pp-integrity-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pp-integrity-note svg {
+  width: 16px;
+  height: 16px;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pp-integrity-note strong {
+  color: var(--text-main);
+}
+
+/* ── 5. Searchable Combobox inside Purchase Forms (.pp-combo) ─────────────── */
+.pp-combo {
+  position: relative;
+  width: 100%;
+}
+
+.pp-combo-trigger {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.pp-combo-trigger:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.pp-combo.is-open .pp-combo-trigger {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.pp-combo.is-disabled .pp-combo-trigger {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.pp-combo-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.pp-combo-label.is-placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.pp-combo-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.pp-combo.is-open .pp-combo-chevron {
+  transform: rotate(180deg);
+  color: var(--brand-primary);
+}
+
+.pp-combo-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  box-shadow: var(--shadow-dropdown);
+  overflow: hidden;
+}
+
+.pp-combo.is-open .pp-combo-menu {
+  display: block;
+}
+
+.pp-combo-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.pp-combo-search-wrap svg {
+  width: 13.5px;
+  height: 13.5px;
+  flex-shrink: 0;
+}
+
+.pp-combo-search {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+
+.pp-combo-search::placeholder {
+  color: var(--text-muted);
+}
+
+.pp-combo-list {
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.pp-combo-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.12s ease;
+}
+
+.pp-combo-option:hover {
+  background: var(--amis-row-hover);
+}
+
+.pp-combo-option.is-selected {
+  background: var(--amis-blue-light);
+}
+
+.pp-combo-opt-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pp-combo-opt-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.35;
+}
+
+.pp-combo-option.is-selected .pp-combo-opt-label,
+.pp-combo-option.is-special .pp-combo-opt-label {
+  color: var(--brand-primary);
+}
+
+.pp-combo-opt-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp-combo-opt-right {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.pp-combo-empty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* ── 6. Purchase Overview & History Slide-Over Drawer (.pp-ov-*) ──────────── */
+.pp-ov-root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pp-ov-hero {
+  padding: 15px 16px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pp-ov-prod-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.4;
+}
+
+.pp-ov-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.pp-ov-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pp-ov-kv-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.pp-ov-kv-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.35;
+}
+
+.pp-ov-kv-price {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-ov-kv-price span {
+  font-family: var(--font-sans, inherit);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.pp-ov-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-ov-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pp-ov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pp-ov-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.pp-ov-title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--brand-primary);
+}
+
+.pp-ov-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.pp-link-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pp-link-btn:hover {
+  text-decoration: underline;
+}
+
+.pp-link-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pp-ov-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+/* Linked Sales List inside Overview Drawer */
+.pp-ov-sales-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+.pp-ov-sale-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color 0.12s ease;
+}
+
+.pp-ov-sale-row:last-child {
+  border-bottom: none;
+}
+
+.pp-ov-sale-row:hover {
+  background: var(--amis-row-hover);
+}
+
+.pp-ov-sale-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.pp-ov-sale-cust {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.pp-ov-sale-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.pp-ov-sale-note {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+.pp-ov-sale-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.pp-ov-sale-price {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--amis-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-ov-sale-price span {
+  font-family: var(--font-sans, inherit);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.pp-ov-sale-margin {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.pp-ov-sale-margin.is-pos {
+  color: var(--amis-green);
+}
+
+.pp-ov-sale-margin.is-neg {
+  color: var(--amis-red);
+}
+
+.pp-ov-sale-date {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Price Adjustment Audit Timeline inside Overview Drawer */
+.pp-ov-timeline {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  padding: 4px 14px;
+}
+
+.pp-ov-audit-row {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pp-ov-audit-row:last-child {
+  border-bottom: none;
+}
+
+.pp-ov-audit-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.pp-ov-audit-row.is-active .pp-ov-audit-dot {
+  background: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.pp-ov-audit-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pp-ov-audit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pp-ov-audit-price-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pp-ov-audit-price {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-ov-audit-row.is-active .pp-ov-audit-price {
+  color: var(--brand-primary);
+}
+
+.pp-ov-audit-price span {
+  font-family: var(--font-sans, inherit);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.pp-ov-delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-ov-delta.is-up {
+  background: var(--amis-red-light);
+  color: var(--amis-red);
+}
+
+.pp-ov-delta.is-down {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+.pp-ov-active-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+.pp-ov-audit-date {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-ov-audit-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.pp-ov-audit-note {
+  margin-top: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border-left: 2px solid var(--brand-primary);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
