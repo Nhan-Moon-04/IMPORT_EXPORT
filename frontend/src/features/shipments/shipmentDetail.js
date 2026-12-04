@@ -1896,7 +1896,8 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         'shipments-import', 'shipments-export', 'shipments',
         'dashboard', 'search', 'invoices', 'packing-lists',
         'sales-contracts', 'bill-of-lading', 'customs-declarations',
-        'documents', 'partners-suppliers', 'partners-customers', 'system-notifications'
+        'documents', 'partners-suppliers', 'partners-customers', 'system-notifications',
+        'costs', 'payments', 'cost-allocation'
       ]);
       if (saved && allowed.has(saved)) return saved;
       return shipment.type === 'Export' ? 'shipments-export' : 'shipments-import';
@@ -1907,7 +1908,11 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       'shipments-export': 'Quay lại Lô hàng Xuất khẩu',
       'shipments': 'Quay lại Tất cả lô hàng',
       'dashboard': 'Quay lại Tổng quan',
-      'search': 'Quay lại Tra cứu'
+      'search': 'Quay lại Tra cứu',
+      'costs': 'Quay lại Giá trị lô hàng nhập',
+      'payments': 'Quay lại Thanh toán & Dòng tiền',
+      'cost-allocation': 'Quay lại Phân bổ giá vốn',
+      'system-notifications': 'Quay lại Thông báo tự động'
     };
     const targetBackTab = resolveReturnTab();
     if (backBtn && returnTabLabels[targetBackTab]) {

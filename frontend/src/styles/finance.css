@@ -1,0 +1,532 @@
+/* ==========================================================================
+   IMEX N — FINANCE SUITE (/costs, /payments, /cost-allocation)
+   Pure Import Goods Value & Supplier Payment Tracking (USD & VND)
+   Full Light & Dark Mode Parity · Anti-squish Flexbox Layout
+   ========================================================================== */
+
+.finx-page {
+  --fn-blue: #2563eb;
+  --fn-blue-soft: rgba(37, 99, 235, 0.10);
+  --fn-emerald: #059669;
+  --fn-emerald-soft: rgba(5, 150, 105, 0.11);
+  --fn-amber: #d97706;
+  --fn-amber-soft: rgba(217, 119, 6, 0.12);
+  --fn-rose: #dc2626;
+  --fn-rose-soft: rgba(220, 38, 38, 0.10);
+  --fn-indigo: #4f46e5;
+  --fn-indigo-soft: rgba(79, 70, 229, 0.10);
+
+  flex: 0 0 auto;
+  height: auto;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 28px;
+}
+
+.finx-page > * {
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .finx-page {
+  --fn-blue: #60a5fa;
+  --fn-blue-soft: rgba(59, 130, 246, 0.18);
+  --fn-emerald: #34d399;
+  --fn-emerald-soft: rgba(16, 185, 129, 0.18);
+  --fn-amber: #fbbf24;
+  --fn-amber-soft: rgba(245, 158, 11, 0.18);
+  --fn-rose: #f87171;
+  --fn-rose-soft: rgba(239, 68, 68, 0.18);
+  --fn-indigo: #818cf8;
+  --fn-indigo-soft: rgba(99, 102, 241, 0.18);
+}
+
+/* ── 1. SUB-NAVIGATION HEADER & EXCHANGE RATE BAR ────────────────────────── */
+.finx-nav-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+}
+
+.finx-nav-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.finx-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.finx-nav-tab svg {
+  width: 14px;
+  height: 14px;
+}
+
+.finx-nav-tab:hover {
+  color: var(--text-main);
+}
+
+.finx-nav-tab.active {
+  background: var(--fn-blue);
+  color: #ffffff;
+  box-shadow: 0 3px 10px -3px rgba(37, 99, 235, 0.45);
+}
+
+.finx-rate-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.finx-rate-input {
+  width: 84px;
+  height: 27px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.finx-rate-input:focus {
+  outline: none;
+  border-color: var(--fn-blue);
+  box-shadow: 0 0 0 2px var(--fn-blue-soft);
+}
+
+/* ── 2. 4-CELL KPI STRIP ─────────────────────────────────────────────────── */
+.finx-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.finx-kpi-card {
+  padding: 15px 17px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-top: 2.5px solid var(--fn-accent, var(--fn-blue));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.finx-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.14);
+}
+
+.finx-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.finx-kpi-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.finx-kpi-ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--fn-accent-soft, var(--fn-blue-soft));
+  color: var(--fn-accent, var(--fn-blue));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.finx-kpi-ic svg {
+  width: 15px;
+  height: 15px;
+}
+
+.finx-kpi-val {
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.finx-kpi-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* ── 3. MAIN PANEL & TABLE ───────────────────────────────────────────────── */
+.finx-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.finx-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.finx-tb-left,
+.finx-tb-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.finx-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.finx-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.finx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.finx-table > thead > tr > th {
+  padding: 10px 13px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.finx-table > tbody > tr > td {
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-main);
+  vertical-align: middle;
+}
+
+.finx-table > tbody > tr:hover {
+  background: var(--amis-row-hover);
+}
+
+.finx-table > tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+.finx-table > tfoot > tr > td {
+  padding: 11px 13px;
+  background: var(--bg-subtle);
+  border-top: 1.5px solid var(--border-color);
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.finx-num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.finx-code-btn {
+  appearance: none;
+  border: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--fn-blue-soft);
+  color: var(--fn-blue);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.finx-code-btn:hover {
+  background: var(--fn-blue);
+  color: #ffffff;
+}
+
+.finx-cur-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.finx-cur-pill.is-usd { background: var(--fn-blue-soft);    color: var(--fn-blue); }
+.finx-cur-pill.is-vnd { background: var(--fn-emerald-soft); color: var(--fn-emerald); }
+
+.finx-st-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.finx-st-pill.is-paid    { background: var(--fn-emerald-soft); color: var(--fn-emerald); }
+.finx-st-pill.is-partial { background: var(--fn-amber-soft);   color: var(--fn-amber); }
+.finx-st-pill.is-unpaid  { background: var(--fn-rose-soft);    color: var(--fn-rose); }
+
+.finx-prog-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 115px;
+}
+
+.finx-prog-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.finx-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.finx-prog-pct {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  width: 34px;
+  text-align: right;
+  color: var(--text-secondary);
+}
+
+.finx-policy-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--fn-indigo-soft);
+  color: var(--fn-indigo);
+}
+
+/* Ledger Footer Bar */
+.finx-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.finx-foot-metrics {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.finx-foot-metrics strong {
+  font-family: var(--font-mono);
+  color: var(--text-main);
+}
+
+/* Cashflow Mini Chart Card */
+.finx-chart-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.finx-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.finx-chart-canvas {
+  width: 100%;
+  height: 220px;
+}
+
+/* Payment Drawer Quick-Fill Chips */
+.finx-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.finx-quick-chip {
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--fn-blue);
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.finx-quick-chip:hover {
+  background: var(--fn-blue);
+  color: #ffffff;
+  border-color: var(--fn-blue);
+}
+
+.finx-summary-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.finx-summary-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.finx-summary-cell span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.finx-summary-cell strong {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  color: var(--text-main);
+}
+
+/* Allocation Selected Shipment Banner */
+.finx-alloc-banner {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.finx-alloc-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.finx-alloc-kv span {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.finx-alloc-kv strong {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  color: var(--text-main);
+}
+
+.finx-empty {
+  padding: 42px 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 1180px) {
+  .finx-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finx-alloc-banner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .finx-kpi-grid,
+  .finx-summary-box,
+  .finx-alloc-banner { grid-template-columns: 1fr; }
+}
