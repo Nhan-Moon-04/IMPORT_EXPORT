@@ -242,7 +242,12 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
 }
 
 async function renderShipmentDetailImpl(container, shipmentId, activePane = null, silent = false) {
-  const currentPane = activePane || container.querySelector('.sd-tab.active')?.dataset?.pane || 'items';
+  let queuedPane = null;
+  if (!activePane) {
+    queuedPane = sessionStorage.getItem('xnk_sd_target_pane');
+    if (queuedPane) sessionStorage.removeItem('xnk_sd_target_pane');
+  }
+  const currentPane = activePane || queuedPane || container.querySelector('.sd-tab.active')?.dataset?.pane || 'items';
 
   if (!silent) container.innerHTML = `
     <div class="sdx-page">
