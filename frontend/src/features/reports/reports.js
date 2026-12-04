@@ -1,2534 +1,920 @@
 /**
- * IMEX N — Báo Cáo Chi Tiết & Tổng Hợp Nhập Khẩu (MISA AMIS Enterprise Style)
- * Route: /reports-import & /reports-export
+ * IMEX N — Phân Hệ Báo Cáo & Phân Tích Xuất Nhập Khẩu (/reports-import, /reports-export, /reports-summary)
+ * Built on Canonical .uwx-workspace + reports.css (.rpt-*), modularized across:
+ * - shared/tradeDataStore.js
+ * - reports/reportsTables.js
+ * - reports/reportsAnalytics.js (Apache ECharts 5)
+ * - reports/reportsExport.js (4-sheet Excel + A4 Print)
  */
-import { api, toast, openModal, closeModal } from '../../core/api.js';
-import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
+import { toast } from '../../core/api.js';
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+import {
+  SHIPMENT_STATUS_VI,
+  esc,
+  fmtDate,
+  fmtQty,
+  fmtUsd,
+  fmtVnd,
+  computePresetDateRange,
+  loadTradeDataset
+} from '../shared/tradeDataStore.js';
+import {
+  REPORT_DETAIL_COLUMNS,
+  aggregateByPartner,
+  aggregateByProduct,
+  renderDetailedReportTable,
+  renderPartnerReportTable,
+  renderProductReportTable,
+  renderShipmentReportTable
+} from './reportsTables.js';
+import {
+  disposeReportCharts,
+  renderInlineReportCharts,
+  openReportAnalyticsDrawer
+} from './reportsAnalytics.js';
+import {
+  exportReportsWorkbook,
+  printExecutiveReport
+} from './reportsExport.js';
 
-// ─── Constants & Column Definitions ──────────────────────────────────────────
-const REPORT_COLUMNS = [
-  { id: 'date',              label: 'Ngày Nhập',         default: true,  align: 'left',   sortable: true },
-  { id: 'shipmentCode',      label: 'Mã Lô Hàng',        default: true,  align: 'left',   sortable: true },
-  { id: 'invoiceNumber',     label: 'Số Invoice',        default: true,  align: 'left',   sortable: true },
-  { id: 'declarationNumber', label: 'Tờ Khai HQ',        default: true,  align: 'left',   sortable: false },
-  { id: 'partnerName',       label: 'Nhà Cung Cấp',      default: true,  align: 'left',   sortable: true },
-  { id: 'partnerCountry',    label: 'Quốc Gia',          default: false, align: 'left',   sortable: true },
-  { id: 'sku',               label: 'Mã SKU',            default: true,  align: 'left',   sortable: true },
-  { id: 'productName',       label: 'Tên Mặt Hàng / Quy Cách', default: true, align: 'left', sortable: true },
-  { id: 'unit',              label: 'ĐVT',               default: true,  align: 'center', sortable: false },
-  { id: 'quantity',          label: 'Số Lượng (kg)',     default: true,  align: 'right',  sortable: true },
-  { id: 'currency',          label: 'Loại Tiền',         default: true,  align: 'center', sortable: true },
-  { id: 'unitPrice',         label: 'Đơn Giá',           default: true,  align: 'right',  sortable: true },
-  { id: 'totalAmountUsd',    label: 'Thành Tiền (USD)',  default: true,  align: 'right',  sortable: true },
-  { id: 'totalAmountVnd',    label: 'Thành Tiền (VNĐ)',  default: true,  align: 'right',  sortable: true },
-  { id: 'deliveryTerm',      label: 'Điều Kiện (Inco)',  default: false, align: 'center', sortable: false },
-  { id: 'portOfDischarge',   label: 'Cảng Dỡ Hàng',      default: false, align: 'left',   sortable: false },
-  { id: 'status',            label: 'Trạng Thái',        default: true,  align: 'center', sortable: false },
-  { id: 'notes',             label: 'Ghi Chú',           default: false, align: 'left',   sortable: false }
-];
+const MIN_VISIBLE_COLS = 4;
+const COL_STORAGE_KEY = 'xnk_rpt_cols_v4';
+let reportsCleanupFn = null;
 
-// ─── SVG Icons Helper ────────────────────────────────────────────────────────
-const ICONS = {
-  search: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>`,
-  filter: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>`,
-  reset:  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>`,
-  excel:  `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>`,
-  print:  `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>`,
-  columns:`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>`,
-  refresh:`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>`,
-  chevronDown: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>`,
-  chevronRight: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>`,
-  check:  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
-  close:  `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
-  box:    `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>`,
-  dollar: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>`,
-  building: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="9" y1="22" x2="9" y2="22.01"></line><line x1="15" y1="22" x2="15" y2="22.01"></line><line x1="9" y1="6" x2="9" y2="6.01"></line><line x1="15" y1="6" x2="15" y2="6.01"></line><line x1="9" y1="10" x2="9" y2="10.01"></line><line x1="15" y1="10" x2="15" y2="10.01"></line><line x1="9" y1="14" x2="9" y2="14.01"></line><line x1="15" y1="14" x2="15" y2="14.01"></line><line x1="9" y1="18" x2="9" y2="18.01"></line><line x1="15" y1="18" x2="15" y2="18.01"></line></svg>`,
-  ship:   `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21h20M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.26.59 4.38 1.62 6M12 10V4M8 6h8"></path></svg>`
-};
-
-const STATUS_VI_MAP = {
-  Draft: 'Bản nháp',
-  PreparingDocuments: 'Chuẩn bị chứng từ',
-  BookingRequested: 'Yêu cầu Booking',
-  BookingConfirmed: 'Đã xác nhận Booking',
-  InTransit: 'Đang vận chuyển',
-  Arrived: 'Đã cập cảng',
-  CustomsProcessing: 'Thủ tục Hải quan',
-  CustomsCleared: 'Đã thông quan',
-  PendingPayment: 'Chờ thanh toán',
-  Paid30: 'Đã TT 30%',
-  Paid70: 'Đã TT 70%',
-  PendingImport: 'Chờ nhập kho',
-  Completed: 'Hoàn thành',
-  Cancelled: 'Đã hủy'
-};
-
-function fmtLocalDateStr(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function refreshIcons() {
+  window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
 }
 
-// ─── Module State ────────────────────────────────────────────────────────────
-let rawHistoryData = [];
-let allShipmentsRaw = [];
-let allInvoicesRaw = [];
-let allCustomsRaw = [];
-let allSuppliers = [];
-let allCustomers = [];
-let allProducts = [];
-let activeReportTab = 'detailed'; // 'detailed' | 'by-supplier' | 'by-product' | 'by-partner-shipments'
-let shipmentTypeMode = 'Import'; // 'Import' or 'Export' or 'All'
-
-// Filter state
-let filterState = {
-  keyword: '',
-  supplierIds: [], // multi-select partner IDs / names
-  productIds: [],  // multi-select product IDs / SKUs
-  datePreset: 'all',
-  monthPicker: '',
-  dateFrom: '',
-  dateTo: '',
-  productId: '',
-  minQuantity: null,
-  maxQuantity: null,
-  minAmount: null,
-  maxAmount: null
-};
-
-// Pagination & Sorting state
-let paginationState = {
-  page: 1,
-  pageSize: getMisaPageSize('xnk_reports_page_size', 20)
-};
-
-let sortState = {
-  column: 'date',
-  direction: 'desc'
-};
-
-// Set of expanded group keys for accordion/nested views
-let expandedGroupKeys = new Set();
-
-// ─── Column Visibility Storage ───────────────────────────────────────────────
-function getStoredColumns() {
+function loadSavedCols() {
   try {
-    const saved = localStorage.getItem('xnk_report_import_columns_v3');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return REPORT_COLUMNS.map(col => ({
-        ...col,
-        visible: parsed[col.id] !== undefined ? parsed[col.id] : col.default
-      }));
+    const raw = localStorage.getItem(COL_STORAGE_KEY);
+    if (!raw) return REPORT_DETAIL_COLUMNS.map(c => ({ ...c }));
+    const saved = JSON.parse(raw);
+    const loaded = REPORT_DETAIL_COLUMNS.map(c => ({
+      ...c,
+      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
+    }));
+    if (loaded.filter(c => c.visible).length < MIN_VISIBLE_COLS) {
+      return REPORT_DETAIL_COLUMNS.map(c => ({ ...c }));
     }
-  } catch (e) {
-    // fallback
+    return loaded;
+  } catch {
+    return REPORT_DETAIL_COLUMNS.map(c => ({ ...c }));
   }
-  return REPORT_COLUMNS.map(col => ({ ...col, visible: col.default }));
 }
 
-function saveStoredColumns(cols) {
-  const map = {};
-  cols.forEach(c => map[c.id] = c.visible);
-  localStorage.setItem('xnk_report_import_columns_v3', JSON.stringify(map));
+function saveCols(cols) {
+  try {
+    const map = {};
+    cols.forEach(c => { map[c.key] = c.visible; });
+    localStorage.setItem(COL_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
 }
 
-let activeColumns = getStoredColumns();
+export async function renderReports(container, subTab = 'reports-import') {
+  if (typeof reportsCleanupFn === 'function') {
+    reportsCleanupFn();
+    reportsCleanupFn = null;
+  }
+  disposeReportCharts();
 
-// ─── Main Render Function ────────────────────────────────────────────────────
-export async function renderReports(container, subTab = 'import') {
   const lowerSub = String(subTab || '').toLowerCase();
-  if (lowerSub.includes('summary') || lowerSub === 'all') {
-    shipmentTypeMode = 'All';
-    activeReportTab = 'by-partner-shipments';
-  } else if (lowerSub.includes('export')) {
-    shipmentTypeMode = 'Export';
-  } else {
-    shipmentTypeMode = 'Import';
-  }
-  
-  // Reset pagination on route change
-  paginationState.page = 1;
-
-  const titleText = shipmentTypeMode === 'All'
-    ? 'Báo Cáo Tổng Hợp Nhập - Xuất & Lô Hàng Theo Đối Tác'
-    : shipmentTypeMode === 'Export'
-      ? 'Báo Cáo Xuất Khẩu Hàng Hóa & Khách Hàng'
-      : 'Báo Cáo Nhập Khẩu Hàng Hóa & Nhà Cung Cấp';
-
-  container.innerHTML = `
-    <div class="reports-page" id="reportsPageContainer">
-      <!-- 1. Header Toolbar -->
-      <div class="reports-header ux-anim" style="--stagger:0;">
-        <div class="reports-header-title">
-          <h1 class="reports-title">
-            <span id="reportHeaderMainTitle">${titleText}</span>
-          </h1>
-        </div>
-        
-        <div class="reports-actions">
-          <div class="ux-segmented">
-            <button type="button" class="ux-seg-btn ${shipmentTypeMode === 'All' ? 'active' : ''}" id="btnToggleAllFlow">
-              Tổng hợp XNK
-            </button>
-            <button type="button" class="ux-seg-btn ${shipmentTypeMode === 'Import' ? 'active' : ''}" id="btnToggleImport">
-              Nhập khẩu
-            </button>
-            <button type="button" class="ux-seg-btn ${shipmentTypeMode === 'Export' ? 'active' : ''}" id="btnToggleExport">
-              Xuất khẩu
-            </button>
-          </div>
-
-          <button type="button" class="ux-btn ux-btn-ghost" id="btnGoPricingSummary" title="Xem tổng hợp giá mua vào / bán ra">
-            <span>Giá Mua / Bán</span>
-          </button>
-
-          <button type="button" class="ux-btn" id="btnRefreshReport" title="Tải lại dữ liệu">
-            ${ICONS.refresh} <span>Nạp lại</span>
-          </button>
-          
-          <button type="button" class="ux-btn" id="btnConfigureColumns" title="Tùy chọn cột hiển thị">
-            ${ICONS.columns} <span>Cột hiển thị</span>
-          </button>
-          
-          <button type="button" class="ux-btn ux-btn-primary" id="btnExportExcel" title="Xuất Excel (.xlsx)">
-            ${ICONS.excel} <span>Xuất Excel</span>
-          </button>
-          
-          <button type="button" class="ux-btn" id="btnPrintReport" title="In / PDF">
-            ${ICONS.print} <span>In / PDF</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 2. Unified Carbon Workspace (Filter Toolbar + Tabs + Table + Pagination) -->
-      <div class="ent-workspace ux-anim" style="--stagger:1;">
-      <div class="reports-filter-card">
-        <div class="ux-filter-grid">
-          <!-- Keyword Free Search -->
-          <div class="ux-filter-cell">
-            <div class="filter-item-search">
-              <span class="input-prefix">${ICONS.search}</span>
-              <input type="text" id="reportSearchInput" class="filter-control-compact" 
-                placeholder="Tìm mã lô, invoice, hóa đơn, tờ khai HQ, mã sợi, hoặc nhập số kg / tiền..." 
-                value="${filterState.keyword}">
-            </div>
-          </div>
-
-          <!-- Multi-select Partner Dropdown -->
-          <div class="ux-filter-cell">
-            <div class="supplier-dropdown-wrapper" id="supplierDropdownWrapper">
-              <div class="supplier-dropdown-trigger" id="supplierDropdownTrigger" title="Chọn một hoặc nhiều NCC / Khách hàng">
-                <span class="supplier-trigger-text" id="supplierTriggerText">Tất cả đối tác</span>
-                <span id="supplierTriggerBadgeContainer"></span>
-                <span>${ICONS.chevronDown}</span>
-              </div>
-              
-              <div class="supplier-dropdown-menu" id="supplierDropdownMenu">
-                <div class="supplier-search-box">
-                  <input type="text" id="supplierSearchInput" class="supplier-search-input" placeholder="Lọc nhanh NCC / Khách hàng...">
-                </div>
-                <div class="supplier-quick-actions">
-                  <a href="#" class="supplier-quick-link" id="btnSelectAllSuppliers">Chọn tất cả</a>
-                  <a href="#" class="supplier-quick-link" id="btnClearAllSuppliers" style="color:var(--ux-rose);">Bỏ chọn</a>
-                </div>
-                <div class="supplier-list-container" id="supplierListContainer">
-                  <div style="padding:10px; text-align:center; color:#94a3b8; font-size:12px;">Đang tải danh sách...</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Multi-select Product Dropdown -->
-          <div class="ux-filter-cell">
-            <div class="supplier-dropdown-wrapper" id="productDropdownWrapper">
-              <div class="supplier-dropdown-trigger" id="productDropdownTrigger" title="Chọn 1 hoặc nhiều mặt hàng cụ thể">
-                <span class="supplier-trigger-text" id="productTriggerText">Tất cả mặt hàng</span>
-                <span id="productTriggerBadgeContainer"></span>
-                <span>${ICONS.chevronDown}</span>
-              </div>
-              <div class="supplier-dropdown-menu" id="productDropdownMenu">
-                <div class="supplier-search-box">
-                  <input type="text" id="productSearchInput" class="supplier-search-input" placeholder="Lọc mã SKU hoặc tên mặt hàng...">
-                </div>
-                <div class="supplier-quick-actions">
-                  <a href="#" class="supplier-quick-link" id="btnSelectAllProducts">Chọn tất cả</a>
-                  <a href="#" class="supplier-quick-link" id="btnClearAllProducts" style="color:var(--ux-rose);">Bỏ chọn</a>
-                </div>
-                <div class="supplier-list-container" id="productListContainer">
-                  <div style="padding:10px; text-align:center; color:#94a3b8; font-size:12px;">Đang tải mặt hàng...</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Time Presets & Month Picker -->
-          <div class="ux-filter-cell">
-            <select id="reportDatePreset" class="filter-control-compact" style="flex:1; min-width:136px;" title="Chọn kỳ báo cáo">
-              <option value="all">Mọi thời gian</option>
-              <option value="today">Hôm nay</option>
-              <option value="last7days">7 ngày qua</option>
-              <option value="last30days">30 ngày qua</option>
-              <option value="thisMonth">Tháng này</option>
-              <option value="lastMonth">Tháng trước</option>
-              <option value="thisQuarter">Quý này</option>
-              <option value="thisYear">Năm ${new Date().getFullYear()}</option>
-              <option value="custom">Tùy chọn...</option>
-            </select>
-            <input type="month" id="reportMonthPicker" class="filter-control-compact" style="width:130px; flex-shrink:0;" title="Chọn nhanh theo tháng (MM/YYYY)" value="${filterState.monthPicker || ''}">
-          </div>
-
-          <!-- Toggle Advanced Filter & Reset -->
-          <div class="ux-filter-cell" style="justify-content:flex-end;">
-            <button type="button" class="ux-btn" id="btnToggleAdvancedFilter" style="height:36px;" title="Mở rộng lọc: Khoảng ngày, Số lượng, Số tiền">
-              ${ICONS.filter} <span>Lọc thêm</span> <span id="advFilterBadge" class="filter-active-dot" style="display:none;"></span>
-            </button>
-            <button type="button" class="btn-reset-filters" id="btnResetFilters" title="Khôi phục toàn bộ điều kiện lọc">
-              ${ICONS.reset}
-            </button>
-          </div>
-        </div>
-
-        <!-- Row 2: Secondary / Advanced Filters -->
-        <div class="filter-secondary-row" id="filterSecondaryRow" style="display:none;">
-          <div class="filter-inline-group">
-            <span class="inline-label">Từ ngày:</span>
-            <input type="date" id="reportDateFrom" class="filter-control-compact date-input" value="${filterState.dateFrom}">
-            <span class="range-dash">→</span>
-            <input type="date" id="reportDateTo" class="filter-control-compact date-input" value="${filterState.dateTo}">
-          </div>
-
-          <div class="filter-inline-group">
-            <span class="inline-label">SL (kg):</span>
-            <input type="number" id="reportMinQty" class="filter-control-compact num-input" placeholder="Từ" min="0" value="${filterState.minQuantity || ''}">
-            <span class="range-dash">-</span>
-            <input type="number" id="reportMaxQty" class="filter-control-compact num-input" placeholder="Đến" min="0" value="${filterState.maxQuantity || ''}">
-          </div>
-
-          <div class="filter-inline-group">
-            <span class="inline-label">Tiền ($):</span>
-            <input type="number" id="reportMinAmount" class="filter-control-compact num-input" placeholder="Từ" min="0" value="${filterState.minAmount || ''}">
-            <span class="range-dash">-</span>
-            <input type="number" id="reportMaxAmount" class="filter-control-compact num-input" placeholder="Đến" min="0" value="${filterState.maxAmount || ''}">
-          </div>
-
-          <button type="button" class="ux-btn ux-btn-primary ux-btn-sm" id="btnApplyFilters" style="margin-left:auto;">
-            ${ICONS.check} <span>Áp dụng lọc</span>
-          </button>
-        </div>
-
-        <!-- Active Badges Strip -->
-        <div class="filter-badges-strip" id="filterBadgesStrip" style="display:none;"></div>
-      </div>
-
-      <!-- 4. Report Views Tabs -->
-      <div class="reports-tabs-bar">
-        <div class="reports-tabs">
-          <button type="button" class="report-tab-btn ${activeReportTab === 'detailed' ? 'active' : ''}" data-tab="detailed" id="tabBtnDetailed">
-            <span>Báo Cáo Chi Tiết</span>
-            <span class="report-tab-count" id="badgeDetailedCount">0</span>
-          </button>
-          <button type="button" class="report-tab-btn ${activeReportTab === 'by-supplier' ? 'active' : ''}" data-tab="by-supplier" id="tabBtnBySupplier">
-            <span>Tổng Hợp Theo Đối Tác</span>
-            <span class="report-tab-count" id="badgeSupplierCount">0</span>
-          </button>
-          <button type="button" class="report-tab-btn ${activeReportTab === 'by-product' ? 'active' : ''}" data-tab="by-product" id="tabBtnByProduct">
-            <span>Tổng Hợp Theo Mặt Hàng</span>
-            <span class="report-tab-count" id="badgeProductCount">0</span>
-          </button>
-          <button type="button" class="report-tab-btn ${activeReportTab === 'by-partner-shipments' ? 'active' : ''}" data-tab="by-partner-shipments" id="tabBtnByPartnerShipments">
-            <span>Số Lô Nhập/Xuất &amp; Giá Trị</span>
-            <span class="report-tab-count" id="badgePartnerShipmentsCount">0</span>
-          </button>
-        </div>
-
-        <div class="reports-tab-meta" id="reportsResultMeta">
-          Đang nạp dữ liệu...
-        </div>
-      </div>
-
-      <!-- 5. Main Report Table Card -->
-      <div class="reports-table-card">
-        <div class="table-responsive" id="reportTableResponsive">
-          <!-- Rendered dynamically -->
-          <div style="padding: 40px; text-align: center; color: #64748b;">
-            <div class="spinner"></div>
-            <p style="margin-top: 10px;">Đang tải và tính toán số liệu báo cáo...</p>
-          </div>
-        </div>
-
-        <!-- 6. Pagination Bar -->
-        <div id="reportsPaginationBar"></div>
-      </div>
-      </div>
-    </div>
-  `;
-
-  // Attach all event listeners and fetch data
-  setupReportEvents();
-  await loadReportData();
-}
-
-// ─── Data Fetching & Normalization ───────────────────────────────────────────
-async function loadReportData() {
-  try {
-    // Parallel fetch: all history items, suppliers, customers, products, shipments, invoices & customs
-    const [historyRes, suppRes, custRes, prodRes, shipRes, invRes, cdRes] = await Promise.allSettled([
-      api.get(`/api/products/history`),
-      api.get(`/api/suppliers?pageSize=200`),
-      api.get(`/api/customers?pageSize=200`),
-      api.get(`/api/products?pageSize=200`),
-      api.get(`/api/shipments?pageSize=200`),
-      api.get(`/api/invoices?pageSize=500`),
-      api.get(`/api/customsDeclarations?pageSize=200`)
-    ]);
-
-    const valOf = (res) => (res.status === 'fulfilled' && res.value?.data ? (res.value.data.items || res.value.data || []) : []);
-
-    allSuppliers = valOf(suppRes);
-    allCustomers = valOf(custRes);
-    allProducts = valOf(prodRes);
-    allShipmentsRaw = valOf(shipRes);
-    allInvoicesRaw = valOf(invRes);
-    allCustomsRaw = valOf(cdRes);
-
-    // 3. Process Shipments lookup
-    const shipmentLookup = {};
-    allShipmentsRaw.forEach(s => {
-      shipmentLookup[s.id] = s;
-      if (s.shipmentCode) shipmentLookup[s.shipmentCode] = s;
-    });
-
-    const invByShp = new Map();
-    allInvoicesRaw.forEach(inv => {
-      const sid = String(inv.shipmentId || '').toLowerCase();
-      if (!sid) return;
-      if (!invByShp.has(sid)) invByShp.set(sid, []);
-      invByShp.get(sid).push(inv);
-    });
-
-    const cdByShp = new Map();
-    allCustomsRaw.forEach(cd => {
-      const sid = String(cd.shipmentId || '').toLowerCase();
-      if (!sid) return;
-      if (!cdByShp.has(sid)) cdByShp.set(sid, []);
-      cdByShp.get(sid).push(cd);
-    });
-
-    // 4. Process History Line Items
-    let items = [];
-    if (historyRes.status === 'fulfilled' && historyRes.value && historyRes.value.data) {
-      items = historyRes.value.data.items || [];
-    }
-
-    // Normalize each line item with rich metadata
-    rawHistoryData = items.map((it, idx) => {
-      const parentShipment = shipmentLookup[it.shipmentId] || shipmentLookup[it.shipmentCode] || {};
-      const sidLower = String(it.shipmentId || parentShipment.id || '').toLowerCase();
-      const extraInvs = (invByShp.get(sidLower) || []).filter(i => !['PackingList', 'SalesContract', 'BillOfLading'].includes(i.type));
-      const extraCds = cdByShp.get(sidLower) || [];
-
-      const invNum = it.invoiceNumber
-        || (parentShipment.invoiceNumbers?.length ? parentShipment.invoiceNumbers.join(', ') : '')
-        || extraInvs.map(i => i.invoiceNumber).filter(Boolean).join(', ');
-      const declNum = it.declarationNumber
-        || (parentShipment.declarationNumbers?.length ? parentShipment.declarationNumbers.join(', ') : '')
-        || extraCds.map(c => c.declarationNumber).filter(Boolean).join(', ');
-
-      const sType = it.shipmentType || parentShipment.type || 'Import';
-      const suppName = it.partnerName
-        || (sType === 'Export' ? parentShipment.customerName : parentShipment.supplierName)
-        || (parentShipment.supplier ? parentShipment.supplier.companyName : '')
-        || (parentShipment.customer ? parentShipment.customer.companyName : '')
-        || 'Chưa định danh';
-      const suppCountry = it.partnerCountry || (parentShipment.supplier ? parentShipment.supplier.country : '') || '';
-      
-      const curr = String(it.currency || parentShipment.currency || 'USD').toUpperCase().trim();
-      const isVnd = curr === 'VND' || curr === 'VNĐ';
-      const qty = Number(it.quantity || 0);
-      const price = Number(it.unitPrice || 0);
-      const totalAmt = Number(it.totalAmount || (qty * price) || 0);
-
-      // Đô là đô, VNĐ là VNĐ — Tuyệt đối không tự ý nhân tỷ giá quy đổi!
-      const totalUsd = isVnd ? null : totalAmt;
-      const totalVnd = isVnd ? totalAmt : null;
-
-      // Chuẩn hóa tên sản phẩm tiếng Việt nếu bị lỗi font ?
-      let pName = it.productName || '';
-      if (!pName || pName.includes('?')) {
-        const foundProd = allProducts.find(p => p.id === it.productId || p.sku === it.sku);
-        if (foundProd) pName = foundProd.name || foundProd.nameVi || 'Sợi dệt Polyester';
-        else pName = (pName || 'Sợi dệt Polyester').replace(/S\?i/g, 'Sợi');
-      }
-
-      return {
-        id: it.id || `item_${idx}_${it.shipmentId || ''}`,
-        shipmentId: it.shipmentId || parentShipment.id,
-        shipmentCode: it.shipmentCode || parentShipment.shipmentCode || 'N/A',
-        shipmentType: sType,
-        date: it.date ? it.date.slice(0, 10) : (parentShipment.createdAt ? parentShipment.createdAt.slice(0, 10) : ''),
-        invoiceNumber: invNum,
-        declarationNumber: declNum,
-        partnerId: it.partnerId || (sType === 'Export' ? parentShipment.customerId : parentShipment.supplierId),
-        partnerName: suppName,
-        partnerCountry: suppCountry,
-        productId: it.productId,
-        sku: it.sku || '',
-        productName: pName,
-        unit: it.unit || 'kg',
-        quantity: qty,
-        currency: isVnd ? 'VNĐ' : 'USD',
-        unitPrice: price,
-        totalAmount: totalAmt,
-        totalAmountUsd: totalUsd,
-        totalAmountVnd: totalVnd,
-        deliveryTerm: parentShipment.deliveryTerm || 'CIF',
-        portOfLoading: parentShipment.portOfLoading || '',
-        portOfDischarge: parentShipment.portOfDischarge || 'Cảng Cát Lái',
-        status: STATUS_VI_MAP[it.status || parentShipment.status] || it.status || parentShipment.status || 'Hoàn tất',
-        notes: (parentShipment.notes || it.notes || '').replace(/S\?i/g, 'Sợi')
-      };
-    });
-
-    // Populate Product Multi-select Dropdown
-    populateProductDropdown();
-
-    // Populate Partner Multi-select Dropdown
-    populateSupplierDropdown();
-
-    // Perform initial filtering & render
-    applyFiltersAndRender();
-  } catch (err) {
-    console.error('Error loading report data:', err);
-    toast('Không thể nạp dữ liệu báo cáo. Vui lòng thử lại.', 'error');
-  }
-}
-
-// ─── Dropdowns Setup ─────────────────────────────────────────────────────────
-function populateProductDropdown() {
-  const container = document.getElementById('productListContainer');
-  if (!container) return;
-
-  const productMap = new Map();
-  allProducts.forEach(p => {
-    if (p.id) productMap.set(String(p.id), { id: String(p.id), sku: p.sku || '', name: p.name || p.nameVi || '', origin: p.countryOfOrigin || '' });
-  });
-  rawHistoryData.forEach(r => {
-    if (r.productId && !productMap.has(String(r.productId))) {
-      productMap.set(String(r.productId), { id: String(r.productId), sku: r.sku || '', name: r.productName || '', origin: '' });
-    }
-  });
-
-  const prodList = Array.from(productMap.values()).sort((a, b) => (a.sku || a.name).localeCompare(b.sku || b.name));
-  if (prodList.length === 0) {
-    container.innerHTML = `<div style="padding:10px; color:#94a3b8; font-size:12px; text-align:center;">Không có dữ liệu mặt hàng</div>`;
-    return;
-  }
-
-  let html = '';
-  prodList.forEach(p => {
-    const checked = filterState.productIds.includes(p.id) || filterState.productId === p.id ? 'checked' : '';
-    html += `
-      <label class="supplier-item-label">
-        <input type="checkbox" class="product-checkbox" value="${p.id}" ${checked}>
-        <span class="supplier-item-name"><strong>${p.sku}</strong>${p.name ? ' - ' + p.name : ''}</span>
-        ${p.origin ? `<span class="supplier-item-country">${p.origin}</span>` : ''}
-      </label>
-    `;
-  });
-  container.innerHTML = html;
-
-  container.querySelectorAll('.product-checkbox').forEach(cb => {
-    cb.addEventListener('change', () => {
-      syncProductSelectionFromCheckboxes();
-      applyFiltersAndRender();
-    });
-  });
-
-  updateProductTriggerUI();
-}
-
-function syncProductSelectionFromCheckboxes() {
-  const checkboxes = document.querySelectorAll('#productListContainer .product-checkbox:checked');
-  filterState.productIds = Array.from(checkboxes).map(cb => cb.value);
-  filterState.productId = filterState.productIds.length === 1 ? filterState.productIds[0] : '';
-  updateProductTriggerUI();
-}
-
-function updateProductTriggerUI() {
-  const triggerText = document.getElementById('productTriggerText');
-  const badgeContainer = document.getElementById('productTriggerBadgeContainer');
-  if (!triggerText) return;
-
-  const count = filterState.productIds.length;
-  if (count === 0) {
-    triggerText.textContent = 'Tất cả mặt hàng';
-    if (badgeContainer) badgeContainer.innerHTML = '';
-  } else if (count === 1) {
-    const found = allProducts.find(p => String(p.id) === String(filterState.productIds[0]));
-    triggerText.textContent = found ? `${found.sku} - ${found.name}` : '1 mặt hàng';
-    if (badgeContainer) badgeContainer.innerHTML = `<span class="supplier-trigger-badge">1</span>`;
-  } else {
-    triggerText.textContent = `Đã chọn ${count} mặt hàng`;
-    if (badgeContainer) badgeContainer.innerHTML = `<span class="supplier-trigger-badge">${count}</span>`;
-  }
-}
-
-function populateSupplierDropdown() {
-  const container = document.getElementById('supplierListContainer');
-  if (!container) return;
-
-  // Distinct partners from suppliers, customers & history items based on shipmentTypeMode
-  const supplierMap = new Map();
-  if (shipmentTypeMode !== 'Export') {
-    allSuppliers.forEach(s => {
-      supplierMap.set(s.id, { id: s.id, name: s.companyName, country: s.country || '', role: 'NCC' });
-    });
-  }
-  if (shipmentTypeMode !== 'Import') {
-    allCustomers.forEach(c => {
-      supplierMap.set(c.id, { id: c.id, name: c.companyName, country: c.country || '', role: 'KH' });
-    });
-  }
-  rawHistoryData.forEach(r => {
-    if (shipmentTypeMode !== 'All' && (r.shipmentType || '').toLowerCase() !== shipmentTypeMode.toLowerCase()) return;
-    if (r.partnerId && !supplierMap.has(r.partnerId)) {
-      supplierMap.set(r.partnerId, { id: r.partnerId, name: r.partnerName, country: r.partnerCountry || '', role: r.shipmentType === 'Export' ? 'KH' : 'NCC' });
-    } else if (r.partnerName && !Array.from(supplierMap.values()).some(x => x.name === r.partnerName)) {
-      supplierMap.set(r.partnerName, { id: r.partnerName, name: r.partnerName, country: r.partnerCountry || '', role: r.shipmentType === 'Export' ? 'KH' : 'NCC' });
-    }
-  });
-
-  const suppList = Array.from(supplierMap.values()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  if (suppList.length === 0) {
-    container.innerHTML = `<div style="padding:10px; color:#94a3b8; font-size:12px; text-align:center;">Không có dữ liệu đối tác</div>`;
-    return;
-  }
-
-  let html = '';
-  suppList.forEach(s => {
-    const checked = filterState.supplierIds.includes(s.id) || filterState.supplierIds.includes(s.name) ? 'checked' : '';
-    html += `
-      <label class="supplier-item-label" data-id="${s.id}" data-name="${s.name}">
-        <input type="checkbox" class="supplier-checkbox" value="${s.id}" ${checked}>
-        <span class="supplier-item-name">${s.name}</span>
-        <span class="supplier-item-country">${s.role}${s.country ? ' · ' + s.country : ''}</span>
-      </label>
-    `;
-  });
-  container.innerHTML = html;
-
-  // Add click handlers on checkboxes
-  container.querySelectorAll('.supplier-checkbox').forEach(cb => {
-    cb.addEventListener('change', () => {
-      syncSupplierSelectionFromCheckboxes();
-      applyFiltersAndRender();
-    });
-  });
-
-  updateSupplierTriggerUI();
-}
-
-function syncSupplierSelectionFromCheckboxes() {
-  const checkboxes = document.querySelectorAll('#supplierListContainer .supplier-checkbox:checked');
-  filterState.supplierIds = Array.from(checkboxes).map(cb => cb.value);
-  updateSupplierTriggerUI();
-}
-
-function updateSupplierTriggerUI() {
-  const triggerText = document.getElementById('supplierTriggerText');
-  const countLabel = document.getElementById('supplierCountLabel');
-  const badgeContainer = document.getElementById('supplierTriggerBadgeContainer');
-  if (!triggerText) return;
-
-  const count = filterState.supplierIds.length;
-  if (count === 0) {
-    triggerText.textContent = shipmentTypeMode === 'Export' ? 'Tất cả khách hàng' : (shipmentTypeMode === 'Import' ? 'Tất cả nhà cung cấp' : 'Tất cả NCC / Khách hàng');
-    if (countLabel) countLabel.textContent = 'Tất cả';
-    if (badgeContainer) badgeContainer.innerHTML = '';
-  } else if (count === 1) {
-    const found = allSuppliers.find(s => s.id === filterState.supplierIds[0])
-      || allCustomers.find(c => c.id === filterState.supplierIds[0])
-      || { companyName: filterState.supplierIds[0] };
-    triggerText.textContent = found.companyName || found.name || '1 đối tác';
-    if (countLabel) countLabel.textContent = '1 đối tác';
-    if (badgeContainer) badgeContainer.innerHTML = `<span class="supplier-trigger-badge">1</span>`;
-  } else {
-    triggerText.textContent = `Đã chọn ${count} đối tác`;
-    if (countLabel) countLabel.textContent = `${count} ĐT`;
-    if (badgeContainer) badgeContainer.innerHTML = `<span class="supplier-trigger-badge">${count}</span>`;
-  }
-}
-
-// ─── Filter Processing Engine ────────────────────────────────────────────────
-function getFilteredData() {
-  let list = [...rawHistoryData];
-
-  // 1. Type mode (Import / Export)
-  if (shipmentTypeMode && shipmentTypeMode !== 'All') {
-    list = list.filter(item => (item.shipmentType || '').toLowerCase() === shipmentTypeMode.toLowerCase());
-  }
-
-  // 2. Keyword Filter (matches DTy, sku, name, shipment, invoice, declaration, partner, exact kg/money)
-  if (filterState.keyword && filterState.keyword.trim() !== '') {
-    const q = filterState.keyword.trim().toLowerCase();
-    const numericQ = Number(q.replace(/[$,\s]/g, ''));
-    const isNumQ = !Number.isNaN(numericQ) && /^[0-9.,$\s]+$/.test(q);
-    list = list.filter(item => {
-      const textMatch = (
-        (item.sku && item.sku.toLowerCase().includes(q)) ||
-        (item.productName && item.productName.toLowerCase().includes(q)) ||
-        (item.shipmentCode && item.shipmentCode.toLowerCase().includes(q)) ||
-        (item.partnerName && item.partnerName.toLowerCase().includes(q)) ||
-        (item.invoiceNumber && item.invoiceNumber.toLowerCase().includes(q)) ||
-        (item.declarationNumber && item.declarationNumber.toLowerCase().includes(q)) ||
-        (item.notes && item.notes.toLowerCase().includes(q)) ||
-        (item.portOfDischarge && item.portOfDischarge.toLowerCase().includes(q)) ||
-        (item.portOfLoading && item.portOfLoading.toLowerCase().includes(q))
-      );
-      if (textMatch) return true;
-      if (isNumQ) {
-        const tol = Math.max(0.05, Math.abs(numericQ) * 0.005);
-        return Math.abs(Number(item.quantity || 0) - numericQ) <= tol
-          || Math.abs(Number(item.totalAmount || 0) - numericQ) <= tol;
-      }
-      return false;
-    });
-  }
-
-  // 3. Multi-Select Partner Filter
-  if (filterState.supplierIds && filterState.supplierIds.length > 0) {
-    const allowed = new Set(filterState.supplierIds.map(x => String(x).toLowerCase()));
-    const allowedNames = new Set(
-      [...allSuppliers, ...allCustomers]
-        .filter(p => allowed.has(String(p.id).toLowerCase()))
-        .map(p => String(p.companyName || '').toLowerCase())
-    );
-    list = list.filter(item => {
-      const pid = String(item.partnerId || '').toLowerCase();
-      const pname = String(item.partnerName || '').toLowerCase();
-      return allowed.has(pid) || allowed.has(pname) || allowedNames.has(pname);
-    });
-  }
-
-  // 4. Multi-Select Product Filter
-  const activeProdIds = (filterState.productIds && filterState.productIds.length > 0)
-    ? filterState.productIds
-    : (filterState.productId ? [filterState.productId] : []);
-  if (activeProdIds.length > 0) {
-    const prodSet = new Set(activeProdIds.map(x => String(x).toLowerCase()));
-    list = list.filter(item => prodSet.has(String(item.productId || '').toLowerCase()) || prodSet.has(String(item.sku || '').toLowerCase()));
-  }
-
-  // 5. Date Range Filter
-  if (filterState.dateFrom) {
-    list = list.filter(item => item.date >= filterState.dateFrom);
-  }
-  if (filterState.dateTo) {
-    list = list.filter(item => item.date <= filterState.dateTo);
-  }
-
-  // 6. Quantity Range Filter
-  if (filterState.minQuantity !== null && filterState.minQuantity !== undefined && filterState.minQuantity !== '') {
-    const min = Number(filterState.minQuantity);
-    list = list.filter(item => item.quantity >= min);
-  }
-  if (filterState.maxQuantity !== null && filterState.maxQuantity !== undefined && filterState.maxQuantity !== '') {
-    const max = Number(filterState.maxQuantity);
-    list = list.filter(item => item.quantity <= max);
-  }
-
-  // 7. Amount Range Filter
-  if (filterState.minAmount !== null && filterState.minAmount !== undefined && filterState.minAmount !== '') {
-    const min = Number(filterState.minAmount);
-    list = list.filter(item => item.totalAmount >= min);
-  }
-  if (filterState.maxAmount !== null && filterState.maxAmount !== undefined && filterState.maxAmount !== '') {
-    const max = Number(filterState.maxAmount);
-    list = list.filter(item => item.totalAmount <= max);
-  }
-
-  // 8. Sorting
-  if (sortState.column) {
-    const col = sortState.column;
-    const dir = sortState.direction === 'asc' ? 1 : -1;
-    list.sort((a, b) => {
-      let va = a[col];
-      let vb = b[col];
-      if (va === null || va === undefined) return 1;
-      if (vb === null || vb === undefined) return -1;
-      if (typeof va === 'number' && typeof vb === 'number') {
-        return (va - vb) * dir;
-      }
-      return String(va).localeCompare(String(vb)) * dir;
-    });
-  }
-
-  return list;
-}
-
-// ─── Render Engine ───────────────────────────────────────────────────────────
-function applyFiltersAndRender() {
-  const filtered = getFilteredData();
-
-  // 1. Update KPI Summary Cards
-  updateKpiCards(filtered);
-
-  // 2. Update Active Badges
-  renderActiveBadges();
-
-  // 3. Update Tab Badges Count
-  updateTabCounts(filtered);
-
-  // 4. Update Advanced Filter Active Dot Indicator
-  updateAdvFilterBadge();
-
-  // 4. Render Table according to active view
-  if (activeReportTab === 'detailed') {
-    renderDetailedTable(filtered);
-  } else if (activeReportTab === 'by-supplier') {
-    renderSupplierSummaryTable(filtered);
-  } else if (activeReportTab === 'by-product') {
-    renderProductSummaryTable(filtered);
-  } else if (activeReportTab === 'by-partner-shipments') {
-    renderPartnerShipmentsSummaryTable();
-  }
-
-  // 5. Update Pagination Bar
-  updatePagination(filtered);
-}
-
-// ─── KPI Update ──────────────────────────────────────────────────────────────
-function updateKpiCards(data) {
-  const totalQty = data.reduce((sum, it) => sum + (it.quantity || 0), 0);
-
-  // Giao dịch USD
-  const usdItems = data.filter(it => it.currency === 'USD');
-  const totalValUsd = usdItems.reduce((sum, it) => sum + (it.totalAmount || 0), 0);
-  const usdQty = usdItems.reduce((sum, it) => sum + (it.quantity || 0), 0);
-  const avgUsdPrice = usdQty > 0 ? (totalValUsd / usdQty) : 0;
-
-  // Giao dịch VNĐ (nội địa / tiền đồng) — Không tự ý quy đổi tỷ giá
-  const vndItems = data.filter(it => it.currency !== 'USD');
-  const totalValVnd = vndItems.reduce((sum, it) => sum + (it.totalAmount || 0), 0);
-
-  const distinctShipments = new Set(data.map(it => it.shipmentCode || it.shipmentId)).size;
-  const partnerGroupsAll = getPartnerShipmentsGroups();
-  const matchedShipmentsCount = partnerGroupsAll.reduce((s, g) => s + g.totalShipments, 0);
-  const distinctSuppliers = Math.max(
-    new Set(data.map(it => it.partnerName)).size,
-    partnerGroupsAll.length
-  );
-  const distinctProducts = new Set(data.map(it => it.sku || it.productName)).size;
-  const displayShipmentsCount = Math.max(distinctShipments, matchedShipmentsCount);
-
-  const elQty = document.getElementById('kpiTotalQuantity');
-  const elQtySub = document.getElementById('kpiQuantitySub');
-  const elUsd = document.getElementById('kpiTotalValueUsd');
-  const elAvg = document.getElementById('kpiAvgUnitPrice');
-  const elVnd = document.getElementById('kpiTotalValueVnd');
-  const elVndSub = document.getElementById('kpiExchangeRateNote');
-  const elShip = document.getElementById('kpiTotalShipments');
-  const elPart = document.getElementById('kpiPartnersCount');
-
-  const elQtyLabel = document.getElementById('kpiQtyLabel');
-  if (elQtyLabel) {
-    elQtyLabel.textContent = shipmentTypeMode === 'Export'
-      ? 'Tổng Sản Lượng Xuất'
-      : (shipmentTypeMode === 'Import' ? 'Tổng Sản Lượng Nhập' : 'Tổng Sản Lượng XNK');
-  }
-
-  if (elQty) elQty.textContent = `${totalQty.toLocaleString('vi-VN')} kg`;
-  if (elQtySub) elQtySub.textContent = `≈ ${(totalQty / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tấn hàng`;
-  
-  if (elUsd) elUsd.textContent = `$${totalValUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  if (elAvg) elAvg.textContent = `${usdItems.length} dòng USD • ĐTB: $${avgUsdPrice.toFixed(2)}/kg`;
-
-  if (elVnd) elVnd.textContent = `${Math.round(totalValVnd).toLocaleString('vi-VN')} ₫`;
-  if (elVndSub) {
-    elVndSub.textContent = vndItems.length > 0
-      ? `${vndItems.length} dòng VNĐ (hàng nội địa / tiền đồng)`
-      : `0 dòng hàng VNĐ`;
-  }
-
-  if (elShip) elShip.textContent = `${displayShipmentsCount} lô hàng (${data.length} dòng)`;
-  if (elPart) elPart.textContent = `${distinctSuppliers} ${shipmentTypeMode === 'Import' ? 'NCC' : (shipmentTypeMode === 'Export' ? 'khách hàng' : 'đối tác')} • ${distinctProducts} mã hàng`;
-}
-
-// ─── Tab Counts ──────────────────────────────────────────────────────────────
-function updateTabCounts(filtered) {
-  const badgeDetailed = document.getElementById('badgeDetailedCount');
-  const badgeSupplier = document.getElementById('badgeSupplierCount');
-  const badgeProduct = document.getElementById('badgeProductCount');
-  const badgePartnerShipments = document.getElementById('badgePartnerShipmentsCount');
-  const metaResult = document.getElementById('reportsResultMeta');
-
-  if (badgeDetailed) badgeDetailed.textContent = filtered.length;
-
-  const supplierGroups = groupDataBySupplier(filtered);
-  if (badgeSupplier) badgeSupplier.textContent = supplierGroups.length;
-
-  const productGroups = groupDataByProduct(filtered);
-  if (badgeProduct) badgeProduct.textContent = productGroups.length;
-
-  const partnerShpGroups = getPartnerShipmentsGroups();
-  if (badgePartnerShipments) badgePartnerShipments.textContent = partnerShpGroups.length;
-
-  if (metaResult) {
-    metaResult.innerHTML = `Khớp <b>${filtered.length}</b> dòng · <b>${partnerShpGroups.reduce((s, g) => s + g.totalShipments, 0)}</b> lô`;
-  }
-}
-
-function updateAdvFilterBadge() {
-  const dot = document.getElementById('advFilterBadge');
-  if (!dot) return;
-  const isAdvActive = Boolean(
-    (filterState.datePreset === 'custom' && (filterState.dateFrom || filterState.dateTo)) ||
-    filterState.minQuantity || filterState.maxQuantity ||
-    filterState.minAmount || filterState.maxAmount
-  );
-  dot.style.display = isAdvActive ? 'inline-block' : 'none';
-}
-
-// ─── Active Badges Strip ─────────────────────────────────────────────────────
-function renderActiveBadges() {
-  const strip = document.getElementById('filterBadgesStrip');
-  if (!strip) return;
-
-  const badges = [];
-
-  if (filterState.keyword) {
-    badges.push({
-      label: `Từ khóa: "${filterState.keyword}"`,
-      clear: () => {
-        filterState.keyword = '';
-        const inp = document.getElementById('reportSearchInput');
-        if (inp) inp.value = '';
-      }
-    });
-  }
-
-  if (filterState.supplierIds.length > 0) {
-    filterState.supplierIds.forEach(sId => {
-      const found = allSuppliers.find(s => s.id === sId) || { companyName: sId };
-      const name = found.companyName || found.name || sId;
-      badges.push({
-        label: `NCC: ${name}`,
-        clear: () => {
-          filterState.supplierIds = filterState.supplierIds.filter(id => id !== sId);
-          // uncheck in dropdown
-          const cb = document.querySelector(`#supplierListContainer .supplier-checkbox[value="${sId}"]`);
-          if (cb) cb.checked = false;
-          updateSupplierTriggerUI();
-        }
-      });
-    });
-  }
-
-  const activeProdIds = (filterState.productIds && filterState.productIds.length > 0)
-    ? filterState.productIds
-    : (filterState.productId ? [filterState.productId] : []);
-  activeProdIds.forEach(pid => {
-    const p = allProducts.find(x => String(x.id) === String(pid));
-    badges.push({
-      label: `Mặt hàng: ${p ? p.sku : pid}`,
-      clear: () => {
-        filterState.productIds = filterState.productIds.filter(x => String(x) !== String(pid));
-        filterState.productId = filterState.productIds.length === 1 ? filterState.productIds[0] : '';
-        const cb = document.querySelector(`#productListContainer .product-checkbox[value="${pid}"]`);
-        if (cb) cb.checked = false;
-        updateProductTriggerUI();
-      }
-    });
-  });
-
-  if (filterState.dateFrom || filterState.dateTo) {
-    badges.push({
-      label: `Ngày: ${filterState.dateFrom || '...'} → ${filterState.dateTo || '...'}`,
-      clear: () => {
-        filterState.dateFrom = '';
-        filterState.dateTo = '';
-        filterState.monthPicker = '';
-        filterState.datePreset = 'all';
-        const p = document.getElementById('reportDatePreset');
-        const mp = document.getElementById('reportMonthPicker');
-        const df = document.getElementById('reportDateFrom');
-        const dt = document.getElementById('reportDateTo');
-        if (p) p.value = 'all';
-        if (mp) mp.value = '';
-        if (df) df.value = '';
-        if (dt) dt.value = '';
-      }
-    });
-  }
-
-  if (filterState.minQuantity || filterState.maxQuantity) {
-    badges.push({
-      label: `SL: ${filterState.minQuantity || 0} - ${filterState.maxQuantity || '∞'} kg`,
-      clear: () => {
-        filterState.minQuantity = null;
-        filterState.maxQuantity = null;
-        const mi = document.getElementById('reportMinQty');
-        const ma = document.getElementById('reportMaxQty');
-        if (mi) mi.value = '';
-        if (ma) ma.value = '';
-      }
-    });
-  }
-
-  if (filterState.minAmount || filterState.maxAmount) {
-    badges.push({
-      label: `Tiền: $${filterState.minAmount || 0} - $${filterState.maxAmount || '∞'}`,
-      clear: () => {
-        filterState.minAmount = null;
-        filterState.maxAmount = null;
-        const mi = document.getElementById('reportMinAmount');
-        const ma = document.getElementById('reportMaxAmount');
-        if (mi) mi.value = '';
-        if (ma) ma.value = '';
-      }
-    });
-  }
-
-  if (badges.length === 0) {
-    strip.style.display = 'none';
-    strip.innerHTML = '';
-    return;
-  }
-
-  strip.style.display = 'flex';
-  let html = `<span style="font-weight:600; color:#475569;">Đang lọc theo:</span>`;
-  badges.forEach((b, idx) => {
-    html += `
-      <span class="filter-badge-item" data-badge-index="${idx}">
-        <span>${b.label}</span>
-        <span class="badge-close" title="Xóa điều kiện này">&times;</span>
-      </span>
-    `;
-  });
-
-  html += `
-    <button class="btn btn-secondary btn-sm" id="btnStripResetAll" style="padding:1px 8px; font-size:11.5px; border-radius:4px; margin-left:4px;">
-      ✕ Xóa tất cả lọc
-    </button>
-  `;
-  strip.innerHTML = html;
-
-  // Add click handlers
-  strip.querySelectorAll('.filter-badge-item').forEach((itemEl, idx) => {
-    itemEl.querySelector('.badge-close')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      badges[idx].clear();
-      applyFiltersAndRender();
-    });
-  });
-
-  strip.querySelector('#btnStripResetAll')?.addEventListener('click', () => {
-    resetAllFilters();
-  });
-}
-
-// ─── Table 1: Detailed Line Items ───────────────────────────────────────────
-function renderDetailedTable(data) {
-  const container = document.getElementById('reportTableResponsive');
-  if (!container) return;
-
-  if (data.length === 0) {
-    container.innerHTML = `
-      <div style="padding: 60px 20px; text-align: center; color: #64748b;">
-        <div style="font-size: 36px; margin-bottom: 10px;">🔍</div>
-        <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">Không tìm thấy dữ liệu phù hợp</h3>
-        <p style="font-size: 13px; max-width: 440px; margin: 0 auto 16px auto;">
-          Không có giao dịch nào thỏa mãn bộ điều kiện lọc hiện tại. Thử nới lỏng từ khóa hoặc nhấn "Đặt lại" để xem toàn bộ.
-        </p>
-        <button class="btn btn-primary" onclick="window.xnkResetReportFilters()" style="margin: 0 auto;">
-          ${ICONS.reset} Đặt lại điều kiện lọc
-        </button>
-      </div>
-    `;
-    return;
-  }
-
-  // Calculate paginated slice
-  const startIdx = (paginationState.page - 1) * paginationState.pageSize;
-  const pagedItems = data.slice(startIdx, startIdx + paginationState.pageSize);
-
-  // Compute Total Summary Row
-  const totalQty = data.reduce((s, x) => s + (x.quantity || 0), 0);
-  const usdItems = data.filter(x => x.currency === 'USD');
-  const totalUsd = usdItems.reduce((s, x) => s + (x.totalAmount || 0), 0);
-  const vndItems = data.filter(x => x.currency !== 'USD');
-  const totalVnd = vndItems.reduce((s, x) => s + (x.totalAmount || 0), 0);
-
-  const visibleCols = activeColumns.filter(c => c.visible);
-
-  let html = `
-    <table class="misa-report-table" id="detailedReportTable">
-      <thead>
-        <tr>
-          <th style="width: 40px; text-align: center;">STT</th>
-  `;
-
-  visibleCols.forEach(col => {
-    const isSorted = sortState.column === col.id;
-    const sortIcon = isSorted ? (sortState.direction === 'asc' ? ' ↑' : ' ↓') : '';
-    const alignCls = col.align === 'right' ? 'align-right' : (col.align === 'center' ? 'align-center' : '');
-    html += `
-      <th class="${col.sortable ? 'sortable' : ''} ${alignCls}" data-col="${col.id}">
-        ${col.label}${sortIcon}
-      </th>
-    `;
-  });
-
-  html += `
-        </tr>
-      </thead>
-      <tbody>
-  `;
-
-  pagedItems.forEach((item, idx) => {
-    const rowNum = startIdx + idx + 1;
-    html += `<tr>`;
-    html += `<td style="text-align:center; color:#94a3b8; font-weight:600;">${rowNum}</td>`;
-
-    visibleCols.forEach(col => {
-      html += renderDetailedCell(col.id, item);
-    });
-
-    html += `</tr>`;
-  });
-
-  html += `
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="2" style="text-align:left; font-weight:800; text-transform:uppercase; color:#0266b3;">
-            TỔNG CỘNG TOÀN KỲ (${data.length} DÒNG)
-          </td>
-  `;
-
-  // Render footers matching column alignment
-  visibleCols.slice(1).forEach(col => {
-    if (col.id === 'quantity') {
-      html += `<td class="align-right num-val qty" style="font-weight:800; color:#0266b3;">${totalQty.toLocaleString('vi-VN')} kg</td>`;
-    } else if (col.id === 'currency' || col.id === 'unitPrice') {
-      html += `<td class="align-center" style="color:#94a3b8; font-weight:700;">-</td>`;
-    } else if (col.id === 'totalAmountUsd') {
-      html += `<td class="align-right num-val money-usd" style="font-size:13px; font-weight:800;">$${totalUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`;
-    } else if (col.id === 'totalAmountVnd') {
-      html += `<td class="align-right num-val money-vnd" style="font-size:13px; font-weight:800;">${Math.round(totalVnd).toLocaleString('vi-VN')} ₫</td>`;
-    } else {
-      html += `<td></td>`;
-    }
-  });
-
-  html += `
-        </tr>
-      </tfoot>
-    </table>
-  `;
-
-  container.innerHTML = html;
-
-  // Add click handlers on sortable headers
-  container.querySelectorAll('thead th.sortable').forEach(th => {
-    th.addEventListener('click', () => {
-      const colId = th.getAttribute('data-col');
-      if (sortState.column === colId) {
-        sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
-      } else {
-        sortState.column = colId;
-        sortState.direction = 'asc';
-      }
-      applyFiltersAndRender();
-    });
-  });
-}
-
-function renderDetailedCell(colId, item) {
-  switch (colId) {
-    case 'date':
-      return `<td><span style="font-weight:600; color:#334155;">${item.date || '-'}</span></td>`;
-    case 'shipmentCode':
-      return `
-        <td>
-          <a href="/shipments?id=${item.shipmentId}" class="badge-code" onclick="event.preventDefault(); window.appNavigateTo('shipment-detail', '${item.shipmentId}')" title="Xem chứng từ lô hàng">
-            📦 ${item.shipmentCode}
-          </a>
-        </td>
-      `;
-    case 'invoiceNumber':
-      return `<td><span style="font-family:monospace; font-weight:600; color:#0266b3;">${item.invoiceNumber || '-'}</span></td>`;
-    case 'declarationNumber':
-      return `<td><span style="font-family:monospace; font-weight:600; color:#b45309;">${item.declarationNumber || '-'}</span></td>`;
-    case 'partnerName':
-      return `
-        <td>
-          <div style="font-weight:600; color:#0f172a;">${item.partnerName || '-'}</div>
-          ${item.partnerCountry ? `<div style="font-size:11px; color:#64748b;">${item.partnerCountry}</div>` : ''}
-        </td>
-      `;
-    case 'partnerCountry':
-      return `<td><span class="badge-status status-draft">${item.partnerCountry || '-'}</span></td>`;
-    case 'sku':
-      return `<td><span class="badge-code" style="color:#0266b3; background:#eff6ff;">${item.sku || '-'}</span></td>`;
-    case 'productName':
-      return `<td><span style="font-weight:600; color:#1e293b;">${item.productName || '-'}</span></td>`;
-    case 'unit':
-      return `<td class="align-center"><span style="color:#64748b;">${item.unit || 'kg'}</span></td>`;
-    case 'quantity':
-      return `<td class="align-right num-val qty">${(item.quantity || 0).toLocaleString('vi-VN')}</td>`;
-    case 'currency':
-      return `<td class="align-center"><span class="badge-status ${item.currency === 'USD' ? 'status-usd' : 'status-vnd'}">${item.currency}</span></td>`;
-    case 'unitPrice':
-      if (item.currency === 'USD') {
-        return `<td class="align-right num-val">$${(item.unitPrice || 0).toFixed(2)}</td>`;
-      } else {
-        return `<td class="align-right num-val">${(item.unitPrice || 0).toLocaleString('vi-VN')} ₫</td>`;
-      }
-    case 'totalAmountUsd':
-      if (item.currency === 'USD' && item.totalAmountUsd !== null) {
-        return `<td class="align-right num-val money-usd">$${item.totalAmountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`;
-      } else {
-        return `<td class="align-right num-val" style="color:#cbd5e1;">-</td>`;
-      }
-    case 'totalAmountVnd':
-      if (item.currency !== 'USD' && item.totalAmountVnd !== null) {
-        return `<td class="align-right num-val money-vnd">${Math.round(item.totalAmountVnd).toLocaleString('vi-VN')} ₫</td>`;
-      } else {
-        return `<td class="align-right num-val" style="color:#cbd5e1;">-</td>`;
-      }
-    case 'deliveryTerm':
-      return `<td class="align-center"><span class="badge-status status-draft">${item.deliveryTerm || 'CIF'}</span></td>`;
-    case 'portOfDischarge':
-      return `<td><span style="font-size:12px; color:#475569;">${item.portOfDischarge || '-'}</span></td>`;
-    case 'status':
-      return `<td class="align-center"><span class="badge-status status-completed">${item.status || 'Hoàn tất'}</span></td>`;
-    case 'notes':
-      return `<td><span style="font-size:11.5px; color:#64748b;">${item.notes || '-'}</span></td>`;
-    default:
-      return `<td>${item[colId] || '-'}</td>`;
-  }
-}
-
-// ─── Table 2: Summary By Supplier (With Drilldown) ───────────────────────────
-function groupDataBySupplier(data) {
-  const groups = new Map();
-
-  data.forEach(item => {
-    const key = item.partnerName || 'Chưa định danh';
-    if (!groups.has(key)) {
-      groups.set(key, {
-        supplierName: key,
-        country: item.partnerCountry || '',
-        shipments: new Set(),
-        itemsCount: 0,
-        totalQuantity: 0,
-        totalAmountUsd: 0,
-        totalAmountVnd: 0,
-        productsMap: new Map() // sku_curr -> { sku, name, unit, currency, quantity, totalAmount, count, latestDate }
-      });
-    }
-
-    const g = groups.get(key);
-    g.shipments.add(item.shipmentCode || item.shipmentId);
-    g.itemsCount += 1;
-    g.totalQuantity += (item.quantity || 0);
-
-    if (item.currency === 'USD') {
-      g.totalAmountUsd += (item.totalAmount || 0);
-    } else {
-      g.totalAmountVnd += (item.totalAmount || 0);
-    }
-
-    // Track product details inside supplier
-    const pKey = `${item.sku || item.productName}_${item.currency}`;
-    if (!g.productsMap.has(pKey)) {
-      g.productsMap.set(pKey, {
-        sku: item.sku || '',
-        productName: item.productName || '',
-        unit: item.unit || 'kg',
-        currency: item.currency,
-        quantity: 0,
-        totalAmount: 0,
-        count: 0,
-        latestDate: item.date || ''
-      });
-    }
-    const p = g.productsMap.get(pKey);
-    p.quantity += (item.quantity || 0);
-    p.totalAmount += (item.totalAmount || 0);
-    p.count += 1;
-    if (item.date && item.date > p.latestDate) p.latestDate = item.date;
-  });
-
-  return Array.from(groups.values());
-}
-
-function renderSupplierSummaryTable(data) {
-  const container = document.getElementById('reportTableResponsive');
-  if (!container) return;
-
-  const groups = groupDataBySupplier(data);
-
-  if (groups.length === 0) {
-    container.innerHTML = `<div style="padding:40px; text-align:center; color:#64748b;">Không có dữ liệu nhà cung cấp thỏa mãn bộ lọc.</div>`;
-    return;
-  }
-
-  // Sort groups by totalAmountUsd + totalAmountVnd
-  groups.sort((a, b) => (b.totalAmountUsd + b.totalAmountVnd) - (a.totalAmountUsd + a.totalAmountVnd));
-
-  const grandTotalQty = groups.reduce((s, g) => s + g.totalQuantity, 0);
-  const grandTotalUsd = groups.reduce((s, g) => s + g.totalAmountUsd, 0);
-  const grandTotalVnd = groups.reduce((s, g) => s + g.totalAmountVnd, 0);
-
-  let html = `
-    <table class="misa-report-table" id="supplierSummaryTable">
-      <thead>
-        <tr>
-          <th style="width: 44px; text-align: center;"></th>
-          <th style="width: 40px; text-align: center;">STT</th>
-          <th>Tên Nhà Cung Cấp</th>
-          <th>Quốc Gia</th>
-          <th class="align-center">Số Lô Hàng</th>
-          <th class="align-center">Số Mặt Hàng</th>
-          <th class="align-right">Tổng Sản Lượng (kg)</th>
-          <th class="align-right">Kim Ngạch ($ USD)</th>
-          <th class="align-right">Tổng Tiền (VNĐ)</th>
-          <th class="align-right">Tỷ Trọng (%)</th>
-        </tr>
-      </thead>
-      <tbody>
-  `;
-
-  groups.forEach((g, idx) => {
-    const rowNum = idx + 1;
-    const sharePct = grandTotalUsd > 0 && g.totalAmountUsd > 0
-      ? ((g.totalAmountUsd / grandTotalUsd) * 100).toFixed(1)
-      : (grandTotalVnd > 0 && g.totalAmountVnd > 0 ? ((g.totalAmountVnd / grandTotalVnd) * 100).toFixed(1) : '0.0');
-    const isExpanded = expandedGroupKeys.has(`supp_${g.supplierName}`);
-
-    html += `
-      <tr class="group-parent-row" data-group-key="supp_${g.supplierName}">
-        <td style="text-align: center;">
-          <span class="expand-chevron ${isExpanded ? 'rotated' : ''}">${ICONS.chevronRight}</span>
-        </td>
-        <td style="text-align: center; color: #94a3b8; font-weight: 600;">${rowNum}</td>
-        <td>
-          <span style="font-weight: 700; color: #0266b3; font-size: 13px;">${g.supplierName}</span>
-        </td>
-        <td><span style="color: var(--cds-text-secondary, #525252);">${g.country || 'Quốc tế'}</span></td>
-        <td class="align-center num-val" style="font-weight:600;">${g.shipments.size}</td>
-        <td class="align-center num-val" style="font-weight:600;">${g.productsMap.size}</td>
-        <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')} kg</td>
-        <td class="align-right num-val money-usd" style="font-weight:700;">${g.totalAmountUsd > 0 ? '$' + g.totalAmountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '<span style="color:#cbd5e1;">-</span>'}</td>
-        <td class="align-right num-val money-vnd" style="font-weight:700;">${g.totalAmountVnd > 0 ? Math.round(g.totalAmountVnd).toLocaleString('vi-VN') + ' ₫' : '<span style="color:#cbd5e1;">-</span>'}</td>
-        <td class="align-right num-val" style="font-weight:700; color:var(--ui-primary, #2563eb);">
-          <div class="ux-share-cell">
-            <span class="ux-share-bar"><span class="ux-share-fill" style="width:${Math.min(100, Number(sharePct))}%"></span></span>
-            <span>${sharePct}%</span>
-          </div>
-        </td>
-      </tr>
-      
-      <!-- Nested Detailed Products Accordion Row -->
-      <tr class="nested-detail-row" id="nested_supp_${encodeURIComponent(g.supplierName)}" style="display: ${isExpanded ? 'table-row' : 'none'};">
-        <td colspan="10">
-          <div class="ux-nested-wrap">
-            <table class="nested-table">
-              <thead>
-                <tr>
-                  <th style="width: 30px; text-align: center;">#</th>
-                  <th>Mã SKU</th>
-                  <th>Tên Mặt Hàng / Quy Cách</th>
-                  <th style="text-align: center;">Loại Tiền</th>
-                  <th style="text-align: right;">Sản Lượng (kg)</th>
-                  <th style="text-align: right;">Đơn Giá TB</th>
-                  <th style="text-align: right;">Thành Tiền</th>
-                  <th style="text-align: center;">Số Lần Nhập</th>
-                  <th style="text-align: center;">Ngày Nhập Gần Nhất</th>
-                </tr>
-              </thead>
-              <tbody>
-    `;
-
-    const pList = Array.from(g.productsMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
-    pList.forEach((p, pIdx) => {
-      const pAvg = p.quantity > 0 ? (p.totalAmount / p.quantity) : 0;
-      const isUsd = p.currency === 'USD';
-      html += `
-        <tr>
-          <td style="text-align: center; color: #94a3b8;">${pIdx + 1}</td>
-          <td><span class="badge-code" style="color:#0266b3;">${p.sku || '-'}</span></td>
-          <td style="font-weight: 600; color: #1e293b;">${p.productName}</td>
-          <td style="text-align: center;"><span class="badge-status ${isUsd ? 'status-usd' : 'status-vnd'}">${p.currency}</span></td>
-          <td style="text-align: right; font-weight: 700;" class="num-val">${p.quantity.toLocaleString('vi-VN')} kg</td>
-          <td style="text-align: right;" class="num-val">${isUsd ? '$' + pAvg.toFixed(2) : Math.round(pAvg).toLocaleString('vi-VN') + ' ₫'}</td>
-          <td style="text-align: right; font-weight: 700;" class="num-val ${isUsd ? 'money-usd' : 'money-vnd'}">${isUsd ? '$' + p.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(p.totalAmount).toLocaleString('vi-VN') + ' ₫'}</td>
-          <td style="text-align: center;"><span class="badge-status status-draft">${p.count} lần</span></td>
-          <td style="text-align: center; color: #64748b;">${p.latestDate || '-'}</td>
-        </tr>
-      `;
-    });
-
-    html += `
-              </tbody>
-            </table>
-          </div>
-        </td>
-      </tr>
-    `;
-  });
-
-  html += `
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="4" style="font-weight:800; color:#0266b3;">TỔNG CỘNG TOÀN BỘ NHÀ CUNG CẤP</td>
-          <td class="align-center" style="font-weight:800;">-</td>
-          <td class="align-center" style="font-weight:800;">-</td>
-          <td class="align-right num-val qty" style="font-weight:800;">${grandTotalQty.toLocaleString('vi-VN')} kg</td>
-          <td class="align-right num-val money-usd" style="font-size:13px; font-weight:800;">$${grandTotalUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          <td class="align-right num-val money-vnd" style="font-size:13px; font-weight:800;">${Math.round(grandTotalVnd).toLocaleString('vi-VN')} ₫</td>
-          <td class="align-right num-val" style="font-weight:800; color:#0266b3;">100%</td>
-        </tr>
-      </tfoot>
-    </table>
-  `;
-
-  container.innerHTML = html;
-
-  // Add accordion click handlers
-  container.querySelectorAll('.group-parent-row').forEach(tr => {
-    tr.addEventListener('click', () => {
-      const gKey = tr.getAttribute('data-group-key');
-      const suppName = gKey.replace('supp_', '');
-      const nestedTr = document.getElementById(`nested_supp_${encodeURIComponent(suppName)}`);
-      const chevron = tr.querySelector('.expand-chevron');
-
-      if (!nestedTr || !chevron) return;
-
-      const isHidden = nestedTr.style.display === 'none';
-      if (isHidden) {
-        nestedTr.style.display = 'table-row';
-        chevron.classList.add('rotated');
-        expandedGroupKeys.add(gKey);
-      } else {
-        nestedTr.style.display = 'none';
-        chevron.classList.remove('rotated');
-        expandedGroupKeys.delete(gKey);
-      }
-    });
-  });
-}
-
-// ─── Table 3: Summary By Product (With Supplier Breakdown) ───────────────────
-function groupDataByProduct(data) {
-  const groups = new Map();
-
-  data.forEach(item => {
-    const key = item.sku || item.productName || 'Chưa định danh';
-    if (!groups.has(key)) {
-      groups.set(key, {
-        sku: item.sku || '',
-        productName: item.productName || key,
-        unit: item.unit || 'kg',
-        shipments: new Set(),
-        totalQuantity: 0,
-        totalAmountUsd: 0,
-        totalAmountVnd: 0,
-        suppliersMap: new Map() // supp_curr -> { supplierName, country, currency, quantity, totalAmount, count }
-      });
-    }
-
-    const g = groups.get(key);
-    g.shipments.add(item.shipmentCode || item.shipmentId);
-    g.totalQuantity += (item.quantity || 0);
-
-    if (item.currency === 'USD') {
-      g.totalAmountUsd += (item.totalAmount || 0);
-    } else {
-      g.totalAmountVnd += (item.totalAmount || 0);
-    }
-
-    const supp = item.partnerName || 'Chưa định danh';
-    const suppKey = `${supp}_${item.currency}`;
-    if (!g.suppliersMap.has(suppKey)) {
-      g.suppliersMap.set(suppKey, {
-        supplierName: supp,
-        country: item.partnerCountry || '',
-        currency: item.currency,
-        quantity: 0,
-        totalAmount: 0,
-        count: 0
-      });
-    }
-    const s = g.suppliersMap.get(suppKey);
-    s.quantity += (item.quantity || 0);
-    s.totalAmount += (item.totalAmount || 0);
-    s.count += 1;
-  });
-
-  return Array.from(groups.values());
-}
-
-function renderProductSummaryTable(data) {
-  const container = document.getElementById('reportTableResponsive');
-  if (!container) return;
-
-  const groups = groupDataByProduct(data);
-
-  if (groups.length === 0) {
-    container.innerHTML = `<div style="padding:40px; text-align:center; color:#64748b;">Không có dữ liệu mặt hàng thỏa mãn bộ lọc.</div>`;
-    return;
-  }
-
-  // Sort groups by totalAmountUsd + totalAmountVnd desc
-  groups.sort((a, b) => (b.totalAmountUsd + b.totalAmountVnd) - (a.totalAmountUsd + a.totalAmountVnd));
-
-  const grandTotalQty = groups.reduce((s, g) => s + g.totalQuantity, 0);
-  const grandTotalUsd = groups.reduce((s, g) => s + g.totalAmountUsd, 0);
-  const grandTotalVnd = groups.reduce((s, g) => s + g.totalAmountVnd, 0);
-
-  let html = `
-    <table class="misa-report-table" id="productSummaryTable">
-      <thead>
-        <tr>
-          <th style="width: 44px; text-align: center;"></th>
-          <th style="width: 40px; text-align: center;">STT</th>
-          <th>Mã SKU</th>
-          <th>Tên Quy Cách Sợi</th>
-          <th class="align-center">ĐVT</th>
-          <th class="align-center">Số Lô Hàng</th>
-          <th>Nhà Cung Cấp</th>
-          <th class="align-right">Tổng Sản Lượng (kg)</th>
-          <th class="align-right">Kim Ngạch ($ USD)</th>
-          <th class="align-right">Tổng Tiền (VNĐ)</th>
-          <th class="align-right">Tỷ Trọng (%)</th>
-        </tr>
-      </thead>
-      <tbody>
-  `;
-
-  groups.forEach((g, idx) => {
-    const rowNum = idx + 1;
-    const sharePct = grandTotalUsd > 0 && g.totalAmountUsd > 0
-      ? ((g.totalAmountUsd / grandTotalUsd) * 100).toFixed(1)
-      : (grandTotalVnd > 0 && g.totalAmountVnd > 0 ? ((g.totalAmountVnd / grandTotalVnd) * 100).toFixed(1) : '0.0');
-    const isExpanded = expandedGroupKeys.has(`prod_${g.sku || g.productName}`);
-
-    // Build suppliers badges
-    const suppList = Array.from(g.suppliersMap.values());
-    const distinctSuppNames = [...new Set(suppList.map(s => s.supplierName))];
-    const suppDisplay = distinctSuppNames.map(name => `<span class="badge-status status-draft" style="font-size:11px;">${name}</span>`).join(' ');
-
-    html += `
-      <tr class="group-parent-row" data-group-key="prod_${g.sku || g.productName}">
-        <td style="text-align: center;">
-          <span class="expand-chevron ${isExpanded ? 'rotated' : ''}">${ICONS.chevronRight}</span>
-        </td>
-        <td style="text-align: center; color: #94a3b8; font-weight: 600;">${rowNum}</td>
-        <td><span class="badge-code" style="color:#0266b3; background:#eff6ff;">${g.sku || '-'}</span></td>
-        <td><span style="font-weight: 700; color: #1e293b;">${g.productName}</span></td>
-        <td class="align-center">${g.unit}</td>
-        <td class="align-center num-val" style="font-weight:600;">${g.shipments.size}</td>
-        <td>${suppDisplay}</td>
-        <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')}</td>
-        <td class="align-right num-val money-usd" style="font-weight:700;">${g.totalAmountUsd > 0 ? '$' + g.totalAmountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '<span style="color:#cbd5e1;">-</span>'}</td>
-        <td class="align-right num-val money-vnd" style="font-weight:700;">${g.totalAmountVnd > 0 ? Math.round(g.totalAmountVnd).toLocaleString('vi-VN') + ' ₫' : '<span style="color:#cbd5e1;">-</span>'}</td>
-        <td class="align-right num-val" style="font-weight:700; color:var(--ui-primary, #2563eb);">
-          <div class="ux-share-cell">
-            <span class="ux-share-bar"><span class="ux-share-fill" style="width:${Math.min(100, Number(sharePct))}%"></span></span>
-            <span>${sharePct}%</span>
-          </div>
-        </td>
-      </tr>
-
-      <!-- Nested Suppliers Breakdown Row -->
-      <tr class="nested-detail-row" id="nested_prod_${encodeURIComponent(g.sku || g.productName)}" style="display: ${isExpanded ? 'table-row' : 'none'};">
-        <td colspan="11">
-          <div class="ux-nested-wrap">
-            <table class="nested-table">
-              <thead>
-                <tr>
-                  <th style="width: 30px; text-align: center;">#</th>
-                  <th>Tên Nhà Cung Cấp</th>
-                  <th>Quốc Gia</th>
-                  <th style="text-align: center;">Loại Tiền</th>
-                  <th style="text-align: right;">Sản Lượng (kg)</th>
-                  <th style="text-align: right;">Đơn Giá TB</th>
-                  <th style="text-align: right;">Thành Tiền</th>
-                  <th style="text-align: center;">Số Lần Giao</th>
-                </tr>
-              </thead>
-              <tbody>
-    `;
-
-    suppList.forEach((s, sIdx) => {
-      const sAvg = s.quantity > 0 ? (s.totalAmount / s.quantity) : 0;
-      const isUsd = s.currency === 'USD';
-      html += `
-        <tr>
-          <td style="text-align: center; color: #94a3b8;">${sIdx + 1}</td>
-          <td style="font-weight: 600; color: #0266b3;">${s.supplierName}</td>
-          <td><span class="badge-status status-draft">${s.country || 'Quốc tế'}</span></td>
-          <td style="text-align: center;"><span class="badge-status ${isUsd ? 'status-usd' : 'status-vnd'}">${s.currency}</span></td>
-          <td style="text-align: right; font-weight: 700;" class="num-val">${s.quantity.toLocaleString('vi-VN')} kg</td>
-          <td style="text-align: right;" class="num-val">${isUsd ? '$' + sAvg.toFixed(2) : Math.round(sAvg).toLocaleString('vi-VN') + ' ₫'}</td>
-          <td style="text-align: right; font-weight: 700;" class="num-val ${isUsd ? 'money-usd' : 'money-vnd'}">${isUsd ? '$' + s.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(s.totalAmount).toLocaleString('vi-VN') + ' ₫'}</td>
-          <td style="text-align: center;"><span class="badge-status status-draft">${s.count} lần</span></td>
-        </tr>
-      `;
-    });
-
-    html += `
-              </tbody>
-            </table>
-          </div>
-        </td>
-      </tr>
-    `;
-  });
-
-  html += `
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="5" style="font-weight:800; color:#0266b3;">TỔNG CỘNG TOÀN BỘ MẶT HÀNG</td>
-          <td class="align-center" style="font-weight:800;">-</td>
-          <td></td>
-          <td class="align-right num-val qty" style="font-weight:800;">${grandTotalQty.toLocaleString('vi-VN')} kg</td>
-          <td class="align-right num-val money-usd" style="font-size:13px; font-weight:800;">$${grandTotalUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          <td class="align-right num-val money-vnd" style="font-size:13px; font-weight:800;">${Math.round(grandTotalVnd).toLocaleString('vi-VN')} ₫</td>
-          <td class="align-right num-val" style="font-weight:800; color:#0266b3;">100%</td>
-        </tr>
-      </tfoot>
-    </table>
-  `;
-
-  container.innerHTML = html;
-
-  // Add accordion click handlers
-  container.querySelectorAll('.group-parent-row').forEach(tr => {
-    tr.addEventListener('click', () => {
-      const gKey = tr.getAttribute('data-group-key');
-      const keyName = gKey.replace('prod_', '');
-      const nestedTr = document.getElementById(`nested_prod_${encodeURIComponent(keyName)}`);
-      const chevron = tr.querySelector('.expand-chevron');
-
-      if (!nestedTr || !chevron) return;
-
-      const isHidden = nestedTr.style.display === 'none';
-      if (isHidden) {
-        nestedTr.style.display = 'table-row';
-        chevron.classList.add('rotated');
-        expandedGroupKeys.add(gKey);
-      } else {
-        nestedTr.style.display = 'none';
-        chevron.classList.remove('rotated');
-        expandedGroupKeys.delete(gKey);
-      }
-    });
-  });
-}
-
-// ─── Table 4: Partner Import/Export Shipment Count & Values Summary ─────────
-function getPartnerShipmentsGroups() {
-  const invByShp = new Map();
-  allInvoicesRaw.forEach(inv => {
-    const sid = String(inv.shipmentId || '').toLowerCase();
-    if (!sid) return;
-    if (!invByShp.has(sid)) invByShp.set(sid, []);
-    invByShp.get(sid).push(inv);
-  });
-
-  const cdByShp = new Map();
-  allCustomsRaw.forEach(cd => {
-    const sid = String(cd.shipmentId || '').toLowerCase();
-    if (!sid) return;
-    if (!cdByShp.has(sid)) cdByShp.set(sid, []);
-    cdByShp.get(sid).push(cd);
-  });
-
-  const activeProdIds = (filterState.productIds && filterState.productIds.length > 0)
-    ? new Set(filterState.productIds.map(x => String(x).toLowerCase()))
-    : (filterState.productId ? new Set([String(filterState.productId).toLowerCase()]) : null);
-
-  const allowedPartners = filterState.supplierIds?.length
-    ? new Set(filterState.supplierIds.map(x => String(x).toLowerCase()))
-    : null;
-  const allowedPartnerNames = allowedPartners
-    ? new Set([...allSuppliers, ...allCustomers]
-        .filter(p => allowedPartners.has(String(p.id).toLowerCase()))
-        .map(p => String(p.companyName || '').toLowerCase()))
-    : null;
-
-  const kw = (filterState.keyword || '').trim().toLowerCase();
-  const numKw = kw ? Number(kw.replace(/[$,\s]/g, '')) : NaN;
-  const isNumKw = kw !== '' && !Number.isNaN(numKw) && /^[0-9.,$\s]+$/.test(kw);
-
-  const filteredShipments = allShipmentsRaw.filter(s => {
-    const sType = s.type || 'Import';
-    if (shipmentTypeMode && shipmentTypeMode !== 'All' && sType.toLowerCase() !== shipmentTypeMode.toLowerCase()) return false;
-
-    const dateStr = (s.createdAt || s.expectedDate || '').slice(0, 10);
-    if (filterState.dateFrom && (!dateStr || dateStr < filterState.dateFrom)) return false;
-    if (filterState.dateTo && (!dateStr || dateStr > filterState.dateTo)) return false;
-
-    const pId = String((sType === 'Export' ? s.customerId : s.supplierId) || '').toLowerCase();
-    const pName = (sType === 'Export' ? s.customerName : s.supplierName) || 'Chưa định danh';
-    if (allowedPartners && !allowedPartners.has(pId) && !allowedPartners.has(pName.toLowerCase()) && !allowedPartnerNames.has(pName.toLowerCase())) {
-      return false;
-    }
-
-    const sid = String(s.id || '').toLowerCase();
-    const items = s.items || [];
-    if (activeProdIds && activeProdIds.size > 0) {
-      const hasProd = items.some(i => activeProdIds.has(String(i.productId || '').toLowerCase()) || activeProdIds.has(String(i.sku || '').toLowerCase()));
-      const hasInHist = rawHistoryData.some(h => String(h.shipmentId || '').toLowerCase() === sid && (activeProdIds.has(String(h.productId || '').toLowerCase()) || activeProdIds.has(String(h.sku || '').toLowerCase())));
-      if (!hasProd && !hasInHist) return false;
-    }
-
-    const qty = Number(s.totalQuantity || 0);
-    const amt = Number(s.totalValue || 0);
-    if (filterState.minQuantity && qty < Number(filterState.minQuantity)) return false;
-    if (filterState.maxQuantity && qty > Number(filterState.maxQuantity)) return false;
-    if (filterState.minAmount && amt < Number(filterState.minAmount)) return false;
-    if (filterState.maxAmount && amt > Number(filterState.maxAmount)) return false;
-
-    if (kw) {
-      const extraInvs = (invByShp.get(sid) || []).map(i => i.invoiceNumber);
-      const extraCds = (cdByShp.get(sid) || []).map(c => c.declarationNumber);
-      const hay = [
-        s.shipmentCode, pName, s.blNumber,
-        ...(s.invoiceNumbers || []), ...extraInvs,
-        ...(s.declarationNumbers || []), ...extraCds,
-        ...items.flatMap(i => [i.sku, i.productName])
-      ].filter(Boolean).join(' ').toLowerCase();
-      let matched = hay.includes(kw);
-      if (!matched && isNumKw) {
-        const tol = Math.max(0.05, Math.abs(numKw) * 0.005);
-        matched = Math.abs(qty - numKw) <= tol || Math.abs(amt - numKw) <= tol;
-      }
-      if (!matched) return false;
-    }
-    return true;
-  });
-
-  const groups = new Map();
-  filteredShipments.forEach(s => {
-    const sType = s.type || 'Import';
-    const pName = (sType === 'Export' ? s.customerName : s.supplierName) || 'Chưa định danh';
-    const sid = String(s.id || '').toLowerCase();
-    if (!groups.has(pName)) {
-      groups.set(pName, {
-        partnerName: pName,
-        importCount: 0,
-        exportCount: 0,
-        totalShipments: 0,
-        totalQuantity: 0,
-        importUsd: 0,
-        importVnd: 0,
-        exportUsd: 0,
-        exportVnd: 0,
-        shipments: []
-      });
-    }
-    const g = groups.get(pName);
-    const curr = String(s.currency || 'USD').toUpperCase();
-    const isVnd = curr === 'VND' || curr === 'VNĐ';
-    const val = Number(s.totalValue || 0);
-    const qty = Number(s.totalQuantity || 0);
-
-    g.totalShipments += 1;
-    g.totalQuantity += qty;
-    if (sType === 'Export') {
-      g.exportCount += 1;
-      if (isVnd) g.exportVnd += val;
-      else g.exportUsd += val;
-    } else {
-      g.importCount += 1;
-      if (isVnd) g.importVnd += val;
-      else g.importUsd += val;
-    }
-
-    const extraInvs = (invByShp.get(sid) || []).filter(i => !['PackingList', 'SalesContract', 'BillOfLading'].includes(i.type)).map(i => i.invoiceNumber);
-    const extraCds = (cdByShp.get(sid) || []).map(c => c.declarationNumber);
-    const invNums = Array.from(new Set([...(s.invoiceNumbers || []), ...extraInvs].filter(Boolean)));
-    const cdNums = Array.from(new Set([...(s.declarationNumbers || []), ...extraCds].filter(Boolean)));
-
-    g.shipments.push({
-      id: s.id,
-      shipmentCode: s.shipmentCode || '---',
-      type: sType,
-      date: (s.createdAt || s.expectedDate || '').slice(0, 10),
-      invoiceDisplay: invNums.join(', ') || '---',
-      declarationDisplay: cdNums.join(', ') || '---',
-      itemsDisplay: (s.items || []).map(i => `${i.sku || i.productName} (${Number(i.quantity || 0).toLocaleString('vi-VN')} ${i.unit || 'kg'})`).join(', ') || `${s.itemCount || 0} mặt hàng`,
-      quantity: qty,
-      value: val,
-      currency: isVnd ? 'VNĐ' : 'USD',
-      status: STATUS_VI_MAP[s.status] || s.status || '---'
-    });
-  });
-
-  const arr = Array.from(groups.values());
-  arr.forEach(g => g.shipments.sort((a, b) => (b.date || '').localeCompare(a.date || '')));
-  arr.sort((a, b) => (b.importUsd + b.exportUsd + b.importVnd + b.exportVnd) - (a.importUsd + a.exportUsd + a.importVnd + a.exportVnd));
-  return arr;
-}
-
-function renderPartnerShipmentsSummaryTable() {
-  const container = document.getElementById('reportTableResponsive');
-  if (!container) return;
-
-  const groups = getPartnerShipmentsGroups();
-  if (groups.length === 0) {
-    container.innerHTML = `<div style="padding:40px; text-align:center; color:#64748b;">Không có lô hàng nào phù hợp trong khoảng thời gian đã chọn.</div>`;
-    return;
-  }
-
-  const grandImpCount = groups.reduce((s, g) => s + g.importCount, 0);
-  const grandExpCount = groups.reduce((s, g) => s + g.exportCount, 0);
-  const grandTotalShp = groups.reduce((s, g) => s + g.totalShipments, 0);
-  const grandTotalQty = groups.reduce((s, g) => s + g.totalQuantity, 0);
-  const grandImpUsd = groups.reduce((s, g) => s + g.importUsd, 0);
-  const grandExpUsd = groups.reduce((s, g) => s + g.exportUsd, 0);
-  const grandImpVnd = groups.reduce((s, g) => s + g.importVnd, 0);
-  const grandExpVnd = groups.reduce((s, g) => s + g.exportVnd, 0);
-
-  let html = `
-    <table class="misa-report-table" id="partnerShipmentsSummaryTable">
-      <thead>
-        <tr>
-          <th style="width:44px; text-align:center;"></th>
-          <th style="width:40px; text-align:center;">STT</th>
-          <th>Nhà Cung Cấp / Khách Hàng</th>
-          <th class="align-center">Số Lô Nhập</th>
-          <th class="align-center">Số Lô Xuất</th>
-          <th class="align-center">Tổng Số Lô</th>
-          <th class="align-right">Tổng Sản Lượng (KG)</th>
-          <th class="align-right">Giá Trị Nhập ($ / ₫)</th>
-          <th class="align-right">Giá Trị Xuất ($ / ₫)</th>
-          <th class="align-right">Tổng Giá Trị Giao Dịch</th>
-        </tr>
-      </thead>
-      <tbody>
-  `;
-
-  groups.forEach((g, idx) => {
-    const gKey = `pshp_${g.partnerName}`;
-    const isExpanded = expandedGroupKeys.has(gKey);
-    const fmtPair = (usd, vnd) => {
-      const parts = [];
-      if (usd > 0) parts.push(`$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-      if (vnd > 0) parts.push(`${Math.round(vnd).toLocaleString('vi-VN')} ₫`);
-      return parts.length ? parts.join(' + ') : '<span style="color:#cbd5e1;">-</span>';
-    };
-
-    html += `
-      <tr class="group-parent-row" data-pshp-key="${encodeURIComponent(gKey)}">
-        <td style="text-align:center;"><span class="expand-chevron ${isExpanded ? 'rotated' : ''}">${ICONS.chevronRight}</span></td>
-        <td style="text-align:center; color:#94a3b8; font-weight:600;">${idx + 1}</td>
-        <td><strong style="color:#0266b3;">${g.partnerName}</strong></td>
-        <td class="align-center num-val" style="font-weight:600; color:var(--cds-link, #0f62fe);">${g.importCount}</td>
-        <td class="align-center num-val" style="font-weight:600; color:var(--cds-support-success, #198038);">${g.exportCount}</td>
-        <td class="align-center num-val" style="font-weight:700;">${g.totalShipments}</td>
-        <td class="align-right num-val qty" style="font-weight:700;">${g.totalQuantity.toLocaleString('vi-VN')} kg</td>
-        <td class="align-right num-val money-usd" style="font-weight:700;">${fmtPair(g.importUsd, g.importVnd)}</td>
-        <td class="align-right num-val money-usd" style="font-weight:700;">${fmtPair(g.exportUsd, g.exportVnd)}</td>
-        <td class="align-right num-val" style="font-weight:800; color:#0f172a;">${fmtPair(g.importUsd + g.exportUsd, g.importVnd + g.exportVnd)}</td>
-      </tr>
-      <tr class="nested-detail-row" id="nested_${encodeURIComponent(gKey)}" style="display:${isExpanded ? 'table-row' : 'none'};">
-        <td colspan="10">
-          <div class="ux-nested-wrap">
-            <table class="nested-table">
-              <thead>
-                <tr>
-                  <th style="width:32px; text-align:center;">#</th>
-                  <th>Ngày</th>
-                  <th>Mã Lô Hàng</th>
-                  <th>Loại Hình</th>
-                  <th>Số Invoice</th>
-                  <th>Tờ Khai HQ</th>
-                  <th>Mặt Hàng &amp; SL</th>
-                  <th style="text-align:right;">Tổng KG</th>
-                  <th style="text-align:right;">Giá Trị Lô Hàng</th>
-                  <th style="text-align:center;">Trạng Thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${g.shipments.map((s, sIdx) => `
-                  <tr>
-                    <td style="text-align:center; color:#94a3b8;">${sIdx + 1}</td>
-                    <td>${s.date || '-'}</td>
-                    <td>
-                      <a href="/shipment-detail?id=${s.id}" class="badge-code" onclick="event.preventDefault(); window.appNavigateTo('shipment-detail', '${s.id}')">${s.shipmentCode}</a>
-                    </td>
-                    <td><span class="badge-status ${s.type === 'Export' ? 'status-usd' : 'status-completed'}">${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</span></td>
-                    <td style="font-family:monospace; color:#0266b3;">${s.invoiceDisplay}</td>
-                    <td style="font-family:monospace; color:#b45309;">${s.declarationDisplay}</td>
-                    <td style="max-width:250px;">${s.itemsDisplay}</td>
-                    <td style="text-align:right; font-weight:700;">${s.quantity.toLocaleString('vi-VN')} kg</td>
-                    <td style="text-align:right; font-weight:700;" class="${s.currency === 'USD' ? 'money-usd' : 'money-vnd'}">
-                      ${s.currency === 'USD' ? '$' + s.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(s.value).toLocaleString('vi-VN') + ' ₫'}
-                    </td>
-                    <td style="text-align:center;"><span class="badge-status status-draft">${s.status}</span></td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </td>
-      </tr>
-    `;
-  });
-
-  const fmtGrandPair = (usd, vnd) => {
-    const parts = [];
-    if (usd > 0) parts.push(`$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-    if (vnd > 0) parts.push(`${Math.round(vnd).toLocaleString('vi-VN')} ₫`);
-    return parts.length ? parts.join(' + ') : '-';
-  };
-
-  html += `
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="3" style="font-weight:800; color:#0266b3;">TỔNG CỘNG TOÀN BỘ (${groups.length} ĐỐI TÁC)</td>
-          <td class="align-center num-val" style="font-weight:700;">${grandImpCount}</td>
-          <td class="align-center num-val" style="font-weight:700;">${grandExpCount}</td>
-          <td class="align-center num-val" style="font-weight:700;">${grandTotalShp}</td>
-          <td class="align-right num-val qty" style="font-weight:800;">${grandTotalQty.toLocaleString('vi-VN')} kg</td>
-          <td class="align-right num-val money-usd" style="font-weight:800;">${fmtGrandPair(grandImpUsd, grandImpVnd)}</td>
-          <td class="align-right num-val money-usd" style="font-weight:800;">${fmtGrandPair(grandExpUsd, grandExpVnd)}</td>
-          <td class="align-right num-val" style="font-weight:800; color:#0266b3;">${fmtGrandPair(grandImpUsd + grandExpUsd, grandImpVnd + grandExpVnd)}</td>
-        </tr>
-      </tfoot>
-    </table>
-  `;
-
-  container.innerHTML = html;
-
-  container.querySelectorAll('.group-parent-row[data-pshp-key]').forEach(tr => {
-    tr.addEventListener('click', () => {
-      const encoded = tr.getAttribute('data-pshp-key');
-      const gKey = decodeURIComponent(encoded);
-      const nestedTr = document.getElementById(`nested_${encoded}`);
-      const chevron = tr.querySelector('.expand-chevron');
-      if (!nestedTr || !chevron) return;
-      const isHidden = nestedTr.style.display === 'none';
-      nestedTr.style.display = isHidden ? 'table-row' : 'none';
-      chevron.classList.toggle('rotated', isHidden);
-      if (isHidden) expandedGroupKeys.add(gKey);
-      else expandedGroupKeys.delete(gKey);
-    });
-  });
-}
-
-// ─── Pagination Controls ─────────────────────────────────────────────────────
-function updatePagination(data) {
-  const bar = document.getElementById('reportsPaginationBar');
-  if (!bar) return;
-  if (activeReportTab !== 'detailed') {
-    bar.style.display = 'none';
-    return;
-  }
-  bar.style.display = 'flex';
-  renderMisaPagination(bar, {
-    total: data.length,
-    page: paginationState.page,
-    pageSize: paginationState.pageSize,
-    storageKey: 'xnk_reports_page_size',
-    label: 'bản ghi',
-    scrollTarget: '#reportTableResponsive',
-    onPageChange: (p) => { paginationState.page = p; applyFiltersAndRender(); },
-    onPageSizeChange: (sz) => { paginationState.pageSize = sz; paginationState.page = 1; applyFiltersAndRender(); }
-  });
-}
-
-// ─── Reset All Filters ───────────────────────────────────────────────────────
-function resetAllFilters() {
-  filterState = {
+  const initialFlow = lowerSub.includes('summary') || lowerSub === 'all'
+    ? 'ALL'
+    : (lowerSub.includes('export') ? 'Export' : 'Import');
+  const initialView = initialFlow === 'ALL' ? 'by-shipment' : 'detailed';
+
+  const state = {
+    flowMode: initialFlow,        // 'ALL' | 'Import' | 'Export'
+    activeTab: initialView,       // 'detailed' | 'by-partner' | 'by-product' | 'by-shipment'
     keyword: '',
-    supplierIds: [],
-    productIds: [],
-    datePreset: 'all',
-    monthPicker: '',
+    partnerKeys: [],
+    productKeys: [],
+    statusFilter: 'ALL',
+    channelFilter: 'ALL',
     dateFrom: '',
     dateTo: '',
-    productId: '',
-    minQuantity: null,
-    maxQuantity: null,
-    minAmount: null,
-    maxAmount: null
+    preset: '',
+    showCharts: initialFlow === 'ALL',
+    rankChartMode: 'partner',     // 'partner' | 'product'
+    sortCol: 'date',
+    sortDir: 'desc',
+    page: 1,
+    pageSize: getMisaPageSize('xnk_reports_page_size', 20),
+    cols: loadSavedCols(),
+    expandedKeys: new Set()
   };
 
-  paginationState.page = 1;
+  container.innerHTML = `
+    <div class="uwx-workspace">
+      <!-- 1. SINGLE-ROW COMMAND, FLOW & ANALYTICS TOOLBAR -->
+      <div class="uwx-toolbar rpt-toolbar">
+        <div class="uwx-tb-left">
+          <div class="uwx-seg" id="rptFlowSeg" role="group" aria-label="Phạm vi báo cáo">
+            <button type="button" class="uwx-seg-item ${state.flowMode === 'ALL' ? 'active' : ''}" data-flow="ALL">Tổng hợp XNK</button>
+            <button type="button" class="uwx-seg-item ${state.flowMode === 'Import' ? 'active' : ''}" data-flow="Import">Nhập khẩu</button>
+            <button type="button" class="uwx-seg-item ${state.flowMode === 'Export' ? 'active' : ''}" data-flow="Export">Xuất khẩu</button>
+          </div>
 
-  // Reset Form inputs
-  const searchInp = document.getElementById('reportSearchInput');
-  const datePreset = document.getElementById('reportDatePreset');
-  const monthInp = document.getElementById('reportMonthPicker');
-  const dateFrom = document.getElementById('reportDateFrom');
-  const dateTo = document.getElementById('reportDateTo');
-  const minQty = document.getElementById('reportMinQty');
-  const maxQty = document.getElementById('reportMaxQty');
-  const minAmt = document.getElementById('reportMinAmount');
-  const maxAmt = document.getElementById('reportMaxAmount');
+          <span class="rpt-sep" aria-hidden="true"></span>
 
-  if (searchInp) searchInp.value = '';
-  if (datePreset) datePreset.value = 'all';
-  if (monthInp) monthInp.value = '';
-  if (dateFrom) dateFrom.value = '';
-  if (dateTo) dateTo.value = '';
-  if (minQty) minQty.value = '';
-  if (maxQty) maxQty.value = '';
-  if (minAmt) minAmt.value = '';
-  if (maxAmt) maxAmt.value = '';
+          <button type="button" id="rptBtnToggleCharts" class="uwx-btn ${state.showCharts ? 'uwx-btn-primary' : ''}" title="Ẩn / Hiện biểu đồ xu hướng &amp; tỷ trọng ECharts ngay trên trang">
+            <i data-lucide="bar-chart-3"></i>
+            <span>Biểu đồ</span>
+          </button>
 
-  // Uncheck all partner & product checkboxes
-  document.querySelectorAll('#supplierListContainer .supplier-checkbox').forEach(cb => {
-    cb.checked = false;
-  });
-  document.querySelectorAll('#productListContainer .product-checkbox').forEach(cb => {
-    cb.checked = false;
-  });
+          <button type="button" id="rptBtnAnalytics" class="uwx-btn" title="Mở ngăn kéo phân tích điều hành chuyên sâu (3 biểu đồ)">
+            <i data-lucide="pie-chart"></i>
+            <span>Phân tích sâu</span>
+          </button>
 
-  // Collapse advanced filters row on reset
-  const secRow = document.getElementById('filterSecondaryRow');
-  if (secRow) secRow.style.display = 'none';
-  document.getElementById('btnToggleAdvancedFilter')?.classList.remove('active');
+          <button type="button" id="rptBtnPricing" class="uwx-btn" title="Chuyển nhanh sang Ma trận Giá Mua / Bán">
+            <i data-lucide="trending-up"></i>
+            <span>Giá Mua / Bán</span>
+          </button>
+        </div>
 
-  updateSupplierTriggerUI();
-  updateProductTriggerUI();
-  applyFiltersAndRender();
-  toast('Đã đặt lại toàn bộ điều kiện lọc về mặc định', 'info');
-}
+        <div class="uwx-tb-right">
+          <div class="uwx-search">
+            <i data-lucide="search"></i>
+            <input type="text" id="rptSearchInput" placeholder="Tìm mã lô, Invoice, TKHQ, SKU, đối tác..." autocomplete="off">
+            <button type="button" id="rptBtnClearSearch" class="uwx-search-clear" title="Xóa từ khóa">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
 
-window.xnkResetReportFilters = resetAllFilters;
+          <button type="button" id="rptBtnExport" class="uwx-btn uwx-btn-primary" title="Xuất báo cáo kế toán 4 sheet ra Excel (.xlsx)">
+            <i data-lucide="file-spreadsheet"></i>
+            <span>Xuất Excel</span>
+          </button>
 
-// ─── Column Configuration Modal ──────────────────────────────────────────────
-function openColumnConfigModal() {
-  let bodyHtml = `
-    <div style="font-size:13px; color:#475569; margin-bottom:12px;">
-      Chọn các cột thông tin cần hiển thị trong bảng chi tiết báo cáo:
+          <button type="button" id="rptBtnPrint" class="uwx-btn" title="In báo cáo khổ ngang A4 / Lưu PDF">
+            <i data-lucide="printer"></i>
+            <span>In A4</span>
+          </button>
+
+          <button type="button" id="rptBtnRefresh" class="uwx-btn uwx-btn-icon" title="Nạp mới số liệu báo cáo">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+
+          <div class="uwx-col-wrap" id="rptColWrap">
+            <button type="button" id="rptBtnCols" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột sổ chi tiết (tối thiểu ${MIN_VISIBLE_COLS} cột)">
+              <i data-lucide="sliders-horizontal"></i>
+            </button>
+            <div class="uwx-col-popover" id="rptColPopover">
+              <div class="uwx-col-head">Cột Sổ chi tiết (tối thiểu ${MIN_VISIBLE_COLS})</div>
+              <div class="uwx-col-list" id="rptColList"></div>
+              <div class="uwx-col-foot">
+                <button type="button" class="uwx-btn uwx-btn-xs" id="rptBtnResetCols">Mặc định</button>
+                <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="rptBtnApplyCols">Áp dụng</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. SECONDARY MULTI-PARTNER, PRODUCT, CHANNEL & DATE RANGE SUBBAR -->
+      <div class="uwx-subbar">
+        <div class="uwx-subbar-left">
+          <div class="srx-ms-wrap" id="rptPartnerMsWrap">
+            <button type="button" class="srx-ms-btn" id="rptPartnerMsBtn">
+              <i data-lucide="building-2"></i>
+              <span class="srx-ms-lbl" id="rptPartnerMsLbl">Tất cả Đối tác</span>
+              <span class="srx-ms-badge" id="rptPartnerMsBadge" style="display:none;">0</span>
+            </button>
+            <div class="srx-ms-pop" id="rptPartnerMsPop">
+              <div class="srx-ms-search">
+                <input type="text" id="rptPartnerMsSearch" placeholder="Tìm nhanh NCC / Khách hàng..." autocomplete="off">
+              </div>
+              <div class="srx-ms-actions">
+                <button type="button" class="srx-ms-link" id="rptPartnerSelectAll">Chọn tất cả</button>
+                <button type="button" class="srx-ms-link is-danger" id="rptPartnerClearAll">Bỏ chọn</button>
+              </div>
+              <div class="srx-ms-list" id="rptPartnerMsList"></div>
+            </div>
+          </div>
+
+          <div class="srx-ms-wrap" id="rptProductMsWrap">
+            <button type="button" class="srx-ms-btn" id="rptProductMsBtn">
+              <i data-lucide="package"></i>
+              <span class="srx-ms-lbl" id="rptProductMsLbl">Tất cả Mặt hàng</span>
+              <span class="srx-ms-badge" id="rptProductMsBadge" style="display:none;">0</span>
+            </button>
+            <div class="srx-ms-pop" id="rptProductMsPop">
+              <div class="srx-ms-search">
+                <input type="text" id="rptProductMsSearch" placeholder="Tìm nhanh mã SKU hoặc tên sợi..." autocomplete="off">
+              </div>
+              <div class="srx-ms-actions">
+                <button type="button" class="srx-ms-link" id="rptProductSelectAll">Chọn tất cả</button>
+                <button type="button" class="srx-ms-link is-danger" id="rptProductClearAll">Bỏ chọn</button>
+              </div>
+              <div class="srx-ms-list" id="rptProductMsList"></div>
+            </div>
+          </div>
+
+          <select id="rptChannelSelect" class="uwx-select rpt-sub-select" title="Lọc theo phân luồng Hải quan">
+            <option value="ALL">Mọi luồng HQ</option>
+            <option value="1">Luồng Xanh (1)</option>
+            <option value="2">Luồng Vàng (2)</option>
+            <option value="3">Luồng Đỏ (3)</option>
+          </select>
+
+          <select id="rptStatusSelect" class="uwx-select rpt-sub-select" title="Lọc theo trạng thái lô hàng">
+            <option value="ALL">Mọi trạng thái</option>
+            ${Object.entries(SHIPMENT_STATUS_VI).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}
+          </select>
+
+          <div class="uwx-date-range rpt-date-range" id="rptDateBox" title="Kỳ báo cáo (Từ ngày → Đến ngày)">
+            <i data-lucide="calendar"></i>
+            <input type="date" id="rptDateFrom" class="uwx-date-input" aria-label="Từ ngày">
+            <span class="uwx-date-sep">→</span>
+            <input type="date" id="rptDateTo" class="uwx-date-input" aria-label="Đến ngày">
+          </div>
+
+          <button type="button" class="uwx-preset-chip" data-preset="month">Tháng này</button>
+          <button type="button" class="uwx-preset-chip" data-preset="quarter">Quý này</button>
+          <button type="button" class="uwx-preset-chip" data-preset="year">Năm nay</button>
+        </div>
+
+        <div class="uwx-subbar-right">
+          <span id="rptDateMeta" class="rpt-date-meta">Toàn bộ thời gian</span>
+          <button type="button" id="rptBtnReset" class="uwx-btn uwx-btn-xs" style="display:none;">
+            <i data-lucide="rotate-ccw"></i>
+            <span>Đặt lại</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. REPORT VIEW TABS STRIP -->
+      <div class="rpt-tab-strip">
+        <div class="rpt-tabs" id="rptViewTabs">
+          <button type="button" class="rpt-tab ${state.activeTab === 'detailed' ? 'active' : ''}" data-tab="detailed">
+            <i data-lucide="table-2"></i>
+            <span>Sổ chi tiết hàng hóa</span>
+            <span class="rpt-tab-cnt" id="rptCntDetailed">0</span>
+          </button>
+          <button type="button" class="rpt-tab ${state.activeTab === 'by-partner' ? 'active' : ''}" data-tab="by-partner">
+            <i data-lucide="building-2"></i>
+            <span>Tổng hợp theo Đối tác</span>
+            <span class="rpt-tab-cnt" id="rptCntPartner">0</span>
+          </button>
+          <button type="button" class="rpt-tab ${state.activeTab === 'by-product' ? 'active' : ''}" data-tab="by-product">
+            <i data-lucide="layers"></i>
+            <span>Tổng hợp theo Mặt hàng</span>
+            <span class="rpt-tab-cnt" id="rptCntProduct">0</span>
+          </button>
+          <button type="button" class="rpt-tab ${state.activeTab === 'by-shipment' ? 'active' : ''}" data-tab="by-shipment">
+            <i data-lucide="ship"></i>
+            <span>Sổ Lô hàng &amp; Thuế HQ</span>
+            <span class="rpt-tab-cnt" id="rptCntShipment">0</span>
+          </button>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button type="button" id="rptBtnExpandAll" class="uwx-btn uwx-btn-xs" style="display:${state.activeTab !== 'detailed' ? 'inline-flex' : 'none'};">
+            <span>Mở rộng / Thu gọn</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4. COLLAPSIBLE INLINE ECHARTS 5 ANALYTICS DECK -->
+      <div class="rpt-charts-panel ${state.showCharts ? 'open' : ''}" id="rptChartsPanel">
+        <div class="rpt-chart-card">
+          <div class="rpt-chart-head">
+            <span class="rpt-chart-title">Xu hướng Kim ngạch (USD) &amp; Sản lượng (KG) theo tháng</span>
+            <span class="rpt-chart-sub">Tự động cập nhật theo bộ lọc</span>
+          </div>
+          <div class="rpt-chart-canvas" id="rptChartMonthly"></div>
+        </div>
+        <div class="rpt-chart-card">
+          <div class="rpt-chart-head">
+            <span class="rpt-chart-title" id="rptRankChartTitle">Top 6 Đối tác dẫn đầu</span>
+            <div class="uwx-seg" style="height:24px; padding:2px;" id="rptRankModeSeg">
+              <button type="button" class="uwx-seg-item active" data-mode="partner" style="height:18px; font-size:11px; padding:0 7px;">Đối tác</button>
+              <button type="button" class="uwx-seg-item" data-mode="product" style="height:18px; font-size:11px; padding:0 7px;">Mặt hàng</button>
+            </div>
+          </div>
+          <div class="rpt-chart-canvas" id="rptChartRanking"></div>
+        </div>
+      </div>
+
+      <!-- 5. SCROLLABLE ACCOUNTING TABLE -->
+      <div class="uwx-table-scroll" id="rptTableScroll">
+        <table class="uwx-table rpt-table">
+          <thead id="rptThead"></thead>
+          <tbody id="rptTbody">
+            <tr>
+              <td colspan="12" class="uwx-empty-cell">
+                <div class="uwx-empty-box">
+                  <div class="spinner"></div>
+                  <span class="uwx-empty-sub">Đang tổng hợp sổ chi tiết &amp; báo cáo xuất nhập khẩu...</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 6. QUIET SINGLE-LINE LEDGER SUMMARY BAR -->
+      <div class="uwx-ledger-foot" id="rptLedgerFoot"></div>
+
+      <!-- 7. PAGINATION BAR -->
+      <div id="rptPaginationBar"></div>
     </div>
-    <div class="col-config-grid" id="colConfigList">
   `;
 
-  activeColumns.forEach(col => {
-    bodyHtml += `
-      <label class="col-config-item">
-        <input type="checkbox" data-col-id="${col.id}" ${col.visible ? 'checked' : ''}>
-        <span style="font-weight:500; color:#1e293b;">${col.label}</span>
-      </label>
-    `;
-  });
+  refreshIcons();
 
-  bodyHtml += `</div>`;
+  let dataset = null;
+  let lastComputed = { shipments: [], items: [], partnerGroups: [], productGroups: [] };
 
-  const footerHtml = `
-    <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
-      <div>
-        <button class="btn btn-secondary btn-sm" id="btnColSelectAll">Chọn tất cả</button>
-        <button class="btn btn-secondary btn-sm" id="btnColDeselectAll">Bỏ chọn tất cả</button>
-        <button class="btn btn-secondary btn-sm" id="btnColRestoreDefault">Mặc định</button>
-      </div>
-      <div style="display:flex; gap:8px;">
-        <button class="btn btn-secondary" onclick="window.closeModal()">Đóng</button>
-        <button class="btn btn-primary" id="btnSaveColumns">Áp dụng</button>
-      </div>
-    </div>
-  `;
-
-  openModal('⚙️ Tùy Chọn Cột Hiển Thị Báo Cáo', bodyHtml, footerHtml);
-
-  // Modal events
-  document.getElementById('btnColSelectAll')?.addEventListener('click', () => {
-    document.querySelectorAll('#colConfigList input[type="checkbox"]').forEach(cb => cb.checked = true);
-  });
-
-  document.getElementById('btnColDeselectAll')?.addEventListener('click', () => {
-    document.querySelectorAll('#colConfigList input[type="checkbox"]').forEach(cb => cb.checked = false);
-  });
-
-  document.getElementById('btnColRestoreDefault')?.addEventListener('click', () => {
-    activeColumns.forEach(col => {
-      const cb = document.querySelector(`#colConfigList input[data-col-id="${col.id}"]`);
-      if (cb) cb.checked = col.default;
-    });
-  });
-
-  document.getElementById('btnSaveColumns')?.addEventListener('click', () => {
-    document.querySelectorAll('#colConfigList input[type="checkbox"]').forEach(cb => {
-      const colId = cb.getAttribute('data-col-id');
-      const found = activeColumns.find(c => c.id === colId);
-      if (found) found.visible = cb.checked;
-    });
-
-    saveStoredColumns(activeColumns);
-    closeModal();
-    applyFiltersAndRender();
-    toast('Đã lưu cấu hình cột hiển thị!', 'success');
-  });
-}
-
-// ─── Export to Excel (SheetJS) ────────────────────────────────────────────────
-function exportToExcel() {
-  if (typeof XLSX === 'undefined') {
-    toast('Thư viện xuất Excel (SheetJS) chưa sẵn sàng.', 'error');
-    return;
-  }
-
-  const filtered = getFilteredData();
-  if (filtered.length === 0) {
-    toast('Không có dữ liệu để xuất Excel!', 'warning');
-    return;
-  }
-
-  toast('Đang khởi tạo file Excel báo cáo...', 'info');
-
-  const wb = XLSX.utils.book_new();
-
-  if (activeReportTab === 'detailed') {
-    // 1. Detailed Sheet
-    const visibleCols = activeColumns.filter(c => c.visible);
-    const headers = ['STT', ...visibleCols.map(c => c.label)];
-
-    const rows = [headers];
-
-    filtered.forEach((item, idx) => {
-      const row = [idx + 1];
-      visibleCols.forEach(col => {
-        let val = item[col.id];
-        if (col.id === 'totalAmountUsd') val = item.currency === 'USD' ? item.totalAmount : '';
-        else if (col.id === 'totalAmountVnd') val = item.currency !== 'USD' ? Math.round(item.totalAmount) : '';
-        else if (val === null || val === undefined) val = '';
-        row.push(val);
-      });
-      rows.push(row);
-    });
-
-    // Total Row
-    const totalQty = filtered.reduce((s, x) => s + (x.quantity || 0), 0);
-    const totalUsd = filtered.filter(x => x.currency === 'USD').reduce((s, x) => s + (x.totalAmount || 0), 0);
-    const totalVnd = filtered.filter(x => x.currency !== 'USD').reduce((s, x) => s + (x.totalAmount || 0), 0);
-
-    const totalRow = ['TỔNG CỘNG'];
-    visibleCols.forEach(col => {
-      if (col.id === 'quantity') totalRow.push(totalQty);
-      else if (col.id === 'totalAmountUsd') totalRow.push(totalUsd);
-      else if (col.id === 'totalAmountVnd') totalRow.push(Math.round(totalVnd));
-      else totalRow.push('');
-    });
-    rows.push(totalRow);
-
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, 'ChiTiet_HangNhap');
-
-  } else if (activeReportTab === 'by-supplier') {
-    // 2. Supplier Summary Sheet
-    const groups = groupDataBySupplier(filtered);
-    const headers = ['STT', 'Nhà Cung Cấp', 'Quốc Gia', 'Số Lô Hàng', 'Số Loại Hàng', 'Sản Lượng (kg)', 'Kim Ngạch ($ USD)', 'Tổng Tiền (VNĐ)'];
-    const rows = [headers];
-
-    groups.forEach((g, idx) => {
-      rows.push([
-        idx + 1,
-        g.supplierName,
-        g.country || '',
-        g.shipments.size,
-        g.productsMap.size,
-        g.totalQuantity,
-        g.totalAmountUsd > 0 ? g.totalAmountUsd : '',
-        g.totalAmountVnd > 0 ? Math.round(g.totalAmountVnd) : ''
-      ]);
-    });
-
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, 'TongHop_NhaCungCap');
-
-  } else if (activeReportTab === 'by-partner-shipments') {
-    const groups = getPartnerShipmentsGroups();
-    const sumHeaders = ['STT', 'Đối Tác (NCC / KH)', 'Số Lô Nhập', 'Số Lô Xuất', 'Tổng Số Lô', 'Tổng Sản Lượng (kg)', 'Giá Trị Nhập (USD)', 'Giá Trị Xuất (USD)', 'Giá Trị Nhập (VNĐ)', 'Giá Trị Xuất (VNĐ)'];
-    const sumRows = [sumHeaders];
-    groups.forEach((g, idx) => {
-      sumRows.push([
-        idx + 1, g.partnerName, g.importCount, g.exportCount, g.totalShipments,
-        g.totalQuantity, g.importUsd || '', g.exportUsd || '',
-        g.importVnd ? Math.round(g.importVnd) : '', g.exportVnd ? Math.round(g.exportVnd) : ''
-      ]);
-    });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sumRows), 'TongHop_LoNhapXuat');
-
-    const detHeaders = ['Đối Tác', 'Ngày', 'Mã Lô Hàng', 'Loại Hình', 'Số Invoice', 'Tờ Khai HQ', 'Mặt Hàng', 'Tổng KG', 'Giá Trị', 'Tiền Tệ', 'Trạng Thái'];
-    const detRows = [detHeaders];
-    groups.forEach(g => {
-      g.shipments.forEach(s => {
-        detRows.push([
-          g.partnerName, s.date, s.shipmentCode, s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu',
-          s.invoiceDisplay, s.declarationDisplay, s.itemsDisplay, s.quantity, s.value, s.currency, s.status
-        ]);
-      });
-    });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(detRows), 'ChiTiet_TungLo');
-
-  } else {
-    // 3. Product Summary Sheet
-    const groups = groupDataByProduct(filtered);
-    const headers = ['STT', 'Mã SKU', 'Tên Mặt Hàng', 'ĐVT', 'Số Lô', 'Sản Lượng (kg)', 'Kim Ngạch ($ USD)', 'Tổng Tiền (VNĐ)'];
-    const rows = [headers];
-
-    groups.forEach((g, idx) => {
-      rows.push([
-        idx + 1,
-        g.sku,
-        g.productName,
-        g.unit,
-        g.shipments.size,
-        g.totalQuantity,
-        g.totalAmountUsd > 0 ? g.totalAmountUsd : '',
-        g.totalAmountVnd > 0 ? Math.round(g.totalAmountVnd) : ''
-      ]);
-    });
-
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, 'TongHop_MatHang');
-  }
-
-  const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const fileName = `BaoCao_${shipmentTypeMode}_${todayStr}.xlsx`;
-
-  XLSX.writeFile(wb, fileName);
-  toast(`Đã xuất thành công file ${fileName}`, 'success');
-}
-
-// ─── Setup Events ────────────────────────────────────────────────────────────
-function setupReportEvents() {
-  const updateFlowModeUI = (mode, titleText) => {
-    shipmentTypeMode = mode;
-    const hTitle = document.getElementById('reportHeaderMainTitle');
-    if (hTitle) hTitle.textContent = titleText;
-    const mapBtns = { All: 'btnToggleAllFlow', Import: 'btnToggleImport', Export: 'btnToggleExport' };
-    Object.entries(mapBtns).forEach(([k, id]) => {
-      const btn = document.getElementById(id);
-      if (!btn) return;
-      btn.classList.toggle('active', k === mode);
-    });
-    populateSupplierDropdown();
-    applyFiltersAndRender();
+  const getPeriodLabel = () => {
+    if (state.dateFrom && state.dateTo) return `${fmtDate(state.dateFrom)} → ${fmtDate(state.dateTo)}`;
+    if (state.dateFrom) return `Từ ${fmtDate(state.dateFrom)}`;
+    if (state.dateTo) return `Đến ${fmtDate(state.dateTo)}`;
+    return 'Toàn bộ thời gian';
   };
 
-  document.getElementById('btnToggleAllFlow')?.addEventListener('click', () => {
-    updateFlowModeUI('All', 'Báo Cáo Tổng Hợp Nhập - Xuất & Lô Hàng Theo Đối Tác');
+  const getReportTitle = () => {
+    if (state.flowMode === 'Import') return 'Báo Cáo Nhập Khẩu Hàng Hóa & Nhà Cung Cấp';
+    if (state.flowMode === 'Export') return 'Báo Cáo Xuất Khẩu Hàng Hóa & Khách Hàng';
+    return 'Báo Cáo Tổng Hợp Xuất Nhập Khẩu & Thuế Hải Quan';
+  };
+
+  const populateFilterPopovers = () => {
+    if (!dataset) return;
+
+    const pMap = new Map();
+    dataset.suppliers.forEach(s => { if (s.companyName) pMap.set(s.companyName.toLowerCase(), { name: s.companyName, tag: 'NCC' }); });
+    dataset.customers.forEach(c => { if (c.companyName) pMap.set(c.companyName.toLowerCase(), { name: c.companyName, tag: 'KH' }); });
+    dataset.shipments.forEach(s => {
+      if (s.partnerName && !pMap.has(s.partnerName.toLowerCase())) {
+        pMap.set(s.partnerName.toLowerCase(), { name: s.partnerName, tag: s.type === 'Export' ? 'KH' : 'NCC' });
+      }
+    });
+    const pOpts = Array.from(pMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+
+    const pListEl = document.getElementById('rptPartnerMsList');
+    const renderPartnerMs = (q = '') => {
+      if (!pListEl) return;
+      const ql = q.trim().toLowerCase();
+      const filtered = pOpts.filter(o => !ql || o.name.toLowerCase().includes(ql));
+      const selSet = new Set(state.partnerKeys.map(x => x.toLowerCase()));
+      pListEl.innerHTML = filtered.length === 0
+        ? `<div style="padding:12px; text-align:center; font-size:12px; color:var(--text-muted);">Không tìm thấy đối tác</div>`
+        : filtered.map(o => `
+          <label class="srx-ms-item">
+            <input type="checkbox" value="${esc(o.name)}" ${selSet.has(o.name.toLowerCase()) ? 'checked' : ''}>
+            <span class="srx-ms-item-txt" title="${esc(o.name)}">${esc(o.name)}</span>
+            <span class="srx-ms-item-tag">${o.tag}</span>
+          </label>
+        `).join('');
+      pListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const val = cb.value;
+          if (cb.checked) { if (!state.partnerKeys.includes(val)) state.partnerKeys.push(val); }
+          else state.partnerKeys = state.partnerKeys.filter(x => x.toLowerCase() !== val.toLowerCase());
+          syncMsTriggers();
+          state.page = 1;
+          renderAll();
+        });
+      });
+    };
+    renderPartnerMs();
+    document.getElementById('rptPartnerMsSearch')?.addEventListener('input', e => renderPartnerMs(e.target.value));
+    document.getElementById('rptPartnerSelectAll')?.addEventListener('click', () => {
+      state.partnerKeys = pOpts.map(o => o.name);
+      renderPartnerMs(document.getElementById('rptPartnerMsSearch')?.value || '');
+      syncMsTriggers();
+      state.page = 1;
+      renderAll();
+    });
+    document.getElementById('rptPartnerClearAll')?.addEventListener('click', () => {
+      state.partnerKeys = [];
+      renderPartnerMs(document.getElementById('rptPartnerMsSearch')?.value || '');
+      syncMsTriggers();
+      state.page = 1;
+      renderAll();
+    });
+
+    const prodMap = new Map();
+    dataset.products.forEach(p => { if (p.sku) prodMap.set(p.sku.toLowerCase(), { sku: p.sku, name: p.name || '' }); });
+    dataset.items.forEach(it => {
+      if (it.sku && !prodMap.has(it.sku.toLowerCase())) {
+        prodMap.set(it.sku.toLowerCase(), { sku: it.sku, name: it.productName || '' });
+      }
+    });
+    const prodOpts = Array.from(prodMap.values()).sort((a, b) => a.sku.localeCompare(b.sku, 'vi'));
+
+    const prodListEl = document.getElementById('rptProductMsList');
+    const renderProductMs = (q = '') => {
+      if (!prodListEl) return;
+      const ql = q.trim().toLowerCase();
+      const filtered = prodOpts.filter(o => !ql || `${o.sku} ${o.name}`.toLowerCase().includes(ql));
+      const selSet = new Set(state.productKeys.map(x => x.toLowerCase()));
+      prodListEl.innerHTML = filtered.length === 0
+        ? `<div style="padding:12px; text-align:center; font-size:12px; color:var(--text-muted);">Không tìm thấy mặt hàng</div>`
+        : filtered.map(o => `
+          <label class="srx-ms-item">
+            <input type="checkbox" value="${esc(o.sku)}" ${selSet.has(o.sku.toLowerCase()) ? 'checked' : ''}>
+            <span class="srx-ms-item-txt" title="${esc(o.sku)} — ${esc(o.name)}"><strong>${esc(o.sku)}</strong> ${o.name ? `· ${esc(o.name)}` : ''}</span>
+          </label>
+        `).join('');
+      prodListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const val = cb.value;
+          if (cb.checked) { if (!state.productKeys.includes(val)) state.productKeys.push(val); }
+          else state.productKeys = state.productKeys.filter(x => x.toLowerCase() !== val.toLowerCase());
+          syncMsTriggers();
+          state.page = 1;
+          renderAll();
+        });
+      });
+    };
+    renderProductMs();
+    document.getElementById('rptProductMsSearch')?.addEventListener('input', e => renderProductMs(e.target.value));
+    document.getElementById('rptProductSelectAll')?.addEventListener('click', () => {
+      state.productKeys = prodOpts.map(o => o.sku);
+      renderProductMs(document.getElementById('rptProductMsSearch')?.value || '');
+      syncMsTriggers();
+      state.page = 1;
+      renderAll();
+    });
+    document.getElementById('rptProductClearAll')?.addEventListener('click', () => {
+      state.productKeys = [];
+      renderProductMs(document.getElementById('rptProductMsSearch')?.value || '');
+      syncMsTriggers();
+      state.page = 1;
+      renderAll();
+    });
+  };
+
+  const syncMsTriggers = () => {
+    const pCnt = state.partnerKeys.length;
+    const pBtn = document.getElementById('rptPartnerMsBtn');
+    const pLbl = document.getElementById('rptPartnerMsLbl');
+    const pBdg = document.getElementById('rptPartnerMsBadge');
+    if (pBtn) pBtn.classList.toggle('has-value', pCnt > 0);
+    if (pLbl) pLbl.textContent = pCnt === 0 ? 'Tất cả Đối tác' : (pCnt === 1 ? state.partnerKeys[0] : 'Đối tác đã chọn');
+    if (pBdg) { pBdg.style.display = pCnt > 0 ? 'inline-flex' : 'none'; pBdg.textContent = String(pCnt); }
+
+    const prCnt = state.productKeys.length;
+    const prBtn = document.getElementById('rptProductMsBtn');
+    const prLbl = document.getElementById('rptProductMsLbl');
+    const prBdg = document.getElementById('rptProductMsBadge');
+    if (prBtn) prBtn.classList.toggle('has-value', prCnt > 0);
+    if (prLbl) prLbl.textContent = prCnt === 0 ? 'Tất cả Mặt hàng' : (prCnt === 1 ? state.productKeys[0] : 'Mặt hàng đã chọn');
+    if (prBdg) { prBdg.style.display = prCnt > 0 ? 'inline-flex' : 'none'; prBdg.textContent = String(prCnt); }
+  };
+
+  const computeFiltered = () => {
+    const kw = state.keyword.trim().toLowerCase();
+    const invalidDate = Boolean(state.dateFrom && state.dateTo && state.dateFrom > state.dateTo);
+    const pSet = new Set(state.partnerKeys.map(x => x.toLowerCase()));
+    const prSet = new Set(state.productKeys.map(x => x.toLowerCase()));
+
+    const shipments = dataset.shipments.filter(s => {
+      if (state.flowMode !== 'ALL' && s.type !== state.flowMode) return false;
+      if (state.statusFilter !== 'ALL' && s.status !== state.statusFilter) return false;
+      if (state.channelFilter !== 'ALL') {
+        if (s.customsChannel === null || String(s.customsChannel) !== String(state.channelFilter)) return false;
+      }
+      if (!invalidDate) {
+        if (state.dateFrom && (!s.date || s.date < state.dateFrom)) return false;
+        if (state.dateTo && (!s.date || s.date > state.dateTo)) return false;
+      }
+      if (pSet.size > 0 && !pSet.has(String(s.partnerName || '').toLowerCase())) return false;
+      if (prSet.size > 0 && !s.items.some(i => prSet.has(String(i.sku || '').toLowerCase()))) return false;
+      if (kw) {
+        const hay = [
+          s.shipmentCode, s.partnerName, s.blNumber, s.statusVi,
+          ...s.invoiceNumbers, ...s.declarationNumbers,
+          ...s.items.map(i => `${i.sku} ${i.productName}`)
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    const allowedShpIds = new Set(shipments.map(s => String(s.id).toLowerCase()));
+
+    const items = dataset.items.filter(it => {
+      if (it.shipmentId && !allowedShpIds.has(String(it.shipmentId).toLowerCase())) return false;
+      if (state.flowMode !== 'ALL' && it.shipmentType !== state.flowMode) return false;
+      if (prSet.size > 0 && !prSet.has(String(it.sku || '').toLowerCase())) return false;
+      if (kw) {
+        const hay = [it.shipmentCode, it.invoiceNumber, it.declarationNumber, it.partnerName, it.sku, it.productName, it.statusVi].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    const dir = state.sortDir === 'asc' ? 1 : -1;
+    items.sort((a, b) => {
+      switch (state.sortCol) {
+        case 'shipmentCode': return a.shipmentCode.localeCompare(b.shipmentCode, 'vi') * dir;
+        case 'invoiceNumber': return (a.invoiceNumber || '').localeCompare(b.invoiceNumber || '', 'vi') * dir;
+        case 'partnerName': return a.partnerName.localeCompare(b.partnerName, 'vi') * dir;
+        case 'sku': return (a.sku || '').localeCompare(b.sku || '', 'vi') * dir;
+        case 'productName': return a.productName.localeCompare(b.productName, 'vi') * dir;
+        case 'quantity': return (a.quantity - b.quantity) * dir;
+        case 'unitPrice': return (a.unitPrice - b.unitPrice) * dir;
+        case 'totalAmountUsd': return (a.totalAmountUsd - b.totalAmountUsd) * dir;
+        case 'totalAmountVnd': return (a.totalAmountVnd - b.totalAmountVnd) * dir;
+        case 'date':
+        default:
+          return String(a.date || '').localeCompare(String(b.date || '')) * dir;
+      }
+    });
+
+    const partnerGroups = aggregateByPartner(items, shipments);
+    const productGroups = aggregateByProduct(items);
+
+    return { shipments, items, partnerGroups, productGroups };
+  };
+
+  const renderAll = () => {
+    if (!dataset) return;
+    const computed = computeFiltered();
+    lastComputed = computed;
+
+    const { shipments, items, partnerGroups, productGroups } = computed;
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+    setTxt('rptCntDetailed', items.length);
+    setTxt('rptCntPartner', partnerGroups.length);
+    setTxt('rptCntProduct', productGroups.length);
+    setTxt('rptCntShipment', shipments.length);
+
+    // Date meta & filter reset visibility
+    const invalidDate = Boolean(state.dateFrom && state.dateTo && state.dateFrom > state.dateTo);
+    const dateBox = document.getElementById('rptDateBox');
+    const dateMeta = document.getElementById('rptDateMeta');
+    if (dateBox) dateBox.style.borderColor = invalidDate ? 'var(--amis-red)' : '';
+    if (dateMeta) {
+      if (invalidDate) {
+        dateMeta.textContent = 'Từ ngày phải ≤ Đến ngày';
+        dateMeta.classList.add('is-filtered');
+        dateMeta.style.color = 'var(--amis-red)';
+      } else if (state.dateFrom || state.dateTo) {
+        dateMeta.textContent = `Kỳ: ${getPeriodLabel()}`;
+        dateMeta.classList.add('is-filtered');
+        dateMeta.style.color = '';
+      } else {
+        dateMeta.textContent = 'Toàn bộ thời gian';
+        dateMeta.classList.remove('is-filtered');
+        dateMeta.style.color = '';
+      }
+    }
+
+    const clrBtn = document.getElementById('rptBtnClearSearch');
+    if (clrBtn) clrBtn.style.display = state.keyword ? 'inline-flex' : 'none';
+
+    const hasFilter = Boolean(
+      state.keyword || state.partnerKeys.length || state.productKeys.length ||
+      state.channelFilter !== 'ALL' || state.statusFilter !== 'ALL' ||
+      state.dateFrom || state.dateTo
+    );
+    const rstBtn = document.getElementById('rptBtnReset');
+    if (rstBtn) rstBtn.style.display = hasFilter ? 'inline-flex' : 'none';
+
+    const expBtn = document.getElementById('rptBtnExpandAll');
+    if (expBtn) expBtn.style.display = state.activeTab !== 'detailed' ? 'inline-flex' : 'none';
+
+    document.querySelectorAll('.uwx-preset-chip').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-preset') === state.preset && Boolean(state.preset));
+    });
+
+    // Inline ECharts rendering if panel open
+    const chartsPanel = document.getElementById('rptChartsPanel');
+    if (chartsPanel) {
+      chartsPanel.classList.toggle('open', state.showCharts);
+      if (state.showCharts) {
+        const rankTitle = document.getElementById('rptRankChartTitle');
+        if (rankTitle) rankTitle.textContent = state.rankChartMode === 'product' ? 'Top 6 Mặt hàng Sợi (kg)' : 'Top 6 Đối tác dẫn đầu';
+        requestAnimationFrame(() => {
+          renderInlineReportCharts({
+            monthlyEl: document.getElementById('rptChartMonthly'),
+            rankingEl: document.getElementById('rptChartRanking'),
+            shipments,
+            partnerGroups,
+            productGroups,
+            mode: state.rankChartMode
+          });
+        });
+      }
+    }
+
+    // Active Table View
+    const thead = document.getElementById('rptThead');
+    const tbody = document.getElementById('rptTbody');
+    if (!thead || !tbody) return;
+
+    const listForTab = state.activeTab === 'detailed'
+      ? items
+      : state.activeTab === 'by-partner'
+        ? partnerGroups
+        : state.activeTab === 'by-product'
+          ? productGroups
+          : shipments;
+
+    const sliced = sliceMisaPage(listForTab, state.page, state.pageSize);
+    state.page = sliced.page;
+
+    const toggleExpandKey = (k) => {
+      if (state.expandedKeys.has(k)) state.expandedKeys.delete(k);
+      else state.expandedKeys.add(k);
+      renderAll();
+    };
+
+    if (state.activeTab === 'detailed') {
+      renderDetailedReportTable({
+        thead,
+        tbody,
+        pageItems: sliced.pageItems,
+        allFiltered: items,
+        state,
+        onSort: (col) => {
+          if (state.sortCol === col) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          else { state.sortCol = col; state.sortDir = ['date', 'quantity', 'unitPrice', 'totalAmountUsd', 'totalAmountVnd'].includes(col) ? 'desc' : 'asc'; }
+          renderAll();
+        }
+      });
+    } else if (state.activeTab === 'by-partner') {
+      renderPartnerReportTable({ thead, tbody, pageItems: sliced.pageItems, allGroups: partnerGroups, state, onToggleExpand: toggleExpandKey });
+    } else if (state.activeTab === 'by-product') {
+      renderProductReportTable({ thead, tbody, pageItems: sliced.pageItems, allGroups: productGroups, state, onToggleExpand: toggleExpandKey });
+    } else {
+      renderShipmentReportTable({ thead, tbody, pageItems: sliced.pageItems, allShipments: shipments, state, onToggleExpand: toggleExpandKey });
+    }
+
+    // Quiet Ledger Footer Summary
+    const foot = document.getElementById('rptLedgerFoot');
+    if (foot) {
+      const sumQty = shipments.reduce((a, s) => a + s.totalQuantity, 0);
+      const sumUsd = shipments.reduce((a, s) => a + s.totalUsd, 0);
+      const sumVnd = shipments.reduce((a, s) => a + s.totalVnd, 0);
+      const sumTax = shipments.reduce((a, s) => a + s.customsTaxVnd, 0);
+
+      foot.innerHTML = `
+        <div class="uwx-ledger-metrics">
+          <span class="uwx-ledger-metric">Kỳ báo cáo: <strong>${shipments.length} lô</strong> · <strong>${items.length} dòng hàng</strong></span>
+          <span class="uwx-ledger-metric">Sản lượng: <strong>${fmtQty(sumQty)} kg</strong></span>
+          ${sumUsd > 0 ? `<span class="uwx-ledger-metric is-out">Kim ngạch USD: <strong>$${fmtUsd(sumUsd)}</strong></span>` : ''}
+          ${sumVnd > 0 ? `<span class="uwx-ledger-metric">Kim ngạch VNĐ: <strong>${fmtVnd(sumVnd)} ₫</strong></span>` : ''}
+          ${sumTax > 0 ? `<span class="uwx-ledger-metric">Thuế HQ: <strong style="color:var(--amis-orange);">${fmtVnd(sumTax)} ₫</strong></span>` : ''}
+        </div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Số liệu USD và VNĐ tách riêng chuẩn kế toán xuất nhập khẩu</div>
+      `;
+    }
+
+    const labelMap = { detailed: 'dòng hàng', 'by-partner': 'đối tác', 'by-product': 'mặt hàng sợi', 'by-shipment': 'lô hàng' };
+    renderMisaPagination('rptPaginationBar', {
+      total: sliced.total,
+      page: state.page,
+      pageSize: state.pageSize,
+      storageKey: 'xnk_reports_page_size',
+      label: labelMap[state.activeTab] || 'bản ghi',
+      scrollTarget: '#rptTableScroll',
+      onPageChange: (p) => { state.page = p; renderAll(); },
+      onPageSizeChange: (sz) => { state.pageSize = sz; state.page = 1; renderAll(); }
+    });
+  };
+
+  // ── Bind Events ────────────────────────────────────────────────────────────
+  document.querySelectorAll('#rptFlowSeg .uwx-seg-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#rptFlowSeg .uwx-seg-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.flowMode = btn.getAttribute('data-flow') || 'ALL';
+      state.page = 1;
+      renderAll();
+    });
   });
 
-  document.getElementById('btnToggleImport')?.addEventListener('click', () => {
-    updateFlowModeUI('Import', 'Báo Cáo Nhập Khẩu Hàng Hóa & Nhà Cung Cấp');
+  document.getElementById('rptBtnToggleCharts')?.addEventListener('click', (e) => {
+    state.showCharts = !state.showCharts;
+    e.currentTarget.classList.toggle('uwx-btn-primary', state.showCharts);
+    renderAll();
   });
 
-  document.getElementById('btnToggleExport')?.addEventListener('click', () => {
-    updateFlowModeUI('Export', 'Báo Cáo Xuất Khẩu Hàng Hóa & Khách Hàng');
+  document.querySelectorAll('#rptRankModeSeg .uwx-seg-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#rptRankModeSeg .uwx-seg-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.rankChartMode = btn.getAttribute('data-mode') || 'partner';
+      renderAll();
+    });
   });
 
-  document.getElementById('btnGoPricingSummary')?.addEventListener('click', () => {
+  document.getElementById('rptBtnAnalytics')?.addEventListener('click', () => {
+    openReportAnalyticsDrawer({
+      title: getReportTitle(),
+      ...lastComputed
+    });
+  });
+
+  document.getElementById('rptBtnPricing')?.addEventListener('click', () => {
     window.appNavigateTo?.('pricing-summary');
   });
 
-  // Action Buttons
-  document.getElementById('btnRefreshReport')?.addEventListener('click', () => {
-    toast('Đang nạp lại dữ liệu...', 'info');
-    loadReportData();
+  const searchIn = document.getElementById('rptSearchInput');
+  searchIn?.addEventListener('input', () => { state.keyword = searchIn.value || ''; state.page = 1; renderAll(); });
+  document.getElementById('rptBtnClearSearch')?.addEventListener('click', () => {
+    if (searchIn) searchIn.value = '';
+    state.keyword = '';
+    state.page = 1;
+    renderAll();
   });
 
-  document.getElementById('btnConfigureColumns')?.addEventListener('click', () => {
-    openColumnConfigModal();
-  });
+  document.getElementById('rptChannelSelect')?.addEventListener('change', (e) => { state.channelFilter = e.target.value || 'ALL'; state.page = 1; renderAll(); });
+  document.getElementById('rptStatusSelect')?.addEventListener('change', (e) => { state.statusFilter = e.target.value || 'ALL'; state.page = 1; renderAll(); });
 
-  document.getElementById('btnExportExcel')?.addEventListener('click', () => {
-    exportToExcel();
-  });
+  const fromEl = document.getElementById('rptDateFrom');
+  const toEl = document.getElementById('rptDateTo');
+  fromEl?.addEventListener('change', () => { state.dateFrom = fromEl.value || ''; state.preset = ''; state.page = 1; renderAll(); });
+  toEl?.addEventListener('change', () => { state.dateTo = toEl.value || ''; state.preset = ''; state.page = 1; renderAll(); });
 
-  document.getElementById('btnPrintReport')?.addEventListener('click', () => {
-    window.print();
-  });
-
-  // Search Input with Debounce
-  const searchInput = document.getElementById('reportSearchInput');
-  if (searchInput) {
-    let debounceTimer;
-    searchInput.addEventListener('input', (e) => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        filterState.keyword = e.target.value;
-        paginationState.page = 1;
-        applyFiltersAndRender();
-      }, 250);
-    });
-  }
-
-  // Supplier Dropdown Trigger & Outside Click
-  const suppTrigger = document.getElementById('supplierDropdownTrigger');
-  const suppMenu = document.getElementById('supplierDropdownMenu');
-  if (suppTrigger && suppMenu) {
-    suppTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isOpen = suppMenu.classList.contains('show');
-      suppMenu.classList.toggle('show', !isOpen);
-      suppTrigger.classList.toggle('active', !isOpen);
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!suppTrigger.contains(e.target) && !suppMenu.contains(e.target)) {
-        suppMenu.classList.remove('show');
-        suppTrigger.classList.remove('active');
+  document.querySelectorAll('.uwx-preset-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.getAttribute('data-preset');
+      if (state.preset === p) {
+        state.preset = '';
+        state.dateFrom = '';
+        state.dateTo = '';
+      } else {
+        const range = computePresetDateRange(p);
+        state.preset = p;
+        state.dateFrom = range.from;
+        state.dateTo = range.to;
       }
+      if (fromEl) fromEl.value = state.dateFrom;
+      if (toEl) toEl.value = state.dateTo;
+      state.page = 1;
+      renderAll();
     });
+  });
 
-    suppMenu.addEventListener('click', (e) => {
-      e.stopPropagation();
+  document.getElementById('rptBtnReset')?.addEventListener('click', () => {
+    Object.assign(state, {
+      keyword: '',
+      partnerKeys: [],
+      productKeys: [],
+      channelFilter: 'ALL',
+      statusFilter: 'ALL',
+      dateFrom: '',
+      dateTo: '',
+      preset: '',
+      page: 1
     });
-  }
+    if (searchIn) searchIn.value = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    ['rptChannelSelect', 'rptStatusSelect'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = 'ALL';
+    });
+    populateFilterPopovers();
+    syncMsTriggers();
+    renderAll();
+  });
 
-  // Supplier Search inside dropdown
-  const suppSearchInp = document.getElementById('supplierSearchInput');
-  if (suppSearchInp) {
-    suppSearchInp.addEventListener('input', (e) => {
-      const q = e.target.value.toLowerCase().trim();
-      document.querySelectorAll('#supplierListContainer .supplier-item-label').forEach(item => {
-        const text = (item.textContent || '').toLowerCase();
-        item.style.display = text.includes(q) ? 'flex' : 'none';
+  document.querySelectorAll('#rptViewTabs .rpt-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#rptViewTabs .rpt-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.activeTab = btn.getAttribute('data-tab') || 'detailed';
+      state.page = 1;
+      renderAll();
+    });
+  });
+
+  document.getElementById('rptBtnExpandAll')?.addEventListener('click', () => {
+    const keys = state.activeTab === 'by-partner'
+      ? lastComputed.partnerGroups.map(g => g.key)
+      : state.activeTab === 'by-product'
+        ? lastComputed.productGroups.map(g => g.key)
+        : lastComputed.shipments.map(s => s.id);
+    if (state.expandedKeys.size > 0) state.expandedKeys.clear();
+    else keys.forEach(k => state.expandedKeys.add(k));
+    renderAll();
+  });
+
+  document.getElementById('rptBtnExport')?.addEventListener('click', () => {
+    exportReportsWorkbook({
+      flowMode: state.flowMode,
+      periodLabel: getPeriodLabel(),
+      ...lastComputed
+    });
+  });
+
+  document.getElementById('rptBtnPrint')?.addEventListener('click', () => {
+    printExecutiveReport({
+      title: getReportTitle(),
+      periodLabel: getPeriodLabel(),
+      activeTab: state.activeTab,
+      ...lastComputed
+    });
+  });
+
+  document.getElementById('rptBtnRefresh')?.addEventListener('click', async () => {
+    dataset = await loadTradeDataset(true);
+    populateFilterPopovers();
+    syncMsTriggers();
+    renderAll();
+    toast('Đã nạp mới số liệu báo cáo', 'info');
+  });
+
+  // Popovers & Column Picker
+  const pPop = document.getElementById('rptPartnerMsPop');
+  const prPop = document.getElementById('rptProductMsPop');
+  const colWrap = document.getElementById('rptColWrap');
+  const colPop = document.getElementById('rptColPopover');
+  const colList = document.getElementById('rptColList');
+  let draftCols = state.cols.map(c => ({ ...c }));
+
+  const renderColDraft = () => {
+    if (!colList) return;
+    const visCount = draftCols.filter(c => c.visible).length;
+    colList.innerHTML = draftCols.map(c => {
+      const lock = c.visible && visCount <= MIN_VISIBLE_COLS;
+      return `
+        <label class="uwx-col-item ${lock ? 'is-disabled' : ''}">
+          <input type="checkbox" value="${c.key}" ${c.visible ? 'checked' : ''} ${lock ? 'disabled' : ''}>
+          <span>${esc(c.label)}</span>
+        </label>
+      `;
+    }).join('');
+    colList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const t = draftCols.find(x => x.key === cb.value);
+        if (t) t.visible = cb.checked;
+        renderColDraft();
       });
     });
+  };
+
+  document.getElementById('rptPartnerMsBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    prPop?.classList.remove('open');
+    colPop?.classList.remove('open');
+    pPop?.classList.toggle('open');
+  });
+  document.getElementById('rptProductMsBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pPop?.classList.remove('open');
+    colPop?.classList.remove('open');
+    prPop?.classList.toggle('open');
+  });
+  document.getElementById('rptBtnCols')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pPop?.classList.remove('open');
+    prPop?.classList.remove('open');
+    draftCols = state.cols.map(c => ({ ...c }));
+    renderColDraft();
+    colPop?.classList.toggle('open');
+  });
+
+  [pPop, prPop, colPop].forEach(el => el?.addEventListener('click', e => e.stopPropagation()));
+
+  document.getElementById('rptBtnResetCols')?.addEventListener('click', () => {
+    draftCols = REPORT_DETAIL_COLUMNS.map(c => ({ ...c }));
+    renderColDraft();
+  });
+  document.getElementById('rptBtnApplyCols')?.addEventListener('click', () => {
+    state.cols = draftCols.map(c => ({ ...c }));
+    saveCols(state.cols);
+    colPop?.classList.remove('open');
+    renderAll();
+  });
+
+  const onDocClick = (e) => {
+    pPop?.classList.remove('open');
+    prPop?.classList.remove('open');
+    if (colWrap && !colWrap.contains(e.target)) colPop?.classList.remove('open');
+  };
+  const onResize = () => {
+    if (!state.showCharts || !window.echarts) return;
+    ['rptChartMonthly', 'rptChartRanking'].forEach(id => {
+      const dom = document.getElementById(id);
+      if (dom) window.echarts.getInstanceByDom(dom)?.resize();
+    });
+  };
+  document.addEventListener('click', onDocClick);
+  window.addEventListener('resize', onResize);
+  reportsCleanupFn = () => {
+    document.removeEventListener('click', onDocClick);
+    window.removeEventListener('resize', onResize);
+    disposeReportCharts();
+  };
+
+  // Initial Data Load
+  try {
+    dataset = await loadTradeDataset(false);
+    populateFilterPopovers();
+    syncMsTriggers();
+    renderAll();
+  } catch {
+    const tbody = document.getElementById('rptTbody');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="uwx-empty-cell" style="color:var(--amis-red);">Không thể nạp dữ liệu báo cáo. Vui lòng thử lại.</td></tr>`;
   }
-
-  // Select all / Deselect all Suppliers
-  document.getElementById('btnSelectAllSuppliers')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    document.querySelectorAll('#supplierListContainer .supplier-checkbox').forEach(cb => cb.checked = true);
-    syncSupplierSelectionFromCheckboxes();
-    applyFiltersAndRender();
-  });
-
-  document.getElementById('btnClearAllSuppliers')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    document.querySelectorAll('#supplierListContainer .supplier-checkbox').forEach(cb => cb.checked = false);
-    syncSupplierSelectionFromCheckboxes();
-    applyFiltersAndRender();
-  });
-
-  // Date Preset handler
-  const datePreset = document.getElementById('reportDatePreset');
-  const dateFromInp = document.getElementById('reportDateFrom');
-  const dateToInp = document.getElementById('reportDateTo');
-
-  if (datePreset) {
-    datePreset.addEventListener('change', (e) => {
-      const val = e.target.value;
-      filterState.datePreset = val;
-      const today = new Date();
-      
-      const formatDate = (d) => fmtLocalDateStr(d);
-      filterState.monthPicker = '';
-      const monthInp = document.getElementById('reportMonthPicker');
-      if (monthInp) monthInp.value = '';
-
-      if (val === 'all') {
-        filterState.dateFrom = '';
-        filterState.dateTo = '';
-      } else if (val === 'custom') {
-        const secRow = document.getElementById('filterSecondaryRow');
-        const btnToggleAdv = document.getElementById('btnToggleAdvancedFilter');
-        if (secRow) secRow.style.display = 'flex';
-        btnToggleAdv?.classList.add('active');
-      } else if (val === 'today') {
-        const dStr = formatDate(today);
-        filterState.dateFrom = dStr;
-        filterState.dateTo = dStr;
-      } else if (val === 'last7days') {
-        const d = new Date();
-        d.setDate(d.getDate() - 7);
-        filterState.dateFrom = formatDate(d);
-        filterState.dateTo = formatDate(today);
-      } else if (val === 'last30days') {
-        const d = new Date();
-        d.setDate(d.getDate() - 30);
-        filterState.dateFrom = formatDate(d);
-        filterState.dateTo = formatDate(today);
-      } else if (val === 'thisMonth') {
-        const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-        const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-        filterState.dateFrom = formatDate(firstDay);
-        filterState.dateTo = formatDate(lastDay);
-      } else if (val === 'lastMonth') {
-        const firstDay = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-        const lastDay = new Date(today.getFullYear(), today.getMonth(), 0);
-        filterState.dateFrom = formatDate(firstDay);
-        filterState.dateTo = formatDate(lastDay);
-      } else if (val === 'thisQuarter') {
-        const quarter = Math.floor(today.getMonth() / 3);
-        const firstDay = new Date(today.getFullYear(), quarter * 3, 1);
-        const lastDay = new Date(today.getFullYear(), quarter * 3 + 3, 0);
-        filterState.dateFrom = formatDate(firstDay);
-        filterState.dateTo = formatDate(lastDay);
-      } else if (val === 'thisYear') {
-        const firstDay = new Date(today.getFullYear(), 0, 1);
-        const lastDay = new Date(today.getFullYear(), 11, 31);
-        filterState.dateFrom = formatDate(firstDay);
-        filterState.dateTo = formatDate(lastDay);
-      }
-
-      if (dateFromInp) dateFromInp.value = filterState.dateFrom;
-      if (dateToInp) dateToInp.value = filterState.dateTo;
-
-      paginationState.page = 1;
-      applyFiltersAndRender();
-    });
-  }
-
-  // Date From/To Manual inputs
-  dateFromInp?.addEventListener('change', (e) => {
-    filterState.dateFrom = e.target.value;
-    filterState.datePreset = 'custom';
-    if (datePreset) datePreset.value = 'custom';
-    paginationState.page = 1;
-    applyFiltersAndRender();
-  });
-
-  dateToInp?.addEventListener('change', (e) => {
-    filterState.dateTo = e.target.value;
-    filterState.datePreset = 'custom';
-    if (datePreset) datePreset.value = 'custom';
-    paginationState.page = 1;
-    applyFiltersAndRender();
-  });
-
-  // Product Multi-Select Dropdown
-  const prodTrigger = document.getElementById('productDropdownTrigger');
-  const prodMenu = document.getElementById('productDropdownMenu');
-  if (prodTrigger && prodMenu) {
-    prodTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      suppMenu?.classList.remove('show');
-      suppTrigger?.classList.remove('active');
-      const isOpen = prodMenu.classList.contains('show');
-      prodMenu.classList.toggle('show', !isOpen);
-      prodTrigger.classList.toggle('active', !isOpen);
-    });
-    document.addEventListener('click', (e) => {
-      if (!prodTrigger.contains(e.target) && !prodMenu.contains(e.target)) {
-        prodMenu.classList.remove('show');
-        prodTrigger.classList.remove('active');
-      }
-    });
-    prodMenu.addEventListener('click', (e) => e.stopPropagation());
-  }
-
-  document.getElementById('productSearchInput')?.addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase().trim();
-    document.querySelectorAll('#productListContainer .supplier-item-label').forEach(item => {
-      const text = (item.textContent || '').toLowerCase();
-      item.style.display = text.includes(q) ? 'flex' : 'none';
-    });
-  });
-
-  document.getElementById('btnSelectAllProducts')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    document.querySelectorAll('#productListContainer .product-checkbox').forEach(cb => cb.checked = true);
-    syncProductSelectionFromCheckboxes();
-    applyFiltersAndRender();
-  });
-
-  document.getElementById('btnClearAllProducts')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    document.querySelectorAll('#productListContainer .product-checkbox').forEach(cb => cb.checked = false);
-    syncProductSelectionFromCheckboxes();
-    applyFiltersAndRender();
-  });
-
-  // Month Picker Quick Filter
-  document.getElementById('reportMonthPicker')?.addEventListener('change', (e) => {
-    const m = e.target.value;
-    filterState.monthPicker = m;
-    if (m) {
-      const [y, mm] = m.split('-').map(Number);
-      const lastDay = new Date(y, mm, 0).getDate();
-      filterState.dateFrom = `${m}-01`;
-      filterState.dateTo = `${m}-${String(lastDay).padStart(2, '0')}`;
-      filterState.datePreset = 'custom';
-    } else {
-      filterState.dateFrom = '';
-      filterState.dateTo = '';
-      filterState.datePreset = 'all';
-    }
-    if (datePreset) datePreset.value = filterState.datePreset;
-    if (dateFromInp) dateFromInp.value = filterState.dateFrom;
-    if (dateToInp) dateToInp.value = filterState.dateTo;
-    paginationState.page = 1;
-    applyFiltersAndRender();
-  });
-
-  // Min / Max Qty & Amount
-  document.getElementById('reportMinQty')?.addEventListener('input', (e) => {
-    filterState.minQuantity = e.target.value;
-  });
-  document.getElementById('reportMaxQty')?.addEventListener('input', (e) => {
-    filterState.maxQuantity = e.target.value;
-  });
-  document.getElementById('reportMinAmount')?.addEventListener('input', (e) => {
-    filterState.minAmount = e.target.value;
-  });
-  document.getElementById('reportMaxAmount')?.addEventListener('input', (e) => {
-    filterState.maxAmount = e.target.value;
-  });
-
-  // Toggle Advanced Filter Row
-  const btnToggleAdv = document.getElementById('btnToggleAdvancedFilter');
-  const secRow = document.getElementById('filterSecondaryRow');
-  if (btnToggleAdv && secRow) {
-    btnToggleAdv.addEventListener('click', () => {
-      const isHidden = secRow.style.display === 'none';
-      secRow.style.display = isHidden ? 'flex' : 'none';
-      btnToggleAdv.classList.toggle('active', isHidden);
-    });
-  }
-
-  ['reportMinQty', 'reportMaxQty', 'reportMinAmount', 'reportMaxAmount'].forEach(id => {
-    document.getElementById(id)?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        paginationState.page = 1;
-        applyFiltersAndRender();
-      }
-    });
-  });
-
-  // Apply Button
-  document.getElementById('btnApplyFilters')?.addEventListener('click', () => {
-    paginationState.page = 1;
-    applyFiltersAndRender();
-    toast('Đã áp dụng các điều kiện lọc dữ liệu', 'success');
-  });
-
-  // Reset Filters Button
-  document.getElementById('btnResetFilters')?.addEventListener('click', () => {
-    resetAllFilters();
-  });
-
-  // View Switcher Tabs
-  const tabBtns = [
-    { id: 'tabBtnDetailed', view: 'detailed' },
-    { id: 'tabBtnBySupplier', view: 'by-supplier' },
-    { id: 'tabBtnByProduct', view: 'by-product' },
-    { id: 'tabBtnByPartnerShipments', view: 'by-partner-shipments' }
-  ];
-
-  tabBtns.forEach(t => {
-    document.getElementById(t.id)?.addEventListener('click', () => {
-      activeReportTab = t.view;
-      tabBtns.forEach(other => {
-        document.getElementById(other.id)?.classList.toggle('active', other.id === t.id);
-      });
-      applyFiltersAndRender();
-    });
-  });
 }
