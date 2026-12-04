@@ -291,7 +291,6 @@ export async function renderProfile(container) {
     document.getElementById('btnProfileLogout')?.addEventListener('click', async () => {
       try { await api.post('/api/auth/logout', {}); } catch {}
       auth.logout?.();
-      window.location.reload();
     });
 
     container.querySelectorAll('[data-ptab]').forEach(btn => {

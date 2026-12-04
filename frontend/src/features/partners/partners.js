@@ -10,6 +10,16 @@
  */
 import { api, showToast, openModal, closeModal, showConfirm } from '../../core/api.js';
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+import {
+  getCountriesCatalog,
+  registerCountry,
+  syncCountriesFromPartners,
+  normalizeCountryName,
+  parseDualInvoiceTag,
+  buildDualInvoiceTag,
+  inferDualInvoiceFromPaymentTerms,
+  resolvePartnerInvoicePolicy
+} from '../../core/tradeConfig.js';
 
 const MIN_VISIBLE_COLS = 4;
 const PT_COL_STORAGE_KEY = 'xnk_partners_col_config_v4';
@@ -145,10 +155,23 @@ function parsePartnerNotes(rawNotes) {
     currency: 'USD',
     defaultPort: '',
     bankInfo: '',
+    dualInvoice: false,
+    dualInvoiceExplicit: false,
+    depositPercent: 30,
+    tolerancePercent: 10,
     cleanNotes: ''
   };
   if (!rawNotes) return result;
   let text = String(rawNotes);
+
+  const dualParsed = parseDualInvoiceTag(text);
+  if (dualParsed.found) {
+    result.dualInvoice = dualParsed.dualInvoice;
+    result.dualInvoiceExplicit = true;
+    result.depositPercent = dualParsed.depositPercent;
+    result.tolerancePercent = dualParsed.tolerancePercent;
+    text = dualParsed.stripped;
+  }
 
   const codeMatch = text.match(/\[Mã:\s*([^\]]+)\]/i);
   if (codeMatch) {
@@ -174,12 +197,14 @@ function parsePartnerNotes(rawNotes) {
   return result;
 }
 
-function buildPartnerNotes({ partnerCode, isCustomer, currency, defaultPort, bankInfo, cleanNotes }) {
+function buildPartnerNotes({ partnerCode, isCustomer, currency, defaultPort, bankInfo, dualInvoice, depositPercent, tolerancePercent, cleanNotes }) {
   const parts = [];
   if (isCustomer && partnerCode) parts.push(`[Mã: ${partnerCode}]`);
   if (currency && currency !== 'USD') parts.push(`[Tiền tệ: ${currency}]`);
   if (defaultPort) parts.push(`[Cảng: ${defaultPort}]`);
   if (bankInfo) parts.push(`[Ngân hàng: ${bankInfo}]`);
+  const dualTag = buildDualInvoiceTag({ dualInvoice, depositPercent, tolerancePercent });
+  if (dualTag) parts.push(dualTag);
   if (cleanNotes) parts.push(cleanNotes);
   return parts.join(' ').trim() || null;
 }
@@ -256,6 +281,7 @@ export async function renderPartners(container, subTab = 'partners-suppliers') {
   if (activePartnerTab === 'forwarders') {
     await renderForwardersWorkspace(container);
   } else {
+    syncCountriesFromPartners([...suppliersCache, ...customersCache]);
     const typeFilter = activePartnerTab === 'partners-customers' ? 'CUSTOMER' : 'SUPPLIER';
     await renderPartnersWorkspace(container, typeFilter);
   }
@@ -636,6 +662,7 @@ async function renderPartnersWorkspace(container, typeFilter) {
 
               case 'paymentTerms': {
                 const subPay = [meta.currency, meta.defaultPort].filter(Boolean).join(' · ');
+                const invPolicy = resolvePartnerInvoicePolicy(p);
                 return `
                   <td>
                     <div class="ptn-stack">
@@ -643,6 +670,7 @@ async function renderPartnersWorkspace(container, typeFilter) {
                         ${esc(p.paymentTerms || '—')}
                       </span>
                       ${subPay ? `<div class="ptn-subline" style="max-width:190px;" title="${esc(subPay)}">${esc(subPay)}</div>` : ''}
+                      ${invPolicy.dualInvoice ? `<span class="ptn-dual-badge" title="Cho phép lập 2 hóa đơn (Proforma + Commercial), đặt cọc ${invPolicy.depositPercent}%, dung sai tối đa ±${invPolicy.tolerancePercent}%">2 HĐ (PI+CI) · ±${invPolicy.tolerancePercent}%</span>` : ''}
                     </div>
                   </td>
                 `;
@@ -1074,7 +1102,9 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
   const isCustomer = currentType === 'CUSTOMER';
   const entityLabel = isCustomer ? 'Khách hàng' : 'Nhà cung cấp';
   const meta = parsePartnerNotes(partner.notes);
+  const resolvedPolicy = resolvePartnerInvoicePolicy(partner);
   const isVn = isVietnamCountry(partner.country);
+  const countryCatalog = syncCountriesFromPartners([...suppliersCache, ...customersCache]);
 
   const titleHtml = `
     <span class="ptn-drw-head">
@@ -1118,15 +1148,18 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
           </div>
 
           <div class="ptn-field">
-            <label class="ptn-label is-req" for="p_country">Quốc gia (Country)</label>
-            <input type="text" id="p_country" class="ptn-input" value="${esc(partner.country || (isCustomer ? 'Vietnam' : 'China'))}" autocomplete="off" required>
+            <label class="ptn-label is-req" for="p_country">Quốc gia (Country — liên kết Xuất xứ sản phẩm)</label>
+            <input type="text" id="p_country" class="ptn-input" list="ptnCountryDatalist" value="${esc(partner.country || (isCustomer ? 'Vietnam' : 'China'))}" autocomplete="off" required>
+            <datalist id="ptnCountryDatalist">
+              ${countryCatalog.map(c => `<option value="${esc(c.code)}">${esc(c.label)}</option>`).join('')}
+            </datalist>
           </div>
         </div>
 
         <div class="ptn-quick-chips">
           <span class="ptn-chip-lbl">Chọn nhanh quốc gia:</span>
-          ${['China', 'Taiwan', 'South Korea', 'Japan', 'Vietnam', 'Thailand', 'India', 'Singapore', 'USA'].map(c =>
-            `<button type="button" class="ptn-quick-chip" data-country-chip="${c}">${c}</button>`
+          ${countryCatalog.slice(0, 10).map(c =>
+            `<button type="button" class="ptn-quick-chip" data-country-chip="${esc(c.code)}">${esc(c.code)}</button>`
           ).join('')}
         </div>
 
@@ -1232,6 +1265,26 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
           </div>
         </div>
 
+        <div class="ptn-dual-box ${resolvedPolicy.dualInvoice ? 'is-enabled' : ''}" id="ptnDualBox">
+          <label class="ptn-dual-toggle" for="p_dual_invoice">
+            <input type="checkbox" id="p_dual_invoice" ${resolvedPolicy.dualInvoice ? 'checked' : ''}>
+            <span>
+              <span class="ptn-dual-title">Thanh toán 2 đợt — Có cả Proforma Invoice (PI) &amp; Commercial Invoice (CI)</span>
+              <span class="ptn-dual-desc">Cho phép mỗi lô hàng của ${entityLabel.toLowerCase()} này lập tối đa 2 hóa đơn (1 Proforma đặt cọc + 1 Commercial quyết toán khi tàu chạy) và tự động tính % độ lệch số lượng / giá trị.</span>
+            </span>
+          </label>
+          <div class="ptn-dual-params" id="ptnDualParams" style="display:${resolvedPolicy.dualInvoice ? 'grid' : 'none'};">
+            <div class="ptn-field">
+              <label class="ptn-label" for="p_deposit_pct">Tỷ lệ thanh toán đợt 1 theo Proforma (%)</label>
+              <input type="number" id="p_deposit_pct" class="ptn-input" min="1" max="99" step="1" value="${esc(resolvedPolicy.depositPercent)}">
+            </div>
+            <div class="ptn-field">
+              <label class="ptn-label" for="p_tolerance_pct">Biên độ chênh lệch tối đa cho phép (± %)</label>
+              <input type="number" id="p_tolerance_pct" class="ptn-input" min="0" max="100" step="0.5" value="${esc(resolvedPolicy.tolerancePercent)}">
+            </div>
+          </div>
+        </div>
+
         <div class="ptn-grid-2">
           <div class="ptn-field">
             <label class="ptn-label" for="p_bank">Ngân hàng thụ hưởng (Bank / SWIFT BIC / Account No.)</label>
@@ -1314,10 +1367,28 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
     });
   });
 
+  const dualChk = document.getElementById('p_dual_invoice');
+  const dualBox = document.getElementById('ptnDualBox');
+  const dualParams = document.getElementById('ptnDualParams');
+  const syncDualUi = () => {
+    const on = Boolean(dualChk?.checked);
+    dualBox?.classList.toggle('is-enabled', on);
+    if (dualParams) dualParams.style.display = on ? 'grid' : 'none';
+  };
+  dualChk?.addEventListener('change', syncDualUi);
+
   document.querySelectorAll('[data-pay-chip]').forEach(chip => {
     chip.addEventListener('click', () => {
+      const term = chip.getAttribute('data-pay-chip') || '';
       const pIn = document.getElementById('p_payment');
-      if (pIn) pIn.value = chip.getAttribute('data-pay-chip');
+      if (pIn) pIn.value = term;
+      const inferred = inferDualInvoiceFromPaymentTerms(term);
+      if (inferred.suggested && dualChk) {
+        dualChk.checked = true;
+        const depEl = document.getElementById('p_deposit_pct');
+        if (depEl) depEl.value = String(inferred.depositPercent);
+        syncDualUi();
+      }
     });
   });
 
@@ -1326,7 +1397,9 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
   const submitPartner = async (keepOpenForNew = false) => {
     const code = (document.getElementById('p_code')?.value || '').trim().toUpperCase();
     const companyName = (document.getElementById('p_name')?.value || '').trim();
-    const country = (document.getElementById('p_country')?.value || '').trim() || (isCustomer ? 'Vietnam' : 'China');
+    const country = registerCountry(
+      normalizeCountryName((document.getElementById('p_country')?.value || '').trim()) || (isCustomer ? 'Vietnam' : 'China')
+    );
     const endpoint = isCustomer ? '/api/customers' : '/api/suppliers';
 
     if (!code) {
@@ -1340,12 +1413,19 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
       return;
     }
 
+    const dualInvoice = Boolean(document.getElementById('p_dual_invoice')?.checked);
+    const depositPercent = Number(document.getElementById('p_deposit_pct')?.value || 30);
+    const tolerancePercent = Number(document.getElementById('p_tolerance_pct')?.value ?? 10);
+
     const combinedNotes = buildPartnerNotes({
       partnerCode: code,
       isCustomer,
       currency: document.getElementById('p_currency')?.value || 'USD',
       defaultPort: (document.getElementById('p_port')?.value || '').trim(),
       bankInfo: (document.getElementById('p_bank')?.value || '').trim(),
+      dualInvoice,
+      depositPercent,
+      tolerancePercent,
       cleanNotes: (document.getElementById('p_notes')?.value || '').trim()
     });
 

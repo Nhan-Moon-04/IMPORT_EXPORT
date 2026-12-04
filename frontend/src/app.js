@@ -127,28 +127,74 @@ document.addEventListener('DOMContentLoaded', async () => {
   const initial = parseCurrentUrl();
 
   if (!auth.isAuthenticated()) {
-    showLoginScreen();
+    showLoginScreen({ openForm: false, preserveReturnUrl: true });
   } else {
     showAppLayout();
     updateUserUI();
     refreshNotificationBadge(true);
-    navigateTo(initial.tab, false, initial.param);
+    refreshShipmentStatusDots(true);
+    if (initial.tab === 'login') {
+      navigateTo('dashboard', true);
+    } else {
+      navigateTo(initial.tab, false, initial.param);
+    }
   }
 });
 
-function showLoginScreen() {
-  document.getElementById('app-layout').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
+function setLoginFormOpen(open) {
+  const pane = document.querySelector('.login-auth-pane');
+  const container = document.querySelector('#login-screen .login-container');
+  if (pane) pane.classList.toggle('is-form-open', Boolean(open));
+  if (container) container.classList.toggle('is-open', Boolean(open));
+  if (open) {
+    setTimeout(() => document.getElementById('login-username-new')?.focus(), 140);
+  }
+}
+
+function showLoginScreen({ openForm = false, preserveReturnUrl = false } = {}) {
+  try { closeModal(); } catch {}
+  document.getElementById('xnkConfirmOverlay')?.classList.remove('active');
+
+  if (preserveReturnUrl) {
+    const curPath = window.location.pathname;
+    const curFull = curPath + window.location.search;
+    if (curPath && curPath !== '/' && curPath.toLowerCase() !== '/login') {
+      sessionStorage.setItem('xnk_post_login_path', curFull);
+    }
+  }
+
+  if (window.location.pathname.toLowerCase() !== '/login' || window.location.search) {
+    history.replaceState({ tab: 'login' }, '', '/login');
+  }
+  document.title = 'Đăng nhập — IMEX N';
+
+  const appEl = document.getElementById('app-layout');
+  const loginEl = document.getElementById('login-screen');
+  if (appEl) appEl.style.display = 'none';
+  if (loginEl) loginEl.style.display = 'flex';
+  setLoginFormOpen(openForm);
 }
 
 function showAppLayout() {
-  document.getElementById('login-screen').style.display = 'none';
-  document.getElementById('app-layout').style.display = 'flex';
+  const loginEl = document.getElementById('login-screen');
+  const appEl = document.getElementById('app-layout');
+  if (loginEl) loginEl.style.display = 'none';
+  if (appEl) appEl.style.display = 'flex';
 }
 
-function parseCurrentUrl() {
-  const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  const searchParams = new URLSearchParams(window.location.search);
+function parseUrlString(fullUrl) {
+  let pathname = '/';
+  let search = '';
+  try {
+    const u = new URL(fullUrl, window.location.origin);
+    pathname = u.pathname;
+    search = u.search;
+  } catch {
+    pathname = window.location.pathname;
+    search = window.location.search;
+  }
+  const path = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  const searchParams = new URLSearchParams(search);
   const idFromQuery = searchParams.get('id');
 
   const parts = path.split('/');
@@ -158,6 +204,10 @@ function parseCurrentUrl() {
 
   const baseTab = parts[0] || 'dashboard';
   return { tab: baseTab, param: idFromQuery };
+}
+
+function parseCurrentUrl() {
+  return parseUrlString(window.location.pathname + window.location.search);
 }
 
 function initGlobalEvents() {
@@ -184,10 +234,80 @@ function initGlobalEvents() {
     });
   });
 
-  // Browser Back / Forward handler
+  // Browser Back / Forward handler (with strict auth guard)
   window.addEventListener('popstate', () => {
+    if (!auth.isAuthenticated()) {
+      showLoginScreen({ openForm: false, preserveReturnUrl: false });
+      return;
+    }
     const route = parseCurrentUrl();
+    if (route.tab === 'login') {
+      navigateTo('dashboard', true);
+      return;
+    }
     navigateTo(route.tab, false, route.param);
+  });
+
+  // Global Session Expiration & Logout Listeners
+  let _handlingSessionExpired = false;
+  const handleSessionExpired = () => {
+    if (_handlingSessionExpired) return;
+    const loginVisible = document.getElementById('login-screen')?.style.display === 'flex';
+    if (loginVisible) {
+      if (window.location.pathname.toLowerCase() !== '/login') {
+        history.replaceState({ tab: 'login' }, '', '/login');
+      }
+      return;
+    }
+    _handlingSessionExpired = true;
+    auth.clearSession();
+    showLoginScreen({ openForm: true, preserveReturnUrl: true });
+    toast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'warning', 'Hết phiên làm việc');
+    setTimeout(() => { _handlingSessionExpired = false; }, 1800);
+  };
+
+  window.addEventListener('xnk:session-expired', handleSessionExpired);
+  window.addEventListener('xnk:logged-out', () => {
+    showLoginScreen({ openForm: false, preserveReturnUrl: false });
+  });
+
+  // Check token expiration whenever user returns to the tab or periodically while idle
+  const checkIdleSession = () => {
+    const appVisible = document.getElementById('app-layout')?.style.display === 'flex';
+    if (appVisible && !auth.isAuthenticated()) {
+      handleSessionExpired();
+    }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkIdleSession();
+  });
+  window.addEventListener('focus', checkIdleSession);
+  setInterval(checkIdleSession, 60000);
+
+  // Login Screen On-Demand Form Toggle (Top-right "Đăng nhập" button + Close + Backdrop + Keyboard)
+  document.getElementById('btn-open-login-modal')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLoginFormOpen(true);
+  });
+  document.getElementById('btn-close-login-card')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLoginFormOpen(false);
+  });
+  document.querySelector('.login-auth-pane')?.addEventListener('click', (e) => {
+    if (!e.target.closest('.login-container') && !e.target.closest('#btn-open-login-modal')) {
+      setLoginFormOpen(false);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    const loginEl = document.getElementById('login-screen');
+    if (!loginEl || loginEl.style.display !== 'flex') return;
+    const isOpen = document.querySelector('#login-screen .login-container')?.classList.contains('is-open');
+    if (e.key === 'Escape' && isOpen) {
+      setLoginFormOpen(false);
+    } else if (e.key === 'Enter' && !isOpen) {
+      e.preventDefault();
+      setLoginFormOpen(true);
+    }
   });
 
   // Sidebar toggle (supports desktop mini-rail persistence & mobile overlay drawer)
@@ -351,9 +471,14 @@ function initGlobalEvents() {
         showAppLayout();
         updateUserUI();
         refreshNotificationBadge(true);
+        refreshShipmentStatusDots(true);
 
-        const currentRoute = parseCurrentUrl();
-        navigateTo(currentRoute.tab, true, currentRoute.param);
+        const savedPath = sessionStorage.getItem('xnk_post_login_path');
+        sessionStorage.removeItem('xnk_post_login_path');
+        const targetRoute = savedPath ? parseUrlString(savedPath) : { tab: 'dashboard', param: null };
+        const destTab = (!targetRoute.tab || targetRoute.tab === 'login') ? 'dashboard' : targetRoute.tab;
+        navigateTo(destTab, true, targetRoute.param);
+        setTimeout(() => showIncompleteShipmentsLoginPopup(), 450);
       } catch (err) {
         // Handled in api.js by toast
       } finally {
@@ -697,10 +822,174 @@ function initCommandPalette() {
   });
 }
 
+let _lastDotsSyncAt = 0;
+
+function isIncompleteShipment(s) {
+  const st = String(s?.status || '').trim();
+  return st !== 'Completed' && st !== 'Cancelled' && st !== '8' && st !== '9';
+}
+
+const LOGIN_STATUS_LABELS = {
+  Draft: 'Bản nháp',
+  PreparingDocuments: 'Chuẩn bị chứng từ',
+  BookingRequested: 'Yêu cầu Booking',
+  BookingConfirmed: 'Đã xác nhận Booking',
+  InTransit: 'Đang vận chuyển',
+  Arrived: 'Đã cập cảng',
+  CustomsProcessing: 'Thủ tục Hải quan',
+  CustomsCleared: 'Đã thông quan',
+  PendingPayment: 'Chờ thanh toán',
+  Paid30: 'Đã TT 30%',
+  Paid70: 'Đã TT 70%',
+  PendingImport: 'Chờ nhập kho'
+};
+
+export async function refreshShipmentStatusDots(force = false, preloadedList = null) {
+  const now = Date.now();
+  if (!preloadedList && !force && now - _lastDotsSyncAt < 12000) return null;
+  if (!auth.isAuthenticated()) return null;
+
+  let list = Array.isArray(preloadedList) ? preloadedList : null;
+  if (!list) {
+    try {
+      const res = await api.get('/api/shipments?pageSize=250');
+      list = res?.data?.items || res?.data || [];
+      _lastDotsSyncAt = Date.now();
+    } catch {
+      return null;
+    }
+  } else {
+    _lastDotsSyncAt = Date.now();
+  }
+
+  const incomplete = list.filter(isIncompleteShipment);
+  const impPending = incomplete.filter(s => String(s.type || '').toLowerCase() === 'import');
+  const expPending = incomplete.filter(s => String(s.type || '').toLowerCase() === 'export');
+
+  const dotGroup = document.getElementById('navDotXnkGroup');
+  const dotImp = document.getElementById('navDotImport');
+  const dotExp = document.getElementById('navDotExport');
+
+  if (dotGroup) {
+    dotGroup.style.display = incomplete.length > 0 ? 'inline-block' : 'none';
+    dotGroup.title = `${incomplete.length} lô hàng XNK chưa hoàn thành`;
+  }
+  if (dotImp) {
+    dotImp.style.display = impPending.length > 0 ? 'inline-block' : 'none';
+    dotImp.title = `${impPending.length} lô nhập khẩu chưa hoàn thành`;
+  }
+  if (dotExp) {
+    dotExp.style.display = expPending.length > 0 ? 'inline-block' : 'none';
+    dotExp.title = `${expPending.length} lô xuất khẩu chưa hoàn thành`;
+  }
+
+  return { incomplete, impPending, expPending };
+}
+window.refreshShipmentStatusDots = refreshShipmentStatusDots;
+
+async function showIncompleteShipmentsLoginPopup() {
+  if (!auth.isAuthenticated()) return;
+  const info = await refreshShipmentStatusDots(true);
+  if (!info || !info.incomplete.length) return;
+
+  const { incomplete, impPending, expPending } = info;
+  const escHtml = (str) => String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const rowsHtml = incomplete.slice(0, 15).map(s => {
+    const isExp = String(s.type || '').toLowerCase() === 'export';
+    const partner = isExp ? (s.customerName || s.partnerName || '—') : (s.supplierName || s.partnerName || '—');
+    const stLabel = LOGIN_STATUS_LABELS[s.status] || s.status || 'Đang xử lý';
+    const etaStr = s.expectedDate ? new Date(s.expectedDate).toLocaleDateString('vi-VN') : 'Chưa có ETA';
+    return `
+      <div class="xnk-pend-item">
+        <div class="xnk-pend-info">
+          <div class="xnk-pend-code">
+            <span>${escHtml(s.shipmentCode || '---')}</span>
+            <span class="xnk-pend-badge ${isExp ? 'is-exp' : 'is-imp'}" style="font-size:10.5px; padding:1px 7px;">${isExp ? 'Xuất khẩu' : 'Nhập khẩu'}</span>
+          </div>
+          <div class="xnk-pend-meta" title="${escHtml(partner)}">${escHtml(partner)} · Trạng thái: <strong>${escHtml(stLabel)}</strong> · ETA: ${escHtml(etaStr)}</div>
+        </div>
+        <button type="button" class="xnk-pend-open-btn" data-pend-open="${escHtml(s.id)}" data-pend-type="${isExp ? 'shipments-export' : 'shipments-import'}">
+          Mở hồ sơ →
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  const moreNotice = incomplete.length > 15
+    ? `<div style="text-align:center; font-size:12px; color:var(--text-muted);">... và còn ${incomplete.length - 15} lô hàng chưa hoàn thành khác</div>`
+    : '';
+
+  const bodyHtml = `
+    <div class="xnk-pend-pop">
+      <div class="xnk-pend-summary">
+        <span>Hiện có <strong>${incomplete.length} lô hàng</strong> đang xử lý chưa hoàn thành (chưa chốt sổ).</span>
+        <div class="xnk-pend-badges">
+          ${impPending.length > 0 ? `<span class="xnk-pend-badge is-imp">Nhập khẩu: ${impPending.length}</span>` : ''}
+          ${expPending.length > 0 ? `<span class="xnk-pend-badge is-exp">Xuất khẩu: ${expPending.length}</span>` : ''}
+        </div>
+      </div>
+      <div class="xnk-pend-list">
+        ${rowsHtml}
+        ${moreNotice}
+      </div>
+    </div>
+  `;
+
+  const footerHtml = `
+    <div style="display:flex; align-items:center; justify-content:space-between; width:100%; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        ${impPending.length > 0 ? `<button type="button" class="btn btn-default" id="xnkPendGoImport">Mở Nhập khẩu (${impPending.length})</button>` : ''}
+        ${expPending.length > 0 ? `<button type="button" class="btn btn-default" id="xnkPendGoExport">Mở Xuất khẩu (${expPending.length})</button>` : ''}
+      </div>
+      <button type="button" class="btn btn-primary" id="xnkPendCloseBtn">Đã hiểu</button>
+    </div>
+  `;
+
+  openModal(
+    `<span style="display:inline-flex; align-items:center; gap:8px;"><span style="width:9px; height:9px; border-radius:50%; background:#ef4444; display:inline-block;"></span><span>Nhắc việc: Lô hàng chưa hoàn thành (${incomplete.length})</span></span>`,
+    bodyHtml,
+    footerHtml,
+    { width: '640px', staticBackdrop: false }
+  );
+
+  document.getElementById('xnkPendCloseBtn')?.addEventListener('click', () => closeModal());
+  document.getElementById('xnkPendGoImport')?.addEventListener('click', () => {
+    closeModal();
+    navigateTo('shipments-import');
+  });
+  document.getElementById('xnkPendGoExport')?.addEventListener('click', () => {
+    closeModal();
+    navigateTo('shipments-export');
+  });
+  document.querySelectorAll('[data-pend-open]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-pend-open');
+      const retTab = btn.getAttribute('data-pend-type');
+      closeModal();
+      if (retTab) sessionStorage.setItem('xnk_shipment_return_tab', retTab);
+      if (id) navigateTo('shipment-detail', true, id);
+    });
+  });
+}
+
 export function navigateTo(tab, updateHistory = true, param = null) {
+  if (!auth.isAuthenticated()) {
+    showLoginScreen({ openForm: true, preserveReturnUrl: true });
+    return;
+  }
+  if (tab === 'login') {
+    tab = 'dashboard';
+    param = null;
+  }
+  if (tab === 'shipment-detail' && currentTab && currentTab !== 'shipment-detail' && currentTab !== 'shipment-form') {
+    sessionStorage.setItem('xnk_shipment_return_tab', currentTab);
+  }
   currentTab = tab;
   currentParam = param;
   refreshNotificationBadge(false);
+  refreshShipmentStatusDots(false);
 
   // Build target path
   let targetPath = `/${tab}`;
@@ -732,6 +1021,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
 
   const displayTitle = ROUTE_TITLES[tab] || 'Hệ Thống XNK';
   if (breadcrumbCurrentNav) breadcrumbCurrentNav.textContent = displayTitle;
+  document.title = `${displayTitle} — IMEX N`;
 
   const activeNavItem = document.querySelector('.nav-item.active');
   if (activeNavItem && breadcrumbGroup) {
@@ -999,7 +1289,6 @@ async function handleLogout() {
 
   if (confirmed) {
     auth.logout();
-    showLoginScreen();
   }
 }
 

@@ -556,6 +556,7 @@ async function loadShipmentsList() {
 
     populatePartnerAndYearOptions();
     renderAll();
+    window.refreshShipmentStatusDots?.(false, raw);
   } catch {
     showToast(`Không thể tải danh sách ${cfg.pageLabel}`, 'error');
   }
@@ -986,8 +987,9 @@ function renderTable(items) {
       }
     }).join('');
 
+    const isIncomplete = !isCompleted && !isCancelled;
     return `
-      <tr data-id="${idSafe}" class="shi-main-row ${isSel ? 'is-selected' : ''} ${isCancelled ? 'shi-row-cancelled' : ''}">
+      <tr data-id="${idSafe}" class="shi-main-row ${isSel ? 'is-selected' : ''} ${isCancelled ? 'shi-row-cancelled' : ''} ${isIncomplete ? 'shi-row-incomplete' : ''}">
         <td class="uwx-col-check shi-col-check">
           <input type="checkbox" class="shi-row-chk" value="${idSafe}" ${isSel ? 'checked' : ''}>
         </td>

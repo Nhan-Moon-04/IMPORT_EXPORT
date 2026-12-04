@@ -6,6 +6,7 @@ import { openCreateInvoiceModal } from '../invoices/invoices.js';
 import { openCreateCustomsModal, parseCustomsMeta } from '../customs/customs.js';
 import { openBLModal, deleteBL, viewBLDetail } from '../billOfLading/billOfLading.js';
 import { renderShipmentDetailHeaderHtml } from './shipmentDetailHeader.js';
+import { resolvePartnerInvoicePolicy, extractInvoiceMetrics, computeDualInvoiceComparison } from '../../core/tradeConfig.js';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -362,11 +363,13 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     let partnerContactPhone = shipment.contactPhone || '';
     let partnerContactEmail = shipment.contactEmail || '';
     let partnerCode = shipment.supplierCode || shipment.customerCode || '';
+    let partnerRecord = null;
 
     try {
       if (shipment.type === 'Export' && shipment.customerId) {
         const cRes = await api.get(`/api/customers/${shipment.customerId}`);
         const c = cRes.data || {};
+        partnerRecord = c;
         if (!partnerContactPerson) partnerContactPerson = c.contactPerson || c.contactName || '';
         if (!partnerContactPhone) partnerContactPhone = c.phone || '';
         if (!partnerContactEmail) partnerContactEmail = c.email || '';
@@ -374,6 +377,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       } else if (shipment.supplierId) {
         const sRes = await api.get(`/api/suppliers/${shipment.supplierId}`);
         const s = sRes.data || {};
+        partnerRecord = s;
         if (!partnerContactPerson) partnerContactPerson = s.contactPerson || s.contactName || '';
         if (!partnerContactPhone) partnerContactPhone = s.phone || '';
         if (!partnerContactEmail) partnerContactEmail = s.email || '';
@@ -381,12 +385,33 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       }
     } catch (e) { }
 
+    const partnerPolicy = resolvePartnerInvoicePolicy(partnerRecord);
     const shpCode = shipment.shipmentCode || shipment.code || '---';
     const supplierTitle = shipment.supplierName || shipment.customerName || '---';
     const partnerCodeDisplay = (partnerCode || shipment.supplierCode || shipment.customerCode || '---').toUpperCase();
 
-    // Ràng buộc tối đa 1 chứng từ mỗi loại cho mỗi lô hàng
-    const trueInvoices = invoices.filter(i => i.type !== 'PackingList' && i.type !== 'SalesContract' && i.type !== 'BillOfLading').slice(0, 1);
+    // Ràng buộc 1 hóa đơn (CI) hoặc tối đa 2 hóa đơn (1 Proforma + 1 Commercial) theo chính sách đối tác
+    const rawTrueInvoices = invoices.filter(i => i.type !== 'PackingList' && i.type !== 'SalesContract' && i.type !== 'BillOfLading');
+    const isDualInvoiceEnabled = Boolean(partnerPolicy.dualInvoice || rawTrueInvoices.length >= 2);
+    const maxInvoicesAllowed = isDualInvoiceEnabled ? 2 : 1;
+    const trueInvoices = [...rawTrueInvoices]
+      .sort((a, b) => {
+        const rank = (t) => t === 'ProformaInvoice' ? 0 : t === 'CommercialInvoice' ? 1 : 2;
+        return rank(a.type) - rank(b.type);
+      })
+      .slice(0, maxInvoicesAllowed);
+
+    const proformaInvoice = trueInvoices.find(i => i.type === 'ProformaInvoice') || null;
+    const commercialInvoice = trueInvoices.find(i => i.type === 'CommercialInvoice') || null;
+    const dualComparison = isDualInvoiceEnabled
+      ? computeDualInvoiceComparison({
+          pi: proformaInvoice,
+          ci: commercialInvoice,
+          policy: partnerPolicy,
+          fallbackQty: totalQty,
+          fallbackVal: totalVal
+        })
+      : null;
     const salesContracts = invoices.filter(i => i.type === 'SalesContract').slice(0, 1);
     const blInvoices = invoices.filter(i => i.type === 'BillOfLading').slice(0, 1);
     const packingListsFromInv = invoices.filter(i => i.type === 'PackingList');
@@ -443,7 +468,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     });
 
     const primaryBL = blList[0];
-    const primaryInvoiceNumber = trueInvoices[0]?.invoiceNumber || '---';
+    const primaryInvoiceNumber = (commercialInvoice || trueInvoices[0])?.invoiceNumber || '---';
     const primaryContractNumber = salesContracts[0]?.invoiceNumber || '---';
     const customs = (shipment.customsDeclarations || []).slice(0, 1);
     const primaryDeclarationNumber = customs[0]?.declarationNumber || '---';
@@ -1038,7 +1063,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                 Hợp đồng <span class="sdx-tab-count">${docCounts.contracts}/1</span>
               </button>
               <button class="sd-tab ${currentPane === 'invoices' ? 'active' : ''}" data-pane="invoices">
-                Hóa đơn <span class="sdx-tab-count">${docCounts.invoices}/1</span>
+                Hóa đơn <span class="sdx-tab-count">${docCounts.invoices}/${maxInvoicesAllowed}</span>
               </button>
               <button class="sd-tab ${currentPane === 'packing' ? 'active' : ''}" data-pane="packing">
                 Packing List <span class="sdx-tab-count">${docCounts.packingLists}/1</span>
@@ -1324,19 +1349,26 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
               </div>
             </div>
 
-            <!-- ═══ TAB 4: HÓA ĐƠN ═══ -->
+            <!-- ═══ TAB 4: HÓA ĐƠN (HỖ TRỢ 1 CI HOẶC 2 HÓA ĐƠN PI + CI & TÍNH ĐỘ LỆCH %) ═══ -->
             <div class="sd-pane ${currentPane === 'invoices' ? 'active' : ''}" id="sd-pane-invoices">
               <div class="erp-section-card">
                 <div class="erp-section-header">
                   <div class="erp-section-title-group">
-                    <span class="erp-section-title">Hóa đơn thương mại (Commercial Invoice)</span>
-                    <span class="erp-code-tag">${trueInvoices.length}/1</span>
+                    <span class="erp-section-title">${isDualInvoiceEnabled ? 'Hóa đơn Proforma (PI) &amp; Thương mại (CI)' : 'Hóa đơn thương mại (Commercial Invoice)'}</span>
+                    <span class="erp-code-tag">${trueInvoices.length}/${maxInvoicesAllowed}</span>
+                    ${isDualInvoiceEnabled ? `
+                      <span class="sdx-policy-chip" title="Chính sách đối tác thanh toán 2 đợt">
+                        2 HĐ · Cọc ${partnerPolicy.depositPercent}% · Lệch tối đa ±${partnerPolicy.tolerancePercent}%
+                      </span>
+                    ` : ''}
                   </div>
-                  ${trueInvoices.length >= 1 ? `
-                    <span class="erp-td-muted" style="font-size:12px;">Đã lập 1/1 hóa đơn</span>
+                  ${trueInvoices.length >= maxInvoicesAllowed ? `
+                    <span class="erp-td-muted" style="font-size:12px;">Đã lập đủ ${trueInvoices.length}/${maxInvoicesAllowed} hóa đơn</span>
                   ` : `
                     <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-invoice" ${isCompleted ? 'style="display:none;"' : ''}>
-                      + Tạo hóa đơn
+                      ${isDualInvoiceEnabled
+                        ? (!proformaInvoice ? '+ Lập Proforma Invoice (PI)' : '+ Lập Commercial Invoice (CI)')
+                        : '+ Tạo hóa đơn'}
                     </button>
                   `}
                 </div>
@@ -1347,6 +1379,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                       <th>Số hóa đơn (Invoice No.)</th>
                       <th>Phân loại</th>
                       <th>Ngày phát hành</th>
+                      <th style="text-align:right;">Số lượng (kg)</th>
                       <th style="text-align:right;">Tổng giá trị</th>
                       <th style="text-align:center;">Tiền tệ</th>
                       <th>Trạng thái</th>
@@ -1354,13 +1387,12 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                     </tr></thead>
                     <tbody>
                       ${trueInvoices.length ? trueInvoices.map((inv, i) => {
-      const displayType = inv.type === 'ProformaInvoice' ? 'Proforma Invoice' : inv.type === 'CommercialInvoice' ? 'Commercial Invoice' : inv.type === 'TaxInvoice' ? 'Tax Invoice' : (inv.type || 'Commercial Invoice');
+      const displayType = inv.type === 'ProformaInvoice' ? 'Proforma Invoice (PI)' : inv.type === 'CommercialInvoice' ? 'Commercial Invoice (CI)' : inv.type === 'TaxInvoice' ? 'Tax Invoice' : (inv.type || 'Commercial Invoice');
       const invDate = inv.invoiceDate || inv.issueDate || inv.createdAt;
       const invDateStr = invDate ? new Date(invDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
-      const invItemsSum = Array.isArray(inv.items) && inv.items.length > 0
-        ? inv.items.reduce((s, x) => s + (Number(x.amount) || (Number(x.quantity || 0) * Number(x.unitPrice || 0))), 0)
-        : null;
-      const invVal = Number(inv.totalValue ?? inv.totalAmount ?? invItemsSum ?? totalVal ?? 0);
+      const metrics = extractInvoiceMetrics(inv, totalQty, totalVal);
+      const invVal = metrics.value;
+      const invQty = metrics.quantity;
       const invCurr = (inv.currency || currency || 'USD').toUpperCase();
 
       const invDoc = combinedDocs.find(d =>
@@ -1374,8 +1406,13 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                         <tr>
                           <td class="erp-td-center erp-td-muted">${i + 1}</td>
                           <td class="erp-td-code">${escapeHtml(inv.invoiceNumber || '---')}</td>
-                          <td>${escapeHtml(displayType)}</td>
+                          <td>
+                            <span class="erp-status-tag ${inv.type === 'ProformaInvoice' ? 'tag-amber' : 'tag-blue'}">
+                              <span class="erp-dot"></span>${escapeHtml(displayType)}
+                            </span>
+                          </td>
                           <td class="erp-td-mono">${invDateStr}</td>
+                          <td class="erp-td-num erp-td-mono">${invQty > 0 ? invQty.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : '—'}</td>
                           <td class="erp-td-num erp-td-money">${formatSdMoney(invVal, invCurr)}</td>
                           <td class="erp-td-center">${escapeHtml(invCurr)}</td>
                           <td><span class="erp-status-tag tag-green"><span class="erp-dot"></span>${escapeHtml(inv.status || 'Đã duyệt')}</span></td>
@@ -1389,11 +1426,93 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                           </td>
                         </tr>
                         `;
-    }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hóa đơn thương mại cho lô hàng này. Nhấn <strong>"+ Tạo hóa đơn"</strong> để lập.</td></tr>`}
+    }).join('') : `<tr><td colspan="9" class="erp-empty-cell">Chưa có hóa đơn cho lô hàng này. Nhấn nút tạo hóa đơn ở góc phải để lập.</td></tr>`}
                     </tbody>
                   </table>
                 </div>
               </div>
+
+              ${isDualInvoiceEnabled && dualComparison ? `
+                <div class="sdx-dual-card ${dualComparison.hasBoth ? (dualComparison.isWithinTolerance ? 'is-ok' : 'is-over') : ''}">
+                  <div class="sdx-dual-head">
+                    <span class="sdx-dual-title">Đối chiếu Proforma (PI) ↔ Commercial (CI) &amp; Phân bổ thanh toán 2 đợt</span>
+                    ${dualComparison.hasBoth ? `
+                      <span class="sdx-dual-pill ${dualComparison.isWithinTolerance ? 'is-ok' : 'is-over'}">
+                        ${dualComparison.isWithinTolerance
+                          ? `✓ Đạt biên độ dung sai hợp đồng (±${dualComparison.tolerancePercent}%)`
+                          : `⚠ Vượt biên độ dung sai ±${dualComparison.tolerancePercent}%!`}
+                      </span>
+                    ` : `
+                      <span class="sdx-dual-pill is-wait">
+                        ${!proformaInvoice && !commercialInvoice
+                          ? 'Chờ lập Proforma Invoice (PI) đặt cọc &amp; Commercial Invoice (CI) thực xuất'
+                          : !commercialInvoice
+                            ? 'Đã có Proforma Invoice (PI) — chờ tàu chạy để lập Commercial Invoice (CI) tính độ lệch %'
+                            : 'Đã có Commercial Invoice (CI) — bổ sung Proforma Invoice (PI) để đối chiếu chênh lệch'}
+                      </span>
+                    `}
+                  </div>
+                  <div class="sdx-dual-grid">
+                    <div class="sdx-dual-col">
+                      <span class="sdx-dual-col-lbl">1. Đối chiếu số lượng (kg)</span>
+                      <div class="sdx-dual-row">
+                        <span>Proforma Invoice (PI):</span>
+                        <strong>${dualComparison.pi ? `${dualComparison.pi.quantity.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg` : 'Chưa có'}</strong>
+                      </div>
+                      <div class="sdx-dual-row">
+                        <span>Commercial Invoice (CI):</span>
+                        <strong>${dualComparison.ci ? `${dualComparison.ci.quantity.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg` : 'Chưa có'}</strong>
+                      </div>
+                      <div class="sdx-dual-row is-highlight">
+                        <span>Độ lệch số lượng:</span>
+                        <strong class="sdx-dual-diff ${dualComparison.hasBoth ? (dualComparison.qtyExceeded ? 'is-over' : 'is-ok') : ''}">
+                          ${dualComparison.hasBoth
+                            ? `${dualComparison.qtyDiff >= 0 ? '+' : ''}${dualComparison.qtyDiff.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg (${dualComparison.qtyDiffPct >= 0 ? '+' : ''}${dualComparison.qtyDiffPct.toFixed(2)}%)`
+                            : '—'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div class="sdx-dual-col">
+                      <span class="sdx-dual-col-lbl">2. Đối chiếu giá trị (${escapeHtml(currency)})</span>
+                      <div class="sdx-dual-row">
+                        <span>Giá trị Proforma (PI):</span>
+                        <strong>${dualComparison.pi ? formatSdMoney(dualComparison.pi.value, currency) : 'Chưa có'}</strong>
+                      </div>
+                      <div class="sdx-dual-row">
+                        <span>Giá trị Commercial (CI):</span>
+                        <strong>${dualComparison.ci ? formatSdMoney(dualComparison.ci.value, currency) : 'Chưa có'}</strong>
+                      </div>
+                      <div class="sdx-dual-row is-highlight">
+                        <span>Độ lệch giá trị:</span>
+                        <strong class="sdx-dual-diff ${dualComparison.hasBoth ? (dualComparison.valExceeded ? 'is-over' : 'is-ok') : ''}">
+                          ${dualComparison.hasBoth
+                            ? `${dualComparison.valDiff >= 0 ? '+' : '-'}${formatSdMoney(Math.abs(dualComparison.valDiff), currency)} (${dualComparison.valDiffPct >= 0 ? '+' : ''}${dualComparison.valDiffPct.toFixed(2)}%)`
+                            : '—'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div class="sdx-dual-col">
+                      <span class="sdx-dual-col-lbl">3. Phân bổ thanh toán 2 đợt</span>
+                      <div class="sdx-dual-row">
+                        <span>Đợt 1 (Đặt cọc ${dualComparison.depositPercent}% theo PI):</span>
+                        <strong>${dualComparison.pi ? formatSdMoney(dualComparison.depositAmount, currency) : '—'}</strong>
+                      </div>
+                      <div class="sdx-dual-row">
+                        <span>Tổng quyết toán thực tế (CI):</span>
+                        <strong>${dualComparison.ci ? formatSdMoney(dualComparison.ci.value, currency) : (dualComparison.pi ? formatSdMoney(dualComparison.pi.value, currency) : '—')}</strong>
+                      </div>
+                      <div class="sdx-dual-row is-highlight">
+                        <span>Còn phải thanh toán Đợt 2:</span>
+                        <strong style="color:var(--brand-primary); font-size:13.5px;">
+                          ${(dualComparison.pi || dualComparison.ci) ? formatSdMoney(dualComparison.balanceAmount, currency) : '—'}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
             </div>
 
             <!-- ═══ TAB 5: PACKING LIST ═══ -->
@@ -1765,10 +1884,33 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       }, 40);
     });
 
-    // Back / breadcrumb
-    container.querySelector('#sd-back-link')?.addEventListener('click', (e) => {
+    // Smart Back Button: return to the exact originating page (e.g. shipments-import / shipments-export / shipments)
+    const resolveReturnTab = () => {
+      const saved = sessionStorage.getItem('xnk_shipment_return_tab');
+      const allowed = new Set([
+        'shipments-import', 'shipments-export', 'shipments',
+        'dashboard', 'search', 'invoices', 'packing-lists',
+        'sales-contracts', 'bill-of-lading', 'customs-declarations',
+        'documents', 'partners-suppliers', 'partners-customers', 'system-notifications'
+      ]);
+      if (saved && allowed.has(saved)) return saved;
+      return shipment.type === 'Export' ? 'shipments-export' : 'shipments-import';
+    };
+    const backBtn = container.querySelector('#sd-back-link');
+    const returnTabLabels = {
+      'shipments-import': 'Quay lại Lô hàng Nhập khẩu',
+      'shipments-export': 'Quay lại Lô hàng Xuất khẩu',
+      'shipments': 'Quay lại Tất cả lô hàng',
+      'dashboard': 'Quay lại Tổng quan',
+      'search': 'Quay lại Tra cứu'
+    };
+    const targetBackTab = resolveReturnTab();
+    if (backBtn && returnTabLabels[targetBackTab]) {
+      backBtn.title = returnTabLabels[targetBackTab];
+    }
+    backBtn?.addEventListener('click', (e) => {
       e.preventDefault();
-      window.appNavigateTo('shipments');
+      window.appNavigateTo(resolveReturnTab());
     });
 
     // Tabs
@@ -3487,7 +3629,13 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       openCreateInvoiceModal(shipmentId, 'SalesContract', () => renderShipmentDetail(container, shipmentId, 'contracts'));
     });
     document.getElementById('sd-btn-add-invoice')?.addEventListener('click', () => {
-      openCreateInvoiceModal(shipmentId, 'CommercialInvoice', () => renderShipmentDetail(container, shipmentId, 'invoices'));
+      const nextInvType = isDualInvoiceEnabled && !proformaInvoice ? 'ProformaInvoice' : 'CommercialInvoice';
+      openCreateInvoiceModal(
+        shipmentId,
+        nextInvType,
+        () => renderShipmentDetail(container, shipmentId, 'invoices'),
+        { partnerPolicy }
+      );
     });
     document.getElementById('sd-btn-add-packing')?.addEventListener('click', () => {
       openCreateInvoiceModal(shipmentId, 'PackingList', () => renderShipmentDetail(container, shipmentId, 'packing'));

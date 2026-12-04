@@ -395,3 +395,173 @@
     z-index: 1190;
   }
 }
+
+/* ── Dynamic Incomplete Shipment Red Dots & Login Reminder Popup ────────────── */
+.group-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+@keyframes navRedPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  70%  { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+.nav-red-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  flex-shrink: 0;
+  margin-left: auto;
+  animation: navRedPulse 2.2s infinite;
+}
+
+.nav-red-dot.is-group {
+  margin-left: 0;
+}
+
+.amis-sidebar.collapsed .nav-item {
+  position: relative;
+}
+
+.amis-sidebar.collapsed .nav-red-dot {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  margin-left: 0;
+}
+
+.amis-sidebar.collapsed .nav-red-dot.is-group {
+  display: none !important;
+}
+
+/* Incomplete Shipments Login Popup */
+.xnk-pend-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.xnk-pend-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.11);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+[data-theme="dark"] .xnk-pend-summary {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.xnk-pend-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.xnk-pend-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.xnk-pend-badge.is-imp { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
+.xnk-pend-badge.is-exp { background: rgba(16, 185, 129, 0.14); color: #047857; }
+[data-theme="dark"] .xnk-pend-badge.is-imp { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+[data-theme="dark"] .xnk-pend-badge.is-exp { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+
+.xnk-pend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.xnk-pend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid #f59e0b;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.xnk-pend-item:hover {
+  border-color: #f59e0b;
+  background: var(--amis-row-hover);
+}
+
+.xnk-pend-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.xnk-pend-code {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: #b45309;
+  font-family: var(--font-mono);
+}
+
+[data-theme="dark"] .xnk-pend-code {
+  color: #fbbf24;
+}
+
+.xnk-pend-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xnk-pend-open-btn {
+  height: 29px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.xnk-pend-open-btn:hover {
+  background: var(--brand-primary);
+  color: #ffffff;
+  border-color: var(--brand-primary);
+}

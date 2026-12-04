@@ -208,6 +208,8 @@ window.switchFormTab = function(tabId) {
   }
 };
 
+let _lastSessionExpiredDispatch = 0;
+
 // HTTP request helper
 export async function request(endpoint, options = {}) {
   const headers = options.headers || {};
@@ -221,12 +223,30 @@ export async function request(endpoint, options = {}) {
     headers["Content-Type"] = "application/json";
   }
 
+  const isLoginCall = String(endpoint || "").toLowerCase().includes("/api/auth/login");
+
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
 
     if (res.status === 401) {
-      setToken(null);
-      throw new Error("Hết phiên đăng nhập. Vui lòng đăng nhập lại.");
+      if (!isLoginCall) {
+        setToken(null);
+        localStorage.removeItem("xnk_user");
+        const now = Date.now();
+        if (now - _lastSessionExpiredDispatch > 2000) {
+          _lastSessionExpiredDispatch = now;
+          window.dispatchEvent(new CustomEvent("xnk:session-expired"));
+        }
+        const err = new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        err.isSessionExpired = true;
+        throw err;
+      }
+      let loginMsg = "Sai tên đăng nhập hoặc mật khẩu.";
+      try {
+        const j = await res.json();
+        if (j?.message) loginMsg = j.message;
+      } catch {}
+      throw new Error(loginMsg);
     }
 
     if (options.isBlob) {
@@ -261,7 +281,9 @@ export async function request(endpoint, options = {}) {
     }
     return json;
   } catch (err) {
-    toast(err.message, "error");
+    if (!err?.isSessionExpired) {
+      toast(err.message, "error");
+    }
     throw err;
   }
 }

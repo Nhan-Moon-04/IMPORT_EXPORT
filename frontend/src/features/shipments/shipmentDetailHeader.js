@@ -87,7 +87,7 @@ export function renderShipmentDetailHeaderHtml(ctx) {
     ICON
   } = ctx;
 
-  const primaryInv = trueInvoices?.[0] || null;
+  const primaryInv = trueInvoices?.find(i => i.type === 'CommercialInvoice') || trueInvoices?.[0] || null;
   const primarySC = salesContracts?.[0] || null;
   const primaryPL = packingLists?.[0] || null;
 

@@ -22,15 +22,15 @@
 
   <!-- Module Stylesheets -->
   <link rel="stylesheet" href="/src/styles/header.css?v=3">
-  <link rel="stylesheet" href="/src/styles/sidebar.css?v=3">
+  <link rel="stylesheet" href="/src/styles/sidebar.css?v=4">
   <link rel="stylesheet" href="/src/styles/dashboard.css?v=5">
   <link rel="stylesheet" href="/src/styles/shipments.css">
-  <link rel="stylesheet" href="/src/styles/shipments-import.css?v=2">
-  <link rel="stylesheet" href="/src/styles/shipment-detail.css?v=3">
+  <link rel="stylesheet" href="/src/styles/shipments-import.css?v=3">
+  <link rel="stylesheet" href="/src/styles/shipment-detail.css?v=4">
   <link rel="stylesheet" href="/src/styles/shipment-form.css?v=2">
   <link rel="stylesheet" href="/src/styles/bill-of-lading.css?v=2">
   <link rel="stylesheet" href="/src/styles/products.css">
-  <link rel="stylesheet" href="/src/styles/partners.css?v=1">
+  <link rel="stylesheet" href="/src/styles/partners.css?v=2">
   <link rel="stylesheet" href="/src/styles/purchase-prices.css?v=1">
   <link rel="stylesheet" href="/src/styles/sale-prices.css?v=1">
   <link rel="stylesheet" href="/src/styles/pricing-summary.css?v=1">
@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="/src/styles/system-admin.css?v=1">
   <link rel="stylesheet" href="/src/styles/search.css?v=1">
   <link rel="stylesheet" href="/src/styles/reports.css?v=2">
-  <link rel="stylesheet" href="/src/styles/login.css?v=3">
+  <link rel="stylesheet" href="/src/styles/login.css?v=9">
 
   <!-- Unified Enterprise Harmonization & Command Palette Layer -->
   <link rel="stylesheet" href="/src/styles/enterprise-ui.css?v=5">
@@ -108,11 +108,41 @@
       </div>
 
       <div class="login-auth-pane">
+        <div class="login-seam-blend" aria-hidden="true"></div>
+        <div class="login-auth-topbar">
+          <button type="button" id="btn-open-login-modal" class="login-open-trigger">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+              <polyline points="10 17 15 12 10 7"></polyline>
+              <line x1="15" y1="12" x2="3" y2="12"></line>
+            </svg>
+            <span>Đăng nhập</span>
+          </button>
+        </div>
+
         <div class="login-container">
           <div class="login-card">
+            <button type="button" id="btn-close-login-card" class="login-card-close" title="Thu gọn khung đăng nhập">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
             <div class="login-header">
-              <div class="login-logo-box">
-                <span>IMEX</span>
+              <div class="login-logo-row">
+                <div class="login-logo-box" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+                    <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76" />
+                    <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6" />
+                    <path d="M12 10v4" />
+                    <path d="M12 2v3" />
+                  </svg>
+                </div>
+                <span class="login-logo-tag">IMEX N · Portal</span>
               </div>
               <h2 class="login-title">Đăng nhập hệ thống</h2>
               <p class="login-subtitle">Nhập thông tin tài khoản để truy cập trung tâm điều hành xuất nhập khẩu</p>
@@ -289,7 +319,10 @@
         <!-- 3. XUẤT NHẬP KHẨU -->
         <div class="nav-group open" data-group="xnk">
           <div class="nav-group-header">
-            <span class="group-title">XUẤT NHẬP KHẨU</span>
+            <span class="group-title-wrap">
+              <span class="group-title">XUẤT NHẬP KHẨU</span>
+              <span class="nav-red-dot is-group" id="navDotXnkGroup" style="display:none;" title=""></span>
+            </span>
             <svg class="group-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="6 9 12 15 18 9"></polyline>
@@ -304,6 +337,7 @@
                   <line x1="12" y1="15" x2="12" y2="3"></line>
                 </svg>
                 <span class="nav-text">Nhập khẩu</span>
+                <span class="nav-red-dot" id="navDotImport" style="display:none;" title=""></span>
               </a>
               <a href="/shipments-export" class="nav-item" data-tab="shipments-export">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -312,6 +346,7 @@
                   <line x1="12" y1="3" x2="12" y2="15"></line>
                 </svg>
                 <span class="nav-text">Xuất khẩu</span>
+                <span class="nav-red-dot" id="navDotExport" style="display:none;" title=""></span>
               </a>
               <a href="/shipments" class="nav-item" data-tab="shipments">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">

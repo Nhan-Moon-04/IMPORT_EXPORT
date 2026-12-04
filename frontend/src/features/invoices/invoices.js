@@ -6,6 +6,7 @@
  */
 import { api, toast, showConfirm, openDrawer, closeModal, API_BASE, getToken } from '../../core/api.js';
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+import { resolvePartnerInvoicePolicy, extractInvoiceMetrics, computeDualInvoiceComparison } from '../../core/tradeConfig.js';
 
 const MIN_VISIBLE_COLS = 4;
 
@@ -1212,31 +1213,83 @@ async function viewInvoiceDetail(id) {
 
 // ─── Create Invoice / Packing List / Sales Contract Drawer (Preserved 100%) ──
 window.xnkCreateInvoiceModal = openCreateInvoiceModal;
-export async function openCreateInvoiceModal(defaultShipmentId = null, forceType = null, onSuccessCallback = null) {
-  let shipments = [], existingInvoices = [];
+export async function openCreateInvoiceModal(defaultShipmentId = null, forceType = null, onSuccessCallback = null, options = {}) {
+  let shipments = [], existingInvoices = [], suppliers = [], customers = [];
   try {
-    const [s, invRes] = await Promise.all([
+    const [s, invRes, supRes, custRes] = await Promise.all([
       api.get('/api/shipments?pageSize=200'),
-      api.get('/api/invoices?pageSize=500').catch(() => ({ data: [] }))
+      api.get('/api/invoices?pageSize=500').catch(() => ({ data: [] })),
+      api.get('/api/suppliers?pageSize=200').catch(() => ({ data: [] })),
+      api.get('/api/customers?pageSize=200').catch(() => ({ data: [] }))
     ]);
     shipments = s.data?.items || s.data || [];
     existingInvoices = invRes.data?.items || invRes.data || [];
+    suppliers = supRes.data?.items || supRes.data || [];
+    customers = custRes.data?.items || custRes.data || [];
   } catch {}
 
   const docToCreate = forceType || currentDocType;
   const isPacking   = docToCreate === 'PackingList';
   const isSales     = docToCreate === 'SalesContract';
+  const isInvoiceMode = !isPacking && !isSales;
   const docLabel    = isPacking ? 'Packing List' : isSales ? 'Hợp đồng (Sales Contract)' : 'Hóa đơn (Invoice)';
 
-  const hasExistingDocForShipment = (shipId, checkType) => {
+  const getPolicyForShipment = (ship) => {
+    if (options?.partnerPolicy && defaultShipmentId && ship && String(ship.id).toLowerCase() === String(defaultShipmentId).toLowerCase()) {
+      return options.partnerPolicy;
+    }
+    if (!ship) return { dualInvoice: false, depositPercent: 30, tolerancePercent: 10 };
+    const isExp = String(ship.type || '').toLowerCase() === 'export';
+    const partner = isExp
+      ? customers.find(c => String(c.id).toLowerCase() === String(ship.customerId || '').toLowerCase())
+      : suppliers.find(s => String(s.id).toLowerCase() === String(ship.supplierId || '').toLowerCase());
+    return resolvePartnerInvoicePolicy(partner);
+  };
+
+  const getShipmentTrueInvoices = (shipId) => {
     const sid = String(shipId || '').toLowerCase();
-    if (!sid) return false;
-    return existingInvoices.some(i => {
-      if (String(i.shipmentId || '').toLowerCase() !== sid) return false;
-      if (checkType === 'SalesContract') return i.type === 'SalesContract';
-      if (checkType === 'PackingList') return i.type === 'PackingList';
-      return i.type !== 'PackingList' && i.type !== 'SalesContract' && i.type !== 'BillOfLading';
-    });
+    if (!sid) return [];
+    return existingInvoices.filter(i =>
+      String(i.shipmentId || '').toLowerCase() === sid &&
+      i.type !== 'PackingList' && i.type !== 'SalesContract' && i.type !== 'BillOfLading'
+    );
+  };
+
+  const canAddDocForShipment = (shipId, checkType) => {
+    const sid = String(shipId || '').toLowerCase();
+    if (!sid) return true;
+    const ship = shipments.find(s => String(s.id).toLowerCase() === sid);
+    if (checkType === 'SalesContract') {
+      return !existingInvoices.some(i => String(i.shipmentId || '').toLowerCase() === sid && i.type === 'SalesContract');
+    }
+    if (checkType === 'PackingList') {
+      return !existingInvoices.some(i => String(i.shipmentId || '').toLowerCase() === sid && i.type === 'PackingList');
+    }
+    const existing = getShipmentTrueInvoices(sid);
+    const policy = getPolicyForShipment(ship);
+    if (!policy.dualInvoice) {
+      return existing.length === 0;
+    }
+    if (existing.length >= 2) return false;
+    if (checkType === 'ProformaInvoice') return !existing.some(i => i.type === 'ProformaInvoice');
+    if (checkType === 'CommercialInvoice') return !existing.some(i => i.type === 'CommercialInvoice');
+    return existing.length < 2;
+  };
+
+  const getRecommendedInvoiceType = (shipId) => {
+    if (!isInvoiceMode) return docToCreate;
+    const existing = getShipmentTrueInvoices(shipId);
+    const ship = shipments.find(s => String(s.id).toLowerCase() === String(shipId || '').toLowerCase());
+    const policy = getPolicyForShipment(ship);
+    if (policy.dualInvoice) {
+      const hasPI = existing.some(i => i.type === 'ProformaInvoice');
+      const hasCI = existing.some(i => i.type === 'CommercialInvoice');
+      if (forceType === 'ProformaInvoice' && !hasPI) return 'ProformaInvoice';
+      if (forceType === 'CommercialInvoice' && !hasCI) return 'CommercialInvoice';
+      if (!hasPI) return 'ProformaInvoice';
+      if (!hasCI) return 'CommercialInvoice';
+    }
+    return forceType === 'ProformaInvoice' ? 'ProformaInvoice' : 'CommercialInvoice';
   };
 
   if (defaultShipmentId) {
@@ -1245,32 +1298,41 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
       toast(`Lô hàng ${target.shipmentCode} đã [${target.status === 'Completed' ? 'Hoàn thành' : 'Hủy'}] và bị KHÓA. Không thể thêm chứng từ mới!`, 'warning');
       return;
     }
-    if (hasExistingDocForShipment(defaultShipmentId, docToCreate)) {
-      toast(`Mỗi lô hàng chỉ được phép có 1 ${docLabel}! Vui lòng xóa chứng từ hiện tại nếu muốn lập lại.`, 'warning');
+    if (!canAddDocForShipment(defaultShipmentId, isInvoiceMode ? 'Invoice' : docToCreate)) {
+      const pol = getPolicyForShipment(target);
+      toast(pol.dualInvoice && isInvoiceMode
+        ? 'Lô hàng này đã lập đủ 2/2 hóa đơn (Proforma + Commercial)! Hãy xóa bản cũ nếu cần lập lại.'
+        : `Mỗi lô hàng chỉ được phép có 1 ${docLabel}! Vui lòng xóa chứng từ hiện tại nếu muốn lập lại.`, 'warning');
       return;
     }
   }
 
+  const initialRecType = defaultShipmentId ? getRecommendedInvoiceType(defaultShipmentId) : docToCreate;
   const numLabel = isPacking ? 'Số Packing List' : isSales ? 'Số Hợp Đồng' : 'Số Invoice';
   const typeOpts = isPacking
     ? `<option value="PackingList" selected>Packing List</option>`
     : isSales
     ? `<option value="SalesContract" selected>Sales Contract</option>`
-    : `<option value="CommercialInvoice" selected>Commercial Invoice</option>
-       <option value="ProformaInvoice">Proforma Invoice</option>
+    : `<option value="CommercialInvoice" ${initialRecType === 'CommercialInvoice' ? 'selected' : ''}>Commercial Invoice (Hóa đơn thương mại)</option>
+       <option value="ProformaInvoice" ${initialRecType === 'ProformaInvoice' ? 'selected' : ''}>Proforma Invoice (Hóa đơn chiếu lệ / Đặt cọc)</option>
        <option value="DebitNote">Debit Note</option>`;
 
   const activeShipments = shipments.filter(s => {
     if (defaultShipmentId && String(s.id).toLowerCase() === String(defaultShipmentId).toLowerCase()) return true;
     if (s.status === 'Completed' || s.status === 'Cancelled') return false;
-    return !hasExistingDocForShipment(s.id, docToCreate);
+    return canAddDocForShipment(s.id, isInvoiceMode ? 'Invoice' : docToCreate);
   });
 
-  const shipOpts = activeShipments.map(s => `
-    <option value="${s.id}" ${defaultShipmentId && String(s.id).toLowerCase() === String(defaultShipmentId).toLowerCase() ? 'selected' : ''}>
-      ${esc(s.shipmentCode)} – ${esc(s.supplierName || s.customerName || '')} (${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'})
-    </option>
-  `).join('');
+  const shipOpts = activeShipments.map(s => {
+    const pol = getPolicyForShipment(s);
+    const curCnt = isInvoiceMode ? getShipmentTrueInvoices(s.id).length : 0;
+    const suffix = isInvoiceMode && pol.dualInvoice ? ` [2 HĐ: ${curCnt}/2]` : '';
+    return `
+      <option value="${s.id}" ${defaultShipmentId && String(s.id).toLowerCase() === String(defaultShipmentId).toLowerCase() ? 'selected' : ''}>
+        ${esc(s.shipmentCode)} – ${esc(s.supplierName || s.customerName || '')} (${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'})${suffix}
+      </option>
+    `;
+  }).join('');
 
   const badgeText = isPacking ? 'Packing List' : isSales ? 'Contract' : 'Invoice';
   const drawerTitleText = isPacking ? 'Lập Packing List Mới' : isSales ? 'Lập Hợp Đồng Mới' : 'Lập Hóa Đơn Mới';
@@ -1281,7 +1343,7 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
       <div class="sdw-section">
         <div class="sdw-section-head">
           <span class="sdw-section-title">1. Thông tin chứng từ</span>
-          <span class="sdw-section-sub">Tối đa 1 ${docLabel} cho mỗi lô hàng</span>
+          <span class="sdw-section-sub" id="inv-policy-sub">${isInvoiceMode ? 'Hỗ trợ 1 CI hoặc 2 HĐ (PI + CI) tùy chính sách đối tác' : `Tối đa 1 ${docLabel} cho mỗi lô hàng`}</span>
         </div>
         <div class="sdw-grid-2" style="margin-bottom:10px;">
           <div class="sdw-field">
@@ -1297,7 +1359,7 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
           <div class="sdw-field">
             <label class="sdw-label required">Lô Hàng Liên Quan</label>
             <select id="inv-shipment" class="sdw-select" required ${defaultShipmentId ? 'disabled' : ''}>
-              <option value="">-- Chọn lô hàng (chỉ hiện lô chưa có ${docLabel}) --</option>
+              <option value="">-- Chọn lô hàng phù hợp --</option>
               ${shipOpts}
             </select>
             <div id="inv-shipment-locked-hint" class="sdw-hint" style="display:none; color:#dc2626; font-weight:600;"></div>
@@ -1322,14 +1384,14 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
 
       <div class="sdw-section">
         <div class="sdw-section-head">
-          <span class="sdw-section-title">3. Chi tiết hàng hóa đối chiếu từ lô hàng</span>
-          <span class="sdw-section-sub">Tự động đồng bộ từ danh sách hàng hóa</span>
+          <span class="sdw-section-title">3. Chi tiết hàng hóa &amp; số lượng trên chứng từ</span>
+          <span class="sdw-section-sub">${isInvoiceMode ? 'Có thể điều chỉnh số lượng / đơn giá thực tế theo từng bản PI hoặc CI' : 'Tự động đồng bộ từ danh sách hàng hóa'}</span>
         </div>
         <div class="invx-drw-tbl-wrap">
           <table class="invx-drw-tbl">
             <thead><tr>
               <th>Mặt Hàng</th>
-              <th style="text-align:right">Net Weight</th>
+              <th style="text-align:right">${isInvoiceMode ? 'Số lượng (kg)' : 'Net Weight'}</th>
               <th style="text-align:right">Gross Weight</th>
               <th style="text-align:right">Đơn Giá</th>
               <th style="text-align:right">Thành Tiền</th>
@@ -1339,6 +1401,7 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
             </tbody>
           </table>
         </div>
+        <div id="inv-live-variance" style="display:none;"></div>
       </div>
     </form>
   `;
@@ -1354,10 +1417,110 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
     </div>
   `;
 
-  openDrawer(drawerTitleHtml, drawerBodyHtml, drawerFooterHtml, '740px');
+  openDrawer(drawerTitleHtml, drawerBodyHtml, drawerFooterHtml, '780px');
   refreshIcons();
 
   document.getElementById('btn-cancel-inv')?.addEventListener('click', () => closeModal());
+
+  let activeShipObj = null;
+  let activePolicyObj = { dualInvoice: false, depositPercent: 30, tolerancePercent: 10 };
+
+  const updateLiveVariancePreview = () => {
+    const varBox = document.getElementById('inv-live-variance');
+    if (!varBox) return;
+    if (!isInvoiceMode || !activeShipObj) {
+      varBox.style.display = 'none';
+      return;
+    }
+
+    const chosenType = document.getElementById('inv-type')?.value || 'CommercialInvoice';
+    const existing = getShipmentTrueInvoices(activeShipObj.id);
+    const existingPI = existing.find(i => i.type === 'ProformaInvoice');
+    const existingCI = existing.find(i => i.type === 'CommercialInvoice');
+    const shipCurr = activeShipObj.currency || 'USD';
+
+    const rowArr = Array.from(document.querySelectorAll('#inv-items-body tr[data-productid]'));
+    const curQty = rowArr.reduce((s, r) => s + Number(r.dataset.qty || 0), 0);
+    const curVal = rowArr.reduce((s, r) => s + (Number(r.dataset.qty || 0) * Number(r.dataset.price || 0)), 0);
+
+    // Only show comparison preview when counterpart exists (e.g., creating CI while PI exists, or creating PI while CI exists)
+    const counterpartPI = chosenType === 'CommercialInvoice' ? existingPI : null;
+    const counterpartCI = chosenType === 'ProformaInvoice' ? existingCI : null;
+    if (!counterpartPI && !counterpartCI) {
+      if (activePolicyObj.dualInvoice) {
+        const depAmt = (curVal * activePolicyObj.depositPercent) / 100;
+        varBox.className = 'invx-live-var';
+        varBox.style.display = 'flex';
+        varBox.innerHTML = `
+          <div style="font-weight:700; color:var(--brand-primary);">Chính sách đối tác: Thanh toán 2 đợt (Proforma + Commercial)</div>
+          <div>• Tổng SL đang nhập: <strong>${curQty.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg</strong> · Tổng tiền: <strong>${fmtMoney(curVal, shipCurr, 2)}</strong></div>
+          <div>• Đặt cọc đợt 1 (${activePolicyObj.depositPercent}%): <strong>${fmtMoney(depAmt, shipCurr, 2)}</strong> · Biên độ dung sai hợp đồng cho phép: <strong>±${activePolicyObj.tolerancePercent}%</strong></div>
+        `;
+      } else {
+        varBox.style.display = 'none';
+      }
+      return;
+    }
+
+    const mockCurrent = { totalQuantity: curQty, totalValue: curVal };
+    const cmp = computeDualInvoiceComparison({
+      pi: chosenType === 'ProformaInvoice' ? mockCurrent : counterpartPI,
+      ci: chosenType === 'CommercialInvoice' ? mockCurrent : counterpartCI,
+      policy: activePolicyObj
+    });
+
+    const signQty = cmp.qtyDiff >= 0 ? '+' : '';
+    const signVal = cmp.valDiff >= 0 ? '+' : '';
+    varBox.className = `invx-live-var ${cmp.isWithinTolerance ? 'is-ok' : 'is-over'}`;
+    varBox.style.display = 'flex';
+    varBox.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong style="color:${cmp.isWithinTolerance ? '#047857' : '#b91c1c'};">
+          ${cmp.isWithinTolerance ? '✓ Hợp lệ trong biên độ dung sai' : '⚠ CẢNH BÁO: Vượt biên độ dung sai hợp đồng'} (±${cmp.tolerancePercent}%)
+        </strong>
+        <span style="font-family:var(--font-mono); font-weight:700; color:${cmp.qtyExceeded ? '#dc2626' : '#059669'};">
+          Độ lệch SL: ${signQty}${cmp.qtyDiffPct.toFixed(2)}%
+        </span>
+      </div>
+      <div>• Số lượng: Proforma <strong>${cmp.pi.quantity.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg</strong> → Commercial <strong>${cmp.ci.quantity.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg</strong> (chênh <strong>${signQty}${cmp.qtyDiff.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg</strong>)</div>
+      <div>• Giá trị: Proforma <strong>${fmtMoney(cmp.pi.value, shipCurr, 2)}</strong> → Commercial <strong>${fmtMoney(cmp.ci.value, shipCurr, 2)}</strong> (lệch <strong>${signVal}${cmp.valDiffPct.toFixed(2)}%</strong>)</div>
+      <div>• Thanh toán: Đợt 1 (${cmp.depositPercent}% PI) = <strong>${fmtMoney(cmp.depositAmount, shipCurr, 2)}</strong> → <strong>Còn lại Đợt 2: ${fmtMoney(cmp.balanceAmount, shipCurr, 2)}</strong></div>
+    `;
+  };
+
+  const syncTypeOptionsForShipment = (ship) => {
+    if (!isInvoiceMode) return;
+    const typeSel = document.getElementById('inv-type');
+    const subEl = document.getElementById('inv-policy-sub');
+    if (!typeSel || !ship) return;
+
+    const pol = getPolicyForShipment(ship);
+    activePolicyObj = pol;
+    const existing = getShipmentTrueInvoices(ship.id);
+    const hasPI = existing.some(i => i.type === 'ProformaInvoice');
+    const hasCI = existing.some(i => i.type === 'CommercialInvoice');
+
+    if (subEl) {
+      subEl.textContent = pol.dualInvoice
+        ? `Đối tác áp dụng 2 HĐ (PI + CI) · Cọc ${pol.depositPercent}% · Dung sai ±${pol.tolerancePercent}%`
+        : 'Đối tác áp dụng 1 Hóa đơn thương mại (Commercial Invoice) / lô';
+    }
+
+    const optCI = typeSel.querySelector('option[value="CommercialInvoice"]');
+    const optPI = typeSel.querySelector('option[value="ProformaInvoice"]');
+    if (optCI) {
+      optCI.disabled = hasCI;
+      optCI.textContent = hasCI ? 'Commercial Invoice (đã lập)' : 'Commercial Invoice (Hóa đơn thương mại)';
+    }
+    if (optPI) {
+      optPI.disabled = hasPI;
+      optPI.textContent = hasPI ? 'Proforma Invoice (đã lập)' : 'Proforma Invoice (Hóa đơn chiếu lệ / Đặt cọc)';
+    }
+    const rec = getRecommendedInvoiceType(ship.id);
+    if (typeSel.querySelector(`option[value="${rec}"]`) && !typeSel.querySelector(`option[value="${rec}"]`).disabled) {
+      typeSel.value = rec;
+    }
+  };
 
   const loadItems = async (shipId) => {
     const tb = document.getElementById('inv-items-body');
@@ -1366,13 +1529,18 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
     if (!tb) return;
 
     if (!shipId) {
+      activeShipObj = null;
       if (lockedHint) lockedHint.style.display = 'none';
       if (submitBtn) submitBtn.disabled = false;
       tb.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:14px; color:var(--text-muted);">Vui lòng chọn lô hàng...</td></tr>`;
+      updateLiveVariancePreview();
       return;
     }
 
     const ship = shipments.find(s => String(s.id).toLowerCase() === String(shipId).toLowerCase());
+    activeShipObj = ship || null;
+    if (ship) syncTypeOptionsForShipment(ship);
+
     const shipCurr = ship?.currency || 'USD';
     if (ship && (ship.status === 'Completed' || ship.status === 'Cancelled')) {
       if (lockedHint) {
@@ -1410,12 +1578,40 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
         const pId = si.productId || si.id;
         return `<tr data-productid="${esc(pId)}" data-productname="${esc(pName)}" data-sku="${esc(pSku)}" data-qty="${qty}" data-net="${net}" data-gross="${gross}" data-packages="${pkgs}" data-unit="${esc(pUnit)}" data-price="${price}">
           <td><strong>${esc(pSku)}</strong>${pSku ? ' – ' : ''}${esc(pName)}</td>
-          <td style="text-align:right; font-family:var(--font-mono);">${qty.toLocaleString('vi-VN')} ${esc(pUnit)}</td>
+          <td style="text-align:right; font-family:var(--font-mono);">
+            ${isInvoiceMode
+              ? `<input type="number" class="invx-inline-num invx-edit-qty" step="any" min="0" value="${qty}">`
+              : `${qty.toLocaleString('vi-VN')} ${esc(pUnit)}`}
+          </td>
           <td style="text-align:right; font-family:var(--font-mono);">${gross.toLocaleString('vi-VN')} ${esc(pUnit)}</td>
-          <td style="text-align:right; font-family:var(--font-mono);">${fmtMoney(price, shipCurr, 4)}</td>
-          <td style="text-align:right; font-family:var(--font-mono); font-weight:700; color:var(--amis-green);">${fmtMoney(qty * price, shipCurr, 2)}</td>
+          <td style="text-align:right; font-family:var(--font-mono);">
+            ${isInvoiceMode
+              ? `<input type="number" class="invx-inline-num invx-edit-price" step="any" min="0" value="${price}">`
+              : fmtMoney(price, shipCurr, 4)}
+          </td>
+          <td class="invx-line-amt" style="text-align:right; font-family:var(--font-mono); font-weight:700; color:var(--amis-green);">${fmtMoney(qty * price, shipCurr, 2)}</td>
         </tr>`;
       }).join('');
+
+      if (isInvoiceMode) {
+        tb.querySelectorAll('tr[data-productid]').forEach(tr => {
+          const qIn = tr.querySelector('.invx-edit-qty');
+          const pIn = tr.querySelector('.invx-edit-price');
+          const amtTd = tr.querySelector('.invx-line-amt');
+          const recalcRow = () => {
+            const q = Math.max(0, parseFloat(qIn?.value) || 0);
+            const pr = Math.max(0, parseFloat(pIn?.value) || 0);
+            tr.dataset.qty = String(q);
+            tr.dataset.net = String(q);
+            tr.dataset.price = String(pr);
+            if (amtTd) amtTd.textContent = fmtMoney(q * pr, shipCurr, 2);
+            updateLiveVariancePreview();
+          };
+          qIn?.addEventListener('input', recalcRow);
+          pIn?.addEventListener('input', recalcRow);
+        });
+      }
+      updateLiveVariancePreview();
     } catch (e) {
       tb.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--amis-red); padding:14px;">Lỗi: ${esc(e.message)}</td></tr>`;
     }
@@ -1423,6 +1619,7 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
 
   const shipmentSelect = document.getElementById('inv-shipment');
   shipmentSelect?.addEventListener('change', e => loadItems(e.target.value));
+  document.getElementById('inv-type')?.addEventListener('change', () => updateLiveVariancePreview());
   if (defaultShipmentId) loadItems(defaultShipmentId);
   else if (shipmentSelect?.value) loadItems(shipmentSelect.value);
 
@@ -1437,8 +1634,11 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
       toast(`Lô hàng ${ship.shipmentCode} đã hoàn thành (đã khóa). Không thể lập chứng từ!`, 'error');
       return;
     }
-    if (hasExistingDocForShipment(selectedShipId, chosenType)) {
-      toast(`Mỗi lô hàng chỉ được phép có 1 ${docLabel}!`, 'warning');
+    if (!canAddDocForShipment(selectedShipId, chosenType)) {
+      const pol = getPolicyForShipment(ship);
+      toast(pol.dualInvoice && isInvoiceMode
+        ? `Lô hàng này đã có bản ${chosenType === 'ProformaInvoice' ? 'Proforma Invoice' : 'Commercial Invoice'} rồi!`
+        : `Mỗi lô hàng chỉ được phép có 1 ${docLabel}!`, 'warning');
       return;
     }
 
@@ -1454,6 +1654,8 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
     }));
     if (!items.length) { toast('Lô hàng chưa có sản phẩm hoặc chưa chọn lô hàng hợp lệ', 'warning'); return; }
 
+    const totalQtySnapshot = items.reduce((s, it) => s + (+it.quantity || 0), 0);
+    const totalValSnapshot = items.reduce((s, it) => s + ((+it.quantity || 0) * (+it.unitPrice || 0)), 0);
     const totalNetSnapshot = rowArr.reduce((s, r) => s + (+r.dataset.net || +r.dataset.qty || 0), 0);
     const totalGrossSnapshot = rowArr.reduce((s, r) => s + (+r.dataset.gross || 0), 0);
     const totalPkgsSnapshot = rowArr.reduce((s, r) => s + (+r.dataset.packages || 0), 0);
@@ -1470,7 +1672,13 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
             netWeight: totalNetSnapshot,
             grossWeight: totalGrossSnapshot || ship?.totalGrossWeight || totalNetSnapshot
           })
-        : null,
+        : isInvoiceMode
+          ? JSON.stringify({
+              invoiceRole: chosenType,
+              totalQuantity: totalQtySnapshot,
+              totalValue: Number(totalValSnapshot.toFixed(2))
+            })
+          : null,
       items
     };
 

@@ -6,6 +6,7 @@
 import { api, showToast, showConfirm, openDrawer } from "../../core/api.js";
 import { HS_CODE_DATA } from "./hsCodes.js";
 import { getMisaPageSize, renderMisaPagination } from "../../core/pagination.js";
+import { getCountriesCatalog, syncCountriesFromPartners, registerCountry, normalizeCountryName } from "../../core/tradeConfig.js";
 
 // ─── Column Schema ────────────────────────────────────────────────────────────
 const DEFAULT_COLUMNS = [
@@ -216,8 +217,13 @@ async function loadProductsData() {
   try {
     const res = await api.get("/api/products?pageSize=500");
     productsList = res?.data?.items || [];
+    const validIds = new Set(productsList.map(p => p.id));
+    for (const id of [...selectedIds]) {
+      if (!validIds.has(id)) selectedIds.delete(id);
+    }
     populateOriginFilter();
     applyFilterAndSort(false);
+    updateToolbarState();
   } catch {}
 }
 
@@ -502,15 +508,22 @@ function syncCheckAll() {
 
 function updateToolbarState() {
   const count = selectedIds.size;
-  const hasOne = count >= 1;
-  document.getElementById("btnProductEdit")?.toggleAttribute("disabled", !hasOne);
-  document.getElementById("btnProductDelete")?.toggleAttribute("disabled", !hasOne);
-  document.getElementById("btnProductHistory")?.toggleAttribute("disabled", !hasOne);
+  const hasAny = count >= 1;
+  const hasSingle = count === 1;
+  document.getElementById("btnProductEdit")?.toggleAttribute("disabled", !hasSingle);
+  document.getElementById("btnProductHistory")?.toggleAttribute("disabled", !hasSingle);
+
+  const delBtn = document.getElementById("btnProductDelete");
+  if (delBtn) {
+    delBtn.toggleAttribute("disabled", !hasAny);
+    const labelSpan = delBtn.querySelector("span");
+    if (labelSpan) labelSpan.textContent = count > 1 ? `Xóa (${count})` : "Xóa";
+  }
 
   const chip = document.getElementById("prodSelectionChip");
   const chipText = document.getElementById("prodSelectionText");
   if (chip && chipText) {
-    chip.style.display = hasOne ? 'inline-flex' : 'none';
+    chip.style.display = hasAny ? 'inline-flex' : 'none';
     chipText.textContent = `${count} đã chọn`;
   }
 }
@@ -598,8 +611,9 @@ function setupEvents() {
   });
 
   document.getElementById("btnProductDelete")?.addEventListener("click", () => {
-    const id = [...selectedIds][0];
-    if (id) deleteProduct(id);
+    const ids = [...selectedIds];
+    if (ids.length === 1) deleteProduct(ids[0]);
+    else if (ids.length > 1) deleteSelectedProducts(ids);
   });
 
   document.getElementById("btnProductHistory")?.addEventListener("click", () => {
@@ -688,13 +702,19 @@ function setupEvents() {
 }
 
 // ─── CRUD Slide-Over Drawer ───────────────────────────────────────────────────
-const ORIGIN_OPTIONS = [
-  { value: 'China',    label: 'China — Trung Quốc' },
-  { value: 'Vietnam',  label: 'Vietnam — Việt Nam' },
-  { value: 'Taiwan',   label: 'Taiwan — Đài Loan' },
-  { value: 'Malaysia', label: 'Malaysia' },
-  { value: 'Thailand', label: 'Thailand — Thái Lan' },
-];
+async function loadSyncedCountries() {
+  try {
+    const [supRes, custRes] = await Promise.all([
+      api.get('/api/suppliers?pageSize=200').catch(() => ({ data: [] })),
+      api.get('/api/customers?pageSize=200').catch(() => ({ data: [] }))
+    ]);
+    const sups = supRes?.data?.items || supRes?.data || [];
+    const custs = custRes?.data?.items || custRes?.data || [];
+    return syncCountriesFromPartners([...sups, ...custs]);
+  } catch {
+    return getCountriesCatalog();
+  }
+}
 
 async function openProductForm(id) {
   let p = null;
@@ -705,6 +725,8 @@ async function openProductForm(id) {
       p = res.data;
     }
   }
+
+  const countryCatalog = await loadSyncedCountries();
 
   const isEdit = !!p;
   const spec   = p?.specification || {};
@@ -717,11 +739,11 @@ async function openProductForm(id) {
   const hsMissing = curHs && !HS_CODE_DATA.some(h => h.code === curHs)
     ? `<option value="${esc(curHs)}" selected>${esc(curHs)} (mã HS tùy chỉnh)</option>` : '';
 
-  const curOrigin = p?.countryOfOrigin || 'Taiwan';
-  const originExtra = ORIGIN_OPTIONS.some(o => o.value === curOrigin)
+  const curOrigin = normalizeCountryName(p?.countryOfOrigin || '') || 'China';
+  const originExtra = countryCatalog.some(o => o.code.toLowerCase() === curOrigin.toLowerCase())
     ? '' : `<option value="${esc(curOrigin)}" selected>${esc(curOrigin)}</option>`;
-  const originOpts = ORIGIN_OPTIONS.map(o =>
-    `<option value="${o.value}" ${o.value === curOrigin ? 'selected' : ''}>${o.label}</option>`).join('') + originExtra;
+  const originOpts = countryCatalog.map(o =>
+    `<option value="${esc(o.code)}" ${o.code.toLowerCase() === curOrigin.toLowerCase() ? 'selected' : ''}>${esc(o.label)}</option>`).join('') + originExtra;
 
   const curUnit = p?.unit || 'kg';
   const unitExtra = curUnit === 'kg' ? '' : `<option value="${esc(curUnit)}" selected>${esc(curUnit)}</option>`;
@@ -935,7 +957,7 @@ async function openProductForm(id) {
   });
 }
 
-// ─── Delete Product ───────────────────────────────────────────────────────────
+// ─── Delete Product (Single & Bulk) ──────────────────────────────────────────
 async function deleteProduct(id) {
   const p = productsList.find(x => x.id === id);
   const confirmed = await showConfirm({
@@ -953,6 +975,46 @@ async function deleteProduct(id) {
     selectedIds.delete(id);
     await loadProductsData();
   } catch {}
+}
+
+async function deleteSelectedProducts(ids) {
+  if (!ids || !ids.length) return;
+  const skus = ids.map(id => productsList.find(x => x.id === id)?.sku || id);
+  const preview = skus.length <= 5
+    ? skus.join(', ')
+    : `${skus.slice(0, 5).join(', ')} (+${skus.length - 5} mã khác)`;
+
+  const confirmed = await showConfirm({
+    title: `Xóa ${ids.length} mặt hàng sợi`,
+    message: `Bạn có chắc chắn muốn xóa đồng loạt ${ids.length} mặt hàng đang chọn khỏi danh mục?`,
+    highlight: preview,
+    type: 'danger',
+    confirmText: `Xóa ${ids.length} mặt hàng`
+  });
+  if (!confirmed) return;
+
+  const delBtn = document.getElementById("btnProductDelete");
+  if (delBtn) delBtn.disabled = true;
+
+  let deletedCount = 0;
+  let failedCount = 0;
+  for (const id of ids) {
+    try {
+      await api.delete(`/api/products/${id}`);
+      selectedIds.delete(id);
+      deletedCount++;
+    } catch {
+      failedCount++;
+    }
+  }
+
+  await loadProductsData();
+
+  if (deletedCount > 0 && failedCount === 0) {
+    showToast(`Đã xóa thành công ${deletedCount}/${ids.length} mặt hàng khỏi danh mục`, "success");
+  } else if (deletedCount > 0 && failedCount > 0) {
+    showToast(`Đã xóa ${deletedCount}/${ids.length} mặt hàng (${failedCount} mã không xóa được do đang phát sinh dữ liệu liên quan)`, "warning");
+  }
 }
 
 // ─── Clean Slide-Over History Drawer (Zero Top KPI Box Clutter, Zero Emojis) ─

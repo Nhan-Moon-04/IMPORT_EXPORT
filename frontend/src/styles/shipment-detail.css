@@ -1486,3 +1486,186 @@
   .sdx-summary-card,
   .sdx-workspace { box-shadow: none; }
 }
+
+/* ── 9. DUAL-INVOICE (PI ↔ CI) VARIANCE & 2-STAGE PAYMENT RECONCILIATION ─── */
+.sdx-policy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.10);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+[data-theme="dark"] .sdx-policy-chip {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(96, 165, 250, 0.28);
+}
+
+.sdx-dual-card {
+  margin-top: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  overflow: hidden;
+}
+
+.sdx-dual-card.is-over {
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.sdx-dual-card.is-ok {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.sdx-dual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.sdx-dual-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.sdx-dual-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sdx-dual-pill.is-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.sdx-dual-pill.is-over {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.sdx-dual-pill.is-wait {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+[data-theme="dark"] .sdx-dual-pill.is-ok   { color: #6ee7b7; background: rgba(16, 185, 129, 0.22); }
+[data-theme="dark"] .sdx-dual-pill.is-over { color: #fca5a5; background: rgba(239, 68, 68, 0.22); }
+[data-theme="dark"] .sdx-dual-pill.is-wait { color: #fcd34d; background: rgba(245, 158, 11, 0.22); }
+
+.sdx-dual-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+
+.sdx-dual-col {
+  padding: 14px 16px;
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sdx-dual-col:last-child {
+  border-right: none;
+}
+
+.sdx-dual-col-lbl {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sdx-dual-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.sdx-dual-row strong {
+  font-family: var(--font-mono);
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.sdx-dual-row.is-highlight {
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border-color);
+  font-weight: 600;
+}
+
+.sdx-dual-diff.is-ok   { color: #059669 !important; }
+.sdx-dual-diff.is-over { color: #dc2626 !important; }
+[data-theme="dark"] .sdx-dual-diff.is-ok   { color: #34d399 !important; }
+[data-theme="dark"] .sdx-dual-diff.is-over { color: #f87171 !important; }
+
+.invx-inline-num {
+  width: 92px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.invx-inline-num:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
+}
+
+.invx-live-var {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.invx-live-var.is-ok {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.invx-live-var.is-over {
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(220, 38, 38, 0.08);
+}
+
+@media (max-width: 960px) {
+  .sdx-dual-grid { grid-template-columns: 1fr; }
+  .sdx-dual-col { border-right: none; border-bottom: 1px solid var(--border-color); }
+  .sdx-dual-col:last-child { border-bottom: none; }
+}

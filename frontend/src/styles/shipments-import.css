@@ -577,3 +577,54 @@
   border-color: var(--brand-primary);
   box-shadow: 0 0 0 3px var(--brand-primary-ring);
 }
+
+/* ── 5. Incomplete Shipment Row Highlight (Warm Amber Text) ────────────────── */
+.shi-main-row.shi-row-incomplete > td {
+  background: rgba(245, 158, 11, 0.045);
+  color: #b45309;
+}
+
+.shi-main-row.shi-row-incomplete:hover > td {
+  background: rgba(245, 158, 11, 0.10);
+}
+
+.shi-main-row.shi-row-incomplete > td:first-child {
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+.shi-main-row.shi-row-incomplete .shi-code-link,
+.shi-main-row.shi-row-incomplete .shi-sup-name,
+.shi-main-row.shi-row-incomplete .shi-prod-name,
+.shi-main-row.shi-row-incomplete .shi-qty-val,
+.shi-main-row.shi-row-incomplete .shi-eta-date,
+.shi-main-row.shi-row-incomplete .shi-val-money {
+  color: #b45309 !important;
+}
+
+.shi-main-row.shi-row-incomplete .shi-sup-meta,
+.shi-main-row.shi-row-incomplete .shi-qty-unit {
+  color: #92400e;
+}
+
+[data-theme="dark"] .shi-main-row.shi-row-incomplete > td {
+  background: rgba(245, 158, 11, 0.09);
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .shi-main-row.shi-row-incomplete:hover > td {
+  background: rgba(245, 158, 11, 0.16);
+}
+
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-code-link,
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-sup-name,
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-prod-name,
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-qty-val,
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-eta-date,
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-val-money {
+  color: #fbbf24 !important;
+}
+
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-sup-meta,
+[data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-qty-unit {
+  color: #fde68a;
+}
