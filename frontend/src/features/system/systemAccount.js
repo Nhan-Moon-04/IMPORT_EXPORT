@@ -534,6 +534,11 @@ export function renderChangePassword(container) {
     lastGenerated = generateStrongPassword(12);
     if (newInp) { newInp.value = lastGenerated; newInp.type = 'text'; }
     if (confInp) { confInp.value = lastGenerated; confInp.type = 'text'; }
+    ['chg-pwd-new', 'chg-pwd-confirm'].forEach(id => {
+      const eyeBtn = container.querySelector(`[data-eye="${id}"]`);
+      if (eyeBtn) eyeBtn.innerHTML = '<i data-lucide="eye-off"></i>';
+    });
+    refreshIcons();
     const prev = document.getElementById('pwdGenPreview');
     const copyBtn = document.getElementById('btnCopyStrongPwd');
     if (prev) { prev.textContent = lastGenerated; prev.classList.add('show'); }
