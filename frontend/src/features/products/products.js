@@ -1,104 +1,202 @@
 /**
- * Products Feature Module — MISA AMIS UI Style
- * Sortable columns, column customisation, icon-only row actions, full CRUD
+ * IMEX N — Danh Mục Sản Phẩm Sợi (/products)
+ * Built on the Canonical Master Data Workspace (.uwx-*) UI Standard.
+ * Zero top KPI clutter · Full-height sheet · Instant Yarn/Origin filter · Excel export · Full CRUD.
  */
 import { api, showToast, showConfirm, openDrawer } from "../../core/api.js";
 import { HS_CODE_DATA } from "./hsCodes.js";
 import { getMisaPageSize, renderMisaPagination } from "../../core/pagination.js";
 
-// ─── State ───────────────────────────────────────────────────────────────────
-let productsList   = [];   // full list from server
-let filteredList   = [];   // after search filter
-let selectedIds    = new Set(); // multi-select
-let sortCol        = null;
-let sortDir        = 'asc'; // 'asc' | 'desc'
-
-// ─── Column definitions ───────────────────────────────────────────────────────
-const ALL_COLUMNS = [
-  { key: 'sku',          label: 'Mã SKU',            visible: true,  sortable: true  },
-  { key: 'name',         label: 'Tên Hàng Hóa',      visible: true,  sortable: true  },
-  { key: 'nameVi',       label: 'Tên HH TK',         visible: true,  sortable: true  },
-  { key: 'spec',         label: 'Quy Cách Sợi',       visible: true,  sortable: false },
-  { key: 'productGroup', label: 'Nhóm Hàng',          visible: true,  sortable: true  },
-  { key: 'hsCode',       label: 'Mã HS Code',         visible: true,  sortable: true  },
-  { key: 'unit',         label: 'Đơn Vị',             visible: true,  sortable: false },
-  { key: 'countryOfOrigin', label: 'Nước Xuất Xứ',   visible: true,  sortable: true  },
-  { key: 'manufacturer', label: 'Nhà Sản Xuất',       visible: false, sortable: true  },
-  { key: 'notes',        label: 'Ghi Chú',            visible: false, sortable: false },
+// ─── Column Schema ────────────────────────────────────────────────────────────
+const DEFAULT_COLUMNS = [
+  { key: 'sku',             label: 'Mã SKU',             visible: true,  sortable: true  },
+  { key: 'name',            label: 'Tên hàng hóa',       visible: true,  sortable: true  },
+  { key: 'nameVi',          label: 'Tên khai báo hải quan', visible: true, sortable: true },
+  { key: 'spec',            label: 'Quy cách sợi',       visible: true,  sortable: true  },
+  { key: 'productGroup',    label: 'Nhóm hàng',          visible: true,  sortable: true  },
+  { key: 'hsCode',          label: 'Mã HS',              visible: true,  sortable: true  },
+  { key: 'unit',            label: 'ĐVT',                visible: true,  sortable: false },
+  { key: 'countryOfOrigin', label: 'Xuất xứ',            visible: true,  sortable: true  },
+  { key: 'manufacturer',    label: 'Nhà sản xuất',       visible: false, sortable: true  },
+  { key: 'notes',           label: 'Ghi chú',            visible: false, sortable: false },
 ];
 
-let columns = ALL_COLUMNS.map(c => ({ ...c }));
+const COL_STORAGE_KEY = 'xnk_products_cols_v2';
 
-// ─── Pagination ───────────────────────────────────────────────────────────────
-let pageSize   = getMisaPageSize('xnk_products_page_size', 20);
-let pageCurrent = 1;
+function loadSavedColumns() {
+  try {
+    const raw = localStorage.getItem(COL_STORAGE_KEY);
+    if (!raw) return DEFAULT_COLUMNS.map(c => ({ ...c }));
+    const savedMap = JSON.parse(raw);
+    return DEFAULT_COLUMNS.map(c => ({
+      ...c,
+      visible: typeof savedMap[c.key] === 'boolean' ? savedMap[c.key] : c.visible
+    }));
+  } catch {
+    return DEFAULT_COLUMNS.map(c => ({ ...c }));
+  }
+}
 
-// ─── Render entry ─────────────────────────────────────────────────────────────
+function saveColumnsState(cols) {
+  try {
+    const map = {};
+    cols.forEach(c => { map[c.key] = c.visible; });
+    localStorage.setItem(COL_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+// ─── Module State ─────────────────────────────────────────────────────────────
+let productsList   = [];
+let filteredList   = [];
+let selectedIds    = new Set();
+let sortCol        = 'sku';
+let sortDir        = 'asc';
+let yarnFilter     = 'ALL'; // 'ALL' | 'FDY' | 'DTY' | 'POY'
+let originFilter   = '';
+let columns        = loadSavedColumns();
+let pageSize       = getMisaPageSize('xnk_products_page_size', 20);
+let pageCurrent    = 1;
+let docClickCleanup = null;
+
+function esc(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function formatSpec(p) {
+  const s = p?.specification || {};
+  if (!s.yarnType && !s.denierCount) return '';
+  const parts = [];
+  if (s.yarnType) parts.push(s.yarnType);
+  const denFil = [s.denierCount, s.filamentCount ? `${s.filamentCount}F` : ''].filter(Boolean).join('/');
+  if (denFil) parts.push(denFil);
+  if (s.sDorTBR) {
+    const shortOptic = s.sDorTBR.includes('Semi Dull') ? 'SD'
+      : s.sDorTBR.includes('Bright') ? 'BR'
+      : s.sDorTBR.includes('Full Dull') ? 'FD'
+      : s.sDorTBR;
+    parts.push(shortOptic);
+  }
+  return parts.join(' · ');
+}
+
+// ─── Entry Point ──────────────────────────────────────────────────────────────
 export async function renderProducts(container) {
+  if (typeof docClickCleanup === 'function') {
+    docClickCleanup();
+    docClickCleanup = null;
+  }
+
   selectedIds.clear();
-  sortCol  = null;
-  sortDir  = 'asc';
+  sortCol = 'sku';
+  sortDir = 'asc';
+  yarnFilter = 'ALL';
+  originFilter = '';
   pageCurrent = 1;
 
   container.innerHTML = `
-    <div class="amis-list-page">
-      <!-- TOOLBAR -->
-      <div class="amis-toolbar-wrap">
-        <div class="amis-toolbar-left">
-          <button id="btnProductAdd" class="amis-btn amis-btn-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            Thêm mới
+    <div class="uwx-workspace">
+      <!-- UNIFIED COMMAND & FILTER BAR -->
+      <div class="uwx-toolbar">
+        <div class="uwx-tb-left">
+          <button type="button" id="btnProductAdd" class="uwx-btn uwx-btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Thêm mặt hàng</span>
           </button>
-          <button id="btnProductEdit" class="amis-btn amis-btn-ghost" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-            Sửa
+
+          <span id="prodSelectionChip" class="uwx-sel-chip" style="display:none;">
+            <span id="prodSelectionText">1 đã chọn</span>
+            <button type="button" id="btnClearProdSelection" title="Bỏ chọn">&times;</button>
+          </span>
+
+          <button type="button" id="btnProductEdit" class="uwx-btn" disabled title="Chỉnh sửa mặt hàng đang chọn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span>Sửa</span>
           </button>
-          <button id="btnProductDelete" class="amis-btn amis-btn-ghost amis-btn-danger-text" disabled>
+
+          <button type="button" id="btnProductHistory" class="uwx-btn" disabled title="Xem lịch sử nhập/xuất của mặt hàng">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
+            <span>Lịch sử GD</span>
+          </button>
+
+          <button type="button" id="btnProductDelete" class="uwx-btn uwx-btn-danger" disabled title="Xóa mặt hàng đang chọn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            Xóa
-          </button>
-          <div class="amis-btn-divider"></div>
-          <button id="btnProductHistory" class="amis-btn amis-btn-ghost" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            Lịch sử Mua/Bán
-          </button>
-          <button id="btnProductRefresh" class="amis-btn amis-btn-ghost">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-            Nạp lại
+            <span>Xóa</span>
           </button>
         </div>
-        <div class="amis-toolbar-right">
-          <div class="amis-search-box">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="productSearchInput" placeholder="Lọc theo SKU, tên sợi, HS Code...">
+
+        <div class="uwx-tb-right">
+          <!-- Segmented Yarn Type Filter -->
+          <div class="uwx-seg" role="group" aria-label="Lọc nhanh loại sợi">
+            <button type="button" class="uwx-seg-item active" data-yarn="ALL">Tất cả</button>
+            <button type="button" class="uwx-seg-item" data-yarn="FDY">FDY</button>
+            <button type="button" class="uwx-seg-item" data-yarn="DTY">DTY</button>
+            <button type="button" class="uwx-seg-item" data-yarn="POY">POY</button>
           </div>
-          <div class="amis-col-picker-wrap" id="colPickerWrap">
-            <button id="btnColPicker" class="amis-btn amis-btn-ghost amis-btn-icon-only" title="Tuỳ chỉnh cột hiển thị">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+
+          <!-- Origin Filter -->
+          <select id="prodOriginFilter" class="uwx-select" aria-label="Lọc theo nước xuất xứ">
+            <option value="">Tất cả xuất xứ</option>
+          </select>
+
+          <!-- Search Input -->
+          <div class="uwx-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="productSearchInput" placeholder="Tìm mã SKU, tên sợi, mã HS..." autocomplete="off">
+            <button type="button" id="btnClearProdSearch" class="uwx-search-clear" title="Xóa từ khóa">&times;</button>
+          </div>
+
+          <!-- Export Excel -->
+          <button type="button" id="btnProductExportExcel" class="uwx-btn" title="Xuất danh mục sản phẩm ra tệp Excel (.xlsx)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Xuất Excel</span>
+          </button>
+
+          <!-- Refresh -->
+          <button type="button" id="btnProductRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </button>
+
+          <!-- Column Picker -->
+          <div class="uwx-col-wrap" id="colPickerWrap">
+            <button type="button" id="btnColPicker" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
             </button>
-            <div class="amis-col-dropdown" id="colDropdown" style="display:none">
-              <div class="col-dropdown-header">Tuỳ chỉnh cột hiển thị</div>
-              <div class="col-dropdown-list" id="colCheckList"></div>
-              <div class="col-dropdown-footer">
-                <button class="amis-btn amis-btn-ghost amis-btn-xs" id="btnResetCols">Đặt lại</button>
-                <button class="amis-btn amis-btn-primary amis-btn-xs" id="btnApplyCols">Áp dụng</button>
+            <div class="uwx-col-popover" id="colDropdown">
+              <div class="uwx-col-head">Cột hiển thị</div>
+              <div class="uwx-col-list" id="colCheckList"></div>
+              <div class="uwx-col-foot">
+                <button type="button" class="uwx-btn uwx-btn-xs" id="btnResetCols">Mặc định</button>
+                <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="btnApplyCols">Áp dụng</button>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- TABLE -->
-      <div class="amis-table-container">
-        <table class="amis-data-table" id="productsTable">
+      <!-- FULL-HEIGHT DATA TABLE -->
+      <div class="uwx-table-scroll">
+        <table class="uwx-table" id="productsTable">
           <thead id="productsThead"></thead>
           <tbody id="productsTbody">
-            <tr><td colspan="20" class="amis-table-empty">Đang tải danh mục...</td></tr>
+            <tr>
+              <td colspan="12" class="uwx-empty-cell">
+                <div class="uwx-empty-box">
+                  <div class="spinner"></div>
+                  <span class="uwx-empty-sub">Đang tải danh mục mặt hàng sợi...</span>
+                </div>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- FOOTER / PAGINATION -->
+      <!-- PAGINATION BAR -->
       <div id="productsPaginationBar"></div>
     </div>
   `;
@@ -108,51 +206,67 @@ export async function renderProducts(container) {
   await loadProductsData();
 }
 
-// ─── Load & refresh ───────────────────────────────────────────────────────────
+// ─── Data Loading & Filtering ─────────────────────────────────────────────────
 async function loadProductsData() {
   try {
     const res = await api.get("/api/products?pageSize=500");
-    productsList = res.data.items;
-    applyFilterAndSort();
-  } catch (_) {}
+    productsList = res?.data?.items || [];
+    populateOriginFilter();
+    applyFilterAndSort(false);
+  } catch {}
 }
 
-function applyFilterAndSort() {
+function populateOriginFilter() {
+  const sel = document.getElementById("prodOriginFilter");
+  if (!sel) return;
+  const prev = originFilter;
+  const origins = Array.from(new Set(productsList.map(p => (p.countryOfOrigin || '').trim()).filter(Boolean))).sort();
+  sel.innerHTML = `<option value="">Tất cả xuất xứ</option>` +
+    origins.map(o => `<option value="${esc(o)}" ${o === prev ? 'selected' : ''}>${esc(o)}</option>`).join('');
+}
+
+function applyFilterAndSort(resetPage = true) {
   const q = (document.getElementById("productSearchInput")?.value || "").toLowerCase().trim();
 
-  filteredList = productsList.filter(p =>
-    (p.sku?.toLowerCase().includes(q)) ||
-    (p.name?.toLowerCase().includes(q)) ||
-    (p.nameVi?.toLowerCase().includes(q)) ||
-    (p.hsCode?.toLowerCase().includes(q)) ||
-    (p.productGroup?.toLowerCase().includes(q))
-  );
+  filteredList = productsList.filter(p => {
+    const s = p.specification || {};
+    if (yarnFilter !== 'ALL' && (s.yarnType || '').toUpperCase() !== yarnFilter) return false;
+    if (originFilter && (p.countryOfOrigin || '').trim() !== originFilter) return false;
+    if (!q) return true;
+    return (
+      (p.sku || '').toLowerCase().includes(q) ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.nameVi || '').toLowerCase().includes(q) ||
+      (p.nameEn || '').toLowerCase().includes(q) ||
+      (p.hsCode || '').toLowerCase().includes(q) ||
+      (p.productGroup || '').toLowerCase().includes(q) ||
+      (p.manufacturer || '').toLowerCase().includes(q)
+    );
+  });
 
   if (sortCol) {
     filteredList.sort((a, b) => {
-      let va = getCellValue(a, sortCol);
-      let vb = getCellValue(b, sortCol);
-      if (typeof va === 'string') va = va.toLowerCase();
-      if (typeof vb === 'string') vb = vb.toLowerCase();
-      if (va < vb) return sortDir === 'asc' ? -1 : 1;
-      if (va > vb) return sortDir === 'asc' ? 1 : -1;
-      return 0;
+      const va = String(getCellValue(a, sortCol) || '').toLowerCase();
+      const vb = String(getCellValue(b, sortCol) || '').toLowerCase();
+      const cmp = va.localeCompare(vb, 'vi', { numeric: true });
+      return sortDir === 'asc' ? cmp : -cmp;
     });
   }
 
-  pageCurrent = 1;
+  if (resetPage) pageCurrent = 1;
+  const maxPage = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  if (pageCurrent > maxPage) pageCurrent = maxPage;
+
   renderTable();
-  renderPagination();
   updateToolbarState();
 }
 
 function getCellValue(p, colKey) {
-  const s = p.specification || {};
   switch (colKey) {
     case 'sku':             return p.sku || '';
     case 'name':            return p.name || '';
     case 'nameVi':          return p.nameVi || '';
-    case 'spec':            return `${s.yarnType || ''} ${s.denierCount || ''}`;
+    case 'spec':            return formatSpec(p);
     case 'productGroup':    return p.productGroup || '';
     case 'hsCode':          return p.hsCode || '';
     case 'unit':            return p.unit || '';
@@ -163,7 +277,16 @@ function getCellValue(p, colKey) {
   }
 }
 
-// ─── Render table header ──────────────────────────────────────────────────────
+// ─── Table Rendering ──────────────────────────────────────────────────────────
+function getSortSVG(col) {
+  if (sortCol !== col) {
+    return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 15l5 5 5-5"/><path d="M7 9l5-5 5 5"/></svg>`;
+  }
+  return sortDir === 'asc'
+    ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>`
+    : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>`;
+}
+
 function renderColumnHeader() {
   const thead = document.getElementById("productsThead");
   if (!thead) return;
@@ -172,23 +295,22 @@ function renderColumnHeader() {
 
   thead.innerHTML = `
     <tr>
-      <th class="amis-th-check">
-        <input type="checkbox" id="checkAllProducts" title="Chọn tất cả">
+      <th class="uwx-col-check">
+        <input type="checkbox" id="checkAllProducts" title="Chọn tất cả trang này">
       </th>
       ${visibleCols.map(col => `
-        <th class="amis-th${col.sortable ? ' sortable' : ''}" data-col="${col.key}">
-          <div class="amis-th-inner">
-            <span>${col.label}</span>
-            ${col.sortable ? `<span class="sort-icon${sortCol === col.key ? (sortDir === 'asc' ? ' asc' : ' desc') : ''}">${getSortSVG(col.key)}</span>` : ''}
-          </div>
+        <th class="${col.sortable ? 'is-sortable' : ''}" data-col="${col.key}">
+          <span class="uwx-th-content">
+            <span>${esc(col.label)}</span>
+            ${col.sortable ? `<span class="uwx-sort-ind ${sortCol === col.key ? 'is-sorted' : ''}">${getSortSVG(col.key)}</span>` : ''}
+          </span>
         </th>
       `).join('')}
-      <th class="amis-th-actions">Thao tác</th>
+      <th class="uwx-col-actions">Thao tác</th>
     </tr>
   `;
 
-  // Sort click handlers
-  thead.querySelectorAll("th.sortable").forEach(th => {
+  thead.querySelectorAll("th.is-sortable").forEach(th => {
     th.addEventListener("click", () => {
       const col = th.dataset.col;
       if (sortCol === col) {
@@ -198,11 +320,10 @@ function renderColumnHeader() {
         sortDir = 'asc';
       }
       renderColumnHeader();
-      renderTable();
+      applyFilterAndSort(false);
     });
   });
 
-  // Check-all
   document.getElementById("checkAllProducts")?.addEventListener("change", (e) => {
     const pageItems = getCurrentPageItems();
     if (e.target.checked) {
@@ -215,27 +336,11 @@ function renderColumnHeader() {
   });
 }
 
-function getSortSVG(col) {
-  if (sortCol !== col) {
-    return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 15l5 5 5-5"/><path d="M7 9l5-5 5 5"/></svg>`;
-  }
-  if (sortDir === 'asc') {
-    return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5l-7 7h14z" fill="currentColor" stroke="none"/></svg>`;
-  }
-  return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 19l7-7H5z" fill="currentColor" stroke="none"/></svg>`;
+function getCurrentPageItems() {
+  const start = (pageCurrent - 1) * pageSize;
+  return filteredList.slice(start, start + pageSize);
 }
 
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
-// ─── Render table body ────────────────────────────────────────────────────────
 function renderTable() {
   const tbody = document.getElementById("productsTbody");
   if (!tbody) return;
@@ -244,49 +349,75 @@ function renderTable() {
   const visibleCols = columns.filter(c => c.visible);
 
   if (items.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${visibleCols.length + 2}" class="amis-table-empty">Không tìm thấy sản phẩm nào.</td></tr>`;
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="${visibleCols.length + 2}" class="uwx-empty-cell">
+          <div class="uwx-empty-box">
+            <span class="uwx-empty-title">Không tìm thấy mặt hàng sợi phù hợp</span>
+            <span class="uwx-empty-sub">Thử thay đổi bộ lọc loại sợi, xuất xứ hoặc từ khóa tìm kiếm</span>
+          </div>
+        </td>
+      </tr>
+    `;
     renderPagination();
+    syncCheckAll();
     return;
   }
 
   tbody.innerHTML = items.map(p => {
-    const s = p.specification || {};
-    const specStr = s.yarnType
-      ? `${s.yarnType}${s.denierCount ? ' ' + s.denierCount : ''}${s.filamentCount ? '/' + s.filamentCount + 'F' : ''}${s.sDorTBR ? ' ' + s.sDorTBR : ''}`
-      : '-';
+    const specStr = formatSpec(p);
     const isSelected = selectedIds.has(p.id);
+    const subMeta = p.nameEn && p.nameEn !== p.name ? p.nameEn : (p.manufacturer || '');
 
     const cells = visibleCols.map(col => {
       switch (col.key) {
-        case 'sku':          return `<td><strong class="amis-sku-badge">${escapeHtml(p.sku || '')}</strong></td>`;
-        case 'name':         return `<td class="amis-td-name">${escapeHtml(p.name || '')}</td>`;
-        case 'nameVi':       return `<td class="amis-td-name-tk" title="${escapeHtml(p.nameVi || '')}">${p.nameVi ? `<div class="amis-td-name-tk-inner">${escapeHtml(p.nameVi)}</div>` : '<span class="amis-td-muted">—</span>'}</td>`;
-        case 'spec':         return `<td><span class="amis-spec-text">${specStr}</span></td>`;
-        case 'productGroup': return `<td>${p.productGroup ? `<span class="amis-group-tag">${escapeHtml(p.productGroup)}</span>` : '<span class="amis-td-muted">—</span>'}</td>`;
-        case 'hsCode':       return `<td><code class="amis-code">${escapeHtml(p.hsCode || '—')}</code></td>`;
-        case 'unit':         return `<td>${escapeHtml(p.unit || 'kg')}</td>`;
-        case 'countryOfOrigin': return `<td>${escapeHtml(p.countryOfOrigin || '<span class="amis-td-muted">—</span>')}</td>`;
-        case 'manufacturer': return `<td>${escapeHtml(p.manufacturer || '<span class="amis-td-muted">—</span>')}</td>`;
-        case 'notes':        return `<td class="amis-td-notes">${escapeHtml(p.notes || '')}</td>`;
-        default:             return `<td></td>`;
+        case 'sku':
+          return `<td><button type="button" class="uwx-code-btn" data-edit-id="${esc(p.id)}" title="Mở chi tiết & chỉnh sửa">${esc(p.sku || '')}</button></td>`;
+        case 'name':
+          return `
+            <td>
+              <div class="uwx-primary-stack" title="${esc(p.name || '')}">
+                <span class="uwx-primary-title">${esc(p.name || '')}</span>
+                ${subMeta ? `<span class="uwx-primary-sub">${esc(subMeta)}</span>` : ''}
+              </div>
+            </td>
+          `;
+        case 'nameVi':
+          return `<td title="${esc(p.nameVi || '')}">${p.nameVi ? `<div class="uwx-decl-clamp">${esc(p.nameVi)}</div>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+        case 'spec':
+          return `<td>${specStr ? `<span class="uwx-spec-badge">${esc(specStr)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+        case 'productGroup':
+          return `<td>${p.productGroup ? `<span style="color:var(--text-secondary);">${esc(p.productGroup)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+        case 'hsCode':
+          return `<td>${p.hsCode ? `<span class="uwx-mono-text">${esc(p.hsCode)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+        case 'unit':
+          return `<td style="color:var(--text-secondary);">${esc(p.unit || 'kg')}</td>`;
+        case 'countryOfOrigin':
+          return `<td>${p.countryOfOrigin ? esc(p.countryOfOrigin) : '<span class="uwx-muted-dash">—</span>'}</td>`;
+        case 'manufacturer':
+          return `<td>${p.manufacturer ? esc(p.manufacturer) : '<span class="uwx-muted-dash">—</span>'}</td>`;
+        case 'notes':
+          return `<td style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted);" title="${esc(p.notes || '')}">${p.notes ? esc(p.notes) : '<span class="uwx-muted-dash">—</span>'}</td>`;
+        default:
+          return `<td></td>`;
       }
     }).join('');
 
     return `
-      <tr data-id="${p.id}" class="${isSelected ? 'amis-row-selected' : ''}">
-        <td class="amis-td-check">
-          <input type="checkbox" class="row-checkbox" value="${p.id}" ${isSelected ? 'checked' : ''}>
+      <tr data-id="${esc(p.id)}" class="${isSelected ? 'is-selected' : ''}">
+        <td class="uwx-col-check">
+          <input type="checkbox" class="row-checkbox" value="${esc(p.id)}" ${isSelected ? 'checked' : ''}>
         </td>
         ${cells}
-        <td class="amis-td-actions">
-          <div class="amis-row-actions">
-            <button class="amis-icon-btn" onclick="window.xnkViewHistory('${p.id}')" title="Xem lịch sử">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <td class="uwx-col-actions">
+          <div class="uwx-action-group">
+            <button type="button" class="uwx-icon-btn" data-hist-id="${esc(p.id)}" title="Lịch sử giao dịch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
             </button>
-            <button class="amis-icon-btn" onclick="window.xnkEditProduct('${p.id}')" title="Sửa">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+            <button type="button" class="uwx-icon-btn" data-edit-id="${esc(p.id)}" title="Chỉnh sửa">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             </button>
-            <button class="amis-icon-btn amis-icon-btn-danger" onclick="window.xnkDeleteProduct('${p.id}')" title="Xóa">
+            <button type="button" class="uwx-icon-btn is-danger" data-del-id="${esc(p.id)}" title="Xóa">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             </button>
           </div>
@@ -296,47 +427,63 @@ function renderTable() {
   }).join('');
 
   renderPagination();
+  syncCheckAll();
 
-  // Row click → single select
+  // Row interactions
   tbody.querySelectorAll("tr[data-id]").forEach(tr => {
     tr.addEventListener("click", (e) => {
       if (e.target.closest("button") || e.target.type === 'checkbox') return;
-      const id = tr.dataset.id;
-      toggleSelect(id);
+      toggleSelect(tr.dataset.id);
+    });
+    tr.addEventListener("dblclick", (e) => {
+      if (e.target.closest("button") || e.target.type === 'checkbox') return;
+      openProductForm(tr.dataset.id);
     });
   });
 
-  // Checkbox per row
   tbody.querySelectorAll(".row-checkbox").forEach(cb => {
     cb.addEventListener("change", (e) => {
       e.stopPropagation();
       const id = cb.value;
       if (cb.checked) selectedIds.add(id);
       else selectedIds.delete(id);
-      const tr = cb.closest("tr");
-      tr?.classList.toggle("amis-row-selected", cb.checked);
+      cb.closest("tr")?.classList.toggle("is-selected", cb.checked);
       updateToolbarState();
       syncCheckAll();
     });
   });
-}
 
-function getCurrentPageItems() {
-  const start = (pageCurrent - 1) * pageSize;
-  return filteredList.slice(start, start + pageSize);
+  tbody.querySelectorAll("[data-edit-id]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openProductForm(btn.getAttribute("data-edit-id"));
+    });
+  });
+
+  tbody.querySelectorAll("[data-hist-id]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      viewHistory(btn.getAttribute("data-hist-id"));
+    });
+  });
+
+  tbody.querySelectorAll("[data-del-id]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      deleteProduct(btn.getAttribute("data-del-id"));
+    });
+  });
 }
 
 function toggleSelect(id) {
-  if (selectedIds.has(id)) {
-    selectedIds.delete(id);
+  if (selectedIds.has(id) && selectedIds.size === 1) {
+    selectedIds.clear();
   } else {
-    // Single select: clear others, then select
     selectedIds.clear();
     selectedIds.add(id);
   }
   renderTable();
   updateToolbarState();
-  syncCheckAll();
 }
 
 function syncCheckAll() {
@@ -348,41 +495,85 @@ function syncCheckAll() {
 }
 
 function updateToolbarState() {
-  const hasOne  = selectedIds.size >= 1;
+  const count = selectedIds.size;
+  const hasOne = count >= 1;
   document.getElementById("btnProductEdit")?.toggleAttribute("disabled", !hasOne);
   document.getElementById("btnProductDelete")?.toggleAttribute("disabled", !hasOne);
   document.getElementById("btnProductHistory")?.toggleAttribute("disabled", !hasOne);
+
+  const chip = document.getElementById("prodSelectionChip");
+  const chipText = document.getElementById("prodSelectionText");
+  if (chip && chipText) {
+    chip.style.display = hasOne ? 'inline-flex' : 'none';
+    chipText.textContent = `${count} đã chọn`;
+  }
 }
 
-// ─── Pagination ───────────────────────────────────────────────────────────────
 function renderPagination() {
   renderMisaPagination('productsPaginationBar', {
     total: filteredList.length,
     page: pageCurrent,
     pageSize,
     storageKey: 'xnk_products_page_size',
-    label: 'sản phẩm',
-    scrollTarget: '.amis-table-container',
+    label: 'mặt hàng',
+    scrollTarget: '.uwx-table-scroll',
     onPageChange: (p) => { pageCurrent = p; renderTable(); },
     onPageSizeChange: (sz) => { pageSize = sz; pageCurrent = 1; renderTable(); }
   });
 }
 
-// ─── Column picker ────────────────────────────────────────────────────────────
+// ─── Column Picker & Events ───────────────────────────────────────────────────
 function openColPicker() {
   const list = document.getElementById("colCheckList");
   if (!list) return;
   list.innerHTML = columns.map((col, i) => `
-    <label class="col-check-row">
+    <label class="uwx-col-option">
       <input type="checkbox" data-idx="${i}" ${col.visible ? 'checked' : ''}>
-      <span>${col.label}</span>
+      <span>${esc(col.label)}</span>
     </label>
   `).join('');
 }
 
-// ─── Event setup ─────────────────────────────────────────────────────────────
+function exportProductsExcel() {
+  if (!filteredList.length) {
+    showToast("Không có dữ liệu mặt hàng để xuất", "warning");
+    return;
+  }
+  const rows = filteredList.map((p, idx) => {
+    const s = p.specification || {};
+    return {
+      "STT": idx + 1,
+      "Mã SKU": p.sku || '',
+      "Tên hàng hóa": p.name || '',
+      "Tên khai báo tờ khai (VN)": p.nameVi || '',
+      "Tên tiếng Anh": p.nameEn || '',
+      "Loại sợi": s.yarnType || '',
+      "Denier": s.denierCount || '',
+      "Filament": s.filamentCount || '',
+      "Độ bóng": s.sDorTBR || '',
+      "Nhóm hàng": p.productGroup || '',
+      "Mã HS": p.hsCode || '',
+      "ĐVT": p.unit || 'kg',
+      "Xuất xứ": p.countryOfOrigin || '',
+      "Nhà sản xuất": p.manufacturer || '',
+      "Ghi chú": p.notes || ''
+    };
+  });
+
+  if (typeof XLSX !== 'undefined') {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "DanhMucSoi");
+    XLSX.writeFile(wb, `Danh_Muc_San_Pham_Soi_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    showToast(`Đã xuất ${rows.length} mặt hàng ra tệp Excel`, "success");
+  }
+}
+
 function setupEvents() {
-  document.getElementById("btnProductRefresh")?.addEventListener("click", loadProductsData);
+  document.getElementById("btnProductRefresh")?.addEventListener("click", async () => {
+    await loadProductsData();
+    showToast("Đã làm mới danh mục sản phẩm", "info");
+  });
 
   document.getElementById("btnProductAdd")?.addEventListener("click", () => openProductForm(null));
 
@@ -401,52 +592,93 @@ function setupEvents() {
     if (id) viewHistory(id);
   });
 
-  document.getElementById("productSearchInput")?.addEventListener("input", () => applyFilterAndSort());
+  document.getElementById("btnClearProdSelection")?.addEventListener("click", () => {
+    selectedIds.clear();
+    renderTable();
+    updateToolbarState();
+  });
 
-  // Column picker toggle
+  // Segmented Yarn Type Filter
+  document.querySelectorAll("[data-yarn]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      yarnFilter = btn.getAttribute("data-yarn") || 'ALL';
+      document.querySelectorAll("[data-yarn]").forEach(b => b.classList.toggle("active", b === btn));
+      applyFilterAndSort(true);
+    });
+  });
+
+  // Origin Filter
+  document.getElementById("prodOriginFilter")?.addEventListener("change", (e) => {
+    originFilter = e.target.value;
+    applyFilterAndSort(true);
+  });
+
+  // Search Input + Clear button
+  const searchInp = document.getElementById("productSearchInput");
+  const clearSearchBtn = document.getElementById("btnClearProdSearch");
+  const syncClear = () => {
+    clearSearchBtn?.classList.toggle("visible", Boolean(searchInp?.value.trim()));
+  };
+  searchInp?.addEventListener("input", () => {
+    syncClear();
+    applyFilterAndSort(true);
+  });
+  clearSearchBtn?.addEventListener("click", () => {
+    if (searchInp) searchInp.value = '';
+    syncClear();
+    applyFilterAndSort(true);
+    searchInp?.focus();
+  });
+
+  document.getElementById("btnProductExportExcel")?.addEventListener("click", exportProductsExcel);
+
+  // Column picker popover
   const btnColPicker = document.getElementById("btnColPicker");
   const colDropdown  = document.getElementById("colDropdown");
   btnColPicker?.addEventListener("click", (e) => {
     e.stopPropagation();
-    const isOpen = colDropdown.style.display !== 'none';
-    colDropdown.style.display = isOpen ? 'none' : 'block';
-    if (!isOpen) openColPicker();
+    const willOpen = !colDropdown?.classList.contains("open");
+    colDropdown?.classList.toggle("open", willOpen);
+    if (willOpen) openColPicker();
   });
 
-  document.addEventListener("click", (e) => {
+  const onOutsideClick = (e) => {
     if (!document.getElementById("colPickerWrap")?.contains(e.target)) {
-      if (colDropdown) colDropdown.style.display = 'none';
+      colDropdown?.classList.remove("open");
     }
-  });
+  };
+  document.addEventListener("click", onOutsideClick);
+  docClickCleanup = () => document.removeEventListener("click", onOutsideClick);
 
   document.getElementById("btnApplyCols")?.addEventListener("click", () => {
     document.querySelectorAll("#colCheckList input[type=checkbox]").forEach(cb => {
-      columns[parseInt(cb.dataset.idx)].visible = cb.checked;
+      columns[parseInt(cb.dataset.idx, 10)].visible = cb.checked;
     });
-    colDropdown.style.display = 'none';
+    saveColumnsState(columns);
+    colDropdown?.classList.remove("open");
     renderColumnHeader();
     renderTable();
   });
 
   document.getElementById("btnResetCols")?.addEventListener("click", () => {
-    columns = ALL_COLUMNS.map(c => ({ ...c }));
+    columns = DEFAULT_COLUMNS.map(c => ({ ...c }));
+    saveColumnsState(columns);
     openColPicker();
   });
 
-  // Global row-action helpers
+  // Legacy global callbacks safety
   window.xnkViewHistory   = (id) => viewHistory(id);
   window.xnkEditProduct   = (id) => openProductForm(id);
   window.xnkDeleteProduct = (id) => deleteProduct(id);
 }
 
-// ─── CRUD: Form modal ─────────────────────────────────────────────────────────
-
+// ─── CRUD Slide-Over Drawer ───────────────────────────────────────────────────
 const ORIGIN_OPTIONS = [
-  { value: 'China',    label: 'China – Trung Quốc' },
-  { value: 'Vietnam',  label: 'Vietnam – Việt Nam' },
-  { value: 'Taiwan',   label: 'Taiwan – Đài Loan' },
+  { value: 'China',    label: 'China — Trung Quốc' },
+  { value: 'Vietnam',  label: 'Vietnam — Việt Nam' },
+  { value: 'Taiwan',   label: 'Taiwan — Đài Loan' },
   { value: 'Malaysia', label: 'Malaysia' },
-  { value: 'Thailand', label: 'Thailand – Thái Lan' },
+  { value: 'Thailand', label: 'Thailand — Thái Lan' },
 ];
 
 async function openProductForm(id) {
@@ -462,151 +694,149 @@ async function openProductForm(id) {
   const isEdit = !!p;
   const spec   = p?.specification || {};
 
-  // HS code select (tham chiếu biểu thuế)
   const curHs = p?.hsCode || '';
   const hsOpts = HS_CODE_DATA.map(h => {
-    const short = h.description.length > 70 ? h.description.slice(0, 70) + '…' : h.description;
-    return `<option value="${escapeHtml(h.code)}" ${h.code === curHs ? 'selected' : ''}>${escapeHtml(h.code)} — ${escapeHtml(short)}</option>`;
+    const short = h.description.length > 72 ? h.description.slice(0, 72) + '…' : h.description;
+    return `<option value="${esc(h.code)}" ${h.code === curHs ? 'selected' : ''}>${esc(h.code)} — ${esc(short)}</option>`;
   }).join('');
   const hsMissing = curHs && !HS_CODE_DATA.some(h => h.code === curHs)
-    ? `<option value="${escapeHtml(curHs)}" selected>${escapeHtml(curHs)} (chưa có trong biểu thuế)</option>` : '';
+    ? `<option value="${esc(curHs)}" selected>${esc(curHs)} (mã HS tùy chỉnh)</option>` : '';
 
-  // Origin select
   const curOrigin = p?.countryOfOrigin || 'Taiwan';
   const originExtra = ORIGIN_OPTIONS.some(o => o.value === curOrigin)
-    ? '' : `<option value="${escapeHtml(curOrigin)}" selected>${escapeHtml(curOrigin)}</option>`;
+    ? '' : `<option value="${esc(curOrigin)}" selected>${esc(curOrigin)}</option>`;
   const originOpts = ORIGIN_OPTIONS.map(o =>
     `<option value="${o.value}" ${o.value === curOrigin ? 'selected' : ''}>${o.label}</option>`).join('') + originExtra;
 
   const curUnit = p?.unit || 'kg';
-  const unitExtra = curUnit === 'kg' ? '' : `<option value="${escapeHtml(curUnit)}" selected>${escapeHtml(curUnit)}</option>`;
+  const unitExtra = curUnit === 'kg' ? '' : `<option value="${esc(curUnit)}" selected>${esc(curUnit)}</option>`;
 
-  const titleHtml = `<span class="sdw-badge">Mặt hàng</span><span>${isEdit ? `Sửa Mặt Hàng: <strong>${escapeHtml(p.sku)}</strong>` : 'Thêm Mới Mặt Hàng / Sợi Dệt'}</span>`;
+  const titleHtml = `<span class="sdw-badge">Danh mục sợi</span><span>${isEdit ? `Chỉnh sửa mặt hàng: <strong style="font-family:var(--font-mono);">${esc(p.sku)}</strong>` : 'Thêm mới mặt hàng sợi'}</span>`;
 
   const bodyHtml = `
     <form id="productModalForm" class="sdw-form" autocomplete="off">
       <div class="sdw-section">
         <div class="sdw-section-head">
-          <span class="sdw-section-title">1. Thông tin chung</span>
-          <span class="sdw-section-sub">Mã SKU, tên hàng và khai báo hải quan</span>
+          <span class="sdw-section-title">Thông tin định danh &amp; Hải quan</span>
+          <span class="sdw-section-sub">Mã SKU, tên thương mại và tên khai báo tờ khai</span>
         </div>
-        <div class="sdw-grid-2" style="margin-bottom:10px;">
+        <div class="sdw-grid-2" style="margin-bottom:12px;">
           <div class="sdw-field">
-            <label class="sdw-label required">Mã SKU / Mã Sản Phẩm</label>
-            <input type="text" id="pSku" class="sdw-input" required value="${escapeHtml(p?.sku || '')}" placeholder="VD: YARN-FDY-10036" style="font-weight:600;">
+            <label class="sdw-label required">Mã SKU / Mã sản phẩm</label>
+            <input type="text" id="pSku" class="sdw-input" required value="${esc(p?.sku || '')}" placeholder="VD: YARN-FDY-10036" style="font-family:var(--font-mono); font-weight:600;">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label required">Tên Hàng Hóa</label>
-            <input type="text" id="pName" class="sdw-input" required value="${escapeHtml(p?.name || '')}" placeholder="VD: Sợi Polyester FDY 100D/36F Semi Dull">
+            <label class="sdw-label required">Tên hàng hóa thương mại</label>
+            <input type="text" id="pName" class="sdw-input" required value="${esc(p?.name || '')}" placeholder="VD: Sợi Polyester FDY 100D/36F Semi Dull">
           </div>
         </div>
-        <div class="sdw-field" style="margin-bottom:10px;">
-          <label class="sdw-label">Tên Hàng Hóa Trên Tờ Khai (Tên HH TK - Tiếng Việt)</label>
-          <textarea id="pNameVi" class="sdw-input" rows="2" style="height:auto; resize:vertical; min-height:54px; line-height:1.4;" placeholder="VD: Sợi filament tổng hợp từ polyeste, dạng DTY 75D/36F Semi Dull, mới 100%">${escapeHtml(p?.nameVi || '')}</textarea>
+        <div class="sdw-field" style="margin-bottom:12px;">
+          <label class="sdw-label">Tên khai báo trên Tờ khai Hải quan (Tiếng Việt)</label>
+          <textarea id="pNameVi" class="sdw-textarea" rows="2" placeholder="VD: Sợi filament tổng hợp từ polyeste, dạng DTY 75D/36F Semi Dull, mới 100%">${esc(p?.nameVi || '')}</textarea>
         </div>
-        <div class="sdw-grid-2" style="margin-bottom:10px;">
+        <div class="sdw-grid-2" style="margin-bottom:12px;">
           <div class="sdw-field">
-            <label class="sdw-label">Tên Tiếng Anh</label>
-            <input type="text" id="pNameEn" class="sdw-input" value="${escapeHtml(p?.nameEn || '')}" placeholder="Polyester Fully Drawn Yarn 100D/36F">
+            <label class="sdw-label">Tên tiếng Anh (Invoice / Packing List)</label>
+            <input type="text" id="pNameEn" class="sdw-input" value="${esc(p?.nameEn || '')}" placeholder="Polyester Fully Drawn Yarn 100D/36F">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label">Nhóm Hàng Hóa</label>
-            <input type="text" id="pGroup" class="sdw-input" value="${escapeHtml(p?.productGroup || '')}" placeholder="VD: Sợi dệt thoi">
+            <label class="sdw-label">Nhóm hàng hóa</label>
+            <input type="text" id="pGroup" class="sdw-input" value="${esc(p?.productGroup || '')}" placeholder="VD: Sợi dệt thoi, Sợi dệt kim">
           </div>
         </div>
-        <div class="sdw-field" style="margin-bottom:10px;">
-          <label class="sdw-label">Mã HS Code (chọn từ Biểu thuế)</label>
+        <div class="sdw-field" style="margin-bottom:12px;">
+          <label class="sdw-label">Mã HS Code (tham chiếu Biểu thuế)</label>
           <select id="pHsCode" class="sdw-select">
             <option value="">-- Chọn mã HS từ biểu thuế --</option>
             ${hsMissing}${hsOpts}
           </select>
           <div id="pHsHint" class="sdw-hint"></div>
         </div>
-        <div class="sdw-grid-2" style="margin-bottom:10px;">
+        <div class="sdw-grid-2" style="margin-bottom:12px;">
           <div class="sdw-field">
-            <label class="sdw-label required">Đơn Vị Tính</label>
+            <label class="sdw-label required">Đơn vị tính</label>
             <select id="pUnit" class="sdw-select" required>
               <option value="kg" ${curUnit === 'kg' ? 'selected' : ''}>kg</option>${unitExtra}
             </select>
           </div>
           <div class="sdw-field">
-            <label class="sdw-label">Nước Xuất Xứ</label>
+            <label class="sdw-label">Nước xuất xứ</label>
             <select id="pOrigin" class="sdw-select">${originOpts}</select>
           </div>
         </div>
         <div class="sdw-grid-2">
           <div class="sdw-field">
-            <label class="sdw-label">Nhà Sản Xuất</label>
-            <input type="text" id="pManufacturer" class="sdw-input" value="${escapeHtml(p?.manufacturer || '')}">
+            <label class="sdw-label">Nhà sản xuất</label>
+            <input type="text" id="pManufacturer" class="sdw-input" value="${esc(p?.manufacturer || '')}" placeholder="Tên nhà máy sản xuất">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label">Ghi Chú</label>
-            <input type="text" id="pNotes" class="sdw-input" value="${escapeHtml(p?.notes || '')}">
+            <label class="sdw-label">Ghi chú nội bộ</label>
+            <input type="text" id="pNotes" class="sdw-input" value="${esc(p?.notes || '')}" placeholder="Lưu ý quy cách, mã đối chiếu...">
           </div>
         </div>
       </div>
 
       <div class="sdw-section">
         <div class="sdw-section-head">
-          <span class="sdw-section-title">2. Thông số kỹ thuật sợi</span>
-          <span class="sdw-section-sub">Loại sợi, denier, đóng gói, chứng chỉ</span>
+          <span class="sdw-section-title">Thông số kỹ thuật sợi</span>
+          <span class="sdw-section-sub">Cấu trúc sợi, đóng gói và tiêu chuẩn chất lượng</span>
         </div>
-        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:10px;">
+        <div class="sdw-grid-3" style="margin-bottom:12px;">
           <div class="sdw-field">
-            <label class="sdw-label">Loại Sợi (Yarn Type)</label>
+            <label class="sdw-label">Loại sợi (Yarn Type)</label>
             <select id="pYarnType" class="sdw-select">
-              <option value="FDY"  ${spec.yarnType === 'FDY'  ? 'selected' : ''}>FDY – Fully Drawn Yarn</option>
-              <option value="DTY"  ${spec.yarnType === 'DTY'  ? 'selected' : ''}>DTY – Drawn Textured Yarn</option>
-              <option value="POY"  ${spec.yarnType === 'POY'  ? 'selected' : ''}>POY – Partially Oriented Yarn</option>
+              <option value="FDY"  ${spec.yarnType === 'FDY'  ? 'selected' : ''}>FDY — Fully Drawn Yarn</option>
+              <option value="DTY"  ${spec.yarnType === 'DTY'  ? 'selected' : ''}>DTY — Drawn Textured Yarn</option>
+              <option value="POY"  ${spec.yarnType === 'POY'  ? 'selected' : ''}>POY — Partially Oriented Yarn</option>
               <option value="PHTY" ${spec.yarnType === 'PHTY' ? 'selected' : ''}>PHTY</option>
               <option value="Khac" ${spec.yarnType === 'Khac' ? 'selected' : ''}>Khác</option>
             </select>
           </div>
           <div class="sdw-field">
             <label class="sdw-label">Chỉ số Denier</label>
-            <input type="text" id="pDenier" class="sdw-input" value="${escapeHtml(spec.denierCount || '')}" placeholder="100D, 150D">
+            <input type="text" id="pDenier" class="sdw-input" value="${esc(spec.denierCount || '')}" placeholder="75D, 100D, 150D">
           </div>
           <div class="sdw-field">
             <label class="sdw-label">Số Filament</label>
             <input type="number" id="pFilament" class="sdw-input" value="${spec.filamentCount || ''}" placeholder="36, 48, 72">
           </div>
         </div>
-        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:10px;">
+        <div class="sdw-grid-3" style="margin-bottom:12px;">
           <div class="sdw-field">
-            <label class="sdw-label">Độ bóng / Quang học</label>
+            <label class="sdw-label">Độ bóng quang học</label>
             <select id="pSdOrTbr" class="sdw-select">
-              <option value="Semi Dull (SD)" ${spec.sDorTBR?.includes('Semi Dull') ? 'selected' : ''}>Semi Dull (SD – Bán mờ)</option>
-              <option value="Bright (BR)"    ${spec.sDorTBR?.includes('Bright')    ? 'selected' : ''}>Bright (BR – Bóng)</option>
-              <option value="Full Dull (FD)" ${spec.sDorTBR?.includes('Full Dull') ? 'selected' : ''}>Full Dull (FD – Mờ hoàn toàn)</option>
+              <option value="Semi Dull (SD)" ${spec.sDorTBR?.includes('Semi Dull') ? 'selected' : ''}>Semi Dull (SD — Bán mờ)</option>
+              <option value="Bright (BR)"    ${spec.sDorTBR?.includes('Bright')    ? 'selected' : ''}>Bright (BR — Bóng)</option>
+              <option value="Full Dull (FD)" ${spec.sDorTBR?.includes('Full Dull') ? 'selected' : ''}>Full Dull (FD — Mờ hoàn toàn)</option>
             </select>
           </div>
           <div class="sdw-field">
             <label class="sdw-label">Màu sắc</label>
-            <input type="text" id="pColor" class="sdw-input" value="${escapeHtml(spec.color || 'Raw White')}">
+            <input type="text" id="pColor" class="sdw-input" value="${esc(spec.color || 'Raw White')}">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label">Độ xoắn TPM</label>
-            <input type="text" id="pTpm" class="sdw-input" value="${escapeHtml(spec.tpm || '0')}">
+            <label class="sdw-label">Độ xoắn (TPM)</label>
+            <input type="text" id="pTpm" class="sdw-input" value="${esc(spec.tpm || '0')}">
           </div>
         </div>
-        <div class="sdw-grid-2" style="margin-bottom:10px;">
+        <div class="sdw-grid-2" style="margin-bottom:12px;">
           <div class="sdw-field">
             <label class="sdw-label">Quy cách đóng gói</label>
-            <input type="text" id="pPackaging" class="sdw-input" value="${escapeHtml(spec.packagingType || 'Carton (6 bobbins/carton)')}">
+            <input type="text" id="pPackaging" class="sdw-input" value="${esc(spec.packagingType || 'Carton (6 bobbins/carton)')}">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label">Trọng lượng mỗi cone/bobin (kg)</label>
+            <label class="sdw-label">Trọng lượng mỗi cuộn/cone (kg)</label>
             <input type="number" step="0.01" id="pWeightUnit" class="sdw-input" value="${spec.weightPerUnit || '5.25'}">
           </div>
         </div>
         <div class="sdw-grid-2">
           <div class="sdw-field">
-            <label class="sdw-label">Tiêu chuẩn chất lượng</label>
-            <input type="text" id="pQuality" class="sdw-input" value="${escapeHtml(spec.qualityStandard || 'Grade AA')}">
+            <label class="sdw-label">Phân hạng chất lượng</label>
+            <input type="text" id="pQuality" class="sdw-input" value="${esc(spec.qualityStandard || 'Grade AA')}">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label">Chứng chỉ liên quan</label>
-            <input type="text" id="pCerts" class="sdw-input" value="${escapeHtml(spec.certifications || 'OEKO-TEX Standard 100, GRS')}">
+            <label class="sdw-label">Chứng chỉ quốc tế</label>
+            <input type="text" id="pCerts" class="sdw-input" value="${esc(spec.certifications || 'OEKO-TEX Standard 100, GRS')}">
           </div>
         </div>
       </div>
@@ -614,17 +844,17 @@ async function openProductForm(id) {
   `;
 
   const footerHtml = `
-    <div class="sdw-footer-left">Mã HS lấy từ Biểu thuế để tránh ghi nhầm</div>
+    <div class="sdw-footer-left">Đồng bộ mã HS trực tiếp với Biểu thuế hải quan</div>
     <div class="sdw-footer-right">
-      <button type="button" class="btn btn-default" id="btnCancelProduct">Hủy</button>
+      <button type="button" class="btn btn-default" id="btnCancelProduct">Hủy bỏ</button>
       <button type="submit" form="productModalForm" id="btnSaveProduct" class="btn btn-primary">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-        Lưu
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+        <span>${isEdit ? 'Lưu thay đổi' : 'Tạo mặt hàng'}</span>
       </button>
     </div>
   `;
 
-  openDrawer(titleHtml, bodyHtml, footerHtml, '740px');
+  openDrawer(titleHtml, bodyHtml, footerHtml, '760px');
 
   document.getElementById("btnCancelProduct")?.addEventListener("click", () => window.closeModal());
 
@@ -633,34 +863,38 @@ async function openProductForm(id) {
   const updateHsHint = () => {
     const h = HS_CODE_DATA.find(x => x.code === hsSel.value);
     hsHint.textContent = h
-      ? `${h.description} | Thuế NK: ${h.importTax}% · Ưu đãi: ${h.prefTax}% · VAT: ${h.vat}%${h.co ? ' · C/O: ' + h.co : ''}`
+      ? `Thuế NK thông thường: ${h.importTax}% · Ưu đãi C/O: ${h.prefTax}% · VAT: ${h.vat}%${h.co ? ' · Yêu cầu: ' + h.co : ''}`
       : '';
   };
-  hsSel.addEventListener("change", updateHsHint);
+  hsSel?.addEventListener("change", updateHsHint);
   updateHsHint();
 
-  document.getElementById("productModalForm").addEventListener("submit", async (e) => {
+  document.getElementById("productModalForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const sku    = document.getElementById("pSku").value.trim();
     const name   = document.getElementById("pName").value.trim();
     const nameVi = document.getElementById("pNameVi")?.value.trim() || null;
-    if (!sku || !name) { showToast("Vui lòng điền SKU và Tên hàng hóa", "error"); return; }
+    if (!sku || !name) {
+      showToast("Vui lòng điền Mã SKU và Tên hàng hóa", "error");
+      return;
+    }
 
     const payload = {
-      sku, name,
-      nameEn:           document.getElementById("pNameEn").value.trim()      || null,
-      nameVi:           nameVi || name,
-      productGroup:     document.getElementById("pGroup").value.trim()        || null,
-      hsCode:           document.getElementById("pHsCode").value              || null,
-      unit:             document.getElementById("pUnit").value                || "kg",
-      countryOfOrigin:  document.getElementById("pOrigin").value              || null,
-      manufacturer:     document.getElementById("pManufacturer").value.trim() || null,
-      notes:            document.getElementById("pNotes").value.trim()        || null,
+      sku,
+      name,
+      nameEn:          document.getElementById("pNameEn").value.trim()       || null,
+      nameVi:          nameVi || name,
+      productGroup:    document.getElementById("pGroup").value.trim()        || null,
+      hsCode:          document.getElementById("pHsCode").value              || null,
+      unit:            document.getElementById("pUnit").value                || "kg",
+      countryOfOrigin: document.getElementById("pOrigin").value              || null,
+      manufacturer:    document.getElementById("pManufacturer").value.trim() || null,
+      notes:           document.getElementById("pNotes").value.trim()        || null,
       specification: {
         yarnType:        document.getElementById("pYarnType").value,
         composition:     "100% Polyester",
         denierCount:     document.getElementById("pDenier").value.trim()      || null,
-        filamentCount:   parseInt(document.getElementById("pFilament").value) || null,
+        filamentCount:   parseInt(document.getElementById("pFilament").value, 10) || null,
         sDorTBR:         document.getElementById("pSdOrTbr").value,
         color:           document.getElementById("pColor").value.trim()       || null,
         tpm:             document.getElementById("pTpm").value.trim()         || null,
@@ -674,126 +908,113 @@ async function openProductForm(id) {
     try {
       if (isEdit) {
         await api.put(`/api/products/${p.id}`, payload);
-        showToast("Cập nhật sản phẩm thành công!");
+        showToast("Đã cập nhật mặt hàng thành công");
       } else {
         await api.post("/api/products", payload);
-        showToast("Thêm mới sản phẩm thành công!");
+        showToast("Đã thêm mặt hàng mới thành công");
       }
       window.closeModal();
       selectedIds.clear();
       await loadProductsData();
-    } catch (_) {}
+    } catch {}
   });
 }
 
-// ─── Delete ───────────────────────────────────────────────────────────────────
+// ─── Delete Product ───────────────────────────────────────────────────────────
 async function deleteProduct(id) {
   const p = productsList.find(x => x.id === id);
   const confirmed = await showConfirm({
-    title: 'Xóa Sản Phẩm',
-    message: 'Bạn có chắc chắn muốn xóa mặt hàng này không?',
+    title: 'Xóa mặt hàng sợi',
+    message: 'Bạn có chắc chắn muốn xóa mặt hàng này khỏi danh mục?',
     highlight: p?.sku || id,
     type: 'danger',
-    confirmText: 'Xóa'
+    confirmText: 'Xóa mặt hàng'
   });
   if (!confirmed) return;
 
   try {
     await api.delete(`/api/products/${id}`);
-    showToast("Đã xóa sản phẩm thành công!");
+    showToast("Đã xóa mặt hàng khỏi danh mục");
     selectedIds.delete(id);
     await loadProductsData();
-  } catch (_) {}
+  } catch {}
 }
 
-// ─── Trade history modal ──────────────────────────────────────────────────────
+// ─── Clean Slide-Over History Drawer (Zero Top KPI Box Clutter, Zero Emojis) ─
 async function viewHistory(id) {
   try {
     const res = await api.get(`/api/products/${id}/history`);
-    const h   = res.data;
+    const h   = res.data || {};
+    const rows = h.history || [];
+    const unit = h.unit || 'kg';
 
-    window.openModal();
-    const title  = document.getElementById("modalTitle");
-    const tabs   = document.getElementById("modalTabs");
-    const body   = document.getElementById("modalBody");
-    const footer = document.getElementById("modalFooter");
+    const titleHtml = `<span class="sdw-badge">Lịch sử GD</span><span><strong style="font-family:var(--font-mono);">${esc(h.sku || '')}</strong> — ${esc(h.productName || '')}</span>`;
 
-    if (tabs) tabs.style.display = "none";
-    title.innerHTML = `Lịch Sử Nhập/Xuất: <strong style="color:var(--amis-blue)">${h.sku}</strong> – ${h.productName}`;
-
-    body.innerHTML = `
-      <div class="amis-history-summary">
-        <div class="amis-stat-item">
-          <span class="amis-stat-label">Tổng lượng nhập</span>
-          <span class="amis-stat-value">${Number(h.totalImportQuantity).toLocaleString()} ${h.unit || 'kg'}</span>
-          <span class="amis-stat-sub">${h.totalImports} lần nhập</span>
-        </div>
-        <div class="amis-stat-item">
-          <span class="amis-stat-label">Đơn giá nhập gần nhất</span>
-          <span class="amis-stat-value amis-stat-green">$${h.latestImportPrice ? h.latestImportPrice.toFixed(4) : '—'}</span>
-          <span class="amis-stat-sub">/ ${h.unit || 'kg'}</span>
-        </div>
-        <div class="amis-stat-item">
-          <span class="amis-stat-label">Đơn giá bình quân</span>
-          <span class="amis-stat-value amis-stat-blue">$${h.averageImportPrice ? h.averageImportPrice.toFixed(4) : '—'}</span>
-          <span class="amis-stat-sub">/ ${h.unit || 'kg'}</span>
-        </div>
-      </div>
-
-      <div class="grid-scroll" style="max-height:380px">
-        <table class="misa-table">
-          <thead>
-            <tr>
-              <th>Ngày GD</th>
-              <th>Loại Hình</th>
-              <th>Mã Lô Hàng</th>
-              <th>Số Hóa Đơn</th>
-              <th>Đối Tác</th>
-              <th>Số Lượng (${h.unit || 'kg'})</th>
-              <th>Đơn Giá (USD)</th>
-              <th>Tổng Tiền</th>
-              <th>Trạng Thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${h.history.length === 0
-              ? `<tr><td colspan="9" class="amis-table-empty">Chưa phát sinh giao dịch nhập/xuất nào.</td></tr>`
-              : h.history.map(row => `
+    const bodyHtml = `
+      <div class="uwx-workspace" style="height:calc(100vh - 156px); min-height:320px;">
+        <div class="uwx-table-scroll">
+          <table class="uwx-table">
+            <thead>
+              <tr>
+                <th>Ngày GD</th>
+                <th>Loại hình</th>
+                <th>Mã lô hàng</th>
+                <th>Số Invoice</th>
+                <th>Đối tác</th>
+                <th class="uwx-th-right">Số lượng (${esc(unit)})</th>
+                <th class="uwx-th-right">Đơn giá</th>
+                <th class="uwx-th-right">Thành tiền</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.length === 0 ? `
                 <tr>
-                  <td>${new Date(row.date).toLocaleDateString('vi-VN')}</td>
-                  <td>${row.shipmentType === 'Import'
-                    ? '<span class="chip chip-info">📥 Nhập khẩu</span>'
-                    : '<span class="chip chip-success">📤 Xuất khẩu</span>'}</td>
-                  <td><strong>${row.shipmentCode}</strong></td>
-                  <td><code>${row.invoiceNumber || '—'}</code></td>
-                  <td>${row.partnerName || '—'} (${row.partnerCountry || '—'})</td>
-                  <td><strong>${Number(row.quantity).toLocaleString()}</strong></td>
-                  <td>$${row.unitPrice.toFixed(4)}</td>
-                  <td><strong>$${Number(row.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></td>
-                  <td><span class="chip chip-warning">${row.status || 'Hoàn tất'}</span></td>
-                </tr>`).join('')}
-          </tbody>
-        </table>
+                  <td colspan="8" class="uwx-empty-cell">
+                    <div class="uwx-empty-box">
+                      <span class="uwx-empty-title">Chưa phát sinh giao dịch nhập/xuất</span>
+                      <span class="uwx-empty-sub">Mặt hàng này chưa xuất hiện trong lô hàng nào</span>
+                    </div>
+                  </td>
+                </tr>
+              ` : rows.map(r => {
+                const isImp = r.shipmentType === 'Import';
+                return `
+                  <tr>
+                    <td style="white-space:nowrap; color:var(--text-secondary);">${r.date ? new Date(r.date).toLocaleDateString('vi-VN') : '—'}</td>
+                    <td><span class="uwx-flow-badge ${isImp ? 'uwx-flow-in' : 'uwx-flow-out'}">${isImp ? 'Nhập khẩu' : 'Xuất khẩu'}</span></td>
+                    <td><span class="uwx-mono-text" style="font-weight:600; color:var(--brand-primary);">${esc(r.shipmentCode || '—')}</span></td>
+                    <td><span class="uwx-mono-text">${esc(r.invoiceNumber || '—')}</span></td>
+                    <td style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(r.partnerName || '')}">${esc(r.partnerName || '—')}</td>
+                    <td class="uwx-num-cell"><strong>${Number(r.quantity || 0).toLocaleString('vi-VN')}</strong></td>
+                    <td class="uwx-num-cell" style="color:var(--text-secondary);">$${Number(r.unitPrice || 0).toFixed(4)}</td>
+                    <td class="uwx-num-cell"><strong>$${Number(r.totalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="uwx-ledger-foot">
+          <div class="uwx-ledger-metrics">
+            <span class="uwx-ledger-metric is-in">Tổng lượng nhập: <strong>${Number(h.totalImportQuantity || 0).toLocaleString('vi-VN')} ${esc(unit)}</strong> (${h.totalImports || 0} lần)</span>
+            <span class="uwx-ledger-metric">Giá gần nhất: <strong>${h.latestImportPrice ? '$' + Number(h.latestImportPrice).toFixed(4) : '—'}</strong></span>
+            <span class="uwx-ledger-metric">Giá bình quân: <strong>${h.averageImportPrice ? '$' + Number(h.averageImportPrice).toFixed(4) : '—'}</strong></span>
+          </div>
+        </div>
       </div>
     `;
 
-    footer.innerHTML = `
-      <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-default btn-sm" onclick="window.closeModal(); window.appNavigateTo('purchase-prices')">
-            💰 Quản Lý Giá Mua Vào
-          </button>
-          <button type="button" class="btn btn-default btn-sm" onclick="window.closeModal(); window.appNavigateTo('sale-prices')">
-            💵 Quản Lý Giá Bán Ra
-          </button>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-default" onclick="window.closeModal()">Đóng</button>
-          <button type="button" class="btn btn-primary" onclick="window.closeModal(); window.appNavigateTo('product-history','${id}')">
-            Xem Báo Cáo Đầy Đủ →
-          </button>
-        </div>
+    const footerHtml = `
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-default btn-sm" onclick="window.closeModal(); window.appNavigateTo('purchase-prices')">Bảng giá mua vào</button>
+        <button type="button" class="btn btn-default btn-sm" onclick="window.closeModal(); window.appNavigateTo('sale-prices')">Bảng giá bán ra</button>
+      </div>
+      <div class="sdw-footer-right">
+        <button type="button" class="btn btn-default" onclick="window.closeModal()">Đóng</button>
+        <button type="button" class="btn btn-primary" onclick="window.closeModal(); window.appNavigateTo('product-history','${esc(id)}')">Mở sổ lịch sử đầy đủ</button>
       </div>
     `;
-  } catch (_) {}
+
+    openDrawer(titleHtml, bodyHtml, footerHtml, '880px');
+  } catch {}
 }
