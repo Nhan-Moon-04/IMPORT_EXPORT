@@ -1,0 +1,623 @@
+/* ==========================================================================
+   IMEX N — CHỨNG NHẬN XUẤT XỨ HÀNG HÓA / C/O (certificate-of-origin.css)
+   Dedicated modular stylesheet exclusively for /certificate-of-origin (.coo-*).
+   Synchronized 100% with Invoice / Sales Contract (.uwx-* Document Suite).
+   ========================================================================== */
+
+/* ── 1. Toolbar & Subbar Filter Controls (.coo-*) ─────────────────────────── */
+.coo-tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.coo-sub-select {
+  height: 29px !important;
+  font-size: 12px !important;
+  padding: 0 26px 0 9px !important;
+  border-radius: 6px !important;
+  background-color: var(--bg-surface) !important;
+}
+
+.coo-date-range {
+  height: 29px !important;
+  border-radius: 6px !important;
+  background: var(--bg-surface) !important;
+}
+
+.coo-missing-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.coo-missing-chip svg {
+  width: 13px;
+  height: 13px;
+  color: var(--amis-orange);
+}
+
+.coo-missing-chip.has-missing {
+  background: var(--amis-orange-light);
+  border-color: rgba(217, 119, 6, 0.3);
+  color: var(--amis-orange);
+}
+
+.coo-missing-chip.active {
+  background: var(--amis-red);
+  border-color: var(--amis-red);
+  color: #ffffff;
+}
+
+.coo-missing-chip.active svg {
+  color: #ffffff;
+}
+
+.coo-date-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.coo-date-meta.is-filtered {
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+
+/* ── 2. C/O Data Table & Cell Typography (.coo-table) ─────────────────────── */
+.coo-table {
+  min-width: 1140px;
+}
+
+.coo-col-actions {
+  width: 128px !important;
+  min-width: 128px !important;
+}
+
+.coo-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.coo-num-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.coo-num-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 7px;
+  margin-left: -7px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+  transition: background-color 0.14s ease;
+}
+
+.coo-num-btn:hover {
+  background: var(--amis-blue-light);
+  text-decoration: underline;
+}
+
+.coo-form-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.18);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.coo-note-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coo-ship-pill {
+  appearance: none;
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.coo-ship-pill:hover {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.coo-ship-pill svg {
+  width: 11.5px;
+  height: 11.5px;
+}
+
+.coo-partner-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coo-flow-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.coo-flow-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.coo-flow-badge.is-import {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+}
+
+.coo-flow-badge.is-export {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+/* File Attachment Cell */
+.coo-file-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 230px;
+  text-align: left;
+}
+
+.coo-file-btn:hover {
+  color: var(--brand-primary);
+  text-decoration: underline;
+}
+
+.coo-file-btn svg {
+  width: 14px;
+  height: 14px;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+.coo-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coo-file-size {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.coo-date-txt {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Status Pill */
+.coo-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.coo-status.is-uploaded {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+  border-color: rgba(4, 120, 87, 0.2);
+}
+
+.coo-status.is-missing {
+  background: var(--amis-orange-light);
+  color: var(--amis-orange);
+  border-color: rgba(217, 119, 6, 0.28);
+}
+
+.coo-upload-cta {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(29, 78, 216, 0.25);
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.coo-upload-cta:hover {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.coo-upload-cta svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+/* Highlight Missing C/O Row subtly */
+.uwx-table tbody tr.coo-row-missing td {
+  background: rgba(217, 119, 6, 0.025);
+}
+
+[data-theme="dark"] .uwx-table tbody tr.coo-row-missing td {
+  background: rgba(245, 158, 11, 0.05);
+}
+
+/* ── 3. Slide-Over Detail Preview & Upload Drawers (.coo-drw-*) ────────────── */
+.coo-drw-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coo-drw-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.coo-drw-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.coo-drw-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.coo-drw-footer.is-end {
+  justify-content: flex-end;
+}
+
+.coo-drw-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.coo-hero-card {
+  padding: 15px 16px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coo-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.coo-hero-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand-primary);
+}
+
+.coo-hero-no {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-top: 2px;
+}
+
+.coo-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+@media (max-width: 620px) {
+  .coo-kv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.coo-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.coo-kv-lbl {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.coo-kv-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inline Document Preview Box inside Detail Drawer */
+.coo-preview-box {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+}
+
+.coo-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.coo-preview-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 340px;
+  padding: 12px;
+}
+
+.coo-preview-body iframe {
+  width: 100%;
+  height: 420px;
+  border: none;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.coo-preview-body img {
+  max-width: 100%;
+  max-height: 440px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+/* Upload Form Sections */
+.coo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.coo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.coo-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.coo-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--text-muted);
+}
+
+.coo-section-title svg {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--brand-primary);
+}
+
+.coo-section-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.coo-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .coo-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.coo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.coo-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.coo-label.is-req::after {
+  content: " *";
+  color: var(--amis-red);
+}
+
+.coo-input,
+.coo-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.coo-input:focus,
+.coo-select:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.coo-input-code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.coo-file-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.coo-file-drop input[type="file"] {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.coo-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}

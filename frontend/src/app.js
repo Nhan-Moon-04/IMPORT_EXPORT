@@ -15,6 +15,7 @@ import { renderShipmentsImport } from './features/shipments/shipmentsImport.js';
 import { renderShipmentDetail } from './features/shipments/shipmentDetail.js';
 import { renderOrders } from './features/orders/orders.js';
 import { renderInvoices } from './features/invoices/invoices.js';
+import { renderSalesContracts } from './features/invoices/salesContracts.js';
 import { renderBillOfLading } from './features/billOfLading/billOfLading.js';
 import { renderPartners } from './features/partners/partners.js';
 import { renderDocuments } from './features/documents/documents.js';
@@ -801,7 +802,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
       renderInvoices(mainContent, 'Invoice');
       break;
     case 'sales-contracts':
-      renderInvoices(mainContent, 'SalesContract');
+      renderSalesContracts(mainContent);
       break;
     case 'packing-lists':
       renderInvoices(mainContent, 'PackingList');
