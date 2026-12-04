@@ -126,8 +126,21 @@ public class SupplierDto
     public string? ContactPerson { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
+    public string? Fax { get; set; }
+    public string? BankAccount { get; set; }
+    public string? BankName { get; set; }
+    public string? BankAddress { get; set; }
+    public string? Representative { get; set; }
     public string? PaymentTerms { get; set; }
     public string? DeliveryTerm { get; set; }
+    public string? DefaultPortOfDestination { get; set; }
+    public string? DefaultShippingTerm { get; set; }
+    public string? ContractArt2Title { get; set; }
+    public string? ContractArt2Body { get; set; }
+    public string? ContractArt3Title { get; set; }
+    public string? ContractArt3Body { get; set; }
+    public string? ContractArt4Title { get; set; }
+    public string? ContractArt4Body { get; set; }
     public string? Notes { get; set; }
     public int ShipmentCount { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -156,8 +169,21 @@ public class CreateSupplierDto
     public string? ContactPerson { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
+    public string? Fax { get; set; }
+    public string? BankAccount { get; set; }
+    public string? BankName { get; set; }
+    public string? BankAddress { get; set; }
+    public string? Representative { get; set; }
     public string? PaymentTerms { get; set; }
     public string? DeliveryTerm { get; set; }
+    public string? DefaultPortOfDestination { get; set; }
+    public string? DefaultShippingTerm { get; set; }
+    public string? ContractArt2Title { get; set; }
+    public string? ContractArt2Body { get; set; }
+    public string? ContractArt3Title { get; set; }
+    public string? ContractArt3Body { get; set; }
+    public string? ContractArt4Title { get; set; }
+    public string? ContractArt4Body { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -196,8 +222,21 @@ public class CustomerDto
     public string? ContactPerson { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
+    public string? Fax { get; set; }
+    public string? BankAccount { get; set; }
+    public string? BankName { get; set; }
+    public string? BankAddress { get; set; }
+    public string? Representative { get; set; }
     public string? PaymentTerms { get; set; }
     public string? DeliveryTerm { get; set; }
+    public string? DefaultPortOfDestination { get; set; }
+    public string? DefaultShippingTerm { get; set; }
+    public string? ContractArt2Title { get; set; }
+    public string? ContractArt2Body { get; set; }
+    public string? ContractArt3Title { get; set; }
+    public string? ContractArt3Body { get; set; }
+    public string? ContractArt4Title { get; set; }
+    public string? ContractArt4Body { get; set; }
     public string? Notes { get; set; }
     public int ShipmentCount { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -220,8 +259,21 @@ public class CreateCustomerDto
     public string? ContactPerson { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
+    public string? Fax { get; set; }
+    public string? BankAccount { get; set; }
+    public string? BankName { get; set; }
+    public string? BankAddress { get; set; }
+    public string? Representative { get; set; }
     public string? PaymentTerms { get; set; }
     public string? DeliveryTerm { get; set; }
+    public string? DefaultPortOfDestination { get; set; }
+    public string? DefaultShippingTerm { get; set; }
+    public string? ContractArt2Title { get; set; }
+    public string? ContractArt2Body { get; set; }
+    public string? ContractArt3Title { get; set; }
+    public string? ContractArt3Body { get; set; }
+    public string? ContractArt4Title { get; set; }
+    public string? ContractArt4Body { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -330,6 +382,7 @@ public class ShipmentItemDto
     public decimal? TotalValue { get; set; }
     public decimal? GrossWeight { get; set; }
     public decimal? NetWeight { get; set; }
+    public int? Packages { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -340,6 +393,7 @@ public class CreateShipmentItemDto
     public decimal? UnitPrice { get; set; }
     public decimal? GrossWeight { get; set; }
     public decimal? NetWeight { get; set; }
+    public int? Packages { get; set; }
     public string? Notes { get; set; }
 }
 

@@ -51,8 +51,14 @@ public class SuppliersController : ControllerBase
         {
             CompanyName = dto.CompanyName, TradeName = dto.TradeName, Address = dto.Address,
             Country = dto.Country, TaxCode = dto.TaxCode, ContactPerson = dto.ContactPerson,
-            Email = dto.Email, Phone = dto.Phone, PaymentTerms = dto.PaymentTerms,
+            Email = dto.Email, Phone = dto.Phone, Fax = dto.Fax,
+            BankAccount = dto.BankAccount, BankName = dto.BankName, BankAddress = dto.BankAddress,
+            Representative = dto.Representative, PaymentTerms = dto.PaymentTerms,
             DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt) ? dt : null,
+            DefaultPortOfDestination = dto.DefaultPortOfDestination, DefaultShippingTerm = dto.DefaultShippingTerm,
+            ContractArt2Title = dto.ContractArt2Title, ContractArt2Body = dto.ContractArt2Body,
+            ContractArt3Title = dto.ContractArt3Title, ContractArt3Body = dto.ContractArt3Body,
+            ContractArt4Title = dto.ContractArt4Title, ContractArt4Body = dto.ContractArt4Body,
             Notes = dto.Notes, CreatedBy = User.Identity?.Name
         };
         await _uow.Suppliers.AddAsync(entity);
@@ -68,8 +74,14 @@ public class SuppliersController : ControllerBase
 
         entity.CompanyName = dto.CompanyName; entity.TradeName = dto.TradeName; entity.Address = dto.Address;
         entity.Country = dto.Country; entity.TaxCode = dto.TaxCode; entity.ContactPerson = dto.ContactPerson;
-        entity.Email = dto.Email; entity.Phone = dto.Phone; entity.PaymentTerms = dto.PaymentTerms;
+        entity.Email = dto.Email; entity.Phone = dto.Phone; entity.Fax = dto.Fax;
+        entity.BankAccount = dto.BankAccount; entity.BankName = dto.BankName; entity.BankAddress = dto.BankAddress;
+        entity.Representative = dto.Representative; entity.PaymentTerms = dto.PaymentTerms;
         entity.DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt2) ? dt2 : null;
+        entity.DefaultPortOfDestination = dto.DefaultPortOfDestination; entity.DefaultShippingTerm = dto.DefaultShippingTerm;
+        entity.ContractArt2Title = dto.ContractArt2Title; entity.ContractArt2Body = dto.ContractArt2Body;
+        entity.ContractArt3Title = dto.ContractArt3Title; entity.ContractArt3Body = dto.ContractArt3Body;
+        entity.ContractArt4Title = dto.ContractArt4Title; entity.ContractArt4Body = dto.ContractArt4Body;
         entity.Notes = dto.Notes; entity.UpdatedBy = User.Identity?.Name;
 
         await _uow.Suppliers.UpdateAsync(entity);
@@ -89,8 +101,15 @@ public class SuppliersController : ControllerBase
     {
         Id = s.Id, CompanyName = s.CompanyName, TradeName = s.TradeName, Address = s.Address,
         Country = s.Country, TaxCode = s.TaxCode, ContactPerson = s.ContactPerson,
-        Email = s.Email, Phone = s.Phone, PaymentTerms = s.PaymentTerms,
-        DeliveryTerm = s.DeliveryTerm?.ToString(), Notes = s.Notes,
+        Email = s.Email, Phone = s.Phone, Fax = s.Fax,
+        BankAccount = s.BankAccount, BankName = s.BankName, BankAddress = s.BankAddress,
+        Representative = s.Representative, PaymentTerms = s.PaymentTerms,
+        DeliveryTerm = s.DeliveryTerm?.ToString(), DefaultPortOfDestination = s.DefaultPortOfDestination,
+        DefaultShippingTerm = s.DefaultShippingTerm,
+        ContractArt2Title = s.ContractArt2Title, ContractArt2Body = s.ContractArt2Body,
+        ContractArt3Title = s.ContractArt3Title, ContractArt3Body = s.ContractArt3Body,
+        ContractArt4Title = s.ContractArt4Title, ContractArt4Body = s.ContractArt4Body,
+        Notes = s.Notes,
         ShipmentCount = s.Shipments?.Count ?? 0, CreatedAt = s.CreatedAt
     };
 }
@@ -131,8 +150,14 @@ public class CustomersController : ControllerBase
         {
             CompanyName = dto.CompanyName, Address = dto.Address, Country = dto.Country,
             TaxCode = dto.TaxCode, ContactPerson = dto.ContactPerson, Email = dto.Email,
-            Phone = dto.Phone, PaymentTerms = dto.PaymentTerms,
+            Phone = dto.Phone, Fax = dto.Fax,
+            BankAccount = dto.BankAccount, BankName = dto.BankName, BankAddress = dto.BankAddress,
+            Representative = dto.Representative, PaymentTerms = dto.PaymentTerms,
             DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt) ? dt : null,
+            DefaultPortOfDestination = dto.DefaultPortOfDestination, DefaultShippingTerm = dto.DefaultShippingTerm,
+            ContractArt2Title = dto.ContractArt2Title, ContractArt2Body = dto.ContractArt2Body,
+            ContractArt3Title = dto.ContractArt3Title, ContractArt3Body = dto.ContractArt3Body,
+            ContractArt4Title = dto.ContractArt4Title, ContractArt4Body = dto.ContractArt4Body,
             Notes = dto.Notes, CreatedBy = User.Identity?.Name
         };
         await _uow.Customers.AddAsync(entity);
@@ -148,8 +173,14 @@ public class CustomersController : ControllerBase
 
         entity.CompanyName = dto.CompanyName; entity.Address = dto.Address; entity.Country = dto.Country;
         entity.TaxCode = dto.TaxCode; entity.ContactPerson = dto.ContactPerson; entity.Email = dto.Email;
-        entity.Phone = dto.Phone; entity.PaymentTerms = dto.PaymentTerms;
+        entity.Phone = dto.Phone; entity.Fax = dto.Fax;
+        entity.BankAccount = dto.BankAccount; entity.BankName = dto.BankName; entity.BankAddress = dto.BankAddress;
+        entity.Representative = dto.Representative; entity.PaymentTerms = dto.PaymentTerms;
         entity.DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt2) ? dt2 : null;
+        entity.DefaultPortOfDestination = dto.DefaultPortOfDestination; entity.DefaultShippingTerm = dto.DefaultShippingTerm;
+        entity.ContractArt2Title = dto.ContractArt2Title; entity.ContractArt2Body = dto.ContractArt2Body;
+        entity.ContractArt3Title = dto.ContractArt3Title; entity.ContractArt3Body = dto.ContractArt3Body;
+        entity.ContractArt4Title = dto.ContractArt4Title; entity.ContractArt4Body = dto.ContractArt4Body;
         entity.Notes = dto.Notes; entity.UpdatedBy = User.Identity?.Name;
 
         await _uow.Customers.UpdateAsync(entity);
@@ -168,8 +199,13 @@ public class CustomersController : ControllerBase
     private static CustomerDto MapToDto(Customer c) => new()
     {
         Id = c.Id, CompanyName = c.CompanyName, Address = c.Address, Country = c.Country,
-        TaxCode = c.TaxCode, ContactPerson = c.ContactPerson, Email = c.Email, Phone = c.Phone,
-        PaymentTerms = c.PaymentTerms, DeliveryTerm = c.DeliveryTerm?.ToString(),
+        TaxCode = c.TaxCode, ContactPerson = c.ContactPerson, Email = c.Email, Phone = c.Phone, Fax = c.Fax,
+        BankAccount = c.BankAccount, BankName = c.BankName, BankAddress = c.BankAddress,
+        Representative = c.Representative, PaymentTerms = c.PaymentTerms, DeliveryTerm = c.DeliveryTerm?.ToString(),
+        DefaultPortOfDestination = c.DefaultPortOfDestination, DefaultShippingTerm = c.DefaultShippingTerm,
+        ContractArt2Title = c.ContractArt2Title, ContractArt2Body = c.ContractArt2Body,
+        ContractArt3Title = c.ContractArt3Title, ContractArt3Body = c.ContractArt3Body,
+        ContractArt4Title = c.ContractArt4Title, ContractArt4Body = c.ContractArt4Body,
         Notes = c.Notes, ShipmentCount = c.Shipments?.Count ?? 0, CreatedAt = c.CreatedAt
     };
 }

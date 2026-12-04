@@ -67,6 +67,8 @@ public class ShipmentItem : BaseEntity
 
     public decimal? NetWeight { get; set; }
 
+    public int? Packages { get; set; }
+
     [MaxLength(500)]
     public string? Notes { get; set; }
 

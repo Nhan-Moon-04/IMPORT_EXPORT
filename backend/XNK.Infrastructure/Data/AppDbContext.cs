@@ -127,13 +127,13 @@ public class AppDbContext : DbContext
     private static string ResolveModule(string entityType) => entityType switch
     {
         "Shipment" or "ShipmentItem" => "Shipments",
-        "Invoice" or "InvoiceItem" or "PackingList" or "PackingListItem" => "Documents",
+        "Invoice" or "InvoiceItem" or "PackingList" or "PackingListItem" or "ExportDocumentPack" or "ExportPackingLot" or "ExportPackingCarton" or "ExportPackUploadHistory" => "Documents",
         "Document" => "Documents",
         "CustomsDeclaration" => "Customs",
         "Booking" or "Container" => "Logistics",
         "Product" or "ProductSpecification" => "Products",
         "ProductPurchasePrice" or "ProductSalePrice" => "Pricing",
-        "Supplier" or "Customer" or "Partner" => "Partners",
+        "Supplier" or "Customer" or "Partner" or "CompanyProfile" => "Partners",
         "PurchaseOrder" or "PurchaseOrderItem" or "SalesOrder" or "SalesOrderItem" => "Orders",
         "User" or "Role" or "Permission" => "System",
         _ => "System"
@@ -153,6 +153,9 @@ public class AppDbContext : DbContext
             Product => $"Sản phẩm {GetProp("SKU")} - {GetProp("Name")}",
             Supplier => $"NCC {GetProp("CompanyName")}",
             Customer => $"Khách hàng {GetProp("CompanyName")}",
+            CompanyProfile => $"Công ty Bên A {GetProp("CompanyName")}",
+            ExportDocumentPack => $"Bộ chứng từ XK {GetProp("ContractNo")}",
+            ExportPackUploadHistory => $"Lịch sử upload Excel v{GetProp("VersionNumber")}",
             Booking => $"Booking {GetProp("BookingNumber")}",
             Container => $"Container {GetProp("ContainerNumber")}",
             User => $"Tài khoản @{GetProp("Username")}",
@@ -206,6 +209,13 @@ public class AppDbContext : DbContext
     public DbSet<ProductPurchasePrice> ProductPurchasePrices => Set<ProductPurchasePrice>();
     public DbSet<ProductSalePrice> ProductSalePrices => Set<ProductSalePrice>();
 
+    // Company Profile (Party A) & Export Document Pack
+    public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
+    public DbSet<ExportDocumentPack> ExportDocumentPacks => Set<ExportDocumentPack>();
+    public DbSet<ExportPackingLot> ExportPackingLots => Set<ExportPackingLot>();
+    public DbSet<ExportPackingCarton> ExportPackingCartons => Set<ExportPackingCarton>();
+    public DbSet<ExportPackUploadHistory> ExportPackUploadHistories => Set<ExportPackUploadHistory>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -222,6 +232,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Booking>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Container>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<CustomsDeclaration>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<CompanyProfile>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<ExportDocumentPack>().HasQueryFilter(e => !e.IsDeleted);
 
         // ========== User ==========
         modelBuilder.Entity<User>(entity =>
@@ -451,6 +463,67 @@ public class AppDbContext : DbContext
         {
             entity.HasIndex(e => e.Timestamp);
             entity.HasIndex(e => e.UserId);
+        });
+
+        // ========== CompanyProfile (Party A) ==========
+        modelBuilder.Entity<CompanyProfile>(entity =>
+        {
+            entity.HasIndex(e => e.IsDefault);
+        });
+
+        // ========== ExportDocumentPack ==========
+        modelBuilder.Entity<ExportDocumentPack>(entity =>
+        {
+            entity.HasIndex(e => e.ShipmentId).IsUnique();
+            entity.HasOne(e => e.Shipment)
+                  .WithMany()
+                  .HasForeignKey(e => e.ShipmentId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.CompanyProfile)
+                  .WithMany()
+                  .HasForeignKey(e => e.CompanyProfileId)
+                  .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ========== ExportPackingLot ==========
+        modelBuilder.Entity<ExportPackingLot>(entity =>
+        {
+            entity.HasIndex(e => new { e.ExportDocumentPackId, e.LotOrder });
+            entity.HasOne(e => e.ExportDocumentPack)
+                  .WithMany(p => p.Lots)
+                  .HasForeignKey(e => e.ExportDocumentPackId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(e => e.UnitPrice).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.WeightPerCone).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.TotalNetWeight).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.TotalGrossWeight).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.TotalAmount).HasColumnType("decimal(18,4)");
+        });
+
+        // ========== ExportPackingCarton ==========
+        modelBuilder.Entity<ExportPackingCarton>(entity =>
+        {
+            entity.HasIndex(e => new { e.ExportPackingLotId, e.SortOrder });
+            entity.HasOne(e => e.ExportPackingLot)
+                  .WithMany(l => l.Cartons)
+                  .HasForeignKey(e => e.ExportPackingLotId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(e => e.NetWeight).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.GrossWeight).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.WeightPerCone).HasColumnType("decimal(18,4)");
+        });
+
+        // ========== ExportPackUploadHistory ==========
+        modelBuilder.Entity<ExportPackUploadHistory>(entity =>
+        {
+            entity.HasIndex(e => new { e.ExportDocumentPackId, e.UploadedAt });
+            entity.HasOne(e => e.ExportDocumentPack)
+                  .WithMany(p => p.UploadHistories)
+                  .HasForeignKey(e => e.ExportDocumentPackId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(e => e.TotalNetWeight).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.TotalGrossWeight).HasColumnType("decimal(18,4)");
+            entity.Property(e => e.TotalValue).HasColumnType("decimal(18,4)");
         });
 
         // ========== Seed Data ==========

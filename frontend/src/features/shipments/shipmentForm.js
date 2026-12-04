@@ -1497,6 +1497,7 @@ export async function renderShipmentForm(container, id = null) {
               netWeight: Number(i.netWeight) || qtyNum,
               grossWeight: gwNum,
               unitPrice: priceNum,
+              packages: pk > 0 ? pk : null,
               notes: noteContent || null
             };
           })

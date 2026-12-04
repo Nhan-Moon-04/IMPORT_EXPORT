@@ -18,6 +18,8 @@ import { renderInvoices } from './features/invoices/invoices.js';
 import { renderSalesContracts } from './features/invoices/salesContracts.js';
 import { renderBillOfLading } from './features/billOfLading/billOfLading.js';
 import { renderPartners } from './features/partners/partners.js';
+import { renderCompanyProfile } from './features/partners/companyProfile.js';
+import { renderExportPackStudio } from './features/exportPack/exportPackStudio.js';
 import { renderDocuments } from './features/documents/documents.js';
 import { renderCertificateOfOrigin } from './features/documents/certificateOfOrigin.js';
 import { renderExcelTool } from './features/excel/excel.js';
@@ -46,6 +48,7 @@ const ROUTE_TITLES = {
   'shipments': 'Tất Cả Lô Hàng & Vận Đơn',
   'shipment-detail': 'Chứng Từ Lô Hàng Xuất Nhập Khẩu',
   'shipment-form': 'Thêm / Sửa Lô Hàng',
+  'export-docs': 'Bộ Chứng Từ Xuất Khẩu Liên Kết (Web Studio)',
   'orders': 'Đơn Mua / Bán Sợi (PO / SO)',
   'invoices': 'Hóa Đơn Thương Mại (Commercial Invoices)',
   'sales-contracts': 'Hợp Đồng Bán Hàng (Sales Contracts)',
@@ -61,6 +64,7 @@ const ROUTE_TITLES = {
   'customs-taxes': 'Thuế Hải Quan & C/O Form E',
   'partners-suppliers': 'Danh Bạ Nhà Cung Cấp',
   'partners-customers': 'Danh Bạ Khách Hàng',
+  'company-profile': 'Thông Tin Công Ty Của Tôi (Bên A)',
   'forwarders': 'Hãng Tàu & Đại Lý Forwarder',
   'costs': 'Giá Trị Lô Hàng Nhập Khẩu',
   'payments': 'Thanh Toán & Dòng Tiền Nhà Cung Cấp',
@@ -109,6 +113,7 @@ const CMDK_COMMANDS = [
   { id: 'nav-docs', section: 'Điều hướng phân hệ', title: 'Kho chứng từ bổ trợ (Bảo hiểm & Tàu)', sub: 'Lưu trữ Bảo hiểm hàng hóa, Booking/A-N/D-O, SGS, GRS & Thuế', badge: 'Chứng từ', tab: 'documents' },
   { id: 'nav-customs', section: 'Điều hướng phân hệ', title: 'Tờ khai Hải quan VNACCS', sub: 'Phân luồng Xanh / Vàng / Đỏ & thông quan', badge: 'Hải quan', tab: 'customs-declarations' },
   { id: 'nav-taxes', section: 'Điều hướng phân hệ', title: 'Thuế Hải quan', sub: 'Theo dõi nghĩa vụ thuế nhập xuất & VAT', badge: 'Hải quan', tab: 'customs-taxes' },
+  { id: 'nav-company', section: 'Điều hướng phân hệ', title: 'Thông tin Công ty (Bên A / Seller)', sub: 'Quản lý MST, địa chỉ, STK ngân hàng thụ hưởng & đại diện ký HĐ', badge: 'Đối tác', tab: 'company-profile' },
   { id: 'nav-suppliers', section: 'Điều hướng phân hệ', title: 'Danh bạ Nhà cung cấp', sub: 'Đối tác cung ứng sợi trong & ngoài nước', badge: 'Đối tác', tab: 'partners-suppliers' },
   { id: 'nav-customers', section: 'Điều hướng phân hệ', title: 'Danh bạ Khách hàng', sub: 'Đối tác mua hàng & lịch sử giao dịch', badge: 'Đối tác', tab: 'partners-customers' },
   { id: 'nav-reports', section: 'Điều hướng phân hệ', title: 'Báo cáo Tổng hợp Nhập / Xuất', sub: 'Phân tích kim ngạch theo đối tác, mặt hàng & kỳ', badge: 'Báo cáo', tab: 'reports-summary' },
@@ -994,7 +999,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   // Build target path
   let targetPath = `/${tab}`;
   if (param) {
-    targetPath = (tab === 'shipment-detail' || tab === 'shipment-form') ? `/${tab}?id=${param}` : `/${tab}/${param}`;
+    targetPath = (tab === 'shipment-detail' || tab === 'shipment-form' || tab === 'export-docs') ? `/${tab}?id=${param}` : `/${tab}/${param}`;
   }
 
   // Update browser URL
@@ -1032,7 +1037,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   } else if (breadcrumbGroup) {
     if (tab === 'profile' || tab === 'user-profile' || tab === 'change-password') {
       breadcrumbGroup.textContent = 'TÀI KHOẢN & CÁ NHÂN';
-    } else if (tab.startsWith('shipment') || tab === 'orders') {
+    } else if (tab.startsWith('shipment') || tab === 'orders' || tab === 'export-docs') {
       breadcrumbGroup.textContent = 'XUẤT NHẬP KHẨU';
     } else if (tab.startsWith('search')) {
       breadcrumbGroup.textContent = 'TRA CỨU';
@@ -1093,6 +1098,14 @@ export function navigateTo(tab, updateHistory = true, param = null) {
 
     case 'shipment-form':
       renderShipmentForm(mainContent, param);
+      break;
+
+    case 'export-docs':
+      renderExportPackStudio(mainContent, param);
+      break;
+
+    case 'company-profile':
+      renderCompanyProfile(mainContent);
       break;
 
     case 'orders':

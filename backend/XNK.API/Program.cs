@@ -21,6 +21,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 // ========== Services ==========
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ISearchService, SearchService>();
+builder.Services.AddScoped<IExportPackExcelService, ExportPackExcelService>();
 builder.Services.AddSingleton<IFileService>(sp =>
 {
     var uploadPath = builder.Configuration["FileStorage:UploadPath"]
@@ -161,9 +162,186 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
-    await db.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Shipments"" ADD COLUMN IF NOT EXISTS ""RequireCO"" boolean NOT NULL DEFAULT false;");
-    await db.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""ShipmentItems"" ADD COLUMN IF NOT EXISTS ""SortOrder"" integer NOT NULL DEFAULT 0;");
+    await db.Database.ExecuteSqlRawAsync(@"
+        ALTER TABLE ""Shipments"" ADD COLUMN IF NOT EXISTS ""RequireCO"" boolean NOT NULL DEFAULT false;
+        ALTER TABLE ""ShipmentItems"" ADD COLUMN IF NOT EXISTS ""SortOrder"" integer NOT NULL DEFAULT 0;
+        ALTER TABLE ""ShipmentItems"" ADD COLUMN IF NOT EXISTS ""Packages"" integer NULL;
+
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""Fax"" varchar(50) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""BankAccount"" varchar(120) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""BankName"" varchar(200) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""BankAddress"" varchar(400) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""Representative"" varchar(150) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""DefaultPortOfDestination"" varchar(200) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""DefaultShippingTerm"" varchar(200) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""ContractArt2Title"" varchar(150) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""ContractArt2Body"" text NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""ContractArt3Title"" varchar(150) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""ContractArt3Body"" text NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""ContractArt4Title"" varchar(150) NULL;
+        ALTER TABLE ""Suppliers"" ADD COLUMN IF NOT EXISTS ""ContractArt4Body"" text NULL;
+
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""Fax"" varchar(50) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""BankAccount"" varchar(120) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""BankName"" varchar(200) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""BankAddress"" varchar(400) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""Representative"" varchar(150) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""DefaultPortOfDestination"" varchar(200) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""DefaultShippingTerm"" varchar(200) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""ContractArt2Title"" varchar(150) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""ContractArt2Body"" text NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""ContractArt3Title"" varchar(150) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""ContractArt3Body"" text NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""ContractArt4Title"" varchar(150) NULL;
+        ALTER TABLE ""Customers"" ADD COLUMN IF NOT EXISTS ""ContractArt4Body"" text NULL;
+
+        CREATE TABLE IF NOT EXISTS ""CompanyProfiles"" (
+            ""Id"" uuid NOT NULL PRIMARY KEY,
+            ""CompanyName"" varchar(200) NOT NULL,
+            ""CompanyNameCn"" varchar(200) NULL,
+            ""CompanyNameVi"" varchar(250) NULL,
+            ""TaxCode"" varchar(50) NULL,
+            ""AddressLine1"" varchar(400) NULL,
+            ""AddressLine2"" varchar(400) NULL,
+            ""ShortAddress"" varchar(400) NULL,
+            ""Tel"" varchar(60) NULL,
+            ""Fax"" varchar(60) NULL,
+            ""Email"" varchar(100) NULL,
+            ""BankAccount"" varchar(120) NULL,
+            ""BankName"" varchar(200) NULL,
+            ""BankAddress"" varchar(400) NULL,
+            ""SwiftCode"" varchar(50) NULL,
+            ""Representative"" varchar(150) NULL,
+            ""RepresentativeTitle"" varchar(100) NULL,
+            ""DefaultMarksPrefix"" varchar(40) NULL,
+            ""DefaultPortOfLoading"" varchar(200) NULL,
+            ""IsDefault"" boolean NOT NULL DEFAULT false,
+            ""Notes"" varchar(500) NULL,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            ""UpdatedAt"" timestamp with time zone NULL,
+            ""CreatedBy"" text NULL,
+            ""UpdatedBy"" text NULL,
+            ""IsDeleted"" boolean NOT NULL DEFAULT false
+        );
+
+        CREATE TABLE IF NOT EXISTS ""ExportDocumentPacks"" (
+            ""Id"" uuid NOT NULL PRIMARY KEY,
+            ""ShipmentId"" uuid NOT NULL REFERENCES ""Shipments""(""Id"") ON DELETE CASCADE,
+            ""CompanyProfileId"" uuid NULL REFERENCES ""CompanyProfiles""(""Id"") ON DELETE SET NULL,
+            ""ContractNo"" varchar(100) NOT NULL,
+            ""DocumentDate"" timestamp with time zone NOT NULL,
+            ""PackingDate"" timestamp with time zone NULL,
+            ""SailingDate"" timestamp with time zone NULL,
+            ""PortOfLoading"" varchar(200) NULL,
+            ""PortOfDestination"" varchar(200) NULL,
+            ""ShippingTerm"" varchar(200) NULL,
+            ""ContainerNo"" varchar(100) NULL,
+            ""SealNo"" varchar(100) NULL,
+            ""NmPkgNo"" varchar(60) NULL,
+            ""HideCno"" boolean NOT NULL DEFAULT false,
+            ""CommodityHeader"" varchar(200) NULL,
+            ""MarksPrefix"" varchar(40) NULL,
+            ""DeliveryNoteNo"" varchar(80) NULL,
+            ""DeliveryDate"" varchar(50) NULL,
+            ""PoNo"" varchar(80) NULL,
+            ""LicensePlate"" varchar(60) NULL,
+            ""DeliveryCustomerName"" varchar(250) NULL,
+            ""DeliveryTaxCode"" varchar(60) NULL,
+            ""DeliveryAddress"" varchar(500) NULL,
+            ""DeliveryTel"" varchar(60) NULL,
+            ""DeliveryFax"" varchar(60) NULL,
+            ""BuyerCompanyName"" varchar(250) NULL,
+            ""BuyerAddress"" varchar(500) NULL,
+            ""BuyerTel"" varchar(60) NULL,
+            ""BuyerFax"" varchar(60) NULL,
+            ""BuyerBankAccount"" varchar(120) NULL,
+            ""BuyerBankName"" varchar(200) NULL,
+            ""BuyerBankAddress"" varchar(400) NULL,
+            ""BuyerRepresentative"" varchar(150) NULL,
+            ""Art2Title"" varchar(150) NULL,
+            ""Art2Body"" text NULL,
+            ""Art3Title"" varchar(150) NULL,
+            ""Art3Body"" text NULL,
+            ""Art4Title"" varchar(150) NULL,
+            ""Art4Body"" text NULL,
+            ""Notes"" varchar(500) NULL,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            ""UpdatedAt"" timestamp with time zone NULL,
+            ""CreatedBy"" text NULL,
+            ""UpdatedBy"" text NULL,
+            ""IsDeleted"" boolean NOT NULL DEFAULT false
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ExportDocumentPacks_ShipmentId"" ON ""ExportDocumentPacks""(""ShipmentId"");
+
+        CREATE TABLE IF NOT EXISTS ""ExportPackingLots"" (
+            ""Id"" uuid NOT NULL PRIMARY KEY,
+            ""ExportDocumentPackId"" uuid NOT NULL REFERENCES ""ExportDocumentPacks""(""Id"") ON DELETE CASCADE,
+            ""ShipmentItemId"" uuid NULL,
+            ""ProductId"" uuid NULL,
+            ""LotOrder"" integer NOT NULL DEFAULT 0,
+            ""GoodsName"" varchar(300) NOT NULL,
+            ""ItemCode"" varchar(100) NULL,
+            ""ChineseName"" varchar(200) NULL,
+            ""UnitPrice"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""ColorBelt"" varchar(100) NULL,
+            ""ColorCone"" varchar(100) NULL,
+            ""WeightPerCone"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""CartonRangeText"" varchar(150) NULL,
+            ""CartonCount"" integer NOT NULL DEFAULT 0,
+            ""TotalNetWeight"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""TotalGrossWeight"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""TotalAmount"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            ""UpdatedAt"" timestamp with time zone NULL,
+            ""CreatedBy"" text NULL,
+            ""UpdatedBy"" text NULL,
+            ""IsDeleted"" boolean NOT NULL DEFAULT false
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_ExportPackingLots_PackOrder"" ON ""ExportPackingLots""(""ExportDocumentPackId"", ""LotOrder"");
+
+        CREATE TABLE IF NOT EXISTS ""ExportPackingCartons"" (
+            ""Id"" uuid NOT NULL PRIMARY KEY,
+            ""ExportPackingLotId"" uuid NOT NULL REFERENCES ""ExportPackingLots""(""Id"") ON DELETE CASCADE,
+            ""CartonNo"" integer NOT NULL,
+            ""SortOrder"" integer NOT NULL DEFAULT 0,
+            ""NetWeight"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""GrossWeight"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""ColorBelt"" varchar(100) NULL,
+            ""ColorCone"" varchar(100) NULL,
+            ""WeightPerCone"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            ""UpdatedAt"" timestamp with time zone NULL,
+            ""CreatedBy"" text NULL,
+            ""UpdatedBy"" text NULL,
+            ""IsDeleted"" boolean NOT NULL DEFAULT false
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_ExportPackingCartons_LotSort"" ON ""ExportPackingCartons""(""ExportPackingLotId"", ""SortOrder"");
+
+        CREATE TABLE IF NOT EXISTS ""ExportPackUploadHistories"" (
+            ""Id"" uuid NOT NULL PRIMARY KEY,
+            ""ExportDocumentPackId"" uuid NOT NULL REFERENCES ""ExportDocumentPacks""(""Id"") ON DELETE CASCADE,
+            ""VersionNumber"" integer NOT NULL,
+            ""OriginalFileName"" varchar(300) NOT NULL,
+            ""StoredFilePath"" varchar(500) NOT NULL,
+            ""FileSize"" bigint NOT NULL DEFAULT 0,
+            ""LotCount"" integer NOT NULL DEFAULT 0,
+            ""TotalCartons"" integer NOT NULL DEFAULT 0,
+            ""TotalNetWeight"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""TotalGrossWeight"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""TotalValue"" decimal(18,4) NOT NULL DEFAULT 0,
+            ""SnapshotJson"" text NULL,
+            ""UploadedBy"" varchar(100) NULL,
+            ""UploadedAt"" timestamp with time zone NOT NULL,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            ""UpdatedAt"" timestamp with time zone NULL,
+            ""CreatedBy"" text NULL,
+            ""UpdatedBy"" text NULL,
+            ""IsDeleted"" boolean NOT NULL DEFAULT false
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_ExportPackUploadHistories_PackDate"" ON ""ExportPackUploadHistories""(""ExportDocumentPackId"", ""UploadedAt"");
+    ");
     await DbInitializer.SeedAsync(db);
+    await DbInitializer.SeedExportDefaultsAsync(db);
 }
 
 app.Run();

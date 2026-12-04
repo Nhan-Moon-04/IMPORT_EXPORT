@@ -1,4 +1,5 @@
 using XNK.Core.DTOs;
+using XNK.Core.Entities;
 
 namespace XNK.Core.Interfaces;
 
@@ -29,4 +30,55 @@ public interface IFileService
     Task<(Stream Stream, string ContentType, string FileName)> GetFileAsync(string filePath);
     Task DeleteFileAsync(string filePath);
     string GetContentType(string fileName);
+}
+
+public class ParsedExportExcelResult
+{
+    public string? ContractNo { get; set; }
+    public DateTime? DocumentDate { get; set; }
+    public DateTime? PackingDate { get; set; }
+    public DateTime? SailingDate { get; set; }
+    public string? PortOfLoading { get; set; }
+    public string? PortOfDestination { get; set; }
+    public string? ShippingTerm { get; set; }
+    public string? ContainerNo { get; set; }
+    public string? SealNo { get; set; }
+    public string? NmPkgNo { get; set; }
+    public bool? HideCno { get; set; }
+
+    public string? BuyerCompanyName { get; set; }
+    public string? BuyerAddress { get; set; }
+    public string? BuyerTel { get; set; }
+    public string? BuyerFax { get; set; }
+    public string? BuyerBankAccount { get; set; }
+    public string? BuyerBankName { get; set; }
+    public string? BuyerBankAddress { get; set; }
+    public string? BuyerRepresentative { get; set; }
+
+    public string? DeliveryNoteNo { get; set; }
+    public string? DeliveryDate { get; set; }
+    public string? PoNo { get; set; }
+    public string? LicensePlate { get; set; }
+    public string? DeliveryCustomerName { get; set; }
+    public string? DeliveryTaxCode { get; set; }
+    public string? DeliveryAddress { get; set; }
+    public string? DeliveryTel { get; set; }
+    public string? DeliveryFax { get; set; }
+
+    public string? Art2Title { get; set; }
+    public string? Art2Body { get; set; }
+    public string? Art3Title { get; set; }
+    public string? Art3Body { get; set; }
+    public string? Art4Title { get; set; }
+    public string? Art4Body { get; set; }
+
+    public List<ExportPackingLotDto> Lots { get; set; } = new();
+}
+
+public interface IExportPackExcelService
+{
+    byte[] GenerateXlsm(ExportDocumentPack pack, CompanyProfile seller, string templatePath);
+    ParsedExportExcelResult ParseUploadedExcel(Stream fileStream);
+    string FormatCartonRanges(IEnumerable<int> cartonNos);
+    string SpellDollars(decimal amount);
 }

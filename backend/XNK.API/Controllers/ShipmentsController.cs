@@ -288,6 +288,7 @@ public class ShipmentsController : ControllerBase
                 TotalValue = (itemDto.Quantity ?? 0) * (itemDto.UnitPrice ?? 0),
                 GrossWeight = itemDto.GrossWeight,
                 NetWeight = itemDto.NetWeight,
+                Packages = itemDto.Packages,
                 Notes = itemDto.Notes,
                 CreatedBy = User.Identity?.Name
             };
@@ -367,6 +368,7 @@ public class ShipmentsController : ControllerBase
         TotalValue = i.TotalValue,
         GrossWeight = i.GrossWeight,
         NetWeight = i.NetWeight,
+        Packages = i.Packages,
         Notes = i.Notes
     };
 }

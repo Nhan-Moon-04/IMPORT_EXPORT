@@ -12,19 +12,19 @@ import { mountDashboardMotion } from './dashboardMotion.js';
 
 const STATUS_META = {
   Draft:              { label: 'Bản nháp',             color: '#94a3b8' },
-  PreparingDocuments: { label: 'Chuẩn bị chứng từ',    color: '#f59e0b' },
-  BookingRequested:   { label: 'Yêu cầu Booking',      color: '#06b6d4' },
-  BookingConfirmed:   { label: 'Đã xác nhận Booking',  color: '#0284c7' },
-  InTransit:          { label: 'Đang vận chuyển',      color: '#6366f1' },
-  Arrived:            { label: 'Đã cập cảng',          color: '#14b8a6' },
-  CustomsProcessing:  { label: 'Thủ tục Hải quan',     color: '#f97316' },
-  CustomsCleared:     { label: 'Đã thông quan',        color: '#10b981' },
-  PendingPayment:     { label: 'Chờ thanh toán',       color: '#f43f5e' },
-  Paid30:             { label: 'Đã TT 30%',            color: '#fb923c' },
-  Paid70:             { label: 'Đã TT 70%',            color: '#3b82f6' },
-  PendingImport:      { label: 'Chờ nhập kho',         color: '#8b5cf6' },
-  Completed:          { label: 'Hoàn thành (Chốt sổ)', color: '#10b981' },
-  Cancelled:          { label: 'Đã hủy',               color: '#ef4444' }
+  PreparingDocuments: { label: 'Chuẩn bị chứng từ',    color: '#64748b' },
+  BookingRequested:   { label: 'Yêu cầu Booking',      color: '#475569' },
+  BookingConfirmed:   { label: 'Đã xác nhận Booking',  color: '#3b82f6' },
+  InTransit:          { label: 'Đang vận chuyển',      color: '#2563eb' },
+  Arrived:            { label: 'Đã cập cảng',          color: '#1d4ed8' },
+  CustomsProcessing:  { label: 'Thủ tục Hải quan',     color: '#b45309' },
+  CustomsCleared:     { label: 'Đã thông quan',        color: '#0f766e' },
+  PendingPayment:     { label: 'Chờ thanh toán',       color: '#be123c' },
+  Paid30:             { label: 'Đã TT 30%',            color: '#b45309' },
+  Paid70:             { label: 'Đã TT 70%',            color: '#1d4ed8' },
+  PendingImport:      { label: 'Chờ nhập kho',         color: '#334155' },
+  Completed:          { label: 'Hoàn thành (Chốt sổ)', color: '#0f766e' },
+  Cancelled:          { label: 'Đã hủy',               color: '#94a3b8' }
 };
 
 function esc(str) {
@@ -410,33 +410,33 @@ export async function renderDashboard(container) {
       }, 0);
 
       const cdSegs = [
-        { key: 'green',  label: 'Luồng xanh',     count: greenCd,  color: '#10b981', gradFrom: '#34d399', gradTo: '#059669' },
-        { key: 'yellow', label: 'Luồng vàng',     count: yellowCd, color: '#f59e0b', gradFrom: '#fbbf24', gradTo: '#d97706' },
-        { key: 'red',    label: 'Luồng đỏ',       count: redCd,    color: '#f43f5e', gradFrom: '#fb7185', gradTo: '#e11d48' },
-        { key: 'other',  label: 'Chờ phân luồng', count: otherCd,  color: '#94a3b8', gradFrom: '#cbd5e1', gradTo: '#64748b' }
+        { key: 'green',  label: 'Luồng xanh',     count: greenCd,  color: '#0f766e', gradFrom: '#14b8a6', gradTo: '#0f766e' },
+        { key: 'yellow', label: 'Luồng vàng',     count: yellowCd, color: '#b45309', gradFrom: '#d97706', gradTo: '#b45309' },
+        { key: 'red',    label: 'Luồng đỏ',       count: redCd,    color: '#be123c', gradFrom: '#e11d48', gradTo: '#be123c' },
+        { key: 'other',  label: 'Chờ phân luồng', count: otherCd,  color: '#94a3b8', gradFrom: '#cbd5e1', gradTo: '#94a3b8' }
       ];
 
-      // Lifecycle Stages (for ECharts Gradient Horizontal Bar)
+      // Lifecycle Stages — Cohesive Monochrome Slate-to-Midnight-Cobalt Progression (Zero Rainbow)
       const stages = [
-        { key: 'draft',     shortLabel: 'Bản nháp',        label: 'Bản nháp',              color: '#94a3b8', gradFrom: '#cbd5e1', gradTo: '#64748b', statuses: ['Draft'] },
-        { key: 'prep',      shortLabel: 'CT & Booking',    label: 'Chuẩn bị CT & Booking', color: '#06b6d4', gradFrom: '#38bdf8', gradTo: '#0284c7', statuses: ['PreparingDocuments', 'BookingRequested', 'BookingConfirmed'] },
-        { key: 'transit',   shortLabel: 'Vận tải biển',    label: 'Đang vận chuyển biển',  color: '#6366f1', gradFrom: '#818cf8', gradTo: '#4f46e5', statuses: ['InTransit'] },
-        { key: 'customs',   shortLabel: 'Cập cảng & HQ',   label: 'Cập cảng & Hải quan',   color: '#f59e0b', gradFrom: '#fbbf24', gradTo: '#ea580c', statuses: ['Arrived', 'CustomsProcessing', 'CustomsCleared', 'PendingImport'] },
-        { key: 'payment',   shortLabel: 'Thanh toán TT',   label: 'Thanh toán ngoại tệ',   color: '#ec4899', gradFrom: '#f472b6', gradTo: '#db2777', statuses: ['PendingPayment', 'Paid30', 'Paid70'] },
-        { key: 'completed', shortLabel: 'Đã chốt sổ',      label: 'Hoàn thành (Chốt sổ)',  color: '#10b981', gradFrom: '#34d399', gradTo: '#059669', statuses: ['Completed'] }
+        { key: 'draft',     shortLabel: 'Bản nháp',        label: 'Bản nháp',              color: '#94a3b8', gradFrom: '#cbd5e1', gradTo: '#94a3b8', statuses: ['Draft'] },
+        { key: 'prep',      shortLabel: 'CT & Booking',    label: 'Chuẩn bị CT & Booking', color: '#64748b', gradFrom: '#94a3b8', gradTo: '#64748b', statuses: ['PreparingDocuments', 'BookingRequested', 'BookingConfirmed'] },
+        { key: 'transit',   shortLabel: 'Vận tải biển',    label: 'Đang vận chuyển biển',  color: '#3b82f6', gradFrom: '#60a5fa', gradTo: '#3b82f6', statuses: ['InTransit'] },
+        { key: 'customs',   shortLabel: 'Cập cảng & HQ',   label: 'Cập cảng & Hải quan',   color: '#2563eb', gradFrom: '#3b82f6', gradTo: '#2563eb', statuses: ['Arrived', 'CustomsProcessing', 'CustomsCleared', 'PendingImport'] },
+        { key: 'payment',   shortLabel: 'Thanh toán TT',   label: 'Thanh toán ngoại tệ',   color: '#1d4ed8', gradFrom: '#2563eb', gradTo: '#1d4ed8', statuses: ['PendingPayment', 'Paid30', 'Paid70'] },
+        { key: 'completed', shortLabel: 'Đã chốt sổ',      label: 'Hoàn thành (Chốt sổ)',  color: '#0f2444', gradFrom: '#1e3a8a', gradTo: '#0f2444', statuses: ['Completed'] }
       ].map(st => ({
         ...st,
         count: scoped.filter(s => st.statuses.includes(s.status)).length
       }));
 
-      // Document Completeness Matrix (clean semantic colors)
+      // Document Completeness Matrix — Calm Monochrome Cobalt + Muted Semantic Alerts Only
       const docBase = activeList.length ? activeList : scoped;
       const pctOf = (fn) => docBase.length ? Math.round((docBase.filter(s => fn(readinessMap.get(s.id))).length / docBase.length) * 100) : 0;
       const docBarGrad = (pct) => pct >= 80
-        ? 'linear-gradient(90deg, #10b981, #0ea5e9)'
+        ? 'linear-gradient(90deg, #0f2444, #2563eb)'
         : pct >= 40
-          ? 'linear-gradient(90deg, #f59e0b, #fbbf24)'
-          : 'linear-gradient(90deg, #e11d48, #fb7185)';
+          ? '#b45309'
+          : '#be123c';
       const docStats = [
         { label: 'Hợp đồng (SC)',   pct: pctOf(r => r?.hasContract) },
         { label: 'Invoice',         pct: pctOf(r => r?.hasInvoice) },
@@ -505,11 +505,11 @@ export async function renderDashboard(container) {
       const docTitles = ['Sales Contract', 'Commercial Invoice', 'Packing List', 'Vận đơn B/L', 'Tờ khai HQ'];
 
       const partnerGradients = [
-        'linear-gradient(90deg, #2563eb, #0ea5e9)',
-        'linear-gradient(90deg, #4f46e5, #6366f1)',
-        'linear-gradient(90deg, #059669, #10b981)',
-        'linear-gradient(90deg, #0284c7, #38bdf8)',
-        'linear-gradient(90deg, #d97706, #f59e0b)'
+        'linear-gradient(90deg, #0f2444, #2563eb)',
+        'linear-gradient(90deg, #1e3a8a, #3b82f6)',
+        'linear-gradient(90deg, #334155, #64748b)',
+        'linear-gradient(90deg, #475569, #94a3b8)',
+        'linear-gradient(90deg, #64748b, #cbd5e1)'
       ];
 
       container.innerHTML = `
@@ -672,13 +672,13 @@ export async function renderDashboard(container) {
                   <span>Xuất ${expShare}%</span>
                 </div>
                 <div class="db-dual-bar">
-                  <div class="db-dual-seg" style="width:${impShare}%; background:linear-gradient(90deg, #2563eb, #0ea5e9);"></div>
-                  <div class="db-dual-seg" style="width:${expShare}%; background:linear-gradient(90deg, #10b981, #34d399);"></div>
+                  <div class="db-dual-seg" style="width:${impShare}%; background:linear-gradient(90deg, #0f2444, #2563eb);"></div>
+                  <div class="db-dual-seg" style="width:${expShare}%; background:#94a3b8;"></div>
                 </div>
               </div>
             </article>
 
-            <!-- Card 4: Amber — Tiến độ & Thuế Hải quan -->
+            <!-- Card 4: Tiến độ & Thuế Hải quan -->
             <article class="db-kpi-card theme-amber" data-nav="customs-declarations">
               <div class="db-kpi-head">
                 <div class="db-kpi-id">
@@ -688,7 +688,7 @@ export async function renderDashboard(container) {
                     <span class="db-kpi-sub">${completedCount} chốt sổ • ${pendingCount} đang mở</span>
                   </div>
                 </div>
-                <span class="db-kpi-badge">${urgentEtaCount > 0 ? `${urgentEtaCount} lịch gấp` : 'Đúng hạn'}</span>
+                <span class="db-kpi-badge ${urgentEtaCount > 0 ? 'is-alert' : ''}">${urgentEtaCount > 0 ? `${urgentEtaCount} lịch gấp` : 'Đúng hạn'}</span>
               </div>
               <div class="db-kpi-body">
                 <div class="db-kpi-val" data-count-val="${completedPct}" data-count-fmt="percent">${completedPct}%</div>
@@ -699,7 +699,7 @@ export async function renderDashboard(container) {
                   <strong>${fmtMoney(totalTaxVnd, 'VND')}</strong>
                 </div>
                 <div class="db-bar-track">
-                  <div class="db-bar-fill" style="width:${completedPct}%; background:linear-gradient(90deg, #2563eb, #10b981);"></div>
+                  <div class="db-bar-fill" style="width:${completedPct}%; background:linear-gradient(90deg, #0f2444, #2563eb);"></div>
                 </div>
               </div>
             </article>
@@ -725,8 +725,8 @@ export async function renderDashboard(container) {
               <div class="db-panel-body">
                 <div class="db-chart-highlights">
                   <div class="db-legend-row">
-                    <span class="db-legend-chip"><span class="db-dot" style="background:#2563eb;"></span>Nhập khẩu: <strong>${fmtCompactMoney(totalImportVal)}</strong></span>
-                    <span class="db-legend-chip"><span class="db-dot" style="background:#10b981;"></span>Xuất khẩu: <strong>${fmtCompactMoney(totalExportVal)}</strong></span>
+                    <span class="db-legend-chip"><span class="db-dot" style="background:#1d4ed8;"></span>Nhập khẩu: <strong>${fmtCompactMoney(totalImportVal)}</strong></span>
+                    <span class="db-legend-chip"><span class="db-dot" style="background:#64748b;"></span>Xuất khẩu: <strong>${fmtCompactMoney(totalExportVal)}</strong></span>
                   </div>
                   <div class="db-insight-chips">
                     <span class="db-insight-chip">Cao điểm: <strong>${peakMonth ? `Tháng ${peakMonth}` : '—'}</strong></span>

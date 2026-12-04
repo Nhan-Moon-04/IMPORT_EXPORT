@@ -7,6 +7,7 @@ import { openCreateCustomsModal, parseCustomsMeta } from '../customs/customs.js'
 import { openBLModal, deleteBL, viewBLDetail } from '../billOfLading/billOfLading.js';
 import { renderShipmentDetailHeaderHtml } from './shipmentDetailHeader.js';
 import { resolvePartnerInvoicePolicy, extractInvoiceMetrics, computeDualInvoiceComparison } from '../../core/tradeConfig.js';
+import { downloadExportPackXlsm, uploadExportPackExcelFile } from '../exportPack/exportPackStudio.js';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -1099,6 +1100,37 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
 
             <!-- ═══ TAB 1: HÀNG HÓA ═══ -->
             <div class="sd-pane ${currentPane === 'items' ? 'active' : ''}" id="sd-pane-items">
+              ${String(shipment.type || '').toLowerCase() === 'export' ? `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 16px; margin-bottom:12px; border-radius:11px; background:linear-gradient(135deg, #091326 0%, #0f2444 100%); border:1px solid rgba(148,163,184,0.22); color:#f8fafc;">
+                  <div style="display:flex; flex-direction:column; gap:2px;">
+                    <div style="font-size:13.5px; font-weight:700; color:#ffffff; display:flex; align-items:center; gap:8px;">
+                      <span>Bộ Chứng Từ Xuất Khẩu Liên Kết (Sales Contract · Invoice · Packing List · Detail PL · 首頁)</span>
+                    </div>
+                    <div style="font-size:12px; color:#94a3b8;">
+                      Tải form Excel <code>.xlsm</code> theo danh sách hàng &amp; số kiện bên dưới để điền cân nặng từng thùng rồi tải lên lại (lưu lịch sử 3 lần gần nhất), hoặc nhập &amp; sửa trực tiếp trên Web Studio.
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                    <input type="file" id="sd-expk-upload-input" accept=".xlsm,.xlsx" style="display:none;">
+                    <button type="button" class="expk-btn is-primary is-sm" id="sd-btn-open-export-studio">
+                      <i data-lucide="table-2"></i>
+                      <span>Mở Web Studio</span>
+                    </button>
+                    <a href="/export-docs?id=${encodeURIComponent(shipmentId)}" target="_blank" rel="noopener" class="expk-btn is-glass is-sm" style="text-decoration:none;" title="Mở bộ chứng từ xuất khẩu sang một tab trình duyệt mới">
+                      <i data-lucide="external-link"></i>
+                      <span>Mở tab mới</span>
+                    </a>
+                    <button type="button" class="expk-btn is-glass is-sm" id="sd-btn-download-xlsm">
+                      <i data-lucide="file-spreadsheet"></i>
+                      <span>Tải Form .xlsm</span>
+                    </button>
+                    <button type="button" class="expk-btn is-glass is-sm" id="sd-btn-upload-xlsm" ${isCompleted ? 'disabled' : ''}>
+                      <i data-lucide="upload"></i>
+                      <span>Upload Excel (.xlsm)</span>
+                    </button>
+                  </div>
+                </div>
+              ` : ''}
               <div class="sdx-pane-toolbar">
                 <div class="sdx-pane-toolbar-left">
                   <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-add-item" ${isCompleted ? 'disabled' : ''}>
@@ -2559,6 +2591,25 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       }
     };
     container.querySelector('#sd-btn-export-excel')?.addEventListener('click', exportShipmentItemsExcel);
+    container.querySelector('#sd-btn-open-export-studio')?.addEventListener('click', () => {
+      window.appNavigateTo?.('export-docs', shipmentId);
+    });
+    container.querySelector('#sd-btn-download-xlsm')?.addEventListener('click', async () => {
+      await downloadExportPackXlsm(shipmentId, shipment.shipmentCode || shpCode);
+    });
+    const sdExpkUploadInput = container.querySelector('#sd-expk-upload-input');
+    container.querySelector('#sd-btn-upload-xlsm')?.addEventListener('click', () => sdExpkUploadInput?.click());
+    sdExpkUploadInput?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      e.target.value = '';
+      try {
+        await uploadExportPackExcelFile(shipmentId, f);
+        await renderShipmentDetail(container, shipmentId, 'items', { silent: true });
+      } catch (err) {
+        toast(`Lỗi nạp tệp Excel xuất khẩu: ${err?.message || ''}`, 'error');
+      }
+    });
     container.querySelector('#sd-btn-export-items')?.addEventListener('click', exportShipmentItemsExcel);
 
     // ── INLINE ITEM EDIT / ADD / DELETE ─────────────────────────────────
@@ -2603,6 +2654,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
             unitPrice: Number(it.unitPrice || 0),
             grossWeight: Number(it.grossWeight || 0),
             netWeight: Number(it.netWeight || it.quantity || 0),
+            packages: Number(it.packages || 0) > 0 ? Number(it.packages) : null,
             notes: it.notes || ''
           };
         });
@@ -2887,6 +2939,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
           unitPrice: Number(it.unitPrice || 0),
           grossWeight: Number(it.grossWeight || 0),
           netWeight: Number(it.netWeight ?? it.quantity ?? 0),
+          packages: pkgNum > 0 ? pkgNum : null,
           notes: noteStr
         };
       });

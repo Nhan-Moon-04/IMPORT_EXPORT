@@ -228,9 +228,22 @@ function normalizePartnerDto(item, type, index) {
     address: item.address || '',
     contactPerson: item.contactPerson || '',
     phone: item.phone || '',
+    fax: item.fax || '',
     email: item.email || '',
+    bankAccount: item.bankAccount || '',
+    bankName: item.bankName || '',
+    bankAddress: item.bankAddress || '',
+    representative: item.representative || '',
     defaultIncoterm: item.deliveryTerm || item.defaultIncoterm || '',
     deliveryTerm: item.deliveryTerm || item.defaultIncoterm || '',
+    defaultPortOfDestination: item.defaultPortOfDestination || meta.defaultPort || '',
+    defaultShippingTerm: item.defaultShippingTerm || '',
+    contractArt2Title: item.contractArt2Title || '',
+    contractArt2Body: item.contractArt2Body || '',
+    contractArt3Title: item.contractArt3Title || '',
+    contractArt3Body: item.contractArt3Body || '',
+    contractArt4Title: item.contractArt4Title || '',
+    contractArt4Body: item.contractArt4Body || '',
     paymentTerms: item.paymentTerms || '',
     shipmentCount: item.shipmentCount ?? 0,
     notes: item.notes || '',
@@ -1186,13 +1199,25 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
 
         <div class="ptn-grid-3">
           <div class="ptn-field">
-            <label class="ptn-label" for="p_contact">Người liên hệ chính</label>
+            <label class="ptn-label" for="p_contact">Người liên hệ chính (PIC)</label>
             <input type="text" id="p_contact" class="ptn-input" value="${esc(partner.contactPerson || '')}" autocomplete="off">
           </div>
 
           <div class="ptn-field">
-            <label class="ptn-label" for="p_phone">Điện thoại / WeChat / WhatsApp</label>
+            <label class="ptn-label" for="p_phone">Điện thoại (TEL)</label>
             <input type="text" id="p_phone" class="ptn-input" value="${esc(partner.phone || '')}" autocomplete="off">
+          </div>
+
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_fax">Số Fax (FAX)</label>
+            <input type="text" id="p_fax" class="ptn-input" value="${esc(partner.fax || '')}" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="ptn-grid-2">
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_representative">Người đại diện ký Hợp đồng (Represented — Party B)</label>
+            <input type="text" id="p_representative" class="ptn-input" value="${esc(partner.representative || partner.contactPerson || '')}" autocomplete="off">
           </div>
 
           <div class="ptn-field">
@@ -1244,25 +1269,31 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
           </div>
 
           <div class="ptn-field">
-            <label class="ptn-label" for="p_port">Cảng thường dùng (POL / POD)</label>
-            <input type="text" id="p_port" class="ptn-input" value="${esc(meta.defaultPort || '')}" autocomplete="off">
+            <label class="ptn-label" for="p_port">Cảng đích / Cảng thường dùng (Port of Destination)</label>
+            <input type="text" id="p_port" class="ptn-input" value="${esc(partner.defaultPortOfDestination || meta.defaultPort || '')}" autocomplete="off">
           </div>
         </div>
 
-        <div class="ptn-field">
-          <label class="ptn-label" for="p_payment">Điều khoản thanh toán (Payment Terms)</label>
-          <input type="text" id="p_payment" class="ptn-input" value="${esc(partner.paymentTerms || '')}" autocomplete="off">
-          <div class="ptn-quick-chips">
-            <span class="ptn-chip-lbl">Mẫu phổ biến:</span>
-            ${[
-              'T/T 30% Deposit, 70% Against Copy B/L',
-              'T/T 100% Before Shipment',
-              'T/T 100% Within 15 Days After B/L',
-              'Irrevocable L/C At Sight',
-              'L/C Usance 60 Days',
-              'Chuyển khoản công nợ 30 ngày'
-            ].map(term => `<button type="button" class="ptn-quick-chip" data-pay-chip="${esc(term)}">${esc(term)}</button>`).join('')}
+        <div class="ptn-grid-2">
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_shipping_term">Shipping Term in trên HĐ / Invoice (Incoterm &amp; Cảng đích)</label>
+            <input type="text" id="p_shipping_term" class="ptn-input" value="${esc(partner.defaultShippingTerm || '')}" autocomplete="off">
           </div>
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_payment">Điều khoản thanh toán ngắn (Payment Terms)</label>
+            <input type="text" id="p_payment" class="ptn-input" value="${esc(partner.paymentTerms || '')}" autocomplete="off">
+          </div>
+        </div>
+        <div class="ptn-quick-chips">
+          <span class="ptn-chip-lbl">Mẫu phổ biến:</span>
+          ${[
+            'TTR / Cash Transfers 100%',
+            'T/T 30% Deposit, 70% Against Copy B/L',
+            'T/T 100% Before Shipment',
+            'T/T 100% Within 15 Days After B/L',
+            'Irrevocable L/C At Sight',
+            'Chuyển khoản công nợ 30 ngày'
+          ].map(term => `<button type="button" class="ptn-quick-chip" data-pay-chip="${esc(term)}">${esc(term)}</button>`).join('')}
         </div>
 
         <div class="ptn-dual-box ${resolvedPolicy.dualInvoice ? 'is-enabled' : ''}" id="ptnDualBox">
@@ -1287,14 +1318,55 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
 
         <div class="ptn-grid-2">
           <div class="ptn-field">
-            <label class="ptn-label" for="p_bank">Ngân hàng thụ hưởng (Bank / SWIFT BIC / Account No.)</label>
-            <input type="text" id="p_bank" class="ptn-input" value="${esc(meta.bankInfo || '')}" autocomplete="off">
+            <label class="ptn-label" for="p_bank_account">Số tài khoản Ngân hàng (Account No. — Party B)</label>
+            <input type="text" id="p_bank_account" class="ptn-input is-code" value="${esc(partner.bankAccount || '')}" autocomplete="off">
+          </div>
+
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_bank_name">Tên Ngân hàng (Bank Name — Party B)</label>
+            <input type="text" id="p_bank_name" class="ptn-input" value="${esc(partner.bankName || meta.bankInfo || '')}" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="ptn-grid-2">
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_bank_address">Địa chỉ Ngân hàng (Bank Address)</label>
+            <input type="text" id="p_bank_address" class="ptn-input" value="${esc(partner.bankAddress || '')}" autocomplete="off">
           </div>
 
           <div class="ptn-field">
             <label class="ptn-label" for="p_notes">Ghi chú &amp; Đánh giá đối tác</label>
             <input type="text" id="p_notes" class="ptn-input" value="${esc(meta.cleanNotes || '')}" autocomplete="off">
           </div>
+        </div>
+      </div>
+
+      <!-- SECTION 4: ĐIỀU KHOẢN SALES CONTRACT RIÊNG CHO ĐỐI TÁC -->
+      <div class="ptn-section">
+        <div class="ptn-section-head">
+          <span class="ptn-section-title">
+            <i data-lucide="file-signature"></i>
+            <span>4. Điều khoản Hợp đồng Sales Contract (Article 2, 3, 4)</span>
+          </span>
+          <button type="button" class="uwx-btn uwx-btn-xs" id="btnFillDefaultArticles">Áp dụng mẫu điều khoản chuẩn</button>
+        </div>
+
+        <div class="ptn-field">
+          <label class="ptn-label" for="p_art2_title">Article 2 — Tiêu đề (mặc định: Payment term)</label>
+          <input type="text" id="p_art2_title" class="ptn-input" value="${esc(partner.contractArt2Title || 'Payment term')}" autocomplete="off">
+          <textarea id="p_art2_body" class="ptn-input" rows="2" style="height:auto; min-height:56px; margin-top:4px; line-height:1.45;">${esc(partner.contractArt2Body || '')}</textarea>
+        </div>
+
+        <div class="ptn-field">
+          <label class="ptn-label" for="p_art3_title">Article 3 — Tiêu đề (mặc định: Shipment · hỗ trợ {PortOfLoading}, {PortOfDestination})</label>
+          <input type="text" id="p_art3_title" class="ptn-input" value="${esc(partner.contractArt3Title || 'Shipment')}" autocomplete="off">
+          <textarea id="p_art3_body" class="ptn-input" rows="3" style="height:auto; min-height:74px; margin-top:4px; line-height:1.45;">${esc(partner.contractArt3Body || '')}</textarea>
+        </div>
+
+        <div class="ptn-field">
+          <label class="ptn-label" for="p_art4_title">Article 4 — Tiêu đề (mặc định: Other conditions)</label>
+          <input type="text" id="p_art4_title" class="ptn-input" value="${esc(partner.contractArt4Title || 'Other conditions')}" autocomplete="off">
+          <textarea id="p_art4_body" class="ptn-input" rows="3" style="height:auto; min-height:74px; margin-top:4px; line-height:1.45;">${esc(partner.contractArt4Body || '')}</textarea>
         </div>
       </div>
     </form>
@@ -1392,6 +1464,22 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
     });
   });
 
+  document.getElementById('btnFillDefaultArticles')?.addEventListener('click', () => {
+    const a2t = document.getElementById('p_art2_title');
+    const a2b = document.getElementById('p_art2_body');
+    const a3t = document.getElementById('p_art3_title');
+    const a3b = document.getElementById('p_art3_body');
+    const a4t = document.getElementById('p_art4_title');
+    const a4b = document.getElementById('p_art4_body');
+    if (a2t) a2t.value = 'Payment term';
+    if (a2b) a2b.value = '   By Telegraphic Transfers Remittance (TTR) or by Cash Transfers  100% value of contract.\nfrom the day Party A deliver cargoes. Pay through the bank for {SellerName}.';
+    if (a3t) a3t.value = 'Shipment';
+    if (a3b) a3b.value = '   Shipment : Within 30 days with the following details\n   - Port  of loading : {PortOfLoading}\n   - Port of Destination: {PortOfDestination}\n   Following shipment documents are required :Bill of lading, Commercial invoice , packing list ,all in triplicate';
+    if (a4t) a4t.value = 'Other conditions';
+    if (a4b) a4b.value = '   This contract comes into effect from the day of signing. In cases of any amendment of this contract, the parties\nconcerned shall agree to confirm in writing. Other term not mentioned in this contract should be referred to Incoterms 2010.\n   This contract is made in four (02) in English with the same value. Each party keeps two ( 01) with equal value.';
+    showToast('Đã điền mẫu điều khoản Sales Contract chuẩn!', 'info');
+  });
+
   document.getElementById('ptnFormCancel')?.addEventListener('click', () => closeModal());
 
   const submitPartner = async (keepOpenForNew = false) => {
@@ -1417,12 +1505,17 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
     const depositPercent = Number(document.getElementById('p_deposit_pct')?.value || 30);
     const tolerancePercent = Number(document.getElementById('p_tolerance_pct')?.value ?? 10);
 
+    const bankAccount = (document.getElementById('p_bank_account')?.value || '').trim();
+    const bankName = (document.getElementById('p_bank_name')?.value || '').trim();
+    const bankAddress = (document.getElementById('p_bank_address')?.value || '').trim();
+    const bankSummary = [bankName, bankAccount].filter(Boolean).join(' · ');
+
     const combinedNotes = buildPartnerNotes({
       partnerCode: code,
       isCustomer,
       currency: document.getElementById('p_currency')?.value || 'USD',
       defaultPort: (document.getElementById('p_port')?.value || '').trim(),
-      bankInfo: (document.getElementById('p_bank')?.value || '').trim(),
+      bankInfo: bankSummary,
       dualInvoice,
       depositPercent,
       tolerancePercent,
@@ -1439,9 +1532,22 @@ window.openPartnerModal = async (id = null, defaultType = null, prefillData = nu
       address: (document.getElementById('p_address')?.value || '').trim() || null,
       contactPerson: (document.getElementById('p_contact')?.value || '').trim() || null,
       phone: (document.getElementById('p_phone')?.value || '').trim() || null,
+      fax: (document.getElementById('p_fax')?.value || '').trim() || null,
       email: (document.getElementById('p_email')?.value || '').trim() || null,
+      representative: (document.getElementById('p_representative')?.value || '').trim() || null,
+      bankAccount: bankAccount || null,
+      bankName: bankName || null,
+      bankAddress: bankAddress || null,
       deliveryTerm: document.getElementById('p_incoterm')?.value || null,
+      defaultPortOfDestination: (document.getElementById('p_port')?.value || '').trim() || null,
+      defaultShippingTerm: (document.getElementById('p_shipping_term')?.value || '').trim() || null,
       paymentTerms: (document.getElementById('p_payment')?.value || '').trim() || null,
+      contractArt2Title: (document.getElementById('p_art2_title')?.value || '').trim() || null,
+      contractArt2Body: (document.getElementById('p_art2_body')?.value || '').trim() || null,
+      contractArt3Title: (document.getElementById('p_art3_title')?.value || '').trim() || null,
+      contractArt3Body: (document.getElementById('p_art3_body')?.value || '').trim() || null,
+      contractArt4Title: (document.getElementById('p_art4_title')?.value || '').trim() || null,
+      contractArt4Body: (document.getElementById('p_art4_body')?.value || '').trim() || null,
       notes: combinedNotes
     };
 
@@ -1583,29 +1689,40 @@ window.openPartnerDetailModal = async (id, typeFilter = 'SUPPLIER') => {
         </div>
         <div class="ptn-kv-grid">
           <div class="ptn-kv-row">
-            <span class="ptn-kv-lbl">Người đại diện (PIC)</span>
-            <span class="ptn-kv-val">${esc(partner.contactPerson || '—')}</span>
+            <span class="ptn-kv-lbl">Người đại diện ký HĐ (Represented)</span>
+            <span class="ptn-kv-val">${esc(partner.representative || partner.contactPerson || '—')}</span>
           </div>
           <div class="ptn-kv-row">
-            <span class="ptn-kv-lbl">Điện thoại / WeChat / WhatsApp</span>
-            <span class="ptn-kv-val">${esc(partner.phone || '—')}</span>
+            <span class="ptn-kv-lbl">Điện thoại / Fax</span>
+            <span class="ptn-kv-val">${esc([partner.phone, partner.fax ? `FAX: ${partner.fax}` : ''].filter(Boolean).join(' · ') || '—')}</span>
           </div>
           <div class="ptn-kv-row">
             <span class="ptn-kv-lbl">Email chứng từ</span>
             <span class="ptn-kv-val" style="color:var(--brand-primary);">${esc(partner.email || '—')}</span>
           </div>
           <div class="ptn-kv-row">
-            <span class="ptn-kv-lbl">Cảng giao / nhận thường dùng</span>
-            <span class="ptn-kv-val">${esc(meta.defaultPort || '—')}</span>
+            <span class="ptn-kv-lbl">Cảng đích &amp; Shipping Term</span>
+            <span class="ptn-kv-val">${esc([partner.defaultPortOfDestination || meta.defaultPort, partner.defaultShippingTerm].filter(Boolean).join(' · ') || '—')}</span>
           </div>
           <div class="ptn-kv-row is-full">
             <span class="ptn-kv-lbl">Địa chỉ trụ sở</span>
             <span class="ptn-kv-val">${esc(partner.address || '—')}</span>
           </div>
-          ${meta.bankInfo ? `
+          ${(partner.bankAccount || partner.bankName || meta.bankInfo) ? `
             <div class="ptn-kv-row is-full">
-              <span class="ptn-kv-lbl">Tài khoản ngân hàng thụ hưởng</span>
-              <span class="ptn-kv-val" style="color:var(--brand-primary);">${esc(meta.bankInfo)}</span>
+              <span class="ptn-kv-lbl">Ngân hàng đối tác (Party B Bank)</span>
+              <span class="ptn-kv-val" style="color:var(--brand-primary);">
+                ${partner.bankAccount ? `<strong>STK: ${esc(partner.bankAccount)}</strong> · ` : ''}
+                ${esc([partner.bankName || meta.bankInfo, partner.bankAddress].filter(Boolean).join(', '))}
+              </span>
+            </div>
+          ` : ''}
+          ${(partner.contractArt2Body || partner.contractArt3Body || partner.contractArt4Body) ? `
+            <div class="ptn-kv-row is-full">
+              <span class="ptn-kv-lbl">Điều khoản Sales Contract (Art. 2 / 3 / 4)</span>
+              <span class="ptn-kv-val" style="font-weight:400; font-size:12px; white-space:pre-line; line-height:1.45;">
+                ${partner.contractArt2Body ? `<strong>Article 2 (${esc(partner.contractArt2Title || 'Payment term')}):</strong> ${esc(partner.contractArt2Body)}\n` : ''}${partner.contractArt3Body ? `<strong>Article 3 (${esc(partner.contractArt3Title || 'Shipment')}):</strong> ${esc(partner.contractArt3Body)}\n` : ''}${partner.contractArt4Body ? `<strong>Article 4 (${esc(partner.contractArt4Title || 'Other conditions')}):</strong> ${esc(partner.contractArt4Body)}` : ''}
+              </span>
             </div>
           ` : ''}
           ${meta.cleanNotes ? `

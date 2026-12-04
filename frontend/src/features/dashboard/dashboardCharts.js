@@ -85,11 +85,17 @@ export function mountAuroraDashboardCharts({
 
   const applyAll = () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const axisLabelColor = isDark ? '#94a3b8' : '#64748b';
-    const splitLineColor = isDark ? 'rgba(148, 163, 184, 0.11)' : 'rgba(37, 99, 235, 0.07)';
-    const axisLineColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(148, 163, 184, 0.28)';
-    const tooltipBg = isDark ? 'rgba(11, 18, 34, 0.96)' : 'rgba(15, 23, 42, 0.94)';
-    const surfaceBg = isDark ? '#11192a' : '#ffffff';
+    const axisLabelColor = isDark ? '#8ea0b8' : '#64748b';
+    const splitLineColor = isDark ? 'rgba(148, 163, 184, 0.10)' : 'rgba(15, 23, 42, 0.06)';
+    const axisLineColor = isDark ? 'rgba(148, 163, 184, 0.20)' : 'rgba(15, 23, 42, 0.12)';
+    const tooltipBg = 'rgba(9, 19, 38, 0.96)';
+    const surfaceBg = isDark ? '#0e1729' : '#ffffff';
+
+    const impGradTop = isDark ? '#60a5fa' : '#2563eb';
+    const impGradBot = isDark ? '#1d4ed8' : '#0f2444';
+    const expGradTop = isDark ? '#94a3b8' : '#94a3b8';
+    const expGradBot = isDark ? '#475569' : '#64748b';
+    const lineAccent = isDark ? '#60a5fa' : '#1d4ed8';
 
     // -----------------------------------------------------------------------
     // 1. MAIN TRADE ANALYTICS CHART
@@ -115,20 +121,17 @@ export function mountAuroraDashboardCharts({
           {
             name: 'Tổng kim ngạch',
             type: 'line',
-            smooth: 0.4,
+            smooth: 0.35,
             showSymbol: false,
             z: 1,
             lineStyle: {
-              width: 2.5,
-              color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-                { offset: 0, color: '#38bdf8' },
-                { offset: 1, color: '#2563eb' }
-              ])
+              width: 2,
+              color: lineAccent
             },
             areaStyle: {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: isDark ? 'rgba(59, 130, 246, 0.24)' : 'rgba(37, 99, 235, 0.14)' },
-                { offset: 1, color: 'rgba(37, 99, 235, 0.0)' }
+                { offset: 0, color: isDark ? 'rgba(96, 165, 250, 0.18)' : 'rgba(29, 78, 216, 0.09)' },
+                { offset: 1, color: 'rgba(29, 78, 216, 0.0)' }
               ])
             },
             data: totVals
@@ -140,10 +143,10 @@ export function mountAuroraDashboardCharts({
             barGap: '20%',
             z: 2,
             itemStyle: {
-              borderRadius: [7, 7, 2, 2],
+              borderRadius: [5, 5, 0, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: '#38bdf8' },
-                { offset: 1, color: '#2563eb' }
+                { offset: 0, color: impGradTop },
+                { offset: 1, color: impGradBot }
               ])
             },
             emphasis: { focus: 'series' },
@@ -155,10 +158,10 @@ export function mountAuroraDashboardCharts({
             barMaxWidth: 20,
             z: 2,
             itemStyle: {
-              borderRadius: [7, 7, 2, 2],
+              borderRadius: [5, 5, 0, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: '#34d399' },
-                { offset: 1, color: '#059669' }
+                { offset: 0, color: expGradTop },
+                { offset: 1, color: expGradBot }
               ])
             },
             emphasis: { focus: 'series' },
@@ -169,17 +172,15 @@ export function mountAuroraDashboardCharts({
             type: 'effectScatter',
             coordinateSystem: 'cartesian2d',
             z: 5,
-            symbolSize: 8,
+            symbolSize: 7,
             showEffectOn: 'render',
             rippleEffect: {
               brushType: 'stroke',
-              scale: 3.0,
-              period: 4.0
+              scale: 2.3,
+              period: 5.0
             },
             itemStyle: {
-              color: '#2563eb',
-              shadowBlur: 8,
-              shadowColor: 'rgba(37, 99, 235, 0.45)'
+              color: lineAccent
             },
             data: peakPoints
           }
@@ -189,22 +190,22 @@ export function mountAuroraDashboardCharts({
           {
             name: 'Nhập khẩu',
             type: 'bar',
-            barMaxWidth: 24,
-            barGap: '24%',
+            barMaxWidth: 22,
+            barGap: '22%',
             label: {
               show: true,
               position: 'top',
-              color: isDark ? '#93c5fd' : '#1d4ed8',
+              color: isDark ? '#93c5fd' : '#0f2444',
               fontSize: 10.5,
               fontFamily: 'JetBrains Mono, monospace',
               fontWeight: 700,
               formatter: p => (p.value > 0 ? fmtCompactMoney(p.value) : '')
             },
             itemStyle: {
-              borderRadius: [8, 8, 2, 2],
+              borderRadius: [5, 5, 0, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: '#06b6d4' },
-                { offset: 1, color: '#2563eb' }
+                { offset: 0, color: impGradTop },
+                { offset: 1, color: impGradBot }
               ])
             },
             data: impVals
@@ -212,21 +213,21 @@ export function mountAuroraDashboardCharts({
           {
             name: 'Xuất khẩu',
             type: 'bar',
-            barMaxWidth: 24,
+            barMaxWidth: 22,
             label: {
               show: true,
               position: 'top',
-              color: isDark ? '#6ee7b7' : '#059669',
+              color: isDark ? '#cbd5e1' : '#475569',
               fontSize: 10.5,
               fontFamily: 'JetBrains Mono, monospace',
               fontWeight: 700,
               formatter: p => (p.value > 0 ? fmtCompactMoney(p.value) : '')
             },
             itemStyle: {
-              borderRadius: [8, 8, 2, 2],
+              borderRadius: [5, 5, 0, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: '#34d399' },
-                { offset: 1, color: '#0d9488' }
+                { offset: 0, color: expGradTop },
+                { offset: 1, color: expGradBot }
               ])
             },
             data: expVals
@@ -238,7 +239,7 @@ export function mountAuroraDashboardCharts({
           type: 'value',
           splitLine: { show: false },
           axisLabel: {
-            color: isDark ? '#c4b5fd' : '#7c3aed',
+            color: axisLabelColor,
             fontSize: 11,
             fontFamily: 'JetBrains Mono, monospace',
             formatter: v => `${v}t`
@@ -248,19 +249,19 @@ export function mountAuroraDashboardCharts({
           {
             name: 'Cán cân ròng',
             type: 'bar',
-            barMaxWidth: 24,
+            barMaxWidth: 22,
             data: netVals.map(v => ({
               value: v,
               itemStyle: {
-                borderRadius: v >= 0 ? [8, 8, 2, 2] : [2, 2, 8, 8],
+                borderRadius: v >= 0 ? [5, 5, 0, 0] : [0, 0, 5, 5],
                 color: v >= 0
                   ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                      { offset: 0, color: '#34d399' },
-                      { offset: 1, color: '#059669' }
+                      { offset: 0, color: impGradTop },
+                      { offset: 1, color: impGradBot }
                     ])
                   : new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                      { offset: 0, color: '#fb7185' },
-                      { offset: 1, color: '#e11d48' }
+                      { offset: 0, color: '#be123c' },
+                      { offset: 1, color: '#881337' }
                     ])
               }
             }))
@@ -269,11 +270,11 @@ export function mountAuroraDashboardCharts({
             name: 'Sản lượng (tấn)',
             type: 'line',
             yAxisIndex: 1,
-            smooth: 0.4,
+            smooth: 0.35,
             symbol: 'circle',
-            symbolSize: 8,
-            lineStyle: { width: 3, color: '#8b5cf6' },
-            itemStyle: { color: '#8b5cf6', borderWidth: 2, borderColor: surfaceBg },
+            symbolSize: 6,
+            lineStyle: { width: 2.2, color: isDark ? '#cbd5e1' : '#334155', type: 'dashed' },
+            itemStyle: { color: isDark ? '#cbd5e1' : '#0f2444', borderWidth: 2, borderColor: surfaceBg },
             data: tonVals
           }
         ];
@@ -291,7 +292,7 @@ export function mountAuroraDashboardCharts({
             shadowStyle: { color: isDark ? 'rgba(99, 102, 241, 0.10)' : 'rgba(37, 99, 235, 0.06)' }
           },
           backgroundColor: tooltipBg,
-          borderColor: 'rgba(129, 140, 248, 0.35)',
+          borderColor: 'rgba(148, 163, 184, 0.24)',
           borderWidth: 1,
           padding: [12, 14],
           textStyle: { color: '#f8fafc', fontSize: 12, fontFamily: 'IBM Plex Sans, sans-serif' },
@@ -302,21 +303,21 @@ export function mountAuroraDashboardCharts({
             const tons = ((pt.qtyKg || 0) / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
             return `
               <div style="min-width:210px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.22);">
-                  <span style="color:#e0f2fe;">Tháng ${pt.month}</span>
-                  <span style="font-size:11px;padding:2px 7px;border-radius:99px;background:rgba(56,189,248,0.18);color:#7dd3fc;">${pt.impCount + pt.expCount} lô • ${tons} tấn</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.2);">
+                  <span style="color:#f8fafc;">Tháng ${pt.month}</span>
+                  <span style="font-size:11px;padding:2px 7px;border-radius:99px;background:rgba(96,165,250,0.16);color:#93c5fd;">${pt.impCount + pt.expCount} lô • ${tons} tấn</span>
                 </div>
                 <div style="display:flex;justify-content:space-between;gap:14px;line-height:1.8;">
-                  <span style="color:#7dd3fc;">● Nhập khẩu (${pt.impCount})</span>
+                  <span style="color:#93c5fd;">● Nhập khẩu (${pt.impCount})</span>
                   <strong style="font-family:JetBrains Mono,monospace;">${fmtMoney(pt.imp)}</strong>
                 </div>
                 <div style="display:flex;justify-content:space-between;gap:14px;line-height:1.8;">
-                  <span style="color:#6ee7b7;">● Xuất khẩu (${pt.expCount})</span>
+                  <span style="color:#cbd5e1;">● Xuất khẩu (${pt.expCount})</span>
                   <strong style="font-family:JetBrains Mono,monospace;">${fmtMoney(pt.exp)}</strong>
                 </div>
-                <div style="display:flex;justify-content:space-between;gap:14px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);">
-                  <span style="color:#cbd5e1;">Cán cân ròng</span>
-                  <strong style="color:${net >= 0 ? '#34d399' : '#fb7185'};font-family:JetBrains Mono,monospace;">${net >= 0 ? '+' : '-'}${fmtMoney(Math.abs(net))}</strong>
+                <div style="display:flex;justify-content:space-between;gap:14px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.18);">
+                  <span style="color:#94a3b8;">Cán cân ròng</span>
+                  <strong style="color:${net >= 0 ? '#60a5fa' : '#fda4af'};font-family:JetBrains Mono,monospace;">${net >= 0 ? '+' : '-'}${fmtMoney(Math.abs(net))}</strong>
                 </div>
               </div>
             `;
@@ -359,9 +360,9 @@ export function mountAuroraDashboardCharts({
         series: [
           {
             type: 'line',
-            smooth: 0.45,
+            smooth: 0.4,
             showSymbol: false,
-            lineStyle: { width: 2.5, color: cTop, shadowBlur: 6, shadowColor: glowHex },
+            lineStyle: { width: 2, color: cTop },
             areaStyle: {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                 { offset: 0, color: cBot },
@@ -374,33 +375,32 @@ export function mountAuroraDashboardCharts({
       }, true);
     };
 
-    renderSpark(sparkImpChart, impVals, '#2563eb', 'rgba(37, 99, 235, 0.34)', 'rgba(37, 99, 235, 0.4)');
-    renderSpark(sparkExpChart, expVals, '#10b981', 'rgba(16, 185, 129, 0.34)', 'rgba(16, 185, 129, 0.4)');
+    renderSpark(sparkImpChart, impVals, isDark ? '#60a5fa' : '#1d4ed8', isDark ? 'rgba(96, 165, 250, 0.24)' : 'rgba(29, 78, 216, 0.16)', 'transparent');
+    renderSpark(sparkExpChart, expVals, isDark ? '#94a3b8' : '#64748b', isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.15)', 'transparent');
 
     // -----------------------------------------------------------------------
-    // 4. ANIMATED MULTI-COLOR RADIAL COMPLIANCE GAUGE
+    // 4. ARCHITECTURAL MONOCHROME RADIAL COMPLIANCE GAUGE
     // -----------------------------------------------------------------------
     if (gaugeChart) {
       const score = Math.max(0, Math.min(100, Number(healthScore || 0)));
       const gaugeColor = score >= 80
         ? new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-            { offset: 0, color: '#06b6d4' },
-            { offset: 0.5, color: '#10b981' },
-            { offset: 1, color: '#34d399' }
+            { offset: 0, color: isDark ? '#2563eb' : '#0f2444' },
+            { offset: 1, color: isDark ? '#60a5fa' : '#2563eb' }
           ])
         : score >= 50
           ? new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-              { offset: 0, color: '#f59e0b' },
-              { offset: 1, color: '#3b82f6' }
+              { offset: 0, color: '#92400e' },
+              { offset: 1, color: '#d97706' }
             ])
           : new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-              { offset: 0, color: '#f43f5e' },
-              { offset: 1, color: '#f97316' }
+              { offset: 0, color: '#881337' },
+              { offset: 1, color: '#be123c' }
             ]);
 
       gaugeChart.setOption({
         animation: shouldAnimate,
-        animationDuration: 1100,
+        animationDuration: 950,
         animationEasing: 'cubicOut',
         series: [
           {
@@ -409,31 +409,29 @@ export function mountAuroraDashboardCharts({
             endAngle: -35,
             min: 0,
             max: 100,
-            radius: '96%',
+            radius: '94%',
             center: ['50%', '58%'],
             progress: {
               show: true,
               roundCap: true,
-              width: 15,
+              width: 13,
               itemStyle: {
-                color: gaugeColor,
-                shadowBlur: 14,
-                shadowColor: score >= 80 ? 'rgba(16, 185, 129, 0.42)' : 'rgba(245, 158, 11, 0.4)'
+                color: gaugeColor
               }
             },
             pointer: { show: false },
             axisLine: {
               roundCap: true,
               lineStyle: {
-                width: 15,
-                color: [[1, isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.22)']]
+                width: 13,
+                color: [[1, isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(15, 23, 42, 0.08)']]
               }
             },
             axisTick: {
-              distance: -24,
+              distance: -21,
               splitNumber: 4,
-              length: 5,
-              lineStyle: { color: isDark ? 'rgba(148,163,184,0.35)' : 'rgba(100,116,139,0.28)', width: 1.5 }
+              length: 4,
+              lineStyle: { color: isDark ? 'rgba(148,163,184,0.28)' : 'rgba(15,23,42,0.18)', width: 1.2 }
             },
             splitLine: { show: false },
             axisLabel: { show: false },
@@ -500,10 +498,10 @@ export function mountAuroraDashboardCharts({
         series: [
           {
             type: 'bar',
-            barWidth: 14,
+            barWidth: 11,
             showBackground: true,
             backgroundStyle: {
-              color: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.16)',
+              color: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.07)',
               borderRadius: 99
             },
             label: {
@@ -520,8 +518,8 @@ export function mountAuroraDashboardCharts({
               itemStyle: {
                 borderRadius: 99,
                 color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-                  { offset: 0, color: st.gradFrom || st.color },
-                  { offset: 1, color: st.gradTo || st.color }
+                  { offset: 0, color: isDark && st.key === 'completed' ? '#3b82f6' : (st.gradFrom || st.color) },
+                  { offset: 1, color: isDark && st.key === 'completed' ? '#60a5fa' : (st.gradTo || st.color) }
                 ])
               }
             }))
@@ -543,12 +541,7 @@ export function mountAuroraDashboardCharts({
             name: s.label,
             value: s.count,
             itemStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 1, 1, [
-                { offset: 0, color: s.gradFrom || s.color },
-                { offset: 1, color: s.gradTo || s.color }
-              ]),
-              shadowBlur: 10,
-              shadowColor: `${s.color}55`
+              color: s.color
             }
           }))
         : [{ name: 'Chưa có tờ khai', value: 1, itemStyle: { color: isDark ? '#1e293b' : '#e2e8f0' } }];

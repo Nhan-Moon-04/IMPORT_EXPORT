@@ -56,15 +56,14 @@ export function mountDashboardMotion(root, shouldAnimate = true) {
       tweens.push(
         gsap.fromTo(
           kpiCards,
-          { opacity: 0, y: 20, scale: 0.97 },
+          { opacity: 0, y: 12 },
           {
             opacity: 1,
             y: 0,
-            scale: 1,
-            duration: 0.52,
-            stagger: 0.065,
-            delay: 0.08,
-            ease: 'back.out(1.25)',
+            duration: 0.46,
+            stagger: 0.055,
+            delay: 0.06,
+            ease: 'power3.out',
             clearProps: 'transform,opacity'
           }
         )
@@ -75,13 +74,13 @@ export function mountDashboardMotion(root, shouldAnimate = true) {
       tweens.push(
         gsap.fromTo(
           panels,
-          { opacity: 0, y: 18 },
+          { opacity: 0, y: 14 },
           {
             opacity: 1,
             y: 0,
-            duration: 0.5,
-            stagger: 0.07,
-            delay: 0.16,
+            duration: 0.48,
+            stagger: 0.06,
+            delay: 0.14,
             ease: 'power3.out',
             clearProps: 'transform,opacity'
           }

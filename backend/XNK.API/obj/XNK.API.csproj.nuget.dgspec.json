@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "D:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj": {}
+    "d:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj": {}
   },
   "projects": {
-    "D:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj": {
+    "d:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
+        "projectUniqueName": "d:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
         "projectName": "XNK.API",
-        "projectPath": "D:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
+        "projectPath": "d:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
         "packagesPath": "C:\\Users\\Admin\\.nuget\\packages\\",
-        "outputPath": "D:\\CODE\\XNK\\backend\\XNK.API\\obj\\",
+        "outputPath": "d:\\CODE\\XNK\\backend\\XNK.API\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\Admin\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -27,11 +27,11 @@
             "framework": "net8.0",
             "targetAlias": "net8.0",
             "projectReferences": {
-              "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
-                "projectPath": "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj"
+              "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
+                "projectPath": "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj"
               },
-              "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj": {
-                "projectPath": "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj"
+              "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj": {
+                "projectPath": "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj"
               }
             }
           }
@@ -109,14 +109,14 @@
         }
       }
     },
-    "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
+    "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj",
+        "projectUniqueName": "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj",
         "projectName": "XNK.Core",
-        "projectPath": "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj",
+        "projectPath": "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj",
         "packagesPath": "C:\\Users\\Admin\\.nuget\\packages\\",
-        "outputPath": "D:\\CODE\\XNK\\backend\\XNK.Core\\obj\\",
+        "outputPath": "d:\\CODE\\XNK\\backend\\XNK.Core\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\Admin\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -184,14 +184,14 @@
         }
       }
     },
-    "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj": {
+    "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj",
+        "projectUniqueName": "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj",
         "projectName": "XNK.Infrastructure",
-        "projectPath": "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj",
+        "projectPath": "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj",
         "packagesPath": "C:\\Users\\Admin\\.nuget\\packages\\",
-        "outputPath": "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\obj\\",
+        "outputPath": "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\Admin\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -207,8 +207,8 @@
             "framework": "net8.0",
             "targetAlias": "net8.0",
             "projectReferences": {
-              "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
-                "projectPath": "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj"
+              "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
+                "projectPath": "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj"
               }
             }
           }
@@ -233,6 +233,10 @@
             "BCrypt.Net-Next": {
               "target": "Package",
               "version": "[4.2.0, )"
+            },
+            "ClosedXML": {
+              "target": "Package",
+              "version": "[0.105.1, )"
             },
             "Microsoft.AspNetCore.Authentication.JwtBearer": {
               "target": "Package",

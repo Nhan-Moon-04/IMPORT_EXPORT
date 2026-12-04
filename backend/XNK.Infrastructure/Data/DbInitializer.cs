@@ -342,4 +342,121 @@ public static class DbInitializer
 
         await context.SaveChangesAsync();
     }
+
+    /// <summary>
+    /// Idempotent seed chạy mỗi lần khởi động để đảm bảo:
+    /// 1) Có hồ sơ Công ty Bên A mặc định (HIEP LOI CO., LTD) để dùng chung trên toàn bộ bộ chứng từ xuất khẩu.
+    /// 2) Công ty LONG CHENG WU ENTERPRISE CO., LTD (Party B) có sẵn thông tin ngân hàng + điều khoản hợp đồng chuẩn từ LCW.xlsm.
+    /// </summary>
+    public static async Task SeedExportDefaultsAsync(AppDbContext context)
+    {
+        // 1. Default Party A (Our Company — HIEP LOI CO., LTD)
+        if (!await context.CompanyProfiles.AnyAsync())
+        {
+            context.CompanyProfiles.Add(new CompanyProfile
+            {
+                Id = Guid.NewGuid(),
+                CompanyName = "HIEP LOI CO., LTD",
+                CompanyNameCn = "越南協利撚線有限公司",
+                CompanyNameVi = "CÔNG TY TNHH HIỆP LỢI",
+                TaxCode = "3701609885",
+                AddressLine1 = "NO. 23A, STREET NO. 3, VIETNAM - SINGAPORE INDUSTRIAL PARK II,",
+                AddressLine2 = "BINH DUONG INDUSTRIAL - SERVICE - URBAN COMPLEX, BINH DUONG WARD, HO CHI MINH CITY, VIETNAM",
+                ShortAddress = "No. 23A, Street No. 3, VSIP II, Binh Duong, HCMC, Vietnam",
+                Tel = "+84-274-3865 168",
+                Fax = "+84-274-3865 138",
+                BankAccount = "920.10.000.881.81",
+                BankName = "FIRST COMMERCIAL BANK HCM",
+                BankAddress = "76A Le Lai St., Ben Thanh Ward, Ho Chi Minh City, Vietnam",
+                Representative = "WU PEI YAO",
+                DefaultMarksPrefix = "H.L",
+                DefaultPortOfLoading = "HO CHI MINH CITY, VIETNAM",
+                IsDefault = true,
+                Notes = "Hồ sơ Bên A mặc định đồng bộ từ biểu mẫu xuất khẩu LCW.xlsm",
+                CreatedBy = "system",
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+        }
+
+        // 2. Customer Party B — LONG CHENG WU ENTERPRISE CO., LTD + Default Contract Articles
+        const string lcwArt2Title = "Payment term";
+        const string lcwArt2Body =
+            "   By Telegraphic Transfers Remittance (TTR) or by Cash Transfers  100% value of contract.\n" +
+            "from the day Party A deliver cargoes. Pay through the bank for HIEP LOI CO., LTD.";
+
+        const string lcwArt3Title = "Shipment";
+        const string lcwArt3Body =
+            "   Shipment : Within 30 days with the following details\n" +
+            "   - Port  of loading : {PortOfLoading}\n" +
+            "   - Port of Destination: {PortOfDestination}\n" +
+            "   Following shipment documents are required :Bill of lading, Commercial invoice , packing list ,all in triplicate";
+
+        const string lcwArt4Title = "Other conditions";
+        const string lcwArt4Body =
+            "   This contract comes into effect from the day of signing. In cases of any amendment of this contract, the parties\n" +
+            "concerned shall agree to confirm in writing. Other term not mentioned in this contract should be referred to Incoterms 2010.\n" +
+            "   This contract is made in four (02) in English with the same value. Each party keeps two ( 01) with equal value.";
+
+        var lcwCustomer = await context.Customers.FirstOrDefaultAsync(c =>
+            c.CompanyName.ToUpper().Contains("LONG CHENG WU") ||
+            c.CompanyName.ToUpper().Contains("LONGCHENGWU"));
+
+        if (lcwCustomer == null)
+        {
+            context.Customers.Add(new Customer
+            {
+                Id = Guid.NewGuid(),
+                CompanyName = "LONG CHENG WU ENTERPRISE CO., LTD",
+                Address = "NO.356-1, SZU YUAN RD., TING TSO LI, LU KANG CHEN, CHANG HUA HSIEN, TAIWAN",
+                Country = "Taiwan",
+                ContactPerson = "WU HUONG MEI YANG",
+                Representative = "WU HUONG MEI YANG",
+                Phone = "04-7789147",
+                Fax = "04-7773627",
+                BankAccount = "462-40.003171",
+                BankName = "THE FIRST COMMERCIAL BANK TAICHUNG BRANCH",
+                BankAddress = "144 TSU YU Road SECI, TAICHUNG PO BOX No.7",
+                PaymentTerms = "TTR / Cash Transfers 100%",
+                DeliveryTerm = DeliveryTerm.CIF,
+                DefaultPortOfDestination = "TAI CHUNG PORT, TAIWAN",
+                DefaultShippingTerm = "CIF/TAICHUNG, TAIWAN",
+                ContractArt2Title = lcwArt2Title,
+                ContractArt2Body = lcwArt2Body,
+                ContractArt3Title = lcwArt3Title,
+                ContractArt3Body = lcwArt3Body,
+                ContractArt4Title = lcwArt4Title,
+                ContractArt4Body = lcwArt4Body,
+                Notes = "[Mã: LCW] [Cảng: TAI CHUNG PORT, TAIWAN]",
+                CreatedBy = "system",
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+        }
+        else
+        {
+            var changed = false;
+            if (string.IsNullOrWhiteSpace(lcwCustomer.Address)) { lcwCustomer.Address = "NO.356-1, SZU YUAN RD., TING TSO LI, LU KANG CHEN, CHANG HUA HSIEN, TAIWAN"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.Phone)) { lcwCustomer.Phone = "04-7789147"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.Fax)) { lcwCustomer.Fax = "04-7773627"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.BankAccount)) { lcwCustomer.BankAccount = "462-40.003171"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.BankName)) { lcwCustomer.BankName = "THE FIRST COMMERCIAL BANK TAICHUNG BRANCH"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.BankAddress)) { lcwCustomer.BankAddress = "144 TSU YU Road SECI, TAICHUNG PO BOX No.7"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.Representative)) { lcwCustomer.Representative = "WU HUONG MEI YANG"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.DefaultPortOfDestination)) { lcwCustomer.DefaultPortOfDestination = "TAI CHUNG PORT, TAIWAN"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.DefaultShippingTerm)) { lcwCustomer.DefaultShippingTerm = "CIF/TAICHUNG, TAIWAN"; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.ContractArt2Title)) { lcwCustomer.ContractArt2Title = lcwArt2Title; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.ContractArt2Body)) { lcwCustomer.ContractArt2Body = lcwArt2Body; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.ContractArt3Title)) { lcwCustomer.ContractArt3Title = lcwArt3Title; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.ContractArt3Body)) { lcwCustomer.ContractArt3Body = lcwArt3Body; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.ContractArt4Title)) { lcwCustomer.ContractArt4Title = lcwArt4Title; changed = true; }
+            if (string.IsNullOrWhiteSpace(lcwCustomer.ContractArt4Body)) { lcwCustomer.ContractArt4Body = lcwArt4Body; changed = true; }
+
+            if (changed)
+            {
+                lcwCustomer.UpdatedAt = DateTime.UtcNow;
+                await context.SaveChangesAsync();
+            }
+        }
+    }
 }

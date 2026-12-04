@@ -154,3 +154,12 @@ C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\sc
 C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck2\XNK.API.runtimeconfig.dev.json
 C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck2\XNK.API.dll
 C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck2\XNK.API.pdb
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\Templates\ExportTemplate.xlsm
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\ClosedXML.dll
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\ClosedXML.Parser.dll
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\DocumentFormat.OpenXml.dll
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\DocumentFormat.OpenXml.Framework.dll
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\ExcelNumberFormat.dll
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\RBush.dll
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\SixLabors.Fonts.dll
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\System.IO.Packaging.dll
