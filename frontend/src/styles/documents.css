@@ -1,0 +1,635 @@
+/* ==========================================================================
+   IMEX N — KHO CHỨNG TỪ BỔ TRỢ: BẢO HIỂM, TÀU BIỂN & KIỂM ĐỊNH (documents.css)
+   Dedicated modular stylesheet exclusively for /documents (.dcv-*).
+   Excludes core 5 modules (C/O, Invoice, Sales Contract, Packing List, B/L).
+   Built on design tokens (Light & Dark parity) with zero cross-page leakage.
+   ========================================================================== */
+
+/* ── 1. Toolbar & Subbar Refinements (.dcv-*) ─────────────────────────────── */
+.dcv-tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.dcv-sub-select {
+  height: 29px !important;
+  font-size: 12px !important;
+  padding: 0 26px 0 9px !important;
+  border-radius: 6px !important;
+  background-color: var(--bg-surface) !important;
+}
+
+.dcv-date-range {
+  height: 29px !important;
+  border-radius: 6px !important;
+  background: var(--bg-surface) !important;
+}
+
+.dcv-date-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.dcv-date-meta.is-filtered {
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+
+/* ── 2. Supplementary Documents Table & Cells (.dcv-table) ────────────────── */
+.dcv-table {
+  min-width: 1160px;
+}
+
+.dcv-col-actions {
+  width: 132px !important;
+  min-width: 132px !important;
+}
+
+.dcv-file-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+
+.dcv-ext-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.dcv-ext-badge.is-pdf {
+  background: var(--amis-red-light);
+  border-color: rgba(220, 38, 38, 0.22);
+  color: var(--amis-red);
+}
+
+.dcv-ext-badge.is-xls {
+  background: var(--amis-green-light);
+  border-color: rgba(4, 120, 87, 0.22);
+  color: var(--amis-green);
+}
+
+.dcv-ext-badge.is-doc {
+  background: var(--amis-blue-light);
+  border-color: rgba(29, 78, 216, 0.2);
+  color: var(--brand-primary);
+}
+
+.dcv-ext-badge.is-img {
+  background: var(--amis-orange-light);
+  border-color: rgba(217, 119, 6, 0.24);
+  color: var(--amis-orange);
+}
+
+.dcv-file-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dcv-file-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.14s ease;
+}
+
+.dcv-file-btn:hover {
+  color: var(--brand-primary);
+  text-decoration: underline;
+}
+
+.dcv-file-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.dcv-ref-code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--brand-primary);
+}
+
+/* Category Pills (Insurance, Vessel, Quality/GRS, Customs/Tax, Other) */
+.dcv-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.dcv-cat-pill svg {
+  width: 12.5px;
+  height: 12.5px;
+  flex-shrink: 0;
+}
+
+.dcv-cat-pill.is-insurance {
+  background: var(--amis-green-light);
+  border-color: rgba(4, 120, 87, 0.2);
+  color: var(--amis-green);
+}
+
+.dcv-cat-pill.is-vessel {
+  background: var(--amis-blue-light);
+  border-color: rgba(29, 78, 216, 0.2);
+  color: var(--brand-primary);
+}
+
+.dcv-cat-pill.is-quality {
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.22);
+  color: #7c3aed;
+}
+
+[data-theme="dark"] .dcv-cat-pill.is-quality {
+  background: rgba(167, 139, 250, 0.16);
+  border-color: rgba(167, 139, 250, 0.28);
+  color: #c4b5fd;
+}
+
+.dcv-cat-pill.is-tax {
+  background: var(--amis-orange-light);
+  border-color: rgba(217, 119, 6, 0.24);
+  color: var(--amis-orange);
+}
+
+.dcv-cat-pill.is-other {
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+/* Shipment Link Pill */
+.dcv-ship-pill {
+  appearance: none;
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.dcv-ship-pill:hover {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.dcv-ship-pill svg {
+  width: 11.5px;
+  height: 11.5px;
+}
+
+.dcv-issuer-txt {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dcv-note-cell {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.dcv-size-txt,
+.dcv-date-txt {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── 3. Slide-Over Preview & Upload Drawers (.dcv-drw-*) ──────────────────── */
+.dcv-drw-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dcv-drw-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.dcv-drw-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.dcv-drw-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.dcv-drw-footer.is-end {
+  justify-content: flex-end;
+}
+
+.dcv-drw-root {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.dcv-hero-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dcv-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dcv-hero-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.dcv-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+@media (max-width: 620px) {
+  .dcv-kv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dcv-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dcv-kv-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.dcv-kv-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inline File Preview Stage */
+.dcv-preview-box {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dcv-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dcv-preview-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 340px;
+  padding: 12px;
+}
+
+.dcv-preview-stage iframe {
+  width: 100%;
+  height: 430px;
+  border: none;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.dcv-preview-stage img {
+  max-width: 100%;
+  max-height: 440px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+/* Upload Supplementary Document Form */
+.dcv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dcv-scope-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.dcv-scope-note svg {
+  width: 15px;
+  height: 15px;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.dcv-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.dcv-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.dcv-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--text-muted);
+}
+
+.dcv-section-title svg {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--brand-primary);
+}
+
+.dcv-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .dcv-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dcv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dcv-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dcv-label.is-req::after {
+  content: " *";
+  color: var(--amis-red);
+}
+
+.dcv-input,
+.dcv-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.dcv-input:focus,
+.dcv-select:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.dcv-input-code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+/* Interactive Drag & Drop Zone */
+.dcv-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px 16px;
+  border-radius: 9px;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dcv-dropzone:hover,
+.dcv-dropzone.is-dragover {
+  border-color: var(--brand-primary);
+  background: var(--amis-blue-light);
+}
+
+.dcv-dropzone svg {
+  width: 26px;
+  height: 26px;
+  color: var(--brand-primary);
+}
+
+.dcv-dropzone-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.dcv-dropzone-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.dcv-picked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.dcv-picked-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 12.5px;
+}
+
+.dcv-picked-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dcv-picked-name {
+  font-weight: 600;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+
+.dcv-picked-size {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.dcv-warn-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--amis-orange-light);
+  border: 1px solid rgba(217, 119, 6, 0.28);
+  color: var(--amis-orange);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dcv-warn-banner svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
