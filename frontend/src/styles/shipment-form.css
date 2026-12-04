@@ -7,18 +7,23 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 100%;
-  padding-bottom: 28px;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: auto;
+  padding-bottom: 32px;
   font-family: var(--font-sans);
   color: var(--text-main);
   box-sizing: border-box;
 }
 
-/* ── 1. Sticky Command Header (.sfm-topbar) ──────────────────────────────── */
+.sfm-page > * {
+  flex-shrink: 0;
+}
+
+/* ── 1. Command Header (.sfm-topbar) ─────────────────────────────────────── */
 .sfm-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 25;
+  position: relative;
+  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -240,13 +245,14 @@
 
 /* ── 2. MISA 2-Zone Master Sheet (.sfm-master-card) ──────────────────────── */
 .sfm-master-card {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 316px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 10px;
   box-shadow: var(--shadow-sm);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .sfm-master-main {
@@ -477,6 +483,7 @@
 .sfm-master-side {
   border-left: 1px solid var(--border-color);
   background: var(--bg-subtle);
+  border-radius: 0 9px 9px 0;
   padding: 15px 16px;
   display: flex;
   flex-direction: column;
