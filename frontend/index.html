@@ -3,24 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IMEX N - Hệ Thống Quản Lý Xuất Nhập Khẩu</title>
-  
-  <!-- Google Fonts: IBM Plex Sans, IBM Plex Mono & Inter -->
+  <title>IMEX N — Hệ Thống Quản Lý Xuất Nhập Khẩu</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans, IBM Plex Sans, JetBrains Mono & Inter (Full Vietnamese) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  
-  <!-- Modular CSS Architecture -->
-  <link rel="stylesheet" href="/src/styles/variables.css">
-  <link rel="stylesheet" href="/src/styles/base.css">
-  <link rel="stylesheet" href="/src/styles/layout.css">
-  <link rel="stylesheet" href="/src/styles/grid.css">
-  <link rel="stylesheet" href="/src/styles/components.css?v=2">
-  
-  <!-- Phân chia CSS theo Component / Chức năng -->
-  <link rel="stylesheet" href="/src/styles/header.css">
-  <link rel="stylesheet" href="/src/styles/sidebar.css">
-  <link rel="stylesheet" href="/src/styles/dashboard.css">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Core Design System -->
+  <link rel="stylesheet" href="/src/styles/variables.css?v=3">
+  <link rel="stylesheet" href="/src/styles/base.css?v=3">
+  <link rel="stylesheet" href="/src/styles/layout.css?v=3">
+  <link rel="stylesheet" href="/src/styles/grid.css?v=3">
+  <link rel="stylesheet" href="/src/styles/components.css?v=3">
+
+  <!-- Module Stylesheets -->
+  <link rel="stylesheet" href="/src/styles/header.css?v=3">
+  <link rel="stylesheet" href="/src/styles/sidebar.css?v=3">
+  <link rel="stylesheet" href="/src/styles/dashboard.css?v=3">
   <link rel="stylesheet" href="/src/styles/shipments.css">
   <link rel="stylesheet" href="/src/styles/shipment-detail.css">
   <link rel="stylesheet" href="/src/styles/bill-of-lading.css">
@@ -31,52 +31,119 @@
   <link rel="stylesheet" href="/src/styles/customs.css">
   <link rel="stylesheet" href="/src/styles/system.css">
   <link rel="stylesheet" href="/src/styles/reports.css">
-  <link rel="stylesheet" href="/src/styles/login.css">
+  <link rel="stylesheet" href="/src/styles/login.css?v=3">
 
-  <!-- SheetJS Library for Excel processing -->
+  <!-- Unified Enterprise Harmonization & Command Palette Layer -->
+  <link rel="stylesheet" href="/src/styles/enterprise-ui.css?v=3">
+
+  <!-- Best-in-Class Local Vendor Libraries: SheetJS, Apache ECharts 5.6 & Lucide Icons -->
   <script src="/src/vendor/xlsx.full.min.js"></script>
+  <script src="/src/vendor/echarts.min.js"></script>
+  <script src="/src/vendor/lucide.min.js"></script>
 </head>
 <body>
   <!-- TRANG ĐĂNG NHẬP (Chỉ hiện khi chưa login) -->
   <div id="login-screen" style="display: none;">
-    <div class="login-container">
-      <div class="login-card">
-        <div class="login-header">
-          <div class="login-logo-box">
-            <span>IMEX</span>
+    <div class="login-split-shell">
+      <div class="login-showcase">
+        <div class="login-showcase-top">
+          <div class="login-brand-mark">
+            <div class="login-brand-badge">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>
+                <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/>
+                <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/>
+                <path d="M12 10v4"/>
+                <path d="M12 2v3"/>
+              </svg>
+            </div>
+            <span class="login-brand-name">IMEX N Enterprise</span>
           </div>
-          <h2 class="login-title">IMEX N Enterprise</h2>
-          <p class="login-subtitle">Hệ thống quản lý xuất nhập khẩu</p>
         </div>
-        
-        <form id="login-form-new" class="login-form">
-          <div class="input-group">
-            <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-            <input type="text" id="login-username-new" placeholder="Tên đăng nhập" required autocomplete="username">
+
+        <div class="login-showcase-body">
+          <h1 class="login-showcase-headline">Nền tảng điều hành xuất nhập khẩu sợi &amp; kế toán hải quan</h1>
+          <p class="login-showcase-desc">
+            Quản lý xuyên suốt vòng đời lô hàng quốc tế từ Hợp đồng ngoại thương, Invoice, Packing List, Vận đơn đường biển B/L đến Tờ khai VNACCS và phân bổ giá vốn.
+          </p>
+          <div class="login-pillars">
+            <div class="login-pillar">
+              <div class="login-pillar-val">5 Bộ CT</div>
+              <div class="login-pillar-lbl">Kiểm soát độ đủ chứng từ &amp; chốt sổ tự động</div>
+            </div>
+            <div class="login-pillar">
+              <div class="login-pillar-val">VNACCS</div>
+              <div class="login-pillar-lbl">Theo dõi tờ khai luồng Xanh / Vàng / Đỏ &amp; thuế</div>
+            </div>
+            <div class="login-pillar">
+              <div class="login-pillar-val">USD / VND</div>
+              <div class="login-pillar-lbl">Đối chiếu giá mua bán &amp; cán cân thương mại</div>
+            </div>
           </div>
-          
-          <div class="input-group">
-            <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <input type="password" id="login-password-new" placeholder="Mật khẩu" required autocomplete="current-password">
-            <svg class="input-icon-right" id="toggle-password" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="cursor: pointer;">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-              <line x1="1" y1="1" x2="23" y2="23" class="eye-slash" style="display:none;"></line>
-            </svg>
+        </div>
+
+        <div class="login-showcase-foot">
+          <span>IMEX N Trade &amp; Logistics ERP</span>
+          <span>Bảo mật xác thực JWT Bearer</span>
+        </div>
+      </div>
+
+      <div class="login-auth-pane">
+        <div class="login-container">
+          <div class="login-card">
+            <div class="login-header">
+              <div class="login-logo-box">
+                <span>IMEX</span>
+              </div>
+              <h2 class="login-title">Đăng nhập hệ thống</h2>
+              <p class="login-subtitle">Nhập thông tin tài khoản để truy cập trung tâm điều hành xuất nhập khẩu</p>
+            </div>
+
+            <form id="login-form-new" class="login-form">
+              <div class="login-field-group">
+                <label class="login-field-label" for="login-username-new">Tên đăng nhập</label>
+                <div class="input-group">
+                  <svg class="input-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                  </svg>
+                  <input type="text" id="login-username-new" placeholder="Nhập tên đăng nhập" required autocomplete="username">
+                </div>
+              </div>
+
+              <div class="login-field-group">
+                <label class="login-field-label" for="login-password-new">Mật khẩu</label>
+                <div class="input-group">
+                  <svg class="input-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                  <input type="password" id="login-password-new" placeholder="Nhập mật khẩu" required autocomplete="current-password">
+                  <svg class="input-icon-right" id="toggle-password" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="cursor: pointer;" title="Hiện / Ẩn mật khẩu">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <line x1="1" y1="1" x2="23" y2="23" class="eye-slash" style="display:none;"></line>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="login-actions">
+                <label class="login-remember">
+                  <input type="checkbox" checked style="accent-color: var(--brand-primary);">
+                  <span>Duy trì phiên làm việc</span>
+                </label>
+                <a href="#" class="forgot-pwd" onclick="event.preventDefault();">Quên mật khẩu?</a>
+              </div>
+
+              <button type="submit" class="btn-login-submit">Đăng nhập vào hệ thống</button>
+            </form>
+
+            <div class="login-security-note">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>Phiên làm việc được ghi nhận tự động qua Audit Log</span>
+            </div>
           </div>
-          
-          <div class="login-actions">
-            <a href="#" class="forgot-pwd">Quên mật khẩu?</a>
-          </div>
-          
-          <button type="submit" class="btn-login-submit">Đăng nhập</button>
-        </form>
+        </div>
       </div>
     </div>
   </div>
@@ -87,13 +154,20 @@
     <aside class="amis-sidebar">
       <!-- Logo in Sidebar -->
       <div class="sidebar-brand" onclick="window.appNavigateTo('dashboard')" title="Trang chủ Hệ Thống">
-        <div class="brand-icon-box">IN</div>
+        <div class="brand-icon-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>
+            <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/>
+            <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/>
+            <path d="M12 2v3"/>
+          </svg>
+        </div>
         <div class="brand-text">
           <span class="brand-title">IMEX N</span>
           <span class="brand-sub">Quản lý xuất nhập khẩu</span>
         </div>
       </div>
-      
+
       <nav class="sidebar-accordion">
         <!-- 1. TỔNG QUAN -->
         <div class="nav-group open" data-group="overview">
@@ -129,7 +203,7 @@
               </a>
               <a href="/hs-codes" class="nav-item" data-tab="hs-codes">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
-                <span class="nav-text">HS Code & Biểu thuế</span>
+                <span class="nav-text">HS Code &amp; Biểu thuế</span>
               </a>
               <a href="/purchase-prices" class="nav-item" data-tab="purchase-prices">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="6" x2="12" y2="8"></line><line x1="12" y1="16" x2="12" y2="18"></line></svg>
@@ -143,7 +217,6 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3v18h18"></path><rect x="7" y="10" width="3" height="7"></rect><rect x="12" y="6" width="3" height="11"></rect><rect x="17" y="13" width="3" height="4"></rect></svg>
                 <span class="nav-text">Tổng hợp Giá Mua/Bán</span>
               </a>
-
             </div>
           </div>
         </div>
@@ -206,13 +279,13 @@
               </a>
               <a href="/documents" class="nav-item" data-tab="documents">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                <span class="nav-text">Kho chứng từ & Upload</span>
+                <span class="nav-text">Kho chứng từ &amp; Upload</span>
               </a>
             </div>
           </div>
         </div>
 
-        <!-- 5. VẬN CHUYỂN (Đang phát triển) -->
+        <!-- 5. VẬN CHUYỂN -->
         <div class="nav-group" data-group="logistics">
           <div class="nav-group-header" title="Phân hệ đang phát triển">
             <span class="group-title" style="display:inline-flex; align-items:center; gap:5px;">
@@ -229,7 +302,7 @@
               </a>
               <a href="/containers" class="nav-item" data-tab="containers">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
-                <span class="nav-text">Container & Seal</span>
+                <span class="nav-text">Container &amp; Seal</span>
               </a>
               <a href="/tracking" class="nav-item" data-tab="tracking">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
@@ -297,7 +370,7 @@
               </a>
               <a href="/payments" class="nav-item" data-tab="payments">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="4" y1="10" x2="20" y2="10"></line><polygon points="12 3 2 10 22 10 12 3"></polygon><line x1="6" y1="10" x2="6" y2="21"></line><line x1="10" y1="10" x2="10" y2="21"></line><line x1="14" y1="10" x2="14" y2="21"></line><line x1="18" y1="10" x2="18" y2="21"></line></svg>
-                <span class="nav-text">Thanh toán & Dòng tiền</span>
+                <span class="nav-text">Thanh toán &amp; Dòng tiền</span>
               </a>
               <a href="/cost-allocation" class="nav-item" data-tab="cost-allocation">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
@@ -377,7 +450,7 @@
               </a>
               <a href="/users" class="nav-item" data-tab="users">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                <span class="nav-text">Người dùng & Phân quyền</span>
+                <span class="nav-text">Người dùng &amp; Phân quyền</span>
               </a>
               <a href="/audit-logs" class="nav-item" data-tab="audit-logs">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
@@ -407,23 +480,22 @@
       <!-- TOPBAR / NAVBAR CỐ ĐỊNH -->
       <header class="amis-topbar">
         <div class="topbar-left">
-          <!-- Hamburger menu & Breadcrumb -->
-          <button class="topbar-btn" id="btn-toggle-sidebar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button class="topbar-btn" id="btn-toggle-sidebar" title="Đóng / Mở thanh điều hướng">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="3" y1="12" x2="21" y2="12"></line>
               <line x1="3" y1="6" x2="21" y2="6"></line>
               <line x1="3" y1="18" x2="21" y2="18"></line>
             </svg>
           </button>
-          
+
           <div class="topbar-breadcrumb">
             <span id="breadcrumb-group">TỔNG QUAN</span>
-            <span class="breadcrumb-separator">›</span>
+            <span class="breadcrumb-separator">/</span>
             <span id="breadcrumb-current-nav" class="breadcrumb-active">Dashboard</span>
           </div>
         </div>
 
-        <!-- Thanh Tìm Kiếm (Center) -->
+        <!-- Thanh Tìm Kiếm & Spotlight Trigger (Center) -->
         <div class="topbar-center">
           <div class="topbar-search">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -432,21 +504,21 @@
             </svg>
             <input type="text" id="global-search-input" placeholder="Tìm nhanh lô hàng, B/L, mã sợi, đối tác..." autocomplete="off">
             <button type="button" id="btn-clear-global-search" class="topbar-search-clear" title="Xóa từ khóa">&times;</button>
-            <kbd class="search-shortcut-hint">Ctrl K</kbd>
+            <kbd class="search-shortcut-hint" id="btn-open-cmdk" title="Mở bảng điều hướng nhanh (Ctrl + K)">Ctrl K</kbd>
           </div>
           <div id="global-search-results" class="search-dropdown" style="display:none;"></div>
         </div>
 
-        <!-- Điều Khiển Phải: Quick Create, Giao diện, Thông báo, Tài khoản -->
+        <!-- Điều Khiển Phải -->
         <div class="topbar-right">
           <!-- Quick Create Dropdown -->
           <div class="quick-create-dropdown" style="position: relative;">
             <button class="btn-quick-create" id="btn-quick-create">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-              <span>Tạo Mới</span>
+              <span>Tạo mới</span>
             </button>
             <div id="quick-create-menu" class="dropdown-menu" style="display: none;">
-              <div class="dropdown-menu-title">Tạo nhanh nghiệp vụ</div>
+              <div class="dropdown-menu-title">Khởi tạo nhanh nghiệp vụ</div>
               <a href="/shipments-import" class="dropdown-item" onclick="event.preventDefault(); window.appNavigateTo('shipments-import'); window.closeQuickMenu();">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span>Lô Hàng Nhập Khẩu</span>
@@ -477,7 +549,7 @@
           <div class="topbar-divider"></div>
 
           <!-- Chuyển Đổi Ngôn Ngữ -->
-          <button class="topbar-btn" id="btn-lang-toggle" title="Đổi ngôn ngữ VN/EN" style="font-weight: 600; font-size: 12.5px;">
+          <button class="topbar-btn" id="btn-lang-toggle" title="Đổi ngôn ngữ VN/EN" style="font-weight: 700; font-size: 12px;">
             VN
           </button>
 
@@ -499,7 +571,7 @@
 
           <!-- Tài Khoản Người Dùng & Dropdown Menu -->
           <div class="user-profile-wrapper" id="user-profile-wrapper" style="position: relative;">
-            <div class="user-profile" id="user-profile-btn" title="Tài khoản & Thiết lập">
+            <div class="user-profile" id="user-profile-btn" title="Tài khoản &amp; Thiết lập">
               <div class="user-avatar" id="user-avatar">A</div>
               <div class="user-info">
                 <span class="user-name" id="user-display-name">admin</span>
@@ -511,7 +583,6 @@
 
             <!-- DROPDOWN MENU CHỨC NĂNG -->
             <div id="user-profile-menu" class="user-dropdown-menu" style="display: none;">
-              <!-- Header info -->
               <div class="user-menu-header">
                 <div class="user-menu-avatar" id="user-dropdown-avatar">A</div>
                 <div class="user-menu-meta">
@@ -521,16 +592,15 @@
                 </div>
               </div>
 
-              <!-- Menu Items -->
               <div class="user-menu-body">
-                <div class="user-menu-group-title">Tài khoản & Cá nhân</div>
+                <div class="user-menu-group-title">Tài khoản &amp; Cá nhân</div>
                 <button type="button" class="user-menu-item" id="menu-user-profile">
                   <span class="user-menu-icon">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                   </span>
                   <div class="user-menu-text">
                     <span class="user-menu-title">Thông tin tài khoản</span>
-                    <span class="user-menu-sub">Xem & chỉnh sửa hồ sơ cá nhân</span>
+                    <span class="user-menu-sub">Xem &amp; chỉnh sửa hồ sơ cá nhân</span>
                   </div>
                 </button>
 
@@ -545,7 +615,7 @@
                 </button>
 
                 <div class="user-menu-divider"></div>
-                <div class="user-menu-group-title">Hệ thống & Quản trị</div>
+                <div class="user-menu-group-title">Hệ thống &amp; Quản trị</div>
 
                 <button type="button" class="user-menu-item" id="menu-user-settings">
                   <span class="user-menu-icon">
@@ -553,7 +623,7 @@
                   </span>
                   <div class="user-menu-text">
                     <span class="user-menu-title">Cấu hình hệ thống</span>
-                    <span class="user-menu-sub">Tham số, tiền tệ & biểu mẫu</span>
+                    <span class="user-menu-sub">Tham số, tiền tệ &amp; biểu mẫu</span>
                   </div>
                 </button>
 
@@ -562,8 +632,8 @@
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                   </span>
                   <div class="user-menu-text">
-                    <span class="user-menu-title">Người dùng & Phân quyền</span>
-                    <span class="user-menu-sub">Danh sách tài khoản & vai trò</span>
+                    <span class="user-menu-title">Người dùng &amp; Phân quyền</span>
+                    <span class="user-menu-sub">Danh sách tài khoản &amp; vai trò</span>
                   </div>
                 </button>
 
@@ -605,12 +675,34 @@
       </header>
 
       <!-- VÙNG LÀM VIỆC CHÍNH -->
-      <!-- VÙNG LÀM VIỆC CHÍNH -->
       <main class="amis-main">
         <div id="main-content">
           <!-- Dynamic feature views rendered here -->
         </div>
       </main>
+    </div>
+  </div>
+
+  <!-- COMMAND PALETTE SPOTLIGHT (Ctrl + K) -->
+  <div class="cmdk-backdrop" id="cmdkBackdrop" aria-hidden="true">
+    <div class="cmdk-dialog" role="dialog" aria-modal="true" aria-label="Bảng điều hướng nhanh">
+      <div class="cmdk-header">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input type="text" id="cmdkInput" class="cmdk-input" placeholder="Chuyển nhanh màn hình, tìm mã lô hàng, B/L, sản phẩm sợi..." autocomplete="off">
+        <button type="button" class="cmdk-esc" id="cmdkClose">ESC</button>
+      </div>
+      <div class="cmdk-body" id="cmdkBody"></div>
+      <div class="cmdk-footer">
+        <div class="cmdk-hints">
+          <span><kbd>↑</kbd><kbd>↓</kbd> Di chuyển</span>
+          <span><kbd>Enter</kbd> Mở</span>
+          <span><kbd>Esc</kbd> Đóng</span>
+        </div>
+        <span>IMEX N Quick Command</span>
+      </div>
     </div>
   </div>
 
@@ -621,7 +713,7 @@
         <h3 class="modal-title" id="modalTitle">Tiêu Đề Hộp Thoại</h3>
         <button class="modal-close" id="modalCloseBtn" onclick="window.closeGlobalModal()">&times;</button>
       </div>
-      <div id="modalTabs" style="display: none; padding: 0 16px; border-bottom: 1px solid var(--amis-border); background: #f8fafc; gap: 8px;"></div>
+      <div id="modalTabs" style="display: none; padding: 0 16px; border-bottom: 1px solid var(--amis-border); background: var(--bg-subtle); gap: 8px;"></div>
       <div class="modal-body" id="modalBody">
         <!-- Modal content loaded dynamically -->
       </div>

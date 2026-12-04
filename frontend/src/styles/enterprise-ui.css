@@ -1,0 +1,377 @@
+/* ==========================================================================
+   IMEX N — GLOBAL HARMONIZATION & COMMAND PALETTE LAYER (enterprise-ui.css)
+   Loaded AFTER module stylesheets to resolve cross-module CSS collisions,
+   standardize buttons/tables/cards, and power the Ctrl+K Command Palette.
+   ========================================================================== */
+
+/* ── 1. Harmonize List Page Shells (undo border-radius:0 overrides) ── */
+.amis-list-page,
+.bl-page {
+  border-radius: var(--radius-md) !important;
+  border: 1px solid var(--border-color) !important;
+  background: var(--bg-surface) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.shipments-toolbar-card,
+.pricing-toolbar-card,
+.amis-toolbar-wrap,
+.bl-toolbar {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-color) !important;
+}
+
+.shipments-toolbar-card {
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.pricing-page-wrapper {
+  background-color: transparent !important;
+  color: var(--text-main) !important;
+  gap: 10px;
+}
+
+.pricing-toolbar-card {
+  border: 1px solid var(--border-color) !important;
+  border-radius: var(--radius-md) !important;
+  padding: 10px 14px !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+/* ── 2. Harmonize Cross-Module Buttons (.misa-btn, .amis-btn, .bl-btn) ── */
+.misa-btn,
+.amis-btn,
+.bl-btn {
+  height: 33px !important;
+  border-radius: 7px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  padding: 0 12px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.misa-btn-icon-only,
+.amis-btn-icon-only,
+.bl-btn-icon {
+  width: 33px !important;
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.misa-btn-primary,
+.amis-btn-primary,
+.bl-btn-primary {
+  background: var(--brand-primary) !important;
+  border-color: var(--brand-primary) !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.2) !important;
+}
+
+.misa-btn-primary:hover:not(:disabled),
+.amis-btn-primary:hover:not(:disabled),
+.bl-btn-primary:hover:not(:disabled) {
+  background: var(--brand-primary-hover) !important;
+  border-color: var(--brand-primary-hover) !important;
+  box-shadow: 0 3px 8px rgba(29, 78, 216, 0.25) !important;
+}
+
+.misa-btn-default,
+.amis-btn-ghost,
+.bl-btn-ghost {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-color) !important;
+  color: var(--text-secondary) !important;
+}
+
+.misa-btn-default:hover:not(:disabled),
+.amis-btn-ghost:hover:not(:disabled),
+.bl-btn-ghost:hover:not(:disabled) {
+  background: var(--amis-row-hover) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--text-main) !important;
+}
+
+/* ── 3. Harmonize Search Inputs & Selects Across Modules ── */
+.amis-search-box,
+.bl-search-box,
+.misa-search-box {
+  height: 33px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--border-color) !important;
+  background: var(--bg-subtle) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease !important;
+}
+
+.amis-search-box:focus-within,
+.bl-search-box:focus-within,
+.misa-search-box:focus-within {
+  background: var(--bg-surface) !important;
+  border-color: var(--brand-primary) !important;
+  box-shadow: 0 0 0 3px var(--brand-primary-ring) !important;
+}
+
+.bl-select,
+.pricing-search-input {
+  height: 33px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--border-color) !important;
+  background: var(--bg-surface) !important;
+  color: var(--text-main) !important;
+}
+
+/* ── 4. Harmonize Data Table Headers & Dark Mode Surfaces ── */
+.amis-data-table th,
+.bl-table thead th {
+  background: var(--bg-subtle) !important;
+  color: var(--text-muted) !important;
+  border-bottom-color: var(--border-color) !important;
+  font-weight: 600 !important;
+}
+
+.amis-data-table td,
+.bl-table tbody td {
+  border-bottom-color: var(--border-color) !important;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.amis-data-table tbody tr:hover td,
+.bl-table tbody tr:hover td {
+  background-color: var(--amis-row-hover);
+}
+
+[data-theme="dark"] .shipments-page-wrapper,
+[data-theme="dark"] .bl-page {
+  color: var(--text-main) !important;
+}
+
+[data-theme="dark"] .shipments-filter-select,
+[data-theme="dark"] .shipments-filter-date,
+[data-theme="dark"] .shipments-range-group,
+[data-theme="dark"] .shipments-date-chip-btn {
+  background: var(--bg-subtle) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-main) !important;
+}
+
+[data-theme="dark"] .shipments-date-filter-row {
+  border-top-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] .sd-breadcrumb,
+[data-theme="dark"] .sd-header,
+[data-theme="dark"] .sd-infobar {
+  background: var(--bg-surface) !important;
+  border-bottom-color: var(--border-color) !important;
+}
+
+/* ── 5. Page View Entrance Choreography (Single Subtle Transition) ── */
+@keyframes xnkViewEnter {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+#main-content > * {
+  animation: xnkViewEnter 0.2s var(--ease-out);
+}
+
+/* ── 6. Command Palette Modal (Ctrl+K Spotlight) ── */
+.cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 24px;
+  z-index: 3000;
+}
+
+.cmdk-backdrop.open {
+  display: flex;
+  animation: confirmOverlayIn 0.14s ease-out;
+}
+
+.cmdk-dialog {
+  width: 100%;
+  max-width: 620px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: cmdkScaleIn 0.18s var(--ease-out);
+}
+
+@keyframes cmdkScaleIn {
+  from { opacity: 0; transform: scale(0.97) translateY(-8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.cmdk-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.cmdk-header svg {
+  color: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+.cmdk-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  font-family: inherit;
+}
+
+.cmdk-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.cmdk-esc {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.cmdk-body {
+  max-height: 390px;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.cmdk-section-label {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.cmdk-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-main);
+  transition: background-color 0.1s ease;
+}
+
+.cmdk-item:hover,
+.cmdk-item.is-active {
+  background: var(--amis-blue-light);
+}
+
+.cmdk-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cmdk-item-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cmdk-item.is-active .cmdk-item-icon,
+.cmdk-item:hover .cmdk-item-icon {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.cmdk-item-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cmdk-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmdk-item-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmdk-item-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cmdk-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-color);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.cmdk-hints {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cmdk-hints kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-size: 10.5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  margin-right: 3px;
+}

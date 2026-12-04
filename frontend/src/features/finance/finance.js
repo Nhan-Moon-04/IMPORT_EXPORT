@@ -41,15 +41,41 @@ export function renderFinance(container, subTab = 'costs') {
   let milestoneFilter = '';
 
   container.innerHTML = `
-    <div class="card" style="padding:0; overflow:hidden;">
-      <div style="padding:16px 16px 0 16px;">
-        <div class="toolbar" style="margin-bottom:14px;">
-          <div class="toolbar-left">
-            <button class="btn btn-primary" id="btn-add-expense">+ Ghi Nhận Chi Phí Mới</button>
-            <button class="btn btn-secondary" id="btn-calculate-landed">📊 Phân Bổ Giá Vốn Sợi (Landed Cost)</button>
+    <div style="display:flex; flex-direction:column; gap:14px; height:100%;">
+      <!-- KPI Ledger Strip -->
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:14px;">
+        <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-top:3px solid var(--brand-primary); padding:16px 18px; border-radius:var(--radius-md); box-shadow:var(--shadow-sm);">
+          <div style="font-size:12px; font-weight:600; color:var(--text-muted);">Tổng tiền hàng ngoại tệ (USD)</div>
+          <div style="font-family:var(--font-display); font-size:22px; font-weight:700; color:var(--text-main); margin-top:6px; font-variant-numeric:tabular-nums;">$284,500.00</div>
+          <div style="font-size:11.5px; color:var(--amis-green); margin-top:4px; font-weight:500;">Tỷ giá quy đổi VCB: 25,450 VND/USD</div>
+        </div>
+        <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-top:3px solid var(--amis-orange); padding:16px 18px; border-radius:var(--radius-md); box-shadow:var(--shadow-sm);">
+          <div style="font-size:12px; font-weight:600; color:var(--text-muted);">Chi phí Logistics &amp; Nội địa (VND)</div>
+          <div style="font-family:var(--font-display); font-size:22px; font-weight:700; color:var(--text-main); margin-top:6px; font-variant-numeric:tabular-nums;">185,400,000 ₫</div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Cước tàu, nâng hạ, kiểm dịch, kéo cont</div>
+        </div>
+        <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-top:3px solid var(--amis-green); padding:16px 18px; border-radius:var(--radius-md); box-shadow:var(--shadow-sm);">
+          <div style="font-size:12px; font-weight:600; color:var(--text-muted);">Giá vốn bình quân / KG sợi</div>
+          <div style="font-family:var(--font-display); font-size:22px; font-weight:700; color:var(--amis-green); margin-top:6px; font-variant-numeric:tabular-nums;">64,850 ₫ / KG</div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Tương đương $2.55 / KG nhập kho</div>
+        </div>
+      </div>
+
+      <!-- Main Ledger Table Card -->
+      <div class="grid-card" style="flex:1;">
+        <div class="misa-toolbar">
+          <div class="toolbar-group">
+            <button class="btn btn-primary" id="btn-add-expense">
+              <i data-lucide="plus" style="width:15px;height:15px;"></i>
+              <span>Ghi nhận chi phí mới</span>
+            </button>
+            <button class="btn btn-secondary" id="btn-calculate-landed">
+              <i data-lucide="calculator" style="width:15px;height:15px;"></i>
+              <span>Phân bổ giá vốn sợi (Landed Cost)</span>
+            </button>
           </div>
-          <div class="toolbar-right">
-            <select id="financeMilestoneFilter" class="form-control" style="width:210px;">
+          <div class="toolbar-group">
+            <select id="financeMilestoneFilter" class="form-select" style="width:225px;">
               <option value="">Tất cả các mốc thanh toán</option>
               <option value="deposit">Đặt cọc (Deposit 30%)</option>
               <option value="bl">Thanh toán B/L copy (70%)</option>
@@ -58,45 +84,29 @@ export function renderFinance(container, subTab = 'costs') {
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:14px; margin-bottom:16px;">
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:14px; border-radius:6px;">
-            <div style="font-size:12px; color:#6b7280;">TỔNG TIỀN HÀNG NGOẠI TỆ (USD)</div>
-            <div style="font-size:20px; font-weight:700; color:var(--amis-blue); margin-top:4px;">$284,500.00</div>
-            <div style="font-size:11px; color:#16a34a; margin-top:4px;">Tỷ giá quy đổi VCB: 25,450 VND/USD</div>
-          </div>
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:14px; border-radius:6px;">
-            <div style="font-size:12px; color:#6b7280;">CHI PHÍ LOGISTICS &amp; NỘI ĐỊA (VND)</div>
-            <div style="font-size:20px; font-weight:700; color:#d97706; margin-top:4px;">185,400,000 ₫</div>
-            <div style="font-size:11px; color:#6b7280; margin-top:4px;">Cước tàu, nâng hạ, kiểm dịch, kéo cont</div>
-          </div>
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:14px; border-radius:6px;">
-            <div style="font-size:12px; color:#6b7280;">GIÁ VỐN BÌNH QUÂN / KG SỢI</div>
-            <div style="font-size:20px; font-weight:700; color:var(--amis-green); margin-top:4px;">64,850 ₫ / KG</div>
-            <div style="font-size:11px; color:#16a34a; margin-top:4px;">(Tương đương $2.55 / KG nhập kho)</div>
-          </div>
+        <div class="grid-scroll">
+          <table class="misa-table">
+            <thead>
+              <tr>
+                <th>Mã lô hàng</th>
+                <th>Hạng mục chi phí</th>
+                <th>Đơn vị thụ hưởng</th>
+                <th style="text-align:right;">Số tiền nguyên tệ</th>
+                <th style="text-align:right;">Thành tiền (VND)</th>
+                <th>Tiêu thức phân bổ</th>
+                <th>Trạng thái thanh toán</th>
+              </tr>
+            </thead>
+            <tbody id="financeTbody"></tbody>
+          </table>
         </div>
-      </div>
 
-      <div class="table-container" style="padding:0 16px 8px 16px;">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Mã Lô Hàng</th>
-              <th>Mục Chi Phí</th>
-              <th>Đơn Vị Thu Hưởng</th>
-              <th style="text-align:right;">Số Tiền Nguyên Tệ</th>
-              <th style="text-align:right;">Thành Tiền (VND)</th>
-              <th>Phương Thức Phân Bổ</th>
-              <th>Trạng Thái Thanh Toán</th>
-            </tr>
-          </thead>
-          <tbody id="financeTbody"></tbody>
-        </table>
+        <div id="financePaginationBar"></div>
       </div>
-
-      <div id="financePaginationBar"></div>
     </div>
   `;
+
+  window.lucide?.createIcons();
 
   const renderRows = () => {
     const tbody = document.getElementById('financeTbody');
@@ -108,15 +118,15 @@ export function renderFinance(container, subTab = 'costs') {
     currentPage = sliced.page;
 
     tbody.innerHTML = sliced.total === 0
-      ? `<tr><td colspan="7" style="text-align:center; padding: 28px; color: var(--text-muted);">Không có khoản chi phí nào phù hợp.</td></tr>`
+      ? `<tr><td colspan="7" style="text-align:center; padding: 32px; color: var(--text-muted);">Không có khoản chi phí nào phù hợp.</td></tr>`
       : sliced.pageItems.map(r => `
         <tr>
-          <td style="font-weight:700; color:var(--amis-blue);">${r.shipmentCode}</td>
-          <td>${r.item}</td>
+          <td style="font-family:var(--font-mono); font-weight:600; color:var(--brand-primary); cursor:pointer;" onclick="window.appNavigateTo('shipments')">${r.shipmentCode}</td>
+          <td style="font-weight:500;">${r.item}</td>
           <td>${r.beneficiary}</td>
-          <td style="text-align:right; font-weight:600;">${r.origAmount}</td>
-          <td style="text-align:right;">${r.vndAmount}</td>
-          <td>${r.allocation}</td>
+          <td style="text-align:right; font-family:var(--font-mono); font-weight:600;">${r.origAmount}</td>
+          <td style="text-align:right; font-family:var(--font-mono);">${r.vndAmount}</td>
+          <td><span class="chip chip-gray">${r.allocation}</span></td>
           <td><span class="status-chip chip-delivered">${r.status}</span></td>
         </tr>
       `).join('');

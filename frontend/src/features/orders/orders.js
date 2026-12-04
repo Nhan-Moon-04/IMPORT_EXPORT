@@ -1,7 +1,7 @@
 /**
  * Orders Feature Module - Purchase Orders (PO) & Sales Orders (SO) CRUD
  */
-import { api, showToast } from "../../core/api.js";
+import { api, showToast, showConfirm } from "../../core/api.js";
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
 
 let ordersList = [];
@@ -18,17 +18,23 @@ export async function renderOrders(container) {
       <div class="misa-toolbar">
         <div class="toolbar-group">
           <button id="btnOrderAdd" class="btn btn-primary">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Thêm mới Đơn PO
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Thêm mới Đơn PO</span>
           </button>
           <button id="btnOrderDelete" class="btn btn-default" style="color: var(--amis-red);" disabled>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg> Xóa
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            <span>Xóa</span>
           </button>
           <button id="btnOrderRefresh" class="btn btn-default">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Nạp lại
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            <span>Nạp lại</span>
           </button>
         </div>
         <div class="toolbar-group">
-          <input type="text" id="orderSearchInput" class="form-input" style="width: 220px;" placeholder="Lọc số PO, nhà cung cấp...">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="orderSearchInput" placeholder="Lọc số PO, nhà cung cấp...">
+          </div>
         </div>
       </div>
 
@@ -38,17 +44,17 @@ export async function renderOrders(container) {
             <tr>
               <th style="width: 40px; text-align:center;"><input type="checkbox"></th>
               <th>Số PO (Purchase Order)</th>
-              <th>Ngày Đặt Hàng</th>
-              <th>Nhà Cung Cấp</th>
-              <th>Điều Kiện</th>
-              <th>Tổng Lượng Đặt</th>
-              <th>Tổng Tiền Đơn Hàng</th>
-              <th>Trạng Thái</th>
-              <th>Thao Tác</th>
+              <th>Ngày đặt hàng</th>
+              <th>Nhà cung cấp</th>
+              <th>Điều kiện</th>
+              <th style="text-align:right;">Tổng lượng đặt</th>
+              <th style="text-align:right;">Tổng tiền đơn hàng</th>
+              <th>Trạng thái</th>
+              <th style="text-align:center;">Thao tác</th>
             </tr>
           </thead>
           <tbody id="ordersTbody">
-            <tr><td colspan="9" style="text-align:center; padding: 24px;">Đang tải đơn hàng...</td></tr>
+            <tr><td colspan="9" style="text-align:center; padding: 32px; color: var(--text-muted);">Đang tải danh sách đơn hàng...</td></tr>
           </tbody>
         </table>
       </div>
@@ -91,7 +97,7 @@ function renderOrdersTable(items) {
   currentPage = sliced.page;
 
   if (sliced.total === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted)">Chưa có đơn mua hàng nào.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 32px; color: var(--text-muted)">Chưa có đơn mua hàng nào phù hợp.</td></tr>`;
     renderMisaPagination('ordersPaginationBar', {
       total: 0, page: 1, pageSize,
       storageKey: 'xnk_orders_page_size', label: 'đơn hàng',
@@ -104,16 +110,21 @@ function renderOrdersTable(items) {
   tbody.innerHTML = sliced.pageItems.map(o => `
     <tr data-id="${o.id}" class="${selectedId === o.id ? 'selected' : ''}">
       <td style="text-align:center;"><input type="checkbox" class="row-checkbox" value="${o.id}" ${selectedId === o.id ? 'checked' : ''}></td>
-      <td><strong>${o.poNumber}</strong></td>
+      <td><strong style="font-family:var(--font-mono); color:var(--brand-primary);">${o.poNumber}</strong></td>
       <td>${new Date(o.poDate).toLocaleDateString('vi-VN')}</td>
       <td>${o.supplierName || '-'}</td>
       <td><span class="chip chip-gray">${o.deliveryTerm || 'CIF'}</span></td>
-      <td>${Number(o.orderedQuantity || 0).toLocaleString()} kg</td>
-      <td><strong>$${Number(o.totalValue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${o.currency || 'USD'}</strong></td>
+      <td style="text-align:right; font-family:var(--font-mono);">${Number(o.orderedQuantity || 0).toLocaleString()} kg</td>
+      <td style="text-align:right; font-family:var(--font-mono);"><strong>$${Number(o.totalValue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${o.currency || 'USD'}</strong></td>
       <td><span class="chip chip-info">${o.status}</span></td>
-      <td>
-        <button class="btn btn-default btn-sm" onclick="window.xnkViewOrder('${o.id}')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> Xem</button>
-        <button class="btn btn-default btn-sm" style="color: var(--amis-red);" onclick="window.xnkDeleteOrder('${o.id}')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+      <td style="text-align:center;">
+        <button class="btn btn-default btn-sm" onclick="window.xnkViewOrder('${o.id}')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          <span>Chi tiết</span>
+        </button>
+        <button class="btn btn-default btn-sm" style="color: var(--amis-red);" onclick="window.xnkDeleteOrder('${o.id}')" title="Xóa đơn PO">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        </button>
       </td>
     </tr>
   `).join('');
@@ -131,7 +142,7 @@ function renderOrdersTable(items) {
 
   tbody.querySelectorAll("tr").forEach(tr => {
     tr.addEventListener("click", (e) => {
-      if (e.target.tagName === "BUTTON") return;
+      if (e.target.closest("button")) return;
       selectOrderRow(tr.getAttribute("data-id"));
     });
   });
@@ -183,7 +194,7 @@ async function openOrderForm() {
   const footer = document.getElementById("modalFooter");
 
   tabs.style.display = "none";
-  title.innerHTML = `Tạo Mới Đơn Mua Hàng Quốc Tế (Purchase Order - PO)`;
+  title.innerHTML = `Tạo mới Đơn mua hàng quốc tế (Purchase Order - PO)`;
 
   body.innerHTML = `
     <form id="orderForm">
@@ -193,13 +204,13 @@ async function openOrderForm() {
           <input type="text" id="poNum" class="form-input" required value="PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}">
         </div>
         <div class="form-group">
-          <label class="form-label required">Ngày Đặt Hàng</label>
+          <label class="form-label required">Ngày đặt hàng</label>
           <input type="date" id="poDate" class="form-input" required value="${new Date().toISOString().split('T')[0]}">
         </div>
         <div class="form-group">
-          <label class="form-label required">Nhà Cung Cấp</label>
+          <label class="form-label required">Nhà cung cấp</label>
           <select id="poSupplier" class="form-select" required>
-            <option value="">-- Chọn Nhà Cung Cấp --</option>
+            <option value="">-- Chọn nhà cung cấp --</option>
             ${suppliers.map(s => `<option value="${s.id}">${s.companyName} (${s.country})</option>`).join('')}
           </select>
         </div>
@@ -216,41 +227,40 @@ async function openOrderForm() {
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Ngày Giao Hàng Dự Kiến</label>
+          <label class="form-label">Ngày giao hàng dự kiến</label>
           <input type="date" id="poExpectedDate" class="form-input">
         </div>
       </div>
 
-      <!-- LINE ITEMS -->
-      <div style="margin: 16px 0 8px 0; font-weight: 700; font-size: 13px;">Chi Tiết Mặt Hàng Đặt:</div>
-      <div class="grid-card" style="margin-bottom: 12px;">
+      <div style="margin: 16px 0 8px 0; font-weight: 700; font-size: 13px; color: var(--text-main);">Chi tiết mặt hàng đặt mua</div>
+      <div class="grid-card" style="margin-bottom: 14px; height:auto;">
         <table class="misa-table">
           <thead>
             <tr>
-              <th>Sản Phẩm / Mã Sợi</th>
-              <th style="width: 140px;">Số Lượng (kg)</th>
-              <th style="width: 140px;">Đơn Giá ($ USD)</th>
-              <th style="width: 160px;">Thành Tiền ($)</th>
+              <th>Sản phẩm / Mã sợi</th>
+              <th style="width: 150px;">Số lượng (kg)</th>
+              <th style="width: 150px;">Đơn giá ($ USD)</th>
+              <th style="width: 170px; text-align:right;">Thành tiền ($)</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td>
                 <select id="poProdId" class="form-select" required>
-                  <option value="">-- Chọn Mặt Hàng Sợi --</option>
+                  <option value="">-- Chọn mặt hàng sợi --</option>
                   ${products.map(p => `<option value="${p.id}">${p.sku} - ${p.name}</option>`).join('')}
                 </select>
               </td>
               <td><input type="number" id="poItemQty" class="form-input" value="10000" min="1"></td>
               <td><input type="number" step="0.01" id="poItemPrice" class="form-input" value="2.30" min="0"></td>
-              <td><strong id="poItemTotal">$23,000.00</strong></td>
+              <td style="text-align:right; font-family:var(--font-mono);"><strong id="poItemTotal">$23,000.00</strong></td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Ghi Chú Đơn Hàng</label>
+        <label class="form-label">Ghi chú đơn hàng</label>
         <textarea id="poNotes" class="form-textarea" rows="2" placeholder="Ghi chú điều khoản thanh toán, quy cách đóng gói..."></textarea>
       </div>
     </form>
@@ -258,7 +268,7 @@ async function openOrderForm() {
 
   footer.innerHTML = `
     <button type="button" class="btn btn-default" onclick="window.closeModal()">Hủy bỏ</button>
-    <button type="button" id="btnSaveOrder" class="btn btn-primary">✔ Cất (Lưu Đơn PO)</button>
+    <button type="button" id="btnSaveOrder" class="btn btn-primary">Lưu đơn PO</button>
   `;
 
   const calcTotal = () => {
@@ -318,38 +328,38 @@ async function viewOrder(id) {
     const footer = document.getElementById("modalFooter");
 
     tabs.style.display = "none";
-    title.innerHTML = `Chi Tiết Đơn Hàng PO: <strong>${o.poNumber}</strong>`;
+    title.innerHTML = `Chi tiết Đơn hàng PO: <strong style="font-family:var(--font-mono);color:var(--brand-primary);">${o.poNumber}</strong>`;
 
     body.innerHTML = `
-      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; background: var(--bg-surface-alt); padding: 12px; border-radius: 4px; margin-bottom: 14px; font-size: 13px;">
-        <div>Nhà cung cấp: <strong>${o.supplierName}</strong></div>
-        <div>Ngày PO: <strong>${new Date(o.poDate).toLocaleDateString('vi-VN')}</strong></div>
-        <div>Incoterm: <strong>${o.deliveryTerm || 'CIF'}</strong></div>
-        <div>Tổng lượng đặt: <strong>${Number(o.orderedQuantity || 0).toLocaleString()} kg</strong></div>
-        <div>Tổng tiền: <strong style="color: var(--misa-green); font-size: 15px;">$${Number(o.totalValue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${o.currency}</strong></div>
-        <div>Trạng thái: <span class="chip chip-info">${o.status}</span></div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; background: var(--bg-subtle); border: 1px solid var(--border-color); padding: 14px 16px; border-radius: var(--radius-md); margin-bottom: 16px; font-size: 13px;">
+        <div><span style="color:var(--text-muted);">Nhà cung cấp:</span><br><strong>${o.supplierName}</strong></div>
+        <div><span style="color:var(--text-muted);">Ngày PO:</span><br><strong>${new Date(o.poDate).toLocaleDateString('vi-VN')}</strong></div>
+        <div><span style="color:var(--text-muted);">Incoterm:</span><br><span class="chip chip-gray">${o.deliveryTerm || 'CIF'}</span></div>
+        <div><span style="color:var(--text-muted);">Tổng lượng đặt:</span><br><strong style="font-family:var(--font-mono);">${Number(o.orderedQuantity || 0).toLocaleString()} kg</strong></div>
+        <div><span style="color:var(--text-muted);">Tổng tiền:</span><br><strong style="color: var(--amis-green); font-family:var(--font-mono); font-size: 14.5px;">$${Number(o.totalValue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${o.currency}</strong></div>
+        <div><span style="color:var(--text-muted);">Trạng thái:</span><br><span class="chip chip-info">${o.status}</span></div>
       </div>
 
-      <div style="font-weight: 700; margin-bottom: 8px;">Chi Tiết Các Mặt Hàng:</div>
-      <div class="grid-card">
+      <div style="font-weight: 700; margin-bottom: 8px; color: var(--text-main);">Chi tiết các mặt hàng</div>
+      <div class="grid-card" style="height:auto;">
         <table class="misa-table">
           <thead>
             <tr>
               <th>Mã SKU</th>
-              <th>Tên Hàng Hóa</th>
-              <th>Số Lượng (kg)</th>
-              <th>Đơn Giá ($)</th>
-              <th>Thành Tiền ($)</th>
+              <th>Tên hàng hóa</th>
+              <th style="text-align:right;">Số lượng (kg)</th>
+              <th style="text-align:right;">Đơn giá ($)</th>
+              <th style="text-align:right;">Thành tiền ($)</th>
             </tr>
           </thead>
           <tbody>
             ${o.items.map(it => `
               <tr>
-                <td><strong>${it.sku || '-'}</strong></td>
+                <td><strong style="font-family:var(--font-mono);">${it.sku || '-'}</strong></td>
                 <td>${it.productName || '-'}</td>
-                <td>${Number(it.quantity || 0).toLocaleString()}</td>
-                <td>$${Number(it.unitPrice || 0).toFixed(4)}</td>
-                <td><strong>$${Number(it.totalValue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></td>
+                <td style="text-align:right; font-family:var(--font-mono);">${Number(it.quantity || 0).toLocaleString()}</td>
+                <td style="text-align:right; font-family:var(--font-mono);">$${Number(it.unitPrice || 0).toFixed(4)}</td>
+                <td style="text-align:right; font-family:var(--font-mono);"><strong>$${Number(it.totalValue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></td>
               </tr>
             `).join('')}
           </tbody>
@@ -358,7 +368,6 @@ async function viewOrder(id) {
     `;
 
     footer.innerHTML = `
-      <div></div>
       <button type="button" class="btn btn-default" onclick="window.closeModal()">Đóng</button>
     `;
 
@@ -370,7 +379,15 @@ async function viewOrder(id) {
 
 async function deleteOrder(id) {
   const o = ordersList.find(x => x.id === id);
-  if (!confirm(`Bạn có chắc chắn muốn xóa đơn PO [${o?.poNumber || id}] không?`)) return;
+  const confirmed = await showConfirm({
+    title: 'Xóa Đơn mua hàng PO',
+    message: 'Bạn có chắc chắn muốn xóa đơn đặt hàng này khỏi hệ thống?',
+    highlight: o?.poNumber || id,
+    type: 'danger',
+    confirmText: 'Xóa đơn PO',
+    cancelText: 'Hủy bỏ'
+  });
+  if (!confirmed) return;
 
   try {
     await api.delete(`/api/orders/purchase/${id}`);

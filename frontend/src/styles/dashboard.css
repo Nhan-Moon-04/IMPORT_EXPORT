@@ -1,31 +1,35 @@
 /* ==========================================================================
-   IMEX N — Enterprise Trade & Accounting Dashboard Design System
-   Scoped exclusively to .dash-root (Light & Dark Mode)
+   IMEX N — MARITIME TRADE & ACCOUNTING COMMAND DASHBOARD (2026)
+   Powered by Apache ECharts 5 + Lucide Icons + Precision Ledger System
+   Scoped to .dash-root with full Light & Dark Mode parity
    ========================================================================== */
 
 .dash-root {
-  --d-font: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --d-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --d-font: var(--font-family);
+  --d-display: var(--font-display);
+  --d-mono: var(--font-mono);
 
-  /* Core Surfaces */
+  /* Surfaces */
   --d-surface: #ffffff;
   --d-surface-subtle: #f8fafc;
   --d-surface-hover: #f1f5f9;
   --d-border: #e2e8f0;
   --d-border-strong: #cbd5e1;
 
-  /* Typography Ink */
+  /* Ink */
   --d-ink: #0f172a;
   --d-ink-secondary: #334155;
   --d-ink-muted: #64748b;
 
-  /* Brand & Semantic Trade Palette */
+  /* Maritime & Trade Semantics */
   --d-navy: #0f2942;
   --d-navy-hover: #163a5c;
   --d-import: #1d4ed8;
   --d-import-soft: #eff6ff;
+  --d-import-border: #bfdbfe;
   --d-export: #047857;
   --d-export-soft: #ecfdf5;
+  --d-export-border: #a7f3d0;
   --d-amber: #b45309;
   --d-amber-soft: #fffbeb;
   --d-amber-border: #fde68a;
@@ -35,27 +39,26 @@
   --d-indigo: #4338ca;
   --d-indigo-soft: #eef2ff;
 
-  /* Elevation & Radius */
-  --d-radius: 10px;
-  --d-radius-sm: 6px;
-  --d-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --d-radius: 12px;
+  --d-radius-sm: 7px;
+  --d-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+  --d-shadow-hover: 0 8px 20px -6px rgba(15, 23, 42, 0.08);
 
   font-family: var(--d-font);
   color: var(--d-ink);
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding-bottom: 24px;
+  padding-bottom: 28px;
   width: 100%;
   min-width: 0;
-  -webkit-font-smoothing: antialiased;
 }
 
 [data-theme="dark"] .dash-root {
   --d-surface: #111827;
-  --d-surface-subtle: #182234;
-  --d-surface-hover: #1f2b40;
-  --d-border: #1f2d42;
+  --d-surface-subtle: #162032;
+  --d-surface-hover: #1e293b;
+  --d-border: #1e293b;
   --d-border-strong: #334155;
 
   --d-ink: #f8fafc;
@@ -65,19 +68,22 @@
   --d-navy: #2563eb;
   --d-navy-hover: #1d4ed8;
   --d-import: #60a5fa;
-  --d-import-soft: rgba(59, 130, 246, 0.14);
+  --d-import-soft: rgba(59, 130, 246, 0.15);
+  --d-import-border: rgba(59, 130, 246, 0.32);
   --d-export: #34d399;
-  --d-export-soft: rgba(16, 185, 129, 0.14);
+  --d-export-soft: rgba(16, 185, 129, 0.15);
+  --d-export-border: rgba(16, 185, 129, 0.32);
   --d-amber: #fbbf24;
-  --d-amber-soft: rgba(245, 158, 11, 0.14);
+  --d-amber-soft: rgba(245, 158, 11, 0.15);
   --d-amber-border: rgba(245, 158, 11, 0.32);
   --d-crimson: #f87171;
-  --d-crimson-soft: rgba(239, 68, 68, 0.14);
+  --d-crimson-soft: rgba(239, 68, 68, 0.15);
   --d-crimson-border: rgba(239, 68, 68, 0.32);
   --d-indigo: #818cf8;
-  --d-indigo-soft: rgba(99, 102, 241, 0.14);
+  --d-indigo-soft: rgba(99, 102, 241, 0.15);
 
-  --d-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --d-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --d-shadow-hover: 0 10px 24px -6px rgba(0, 0, 0, 0.5);
 }
 
 .dash-root *,
@@ -87,15 +93,15 @@
 }
 
 /* ==========================================================================
-   BAND 1: FRAMELESS EXECUTIVE COMMAND TOPBAR
+   BAND 1: EXECUTIVE COMMAND BAR
    ========================================================================== */
 .dash-topbar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 2px 2px 4px;
+  padding: 2px 2px 2px;
 }
 
 .dash-topbar-left {
@@ -114,10 +120,11 @@
 
 .dash-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
+  font-family: var(--d-display);
+  font-size: 21px;
+  font-weight: 700;
   line-height: 1.25;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.022em;
   color: var(--d-ink);
 }
 
@@ -126,25 +133,39 @@
   font-size: 13px;
   color: var(--d-ink-muted);
   line-height: 1.4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--d-export);
+  box-shadow: 0 0 0 3px var(--d-export-soft);
 }
 
 .dash-urgent-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--d-amber);
   background: var(--d-amber-soft);
   border: 1px solid var(--d-amber-border);
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .dash-urgent-pill:hover {
   border-color: var(--d-amber);
+  transform: translateY(-1px);
 }
 
 .dash-urgent-pill.is-critical {
@@ -160,14 +181,16 @@
   flex-wrap: wrap;
 }
 
-/* Segmented Controls */
+/* Tactile Segmented Controls */
 .dash-seg-group {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
+  padding: 3px;
+  gap: 2px;
   background: var(--d-surface);
   border: 1px solid var(--d-border);
-  border-radius: var(--d-radius-sm);
+  border-radius: 9px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
 }
 
 .dash-seg-btn {
@@ -178,11 +201,11 @@
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  padding: 5px 10px;
-  border-radius: 4px;
+  padding: 5px 11px;
+  border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .dash-seg-btn:hover {
@@ -190,18 +213,15 @@
 }
 
 .dash-seg-btn.active {
-  background: var(--d-navy);
+  background: var(--d-import);
   color: #ffffff;
   font-weight: 600;
+  box-shadow: 0 1px 3px rgba(29, 78, 216, 0.25);
 }
 
-.dash-seg-btn:focus-visible,
-.dash-btn:focus-visible,
-.dash-text-link:focus-visible,
-.dash-filter-tab:focus-visible,
-.dash-row-action:focus-visible {
-  outline: 2px solid var(--d-import);
-  outline-offset: 2px;
+[data-theme="dark"] .dash-seg-btn.active {
+  background: #2563eb;
+  color: #ffffff;
 }
 
 /* Action Buttons */
@@ -209,6 +229,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .dash-btn {
@@ -217,18 +238,24 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--d-radius-sm);
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 8px;
   border: 1px solid var(--d-border);
   background: var(--d-surface);
   color: var(--d-ink-secondary);
   font-family: inherit;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: all 0.15s ease;
+}
+
+.dash-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 
 .dash-btn:hover {
@@ -238,33 +265,33 @@
 }
 
 .dash-btn-primary {
-  background: var(--d-navy);
-  border-color: var(--d-navy);
+  background: #1d4ed8;
+  border-color: #1d4ed8;
   color: #ffffff;
-  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(29, 78, 216, 0.24);
 }
 
 .dash-btn-primary:hover {
-  background: var(--d-navy-hover);
-  border-color: var(--d-navy-hover);
+  background: #1e40af;
+  border-color: #1e40af;
   color: #ffffff;
+  box-shadow: 0 4px 10px rgba(29, 78, 216, 0.28);
 }
 
 .dash-btn-export {
-  background: var(--d-surface);
-  border-color: var(--d-border-strong);
+  background: var(--d-export-soft);
+  border-color: var(--d-export-border);
   color: var(--d-export);
-  font-weight: 600;
 }
 
 .dash-btn-export:hover {
-  background: var(--d-export-soft);
-  border-color: var(--d-export);
-  color: var(--d-export);
+  background: #047857;
+  border-color: #047857;
+  color: #ffffff;
 }
 
 .dash-btn-icon {
-  width: 32px;
+  width: 34px;
   padding: 0;
 }
 
@@ -277,7 +304,7 @@
 }
 
 /* ==========================================================================
-   BAND 2: UNIFIED FINANCIAL LEDGER STRIP (5 METRICS IN ONE STRUCTURED FRAME)
+   BAND 2: UNIFIED 5-CELL MARITIME FINANCIAL LEDGER STRIP
    ========================================================================== */
 .dash-ledger-strip {
   display: grid;
@@ -294,12 +321,12 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
-  padding: 16px 18px;
+  gap: 12px;
+  padding: 18px 20px;
   min-width: 0;
   cursor: pointer;
   border-right: 1px solid var(--d-border);
-  transition: background-color 0.14s ease;
+  transition: background-color 0.15s ease;
 }
 
 .dash-ledger-cell:last-child {
@@ -316,9 +343,9 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 3px;
   background: var(--cell-accent, transparent);
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .dash-ledger-head {
@@ -328,10 +355,34 @@
   gap: 8px;
 }
 
+.dash-ledger-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dash-ledger-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--cell-accent-soft, var(--d-surface-hover));
+  color: var(--cell-accent, var(--d-ink-secondary));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dash-ledger-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
 .dash-ledger-label {
   font-size: 12.5px;
-  font-weight: 500;
-  color: var(--d-ink-muted);
+  font-weight: 600;
+  color: var(--d-ink-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -341,7 +392,7 @@
   font-size: 11px;
   font-weight: 600;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: 999px;
   background: var(--cell-accent-soft, var(--d-surface-hover));
   color: var(--cell-accent, var(--d-ink-secondary));
   white-space: nowrap;
@@ -349,8 +400,9 @@
 }
 
 .dash-ledger-value {
-  font-size: 23px;
-  font-weight: 600;
+  font-family: var(--d-display);
+  font-size: 24px;
+  font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.025em;
   color: var(--d-ink);
@@ -366,7 +418,7 @@
 .dash-ledger-foot {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .dash-ledger-meta {
@@ -380,15 +432,15 @@
 }
 
 .dash-ledger-meta strong {
-  color: var(--d-ink-secondary);
+  color: var(--d-ink);
   font-weight: 600;
 }
 
 .dash-meter {
-  height: 3px;
+  height: 4px;
   width: 100%;
   border-radius: 99px;
-  background: var(--d-border);
+  background: var(--d-surface-hover);
   overflow: hidden;
 }
 
@@ -396,7 +448,7 @@
   height: 100%;
   border-radius: 99px;
   background: var(--cell-accent, var(--d-import));
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ==========================================================================
@@ -404,7 +456,7 @@
    ========================================================================== */
 .dash-grid-main {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr);
   gap: 16px;
   align-items: stretch;
 }
@@ -432,7 +484,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 18px;
+  padding: 15px 20px;
   border-bottom: 1px solid var(--d-border);
   flex-wrap: wrap;
 }
@@ -446,10 +498,15 @@
 
 .dash-panel-title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-family: var(--d-display);
+  font-size: 14.5px;
+  font-weight: 700;
   color: var(--d-ink);
+  letter-spacing: -0.01em;
   line-height: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .dash-panel-sub {
@@ -459,7 +516,7 @@
 }
 
 .dash-panel-body {
-  padding: 16px 18px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -471,7 +528,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 18px;
+  padding: 10px 20px;
   border-top: 1px solid var(--d-border);
   background: var(--d-surface-subtle);
   font-size: 12px;
@@ -482,14 +539,17 @@
   appearance: none;
   border: none;
   background: transparent;
-  padding: 2px 4px;
-  border-radius: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--d-import);
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   transition: background-color 0.14s ease;
 }
 
@@ -498,7 +558,7 @@
 }
 
 /* ==========================================================================
-   BAND 3A: TRADE ANALYTICS CHART
+   BAND 3A: APACHE ECHARTS 5 TRADE ANALYTICS STUDIO
    ========================================================================== */
 .dash-chart-meta {
   display: flex;
@@ -506,7 +566,9 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--d-border);
 }
 
 .dash-legend {
@@ -521,92 +583,52 @@
 .dash-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .dash-legend-mark {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
   flex-shrink: 0;
 }
 
 .dash-catalog-summary {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--d-surface-subtle);
+  border: 1px solid var(--d-border);
   font-size: 12px;
   color: var(--d-ink-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.dash-catalog-summary strong {
+.dash-stat-pill strong {
   color: var(--d-ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.dash-chart-stage {
+.dash-echart-stage {
   position: relative;
   width: 100%;
-  height: 272px;
-  min-height: 240px;
-}
-
-.dash-chart-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.dash-chart-tooltip {
-  position: absolute;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity 0.14s ease, transform 0.14s ease;
-  background: #0f172a;
-  color: #f8fafc;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 8px;
-  padding: 10px 12px;
-  min-width: 204px;
-  font-size: 12px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
-  z-index: 15;
-}
-
-.dash-chart-tooltip.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.dash-tt-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 600;
-  margin-bottom: 6px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-}
-
-.dash-tt-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  line-height: 1.65;
-  font-variant-numeric: tabular-nums;
-}
-
-.dash-tt-total {
-  margin-top: 5px;
-  padding-top: 5px;
-  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  height: 292px;
+  min-height: 260px;
 }
 
 /* ==========================================================================
-   BAND 3B: OPERATIONAL ALERTS FEED
+   BAND 3B: OPERATIONAL ALERTS TRIAGE FEED
    ========================================================================== */
 .dash-filter-tabs {
   display: flex;
@@ -626,12 +648,12 @@
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
-  padding: 4px 9px;
-  border-radius: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  transition: all 0.14s ease;
 }
 
 .dash-filter-tab:hover {
@@ -644,21 +666,22 @@
   color: var(--d-ink);
   border-color: var(--d-border);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .dash-alert-feed {
   display: flex;
   flex-direction: column;
   flex: 1;
-  max-height: 266px;
+  max-height: 288px;
   overflow-y: auto;
 }
 
 .dash-alert-row {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 11px 16px;
+  gap: 11px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--d-border);
   border-left: 3px solid transparent;
   cursor: pointer;
@@ -677,12 +700,32 @@
 .dash-alert-row.sev-warning { border-left-color: var(--d-amber); }
 .dash-alert-row.sev-info { border-left-color: var(--d-import); }
 
+.dash-alert-badge-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.dash-alert-badge-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dash-alert-badge-icon.sev-danger { background: var(--d-crimson-soft); color: var(--d-crimson); }
+.dash-alert-badge-icon.sev-warning { background: var(--d-amber-soft); color: var(--d-amber); }
+.dash-alert-badge-icon.sev-info { background: var(--d-import-soft); color: var(--d-import); }
+
 .dash-alert-content {
   min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .dash-alert-top {
@@ -704,7 +747,7 @@
 .dash-alert-desc {
   font-size: 12px;
   color: var(--d-ink-muted);
-  line-height: 1.4;
+  line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -714,44 +757,41 @@
 .dash-sev-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 4px;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.dash-sev-tag.sev-danger {
-  color: var(--d-crimson);
-  background: var(--d-crimson-soft);
-}
-
-.dash-sev-tag.sev-warning {
-  color: var(--d-amber);
-  background: var(--d-amber-soft);
-}
-
-.dash-sev-tag.sev-info {
-  color: var(--d-import);
-  background: var(--d-import-soft);
-}
+.dash-sev-tag.sev-danger { color: var(--d-crimson); background: var(--d-crimson-soft); }
+.dash-sev-tag.sev-warning { color: var(--d-amber); background: var(--d-amber-soft); }
+.dash-sev-tag.sev-info { color: var(--d-import); background: var(--d-import-soft); }
 
 /* ==========================================================================
-   BAND 4: OPERATIONAL INTELLIGENCE (PIPELINE, CUSTOMS DONUT, ETA / PARTNERS)
+   BAND 4: OPERATIONAL INTELLIGENCE (PIPELINE, ECHARTS DONUT, ETA / PARTNERS)
    ========================================================================== */
 .dash-pipeline-list {
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 12px;
 }
 
 .dash-pipe-item {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
-  padding: 2px 0;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 8px;
+  transition: background-color 0.14s ease;
+}
+
+.dash-pipe-item:hover {
+  background: var(--d-surface-subtle);
 }
 
 .dash-pipe-head {
@@ -765,15 +805,15 @@
 .dash-pipe-name {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--d-ink-secondary);
   font-weight: 500;
   min-width: 0;
 }
 
 .dash-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -786,7 +826,7 @@
 
 .dash-pipe-count strong {
   color: var(--d-ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .dash-bar-track {
@@ -800,31 +840,27 @@
 .dash-bar-fill {
   height: 100%;
   border-radius: 99px;
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Customs Donut & Document Readiness */
+/* Customs ECharts Donut & Document Readiness */
 .dash-donut-layout {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   margin-bottom: 16px;
 }
 
 .dash-donut-box {
   position: relative;
-  width: 116px;
-  height: 116px;
+  width: 132px;
+  height: 132px;
   flex-shrink: 0;
 }
 
-.dash-donut-seg {
-  cursor: pointer;
-  transition: opacity 0.15s ease;
-}
-
-.dash-donut-seg:hover {
-  opacity: 0.8;
+.dash-donut-echart {
+  width: 100%;
+  height: 100%;
 }
 
 .dash-donut-center {
@@ -836,12 +872,13 @@
   justify-content: center;
   pointer-events: none;
   text-align: center;
-  padding: 0 12px;
+  padding: 0 14px;
 }
 
 .dash-donut-num {
-  font-size: 20px;
-  font-weight: 600;
+  font-family: var(--d-display);
+  font-size: 22px;
+  font-weight: 700;
   line-height: 1.1;
   color: var(--d-ink);
   font-variant-numeric: tabular-nums;
@@ -851,7 +888,7 @@
   font-size: 11px;
   color: var(--d-ink-muted);
   margin-top: 2px;
-  max-width: 76px;
+  max-width: 84px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -861,7 +898,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -870,8 +907,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 6px;
-  border-radius: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
   font-size: 12.5px;
   cursor: pointer;
   transition: background-color 0.14s ease;
@@ -883,7 +920,7 @@
 
 .dash-donut-leg-row strong {
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--d-ink);
 }
 
@@ -909,11 +946,12 @@
 }
 
 .dash-doc-name {
-  color: var(--d-ink-muted);
+  color: var(--d-ink-secondary);
+  font-weight: 500;
 }
 
 .dash-doc-pct {
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -928,19 +966,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 0;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
   border-bottom: 1px solid var(--d-border);
   cursor: pointer;
   transition: background-color 0.14s ease;
 }
 
-.dash-list-row:first-child {
-  padding-top: 2px;
-}
-
 .dash-list-row:last-child {
   border-bottom: none;
-  padding-bottom: 2px;
+}
+
+.dash-list-row:hover {
+  background: var(--d-surface-subtle);
 }
 
 .dash-list-row:hover .dash-code {
@@ -988,13 +1027,16 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 9px 0;
+  padding: 9px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
   border-bottom: 1px solid var(--d-border);
   cursor: pointer;
+  transition: background-color 0.14s ease;
 }
 
-.dash-partner-item:first-child { padding-top: 2px; }
-.dash-partner-item:last-child { border-bottom: none; padding-bottom: 2px; }
+.dash-partner-item:last-child { border-bottom: none; }
+.dash-partner-item:hover { background: var(--d-surface-subtle); }
 
 .dash-partner-top {
   display: flex;
@@ -1013,6 +1055,7 @@
 }
 
 .dash-partner-val {
+  font-family: var(--d-mono);
   font-weight: 600;
   color: var(--d-ink);
   font-variant-numeric: tabular-nums;
@@ -1033,7 +1076,7 @@
 }
 
 /* ==========================================================================
-   BAND 5: RECENT SHIPMENTS LEDGER TABLE
+   BAND 5: RECENT SHIPMENTS LEDGER TABLE (WITH 5-DOC SEGMENTS)
    ========================================================================== */
 .dash-table-tools {
   display: flex;
@@ -1050,23 +1093,23 @@
 
 .dash-search-wrap svg {
   position: absolute;
-  left: 9px;
+  left: 10px;
   color: var(--d-ink-muted);
   pointer-events: none;
 }
 
 .dash-search-input {
-  height: 31px;
-  width: 210px;
-  padding: 0 10px 0 30px;
-  border-radius: var(--d-radius-sm);
+  height: 33px;
+  width: 224px;
+  padding: 0 10px 0 32px;
+  border-radius: 8px;
   border: 1px solid var(--d-border);
   background: var(--d-surface-subtle);
   color: var(--d-ink);
   font-family: inherit;
   font-size: 12.5px;
   outline: none;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
 .dash-search-input::placeholder {
@@ -1076,6 +1119,7 @@
 .dash-search-input:focus {
   border-color: var(--d-import);
   background: var(--d-surface);
+  box-shadow: 0 0 0 3px var(--d-import-soft);
 }
 
 .dash-table-wrap {
@@ -1091,7 +1135,7 @@
 
 .dash-table thead th {
   text-align: left;
-  padding: 10px 16px;
+  padding: 11px 16px;
   font-size: 12px;
   font-weight: 600;
   color: var(--d-ink-muted);
@@ -1101,7 +1145,7 @@
 }
 
 .dash-table tbody td {
-  padding: 11px 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--d-border);
   color: var(--d-ink);
   vertical-align: middle;
@@ -1118,44 +1162,60 @@
 .dash-type-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 4px;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
+  border: 1px solid transparent;
 }
 
 .dash-type-tag.is-import {
   color: var(--d-import);
   background: var(--d-import-soft);
+  border-color: var(--d-import-border);
 }
 
 .dash-type-tag.is-export {
   color: var(--d-export);
   background: var(--d-export-soft);
+  border-color: var(--d-export-border);
 }
 
-.dash-readiness {
+/* 5-Segment Dossier Readiness Indicator */
+.dash-doc-segments {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+}
+
+.dash-seg-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dash-seg-pill {
+  width: 11px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--d-border-strong);
+  opacity: 0.45;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.dash-seg-pill.is-ok {
+  background: var(--d-export);
+  opacity: 1;
+}
+
+.dash-seg-score {
+  font-family: var(--d-mono);
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--d-ink-secondary);
   font-variant-numeric: tabular-nums;
-}
-
-.dash-readiness-bar {
-  width: 48px;
-  height: 5px;
-  border-radius: 99px;
-  background: var(--d-surface-hover);
-  overflow: hidden;
-}
-
-.dash-readiness-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
 }
 
 .dash-status-pill {
@@ -1163,13 +1223,16 @@
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
+  font-weight: 500;
   color: var(--d-ink-secondary);
   white-space: nowrap;
 }
 
 .dash-money-cell {
   text-align: right;
+  font-family: var(--d-mono);
   font-weight: 600;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
@@ -1187,11 +1250,11 @@
   color: var(--d-ink-secondary);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 500;
-  padding: 4px 9px;
-  border-radius: 5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: all 0.14s ease;
 }
 
 .dash-row-action:hover {
@@ -1202,31 +1265,33 @@
 
 .dash-row-action.is-primary {
   color: var(--d-import);
-  border-color: transparent;
+  border-color: var(--d-import-border);
   background: var(--d-import-soft);
-  font-weight: 600;
 }
 
 .dash-row-action.is-primary:hover {
-  border-color: var(--d-import);
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
 }
 
 /* ==========================================================================
    EMPTY, LOADING & ERROR STATES
    ========================================================================== */
 .dash-empty {
-  padding: 28px 16px;
+  padding: 32px 16px;
   text-align: center;
   color: var(--d-ink-muted);
   font-size: 13px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
 .dash-error-panel {
-  padding: 40px 24px;
+  padding: 44px 24px;
   text-align: center;
   align-items: center;
   gap: 10px;
@@ -1234,8 +1299,8 @@
 
 .dash-error-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--d-crimson);
 }
 
@@ -1262,13 +1327,13 @@
 }
 
 .dash-skel-line {
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--d-surface-hover);
   animation: dashPulse 1.4s ease-in-out infinite;
 }
 
 /* ==========================================================================
-   RESPONSIVE BREAKPOINTS (DESKTOP -> TABLET -> MOBILE)
+   RESPONSIVE BREAKPOINTS
    ========================================================================== */
 @media (max-width: 1280px) {
   .dash-ledger-strip {
@@ -1324,15 +1389,5 @@
   .dash-donut-layout {
     flex-direction: column;
     align-items: flex-start;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dash-root *,
-  .dash-root *::before,
-  .dash-root *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }

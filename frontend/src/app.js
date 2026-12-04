@@ -83,9 +83,41 @@ const ROUTE_TITLES = {
   'search-containers': 'Tra Cứu Container & Seal'
 };
 
+// Command Palette Catalog (Ctrl + K)
+const CMDK_COMMANDS = [
+  { id: 'act-new-imp', section: 'Thao tác nhanh', title: 'Tạo lô hàng Nhập khẩu mới', sub: 'Khởi tạo hồ sơ lô nhập khẩu sợi quốc tế', badge: 'Tạo mới', action: () => { sessionStorage.removeItem('xnk_shipment_clone'); sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({ shipmentId: null, type: 'Import', currency: 'USD', formItems: [] })); navigateTo('shipment-form', true); } },
+  { id: 'act-new-exp', section: 'Thao tác nhanh', title: 'Tạo lô hàng Xuất khẩu mới', sub: 'Khởi tạo hồ sơ lô xuất khẩu sợi', badge: 'Tạo mới', action: () => { sessionStorage.removeItem('xnk_shipment_clone'); sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({ shipmentId: null, type: 'Export', currency: 'USD', formItems: [] })); navigateTo('shipment-form', true); } },
+  { id: 'act-theme', section: 'Thao tác nhanh', title: 'Chuyển đổi giao diện Sáng / Tối', sub: 'Đổi chế độ hiển thị Light / Dark Mode', badge: 'Giao diện', action: () => document.getElementById('btn-theme-toggle')?.click() },
+  { id: 'nav-dashboard', section: 'Điều hướng phân hệ', title: 'Dashboard điều hành XNK', sub: 'Kim ngạch, biểu đồ ECharts, tiến độ & cảnh báo ETA', badge: 'Tổng quan', tab: 'dashboard' },
+  { id: 'nav-shp-imp', section: 'Điều hướng phân hệ', title: 'Lô hàng Nhập khẩu', sub: 'Danh sách lô nhập khẩu, lọc ngày & xuất Excel', badge: 'XNK', tab: 'shipments-import' },
+  { id: 'nav-shp-exp', section: 'Điều hướng phân hệ', title: 'Lô hàng Xuất khẩu', sub: 'Danh sách lô xuất khẩu & chứng từ', badge: 'XNK', tab: 'shipments-export' },
+  { id: 'nav-shp-all', section: 'Điều hướng phân hệ', title: 'Tất cả lô hàng & Vận đơn', sub: 'Toàn bộ hồ sơ lô hàng XNK', badge: 'XNK', tab: 'shipments' },
+  { id: 'nav-products', section: 'Điều hướng phân hệ', title: 'Danh mục Sản phẩm sợi', sub: 'Quản lý mã sợi, Denier, Filament, Luster', badge: 'Hàng hóa', tab: 'products' },
+  { id: 'nav-pricing-sum', section: 'Điều hướng phân hệ', title: 'Tổng hợp Giá Mua / Bán', sub: 'Ma trận giá NCC, Khách hàng & biên lợi nhuận', badge: 'Hàng hóa', tab: 'pricing-summary' },
+  { id: 'nav-buy-price', section: 'Điều hướng phân hệ', title: 'Bảng Giá Mua Vào', sub: 'Lịch sử biến động giá mua sợi nguyên liệu', badge: 'Hàng hóa', tab: 'purchase-prices' },
+  { id: 'nav-sale-price', section: 'Điều hướng phân hệ', title: 'Bảng Giá Bán Ra', sub: 'Quản lý giá xuất bán USD / VND', badge: 'Hàng hóa', tab: 'sale-prices' },
+  { id: 'nav-hs', section: 'Điều hướng phân hệ', title: 'HS Code & Biểu thuế', sub: 'Thuế NK, Ưu đãi C/O Form E/D/AK & VAT', badge: 'Hàng hóa', tab: 'hs-codes' },
+  { id: 'nav-invoices', section: 'Điều hướng phân hệ', title: 'Commercial Invoice', sub: 'Hóa đơn thương mại quốc tế', badge: 'Chứng từ', tab: 'invoices' },
+  { id: 'nav-contracts', section: 'Điều hướng phân hệ', title: 'Sales Contract', sub: 'Hợp đồng mua bán ngoại thương', badge: 'Chứng từ', tab: 'sales-contracts' },
+  { id: 'nav-pl', section: 'Điều hướng phân hệ', title: 'Packing List', sub: 'Phiếu đóng gói kiện, NW / GW', badge: 'Chứng từ', tab: 'packing-lists' },
+  { id: 'nav-bl', section: 'Điều hướng phân hệ', title: 'Vận đơn đường biển (B/L)', sub: 'Bill of Lading, tàu, cảng xếp dỡ & in vận đơn', badge: 'Chứng từ', tab: 'bill-of-lading' },
+  { id: 'nav-co', section: 'Điều hướng phân hệ', title: 'Chứng nhận xuất xứ (C/O)', sub: 'Quản lý hồ sơ C/O ưu đãi thuế quan', badge: 'Chứng từ', tab: 'certificate-of-origin' },
+  { id: 'nav-docs', section: 'Điều hướng phân hệ', title: 'Kho chứng từ & Upload File', sub: 'Lưu trữ và tải xuống chứng từ bảo mật', badge: 'Chứng từ', tab: 'documents' },
+  { id: 'nav-customs', section: 'Điều hướng phân hệ', title: 'Tờ khai Hải quan VNACCS', sub: 'Phân luồng Xanh / Vàng / Đỏ & thông quan', badge: 'Hải quan', tab: 'customs-declarations' },
+  { id: 'nav-taxes', section: 'Điều hướng phân hệ', title: 'Thuế Hải quan', sub: 'Theo dõi nghĩa vụ thuế nhập xuất & VAT', badge: 'Hải quan', tab: 'customs-taxes' },
+  { id: 'nav-suppliers', section: 'Điều hướng phân hệ', title: 'Danh bạ Nhà cung cấp', sub: 'Đối tác cung ứng sợi trong & ngoài nước', badge: 'Đối tác', tab: 'partners-suppliers' },
+  { id: 'nav-customers', section: 'Điều hướng phân hệ', title: 'Danh bạ Khách hàng', sub: 'Đối tác mua hàng & lịch sử giao dịch', badge: 'Đối tác', tab: 'partners-customers' },
+  { id: 'nav-reports', section: 'Điều hướng phân hệ', title: 'Báo cáo Tổng hợp Nhập / Xuất', sub: 'Phân tích kim ngạch theo đối tác, mặt hàng & kỳ', badge: 'Báo cáo', tab: 'reports-summary' },
+  { id: 'nav-search', section: 'Điều hướng phân hệ', title: 'Tra cứu Kế toán đa chiều', sub: 'Tìm theo Invoice, Tờ khai, KG, trị giá, NCC', badge: 'Tra cứu', tab: 'search' },
+  { id: 'nav-users', section: 'Điều hướng phân hệ', title: 'Người dùng & Phân quyền', sub: 'Quản lý tài khoản & ma trận quyền hạn 8 phân hệ', badge: 'Hệ thống', tab: 'users' },
+  { id: 'nav-audit', section: 'Điều hướng phân hệ', title: 'Nhật ký thao tác (Audit Log)', sub: 'Lịch sử thay đổi dữ liệu chi tiết JSON Diff', badge: 'Hệ thống', tab: 'audit-logs' },
+  { id: 'nav-backup', section: 'Điều hướng phân hệ', title: 'Sao lưu & Khôi phục PostgreSQL', sub: 'Quản lý bản sao lưu cơ sở dữ liệu an toàn', badge: 'Hệ thống', tab: 'backup' }
+];
+
 // Application Bootstrap
 document.addEventListener('DOMContentLoaded', async () => {
   initGlobalEvents();
+  initCommandPalette();
 
   // Resolve initial route from URL
   const initial = parseCurrentUrl();
@@ -115,7 +147,6 @@ function parseCurrentUrl() {
   const searchParams = new URLSearchParams(window.location.search);
   const idFromQuery = searchParams.get('id');
 
-  // Check path parts e.g. /shipments/SHP-20260806-LCW
   const parts = path.split('/');
   if (parts.length >= 2 && (parts[0] === 'shipments' || parts[0] === 'shipment-detail' || parts[0] === 'shipment-form')) {
     return { tab: parts[0], param: parts[1] };
@@ -226,7 +257,7 @@ function initGlobalEvents() {
         } catch {
           searchResults.style.display = 'none';
         }
-      }, 260);
+      }, 240);
     });
 
     searchInput.addEventListener('keydown', (e) => {
@@ -260,15 +291,6 @@ function initGlobalEvents() {
       }
     });
   }
-
-  // Hotkey Ctrl + K
-  window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      searchInput?.focus();
-      searchInput?.select();
-    }
-  });
 
   // Language toggle
   const langToggle = document.getElementById('btn-lang-toggle');
@@ -318,22 +340,21 @@ function initGlobalEvents() {
       const pass = document.getElementById('login-password-new').value;
       const submitBtn = loginFormNew.querySelector('.btn-login-submit');
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Đang xử lý...';
+      submitBtn.textContent = 'Đang xác thực...';
 
       try {
         await auth.login(user, pass);
-        // Login success
         showAppLayout();
         updateUserUI();
         refreshNotificationBadge(true);
-        
+
         const currentRoute = parseCurrentUrl();
         navigateTo(currentRoute.tab, true, currentRoute.param);
       } catch (err) {
         // Handled in api.js by toast
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Đăng nhập';
+        submitBtn.textContent = 'Đăng nhập vào hệ thống';
       }
     });
 
@@ -428,7 +449,6 @@ function initGlobalEvents() {
     navigateTo('system-notifications', true);
   });
 
-  // Old Logout button (if still present in toolbar)
   const btnLogout = document.getElementById('btn-logout');
   if (btnLogout) {
     btnLogout.addEventListener('click', (e) => {
@@ -437,7 +457,7 @@ function initGlobalEvents() {
     });
   }
 
-  // Modal backdrop click: chỉ đóng khi mousedown & click đều ở ngoài backdrop và không phải modal-static/drawer
+  // Modal backdrop click
   const modalOverlay = document.getElementById('modalOverlay');
   if (modalOverlay) {
     let modalMouseDownTarget = null;
@@ -457,6 +477,208 @@ function initGlobalEvents() {
     if (e.key === 'Escape' && modalOverlay?.classList.contains('show')) {
       const confirmActive = document.getElementById('xnkConfirmOverlay')?.classList.contains('active');
       if (!confirmActive) closeModal();
+    }
+  });
+}
+
+// =====================================================
+// COMMAND PALETTE (Ctrl + K) — Spotlight Navigation & Live Search
+// =====================================================
+function initCommandPalette() {
+  const backdrop = document.getElementById('cmdkBackdrop');
+  const input = document.getElementById('cmdkInput');
+  const body = document.getElementById('cmdkBody');
+  const closeBtn = document.getElementById('cmdkClose');
+  const triggerBtn = document.getElementById('btn-open-cmdk');
+  if (!backdrop || !input || !body) return;
+
+  let activeIdx = 0;
+  let currentEntries = [];
+  let apiDebounce = null;
+  let liveApiEntries = [];
+
+  const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const closeCmdk = () => {
+    backdrop.classList.remove('open');
+    backdrop.setAttribute('aria-hidden', 'true');
+  };
+
+  const openCmdk = () => {
+    if (!auth.isAuthenticated()) return;
+    backdrop.classList.add('open');
+    backdrop.setAttribute('aria-hidden', 'false');
+    input.value = '';
+    liveApiEntries = [];
+    activeIdx = 0;
+    renderList();
+    requestAnimationFrame(() => input.focus());
+  };
+
+  const executeEntry = (entry) => {
+    if (!entry) return;
+    closeCmdk();
+    if (typeof entry.action === 'function') {
+      entry.action();
+    } else if (entry.tab) {
+      navigateTo(entry.tab, true, entry.param || null);
+    }
+  };
+
+  const renderList = () => {
+    const q = input.value.trim().toLowerCase();
+    const matchedStatic = CMDK_COMMANDS.filter(cmd =>
+      !q ||
+      cmd.title.toLowerCase().includes(q) ||
+      cmd.sub.toLowerCase().includes(q) ||
+      cmd.badge.toLowerCase().includes(q)
+    );
+
+    currentEntries = [...liveApiEntries, ...matchedStatic].slice(0, 16);
+    if (activeIdx >= currentEntries.length) activeIdx = 0;
+
+    if (currentEntries.length === 0) {
+      body.innerHTML = `<div class="search-empty-hint">Không tìm thấy lệnh hoặc dữ liệu phù hợp — nhấn Enter để mở Tra cứu nâng cao</div>`;
+      return;
+    }
+
+    let lastSection = '';
+    let html = '';
+    currentEntries.forEach((item, idx) => {
+      if (item.section !== lastSection) {
+        lastSection = item.section;
+        html += `<div class="cmdk-section-label">${escHtml(item.section)}</div>`;
+      }
+      html += `
+        <div class="cmdk-item ${idx === activeIdx ? 'is-active' : ''}" data-cmdk-idx="${idx}">
+          <div class="cmdk-item-left">
+            <div class="cmdk-item-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </div>
+            <div class="cmdk-item-meta">
+              <span class="cmdk-item-title">${escHtml(item.title)}</span>
+              <span class="cmdk-item-sub">${escHtml(item.sub)}</span>
+            </div>
+          </div>
+          <span class="cmdk-item-badge">${escHtml(item.badge)}</span>
+        </div>
+      `;
+    });
+    body.innerHTML = html;
+
+    body.querySelectorAll('[data-cmdk-idx]').forEach(el => {
+      el.addEventListener('mouseenter', () => {
+        activeIdx = Number(el.getAttribute('data-cmdk-idx'));
+        body.querySelectorAll('.cmdk-item').forEach((row, rIdx) => row.classList.toggle('is-active', rIdx === activeIdx));
+      });
+      el.addEventListener('click', () => {
+        const idx = Number(el.getAttribute('data-cmdk-idx'));
+        executeEntry(currentEntries[idx]);
+      });
+    });
+  };
+
+  input.addEventListener('input', () => {
+    activeIdx = 0;
+    const q = input.value.trim();
+    clearTimeout(apiDebounce);
+    if (q.length < 2) {
+      liveApiEntries = [];
+      renderList();
+      return;
+    }
+    renderList();
+    apiDebounce = setTimeout(async () => {
+      try {
+        const res = await api.get(`/api/search?query=${encodeURIComponent(q)}`);
+        const d = res?.data || {};
+        const items = [];
+        (d.shipments || []).slice(0, 4).forEach(s => {
+          items.push({
+            section: 'Kết quả dữ liệu trực tiếp',
+            title: `Lô hàng ${s.code}`,
+            sub: `B/L: ${s.blNumber || '---'} • Trạng thái: ${s.status || '---'}`,
+            badge: 'Hồ sơ lô',
+            tab: 'shipment-detail',
+            param: s.id
+          });
+        });
+        (d.products || []).slice(0, 3).forEach(p => {
+          items.push({
+            section: 'Kết quả dữ liệu trực tiếp',
+            title: `${p.code} — ${p.name}`,
+            sub: 'Danh mục sản phẩm sợi',
+            badge: 'Sản phẩm',
+            tab: 'products'
+          });
+        });
+        (d.suppliers || []).slice(0, 3).forEach(sp => {
+          items.push({
+            section: 'Kết quả dữ liệu trực tiếp',
+            title: `${sp.code} — ${sp.name}`,
+            sub: 'Danh bạ nhà cung cấp',
+            badge: 'Đối tác',
+            tab: 'partners-suppliers'
+          });
+        });
+        liveApiEntries = items;
+        renderList();
+      } catch {
+        // Ignore live search network error silently inside palette
+      }
+    }, 220);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (currentEntries.length > 0) {
+        activeIdx = (activeIdx + 1) % currentEntries.length;
+        renderList();
+        body.querySelector('.cmdk-item.is-active')?.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (currentEntries.length > 0) {
+        activeIdx = (activeIdx - 1 + currentEntries.length) % currentEntries.length;
+        renderList();
+        body.querySelector('.cmdk-item.is-active')?.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (currentEntries[activeIdx]) {
+        executeEntry(currentEntries[activeIdx]);
+      } else if (input.value.trim()) {
+        const q = input.value.trim();
+        closeCmdk();
+        navigateTo('search', true, q);
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeCmdk();
+    }
+  });
+
+  closeBtn?.addEventListener('click', closeCmdk);
+  triggerBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openCmdk();
+  });
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeCmdk();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (backdrop.classList.contains('open')) {
+        closeCmdk();
+      } else {
+        openCmdk();
+      }
     }
   });
 }
@@ -497,12 +719,11 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   const displayTitle = ROUTE_TITLES[tab] || 'Hệ Thống XNK';
   if (breadcrumbCurrentNav) breadcrumbCurrentNav.textContent = displayTitle;
 
-  // Try to find the group name from sidebar active item or route fallback
   const activeNavItem = document.querySelector('.nav-item.active');
   if (activeNavItem && breadcrumbGroup) {
     const groupHeader = activeNavItem.closest('.nav-group')?.querySelector('.group-title');
     if (groupHeader) {
-      breadcrumbGroup.textContent = groupHeader.textContent;
+      breadcrumbGroup.textContent = groupHeader.textContent.trim();
     }
   } else if (breadcrumbGroup) {
     if (tab === 'profile' || tab === 'user-profile' || tab === 'change-password') {
@@ -520,7 +741,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
     }
   }
 
-  mainContent.innerHTML = '<div style="padding:40px; text-align:center;"><div class="spinner"></div><p style="margin-top:10px; color:#6b7280;">Đang nạp dữ liệu...</p></div>';
+  mainContent.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải dữ liệu phân hệ...</span></div>';
 
   // Render view corresponding to selected route
   switch (tab) {
@@ -565,7 +786,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
     case 'shipment-detail':
       renderShipmentDetail(mainContent, param || 'SHP-20260806-LCW');
       break;
-      
+
     case 'shipment-form':
       renderShipmentForm(mainContent, param);
       break;
@@ -675,6 +896,8 @@ export function navigateTo(tab, updateHistory = true, param = null) {
     default:
       renderDashboard(mainContent);
   }
+
+  requestAnimationFrame(() => window.lucide?.createIcons());
 }
 
 function renderSearchResults(data, container) {
@@ -691,7 +914,7 @@ function renderSearchResults(data, container) {
     data.shipments.slice(0, 4).forEach(s => {
       html += `
         <div class="search-item" onclick="window.appNavigateTo('shipment-detail', '${s.id}')">
-          <span><strong style="color:#2563eb;">${s.code}</strong> <span style="color:var(--amis-text-muted);">(B/L: ${s.blNumber || '---'})</span></span>
+          <span><strong style="color:var(--brand-primary); font-family:var(--font-mono);">${s.code}</strong> <span style="color:var(--text-muted);">(B/L: ${s.blNumber || '---'})</span></span>
           <span class="status-chip chip-transit">${s.status}</span>
         </div>
       `;
@@ -703,7 +926,7 @@ function renderSearchResults(data, container) {
     data.products.slice(0, 4).forEach(p => {
       html += `
         <div class="search-item" onclick="window.appNavigateTo('products')">
-          <span><strong style="color:#2563eb;">${p.code}</strong> — ${p.name}</span>
+          <span><strong style="color:var(--brand-primary); font-family:var(--font-mono);">${p.code}</strong> — ${p.name}</span>
         </div>
       `;
     });
@@ -714,7 +937,7 @@ function renderSearchResults(data, container) {
     data.suppliers.slice(0, 4).forEach(sp => {
       html += `
         <div class="search-item" onclick="window.appNavigateTo('partners-suppliers')">
-          <span><strong style="color:#2563eb;">${sp.code}</strong> — ${sp.name}</span>
+          <span><strong style="color:var(--brand-primary); font-family:var(--font-mono);">${sp.code}</strong> — ${sp.name}</span>
         </div>
       `;
     });
@@ -723,47 +946,6 @@ function renderSearchResults(data, container) {
   html += '</div>';
   container.innerHTML = html;
   container.style.display = 'block';
-}
-
-function showLoginModal(targetTab = 'dashboard', targetParam = null) {
-  const content = `
-    <div style="text-align:center; padding:10px 0 20px;">
-      <div style="width:48px; height:48px; background:#0266b3; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:24px; margin-bottom:12px;">🚢</div>
-      <h3 style="font-size:17px; font-weight:700; color:#0f1e36;">ĐĂNG NHẬP XNK LOGISTICS</h3>
-      <p style="font-size:12px; color:#6b7280;">Hệ thống Quản lý Xuất Nhập Khẩu Sợi Dệt</p>
-    </div>
-    <form id="login-form">
-      <div class="form-group" style="margin-bottom:14px;">
-        <label>Tên đăng nhập / Email *</label>
-        <input type="text" id="login-username" class="form-control" value="admin" required autofocus>
-      </div>
-      <div class="form-group" style="margin-bottom:20px;">
-        <label>Mật khẩu *</label>
-        <input type="password" id="login-password" class="form-control" value="Admin@123" required>
-      </div>
-      <button type="submit" class="btn btn-primary" style="width:100%; padding:10px; font-size:14px; justify-content:center;">
-        Đăng Nhập Vào Hệ Thống
-      </button>
-      <div style="font-size:11px; color:#6b7280; text-align:center; margin-top:14px;">
-        Tài khoản mặc định: <strong>admin</strong> / Mật khẩu: <strong>Admin@123</strong>
-      </div>
-    </form>
-  `;
-
-  openModal('Xác Thực Người Dùng', content);
-
-  document.getElementById('login-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const u = document.getElementById('login-username').value.trim();
-    const p = document.getElementById('login-password').value;
-
-    const success = await auth.login(u, p);
-    if (success) {
-      closeModal();
-      updateUserUI();
-      navigateTo(targetTab, true, targetParam);
-    }
-  });
 }
 
 function updateUserUI() {
@@ -776,7 +958,6 @@ function updateUserUI() {
   if (userNameEl) userNameEl.textContent = displayName;
   if (userAvatarEl) userAvatarEl.textContent = initial;
 
-  // Cập nhật thông tin trong dropdown menu
   const dropAvatar = document.getElementById('user-dropdown-avatar');
   const dropName = document.getElementById('user-dropdown-name');
   const dropEmail = document.getElementById('user-dropdown-email');

@@ -1,92 +1,156 @@
 /* =========================================================
-   MISA AMIS 2025 ENTERPRISE TOKENS & CSS VARIABLES
+   IMEX N — MARITIME TRADE & ACCOUNTING DESIGN TOKENS (2026)
+   Unified Light & Dark Mode Enterprise System
    ========================================================= */
 
 :root {
-  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* Typography System */
+  --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* MISA AMIS Corporate Palette (2025) */
-  --amis-blue: #0266b3; /* Signature MISA blue */
-  --amis-blue-hover: #00508f;
-  --amis-blue-light: #e8f3fb;
-  --amis-green: #00a152;
-  --amis-green-hover: #00733d;
-  --amis-green-light: #e6f7ef;
-  --amis-orange: #f37021;
-  --amis-orange-hover: #d95e14;
-  --amis-red: #ea3a3d;
-  --amis-red-light: #fde8e8;
-  
-  /* Sidebar Palette (Light Theme like Hiệp Lợi Group) */
-  --amis-sidebar-bg: #ffffff; /* Siderbar is white */
-  --amis-sidebar-text: #64748b; /* slate-500 */
-  --amis-sidebar-text-hover: #1e293b;
-  --amis-sidebar-hover: #f1f5f9;
-  --amis-sidebar-active-bg: #eff6ff; /* blue-50 */
-  --amis-sidebar-active-text: #3b82f6; /* blue-500 */
-  --amis-sidebar-border: #e2e8f0;
+  /* Core Brand & Semantic Trade Palette */
+  --amis-blue: #1d4ed8;           /* Maritime Cobalt — Primary & Import */
+  --amis-blue-hover: #1e40af;
+  --amis-blue-light: #eff6ff;
+  --misa-blue: #1d4ed8;           /* Legacy alias safety */
 
-  /* Light Theme Defaults */
-  --amis-bg: #f3f6f9; /* Soft background */
+  --amis-green: #047857;          /* Port Emerald — Export & Luồng Xanh */
+  --amis-green-hover: #065f46;
+  --amis-green-light: #ecfdf5;
+
+  --amis-orange: #d97706;         /* Signal Amber — ETA Warning & Luồng Vàng */
+  --amis-orange-hover: #b45309;
+  --amis-orange-light: #fffbeb;
+
+  --amis-red: #dc2626;            /* Crimson — Critical & Luồng Đỏ */
+  --amis-red-hover: #b91c1c;
+  --amis-red-light: #fef2f2;
+
+  --brand-primary: #1d4ed8;
+  --brand-primary-hover: #1e40af;
+  --brand-primary-soft: rgba(29, 78, 216, 0.08);
+  --brand-primary-ring: rgba(29, 78, 216, 0.16);
+  --brand-navy: #0f2942;
+  --brand-navy-hover: #163a5c;
+
+  /* Light Workspace Surfaces ("Harbor Porcelain & Ledger Paper") */
+  --amis-bg: #f4f6f9;
   --amis-card-bg: #ffffff;
+  --amis-surface-subtle: #f8fafc;
   --amis-border: #e2e8f0;
+  --amis-border-strong: #cbd5e1;
   --amis-text: #0f172a;
-  --amis-text-muted: #475569;
+  --amis-text-secondary: #334155;
+  --amis-text-muted: #64748b;
   --amis-row-hover: #f8fafc;
   --amis-row-selected: #eff6ff;
 
+  /* Universal Surface Aliases */
   --bg-app: var(--amis-bg);
+  --bg-canvas: var(--amis-bg);
   --bg-surface: var(--amis-card-bg);
+  --bg-subtle: var(--amis-surface-subtle);
   --border-color: var(--amis-border);
+  --border-strong: var(--amis-border-strong);
   --text-main: var(--amis-text);
+  --text-primary: var(--amis-text);
+  --text-secondary: var(--amis-text-secondary);
   --text-muted: var(--amis-text-muted);
 
-  /* Dimensions */
-  --header-height: 56px; /* AMIS standard header height */
-  --sidebar-width: 240px;
-  --sidebar-collapsed-width: 64px;
-  
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px; /* Smooth rounded corners */
-  --radius-lg: 12px;
+  /* Sidebar Tokens (Refined Crisp Navigation) */
+  --amis-sidebar-bg: #ffffff;
+  --amis-sidebar-text: #475569;
+  --amis-sidebar-text-hover: #0f172a;
+  --amis-sidebar-hover: #f1f5f9;
+  --amis-sidebar-active-bg: #eff6ff;
+  --amis-sidebar-active-text: #1d4ed8;
+  --amis-sidebar-border: #e2e8f0;
+
+  /* Layout Dimensions */
+  --header-height: 56px;
+  --sidebar-width: 248px;
+  --sidebar-collapsed-width: 66px;
+
+  /* Consistent Radius Scale */
+  --radius-xs: 6px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --radius-full: 9999px;
 
-  /* Shadows (Soft & Premium) */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-  --shadow-dropdown: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-  --shadow-floating: 0 0 15px rgba(0, 0, 0, 0.05);
+  /* Disciplined Elevation System */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+  --shadow-md: 0 6px 16px -4px rgba(15, 23, 42, 0.07), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+  --shadow-dropdown: 0 14px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+  --shadow-floating: 0 20px 44px -10px rgba(15, 23, 42, 0.18);
 
-  --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-slow: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* Motion Curves */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-slow: all 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="dark"] {
-  --amis-bg: #0f172a;
-  --amis-card-bg: #1e293b;
-  --amis-border: #334155;
+  --amis-blue: #3b82f6;
+  --amis-blue-hover: #2563eb;
+  --amis-blue-light: rgba(59, 130, 246, 0.15);
+  --misa-blue: #60a5fa;
+
+  --amis-green: #10b981;
+  --amis-green-hover: #059669;
+  --amis-green-light: rgba(16, 185, 129, 0.15);
+
+  --amis-orange: #f59e0b;
+  --amis-orange-hover: #d97706;
+  --amis-orange-light: rgba(245, 158, 11, 0.15);
+
+  --amis-red: #ef4444;
+  --amis-red-hover: #dc2626;
+  --amis-red-light: rgba(239, 68, 68, 0.15);
+
+  --brand-primary: #3b82f6;
+  --brand-primary-hover: #2563eb;
+  --brand-primary-soft: rgba(59, 130, 246, 0.16);
+  --brand-primary-ring: rgba(59, 130, 246, 0.28);
+  --brand-navy: #2563eb;
+  --brand-navy-hover: #1d4ed8;
+
+  /* Dark Workspace Surfaces ("Deep Nautical Abyss") */
+  --amis-bg: #0b1120;
+  --amis-card-bg: #111827;
+  --amis-surface-subtle: #162032;
+  --amis-border: #1e293b;
+  --amis-border-strong: #334155;
   --amis-text: #f8fafc;
+  --amis-text-secondary: #cbd5e1;
   --amis-text-muted: #94a3b8;
-  --amis-row-hover: #334155;
-  --amis-row-selected: #0f172a;
+  --amis-row-hover: #182336;
+  --amis-row-selected: rgba(59, 130, 246, 0.14);
 
   --bg-app: var(--amis-bg);
+  --bg-canvas: var(--amis-bg);
   --bg-surface: var(--amis-card-bg);
+  --bg-subtle: var(--amis-surface-subtle);
   --border-color: var(--amis-border);
+  --border-strong: var(--amis-border-strong);
   --text-main: var(--amis-text);
+  --text-primary: var(--amis-text);
+  --text-secondary: var(--amis-text-secondary);
   --text-muted: var(--amis-text-muted);
-  
-  --amis-sidebar-bg: #1e293b;
+
+  --amis-sidebar-bg: #0f172a;
   --amis-sidebar-text: #94a3b8;
   --amis-sidebar-text-hover: #f8fafc;
-  --amis-sidebar-hover: #334155;
-  --amis-sidebar-active-bg: #3b82f6;
-  --amis-sidebar-active-text: #ffffff;
-  --amis-sidebar-border: #334155;
+  --amis-sidebar-hover: #1e293b;
+  --amis-sidebar-active-bg: rgba(59, 130, 246, 0.16);
+  --amis-sidebar-active-text: #60a5fa;
+  --amis-sidebar-border: #1e293b;
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
-  --shadow-dropdown: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
-  --shadow-floating: 0 0 15px rgba(0, 0, 0, 0.4);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 20px -4px rgba(0, 0, 0, 0.45);
+  --shadow-dropdown: 0 16px 36px -6px rgba(0, 0, 0, 0.6);
+  --shadow-floating: 0 24px 48px -10px rgba(0, 0, 0, 0.7);
 }
