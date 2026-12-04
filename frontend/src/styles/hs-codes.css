@@ -1,141 +1,542 @@
-/* =========================================================
-   HS CODES PAGE — Biểu Thuế & HS Code
-   ========================================================= */
+/* ==========================================================================
+   IMEX N — BIỂU THUẾ HẢI QUAN, C/O FTA & CHỐNG BÁN PHÁ GIÁ (hs-codes.css)
+   Dedicated modular stylesheet exclusively for /hs-codes & Tariff/CBPG Lookup.
+   Supports Light & Dark themes with zero cross-page CSS pollution.
+   ========================================================================== */
 
-/* ── HS Code badge ──────────────────────────────────────── */
-.hs-code-badge {
-  font-family: 'Courier New', monospace;
+/* ── 1. Table Cell Typography & Rate Pills on /hs-codes ──────────────────── */
+.hs-code-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
   font-size: 13px;
-  font-weight: 800;
-  color: var(--amis-blue);
-  letter-spacing: 0.3px;
-}
-
-/* ── Description cell ────────────────────────────────────── */
-.hs-td-desc {
-  white-space: normal;
-  line-height: 1.5;
-  max-width: 420px;
-  font-size: 12.5px;
-  color: var(--text-main);
-}
-
-/* ── Tax rate badges ─────────────────────────────────────── */
-.hs-tax-import {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12.5px;
   font-weight: 700;
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.hs-tax-free {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12.5px;
-  font-weight: 700;
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.hs-tax-pref {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12.5px;
-  font-weight: 700;
-  background: #d1fae5;
-  color: #065f46;
-}
-
-.hs-tax-vat {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12.5px;
-  font-weight: 700;
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.hs-tax-excise {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12.5px;
-  font-weight: 700;
-  background: #f3e8ff;
-  color: #6b21a8;
-}
-
-/* ── C/O Form tags ───────────────────────────────────────── */
-.hs-co-tag {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: 11.5px;
-  font-weight: 700;
-  margin: 1px 2px;
-  background: #e0e7ff;
-  color: #3730a3;
+  color: var(--brand-primary);
+  cursor: pointer;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
-.hs-co-forme  { background: #dbeafe; color: #1d4ed8; }
-.hs-co-formd  { background: #dcfce7; color: #15803d; }
-.hs-co-formak { background: #fef3c7; color: #92400e; }
-.hs-co-formai { background: #f3e8ff; color: #6b21a8; }
-
-/* ── Tax grid in form modal ──────────────────────────────── */
-.hs-tax-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-  gap: 10px;
-  margin-bottom: 4px;
+.hs-code-btn:hover {
+  text-decoration: underline;
 }
 
-.hs-tax-card {
+.hs-desc-cell {
+  max-width: 390px;
+  min-width: 240px;
+  white-space: normal;
+  line-height: 1.45;
+  font-size: 12.5px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.hs-desc-cell:hover .hs-desc-main {
+  color: var(--brand-primary);
+}
+
+.hs-desc-main {
+  font-weight: 500;
+  transition: color 0.14s ease;
+}
+
+.hs-desc-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Disciplined Rate Badges */
+.hs-rate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.hs-rate-zero {
+  background: var(--amis-green-light);
+  color: var(--amis-green);
+}
+
+.hs-rate-mfn {
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.hs-rate-vat {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+}
+
+.hs-rate-cbpg {
+  background: var(--amis-red-light);
+  color: var(--amis-red);
+}
+
+.hs-rate-exempt {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* C/O Form Pills */
+.hs-co-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hs-co-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.hs-co-pill.is-highlight {
+  background: var(--amis-blue-light);
+  border-color: rgba(29, 78, 216, 0.24);
+  color: var(--brand-primary);
+}
+
+/* Country Lens Banner inside Subbar */
+.hs-lens-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.22);
+  color: var(--brand-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* ── 2. Tra Cứu Chi Tiết Biểu Thuế & CBPG Modal (.hsd-*) ────────────────── */
+.hsd-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hsd-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.hsd-hero-left {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hsd-chapter-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hsd-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hsd-code-num {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  letter-spacing: -0.01em;
+}
+
+.hsd-copy-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.hsd-copy-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.hsd-desc {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  line-height: 1.48;
+}
+
+.hsd-hero-metrics {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hsd-stat-box {
+  min-width: 96px;
+  padding: 8px 12px;
   border-radius: 8px;
-  padding: 10px 12px;
-  border-top: 3px solid transparent;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hsd-stat-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.hsd-stat-val {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modal Navigation Tabs */
+.hsd-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 0;
+  overflow-x: auto;
+}
+
+.hsd-tab-btn {
+  appearance: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 14px;
+  margin-bottom: -1px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.hsd-tab-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.hsd-tab-btn:hover {
+  color: var(--text-main);
+}
+
+.hsd-tab-btn.active {
+  color: var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
+}
+
+.hsd-pane {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hsd-pane.active {
+  display: flex;
+}
+
+/* Legal Callout Note */
+.hsd-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.hsd-callout svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--brand-primary);
+}
+
+.hsd-callout.is-warning {
+  background: var(--amis-orange-light);
+  border-color: rgba(217, 119, 6, 0.28);
+  color: var(--text-main);
+}
+
+.hsd-callout.is-warning svg {
+  color: var(--amis-orange);
+}
+
+/* Country & CBPG Data Tables inside Lookup Modal */
+.hsd-table-wrap {
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  overflow: hidden;
+  overflow-x: auto;
   background: var(--bg-surface);
 }
 
-.hs-tax-card-blue   { border-top-color: var(--amis-blue); }
-.hs-tax-card-green  { border-top-color: var(--amis-green); }
-.hs-tax-card-orange { border-top-color: #f59e0b; }
-.hs-tax-card-purple { border-top-color: #8b5cf6; }
-
-.hs-tax-card-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  margin-bottom: 6px;
+.hsd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  text-align: left;
 }
 
-.hs-tax-card-field {
-  display: flex;
+.hsd-table thead th {
+  padding: 9px 12px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.hsd-table tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-main);
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.hsd-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.hsd-table tbody tr:hover td {
+  background: var(--amis-row-hover);
+}
+
+.hsd-country-cell {
+  display: inline-flex;
   align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hsd-iso-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* ── 3. Interactive VNACCS Customs Tax Simulator (.hsd-sim-*) ────────────── */
+.hsd-sim-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 820px) {
+  .hsd-sim-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hsd-sim-inputs {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hsd-sim-ledger {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hsd-ledger-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.hsd-ledger-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.hsd-ledger-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.hsd-ledger-row-lbl {
+  color: var(--text-secondary);
+}
+
+.hsd-ledger-row-lbl small {
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+.hsd-ledger-row-val {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hsd-ledger-total {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1.5px solid var(--border-strong);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hsd-ledger-total-lbl {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.hsd-ledger-total-val {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--amis-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.hsd-sim-foot-note {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.hs-tax-card-field .form-input {
-  flex: 1;
-  text-align: right;
-  font-weight: 700;
-  font-size: 15px;
-  padding: 6px 8px;
+/* ── 4. Add/Edit HS Drawer Rate Input Cards ──────────────────────────────── */
+.hs-form-rates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.hs-pct-unit {
-  font-size: 14px;
+@media (max-width: 680px) {
+  .hs-form-rates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hs-rate-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.hs-rate-input-wrap .sdw-input {
+  padding-right: 26px;
+  font-family: var(--font-mono);
   font-weight: 600;
+  text-align: right;
+}
+
+.hs-rate-suffix {
+  position: absolute;
+  right: 9px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: var(--text-muted);
-  flex-shrink: 0;
+  pointer-events: none;
 }
