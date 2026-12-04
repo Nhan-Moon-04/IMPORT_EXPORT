@@ -97,12 +97,20 @@ public class PricingController : ControllerBase
                 $"Quốc gia của nhà cung cấp ({supplier.Country}) phải trùng với nước xuất xứ của sản phẩm ({product.CountryOfOrigin})."));
         }
 
-        // Scope active check / deactivation strictly to the same (ProductId + Supplier)
+        // Ràng buộc 1 mã hàng chỉ được gắn với tối đa 1 nhà cung cấp
         var activeForProduct = await _db.ProductPurchasePrices
             .Where(p => p.ProductId == dto.ProductId && p.IsActive && !p.IsDeleted)
             .ToListAsync();
 
         var matchingSupplierPrices = activeForProduct.Where(p => IsSameSupplier(p, dto.SupplierId, supplierName)).ToList();
+        var otherSupplierPrices = activeForProduct.Where(p => !IsSameSupplier(p, dto.SupplierId, supplierName)).ToList();
+
+        if (otherSupplierPrices.Count > 0)
+        {
+            var ownerSup = otherSupplierPrices[0].SupplierName ?? "---";
+            return BadRequest(ApiResponse<object>.Error(
+                $"Sản phẩm [{product.SKU}] đã được gắn với nhà cung cấp \"{ownerSup}\". Mỗi mã hàng chỉ được gắn với 1 nhà cung cấp."));
+        }
 
         if (!dto.IsPriceAdjustment && matchingSupplierPrices.Count > 0)
         {

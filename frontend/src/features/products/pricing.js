@@ -269,16 +269,11 @@ function normalizeTextKey(val) {
   return String(val || '').trim().toLowerCase();
 }
 
-function findDuplicatePurchasePrice({ productId, supplierId, supplierName }) {
+function findDuplicatePurchasePrice({ productId }) {
   if (!productId) return null;
-  const normSupName = normalizeTextKey(supplierName);
-  return purchasePricesList.find(p => {
-    if (String(p.productId || '').toLowerCase() !== String(productId).toLowerCase()) return false;
-    if (supplierId && p.supplierId) {
-      return String(p.supplierId).toLowerCase() === String(supplierId).toLowerCase();
-    }
-    return normSupName && normalizeTextKey(p.supplierName) === normSupName;
-  }) || null;
+  return purchasePricesList.find(p =>
+    String(p.productId || '').toLowerCase() === String(productId).toLowerCase()
+  ) || null;
 }
 
 function findDuplicateSalePrice({ purchasePriceId, customerId, customerName, customerType, destinationCountry }) {
@@ -871,13 +866,13 @@ async function openAddPurchaseModal(prefill = null) {
       }
     }
 
-    if (!errorMsg && productId && supplierName) {
-      dupRecord = findDuplicatePurchasePrice({ productId, supplierId, supplierName });
+    if (!errorMsg && productId) {
+      dupRecord = findDuplicatePurchasePrice({ productId });
       if (dupRecord) {
         const curPrice = dupRecord.currency === 'VND'
           ? `${Number(dupRecord.unitPrice).toLocaleString('vi-VN')} ₫`
           : `$${Number(dupRecord.unitPrice).toFixed(2)}`;
-        errorMsg = `NCC <strong>${escapeHtml(supplierName)}</strong> đã có giá <strong>${curPrice}/kg</strong> cho mã <strong>${escapeHtml(prodSku || dupRecord.productSku)}</strong>.`;
+        errorMsg = `Mã hàng <strong>${escapeHtml(prodSku || dupRecord.productSku)}</strong> đã được gắn với NCC <strong>${escapeHtml(dupRecord.supplierName || '---')}</strong> (${curPrice}/kg). Mỗi mã hàng chỉ được gắn với 1 nhà cung cấp.`;
       }
     }
 
