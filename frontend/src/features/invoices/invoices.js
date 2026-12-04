@@ -755,6 +755,7 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
       return;
     }
 
+    const rows = document.querySelectorAll('#inv-items-body tr[data-productid]');
     const rowArr = Array.from(rows);
     const items = rowArr.map(r => ({
       productId: r.dataset.productid,

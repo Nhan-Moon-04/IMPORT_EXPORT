@@ -218,9 +218,6 @@ export async function renderPricingSummary(container) {
           </div>
         </div>
 
-        <!-- 2. Hairline KPI Scorecard Strip -->
-        <div class="reports-kpi-grid ux-anim" id="psKpiGrid" style="--stagger:1;"></div>
-
         <!-- 3. Unified Carbon Workspace -->
         <div class="ent-workspace ux-anim" style="--stagger:2;">
           <div class="reports-filter-card">
@@ -306,50 +303,6 @@ export async function renderPricingSummary(container) {
   const renderTables = () => {
     const rows = getFilteredData();
     const mappedRows = rows.filter(r => r.kind === 'mapped');
-    const validMargins = mappedRows.map(r => r.marginPct).filter(p => p !== null && Number.isFinite(p));
-    const avgMargin = validMargins.length ? (validMargins.reduce((s, x) => s + x, 0) / validMargins.length) : null;
-
-    const distinctSup = new Set(purchasePrices.map(p => p.supplierName).filter(Boolean)).size;
-    const distinctCus = new Set(salePrices.map(s => s.customerName).filter(Boolean)).size;
-    const unmappedCount = rows.filter(r => r.kind === 'unmapped').length;
-
-    const kpiGrid = document.getElementById('psKpiGrid');
-    if (kpiGrid) {
-      kpiGrid.innerHTML = `
-        <div class="kpi-card kpi-blue">
-          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
-          <div class="kpi-body">
-            <div class="kpi-label">Bảng Giá Mua Vào</div>
-            <div class="kpi-value">${purchasePrices.length} mã</div>
-            <div class="kpi-sub">Từ ${distinctSup} nhà cung cấp đang áp dụng</div>
-          </div>
-        </div>
-        <div class="kpi-card kpi-green">
-          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
-          <div class="kpi-body">
-            <div class="kpi-label">Bảng Giá Bán Ra</div>
-            <div class="kpi-value">${salePrices.length} kênh</div>
-            <div class="kpi-sub">Áp dụng cho ${distinctCus} khách hàng / thị trường</div>
-          </div>
-        </div>
-        <div class="kpi-card kpi-orange">
-          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div>
-          <div class="kpi-body">
-            <div class="kpi-label">Cặp NCC ➔ Khách Hàng</div>
-            <div class="kpi-value">${mappedRows.length} cặp</div>
-            <div class="kpi-sub">${unmappedCount} giá mua chưa tạo giá bán</div>
-          </div>
-        </div>
-        <div class="kpi-card kpi-indigo">
-          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
-          <div class="kpi-body">
-            <div class="kpi-label">Biên Lợi Nhuận TB</div>
-            <div class="kpi-value">${avgMargin !== null ? `${avgMargin >= 0 ? '+' : ''}${avgMargin.toFixed(1)}%` : '---'}</div>
-            <div class="kpi-sub">Theo tỷ giá ${Number(state.refExchangeRate).toLocaleString('vi-VN')} ₫/USD</div>
-          </div>
-        </div>
-      `;
-    }
 
     // Group by Supplier
     const supMap = new Map();

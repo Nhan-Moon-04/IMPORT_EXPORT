@@ -492,18 +492,6 @@ export async function renderShipments(container, filterType = 'All') {
         </div>
       </div>
 
-      <!-- Status Tabs -->
-      <div class="misa-tabs-wrap">
-        <div class="misa-tabs" id="shipmentsStatusTabs">
-          <button class="misa-tab active" data-tab="ALL">Tất cả <span class="misa-tab-badge" id="tab-count-ALL">0</span></button>
-          <button class="misa-tab" data-tab="DRAFT">Bản nháp <span class="misa-tab-badge" id="tab-count-DRAFT">0</span></button>
-          <button class="misa-tab" data-tab="PAYMENT">Chờ thanh toán <span class="misa-tab-badge" id="tab-count-PAYMENT">0</span></button>
-          <button class="misa-tab" data-tab="TRANSIT">Đang vận chuyển <span class="misa-tab-badge" id="tab-count-TRANSIT">0</span></button>
-          <button class="misa-tab" data-tab="ARRIVED">Cập cảng & Hải quan <span class="misa-tab-badge" id="tab-count-ARRIVED">0</span></button>
-          <button class="misa-tab" data-tab="COMPLETED">Hoàn tất <span class="misa-tab-badge" id="tab-count-COMPLETED">0</span></button>
-        </div>
-      </div>
-
       <!-- ETA Warning Strip -->
       <div id="shipmentEtaAlertBar" class="shipment-eta-banner" style="display:none;"></div>
 
@@ -688,20 +676,20 @@ function renderShipmentsTable(items) {
   // 1. Build Thead (Cố định 2 cột đầu & 1 cột cuối)
   let theadHtml = `<tr>
     <th class="shipment-freeze-1" style="width: 38px; min-width: 38px; max-width: 38px; text-align:center;"><input type="checkbox" id="checkAllShipments" style="cursor:pointer;accent-color:#2563eb"></th>
-    <th class="shipment-freeze-2" style="width: 165px; min-width: 165px;">Mã lô hàng</th>
+    <th class="shipment-freeze-2" style="width: 148px; min-width: 148px;">Mã lô hàng</th>
   `;
-  if (cols.type) theadHtml += `<th style="width: 95px; min-width: 95px;">Loại hình</th>`;
-  if (cols.partner) theadHtml += `<th style="min-width: 180px;">Đối tác</th>`;
-  if (cols.products) theadHtml += `<th style="min-width: 185px;">Hàng hóa</th>`;
-  if (cols.quantity) theadHtml += `<th style="width: 120px; min-width: 120px; text-align:right;">Khối lượng (KG)</th>`;
-  if (cols.invoices) theadHtml += `<th style="width: 125px; min-width: 125px;">Số Invoice</th>`;
-  if (cols.declarations) theadHtml += `<th style="width: 135px; min-width: 135px;">Tờ khai HQ</th>`;
-  if (cols.containers) theadHtml += `<th style="width: 120px; min-width: 120px;">Container</th>`;
-  if (cols.etd) theadHtml += `<th style="width: 100px; min-width: 100px;">ETD</th>`;
-  if (cols.eta) theadHtml += `<th style="width: 100px; min-width: 100px;">ETA</th>`;
-  if (cols.value) theadHtml += `<th style="width: 135px; min-width: 135px; text-align:right;">Tổng giá trị</th>`;
-  if (cols.status) theadHtml += `<th style="width: 145px; min-width: 145px;">Trạng thái</th>`;
-  theadHtml += `<th class="shipment-freeze-actions" style="width: 158px; min-width: 158px; max-width: 158px; text-align:center;">Thao tác</th></tr>`;
+  if (cols.type) theadHtml += `<th style="width: 88px; min-width: 88px;">Loại hình</th>`;
+  if (cols.partner) theadHtml += `<th style="width: 175px; min-width: 165px; max-width: 210px;">Đối tác</th>`;
+  if (cols.products) theadHtml += `<th style="width: 225px; min-width: 195px; max-width: 250px;">Hàng hóa</th>`;
+  if (cols.quantity) theadHtml += `<th style="width: 112px; min-width: 112px; text-align:right;">Khối lượng (KG)</th>`;
+  if (cols.invoices) theadHtml += `<th style="width: 115px; min-width: 115px;">Số Invoice</th>`;
+  if (cols.declarations) theadHtml += `<th style="width: 128px; min-width: 128px;">Tờ khai HQ</th>`;
+  if (cols.containers) theadHtml += `<th style="width: 105px; min-width: 105px;">Container</th>`;
+  if (cols.etd) theadHtml += `<th style="width: 92px; min-width: 92px;">ETD</th>`;
+  if (cols.eta) theadHtml += `<th style="width: 104px; min-width: 104px;">ETA</th>`;
+  if (cols.value) theadHtml += `<th style="width: 125px; min-width: 125px; text-align:right;">Tổng giá trị</th>`;
+  if (cols.status) theadHtml += `<th style="width: 135px; min-width: 135px;">Trạng thái</th>`;
+  theadHtml += `<th class="shipment-freeze-actions" style="width: 130px; min-width: 130px; max-width: 130px; text-align:center;">Thao tác</th></tr>`;
   thead.innerHTML = theadHtml;
 
   // 2. Build Tbody (Client-side Pagination)
@@ -742,9 +730,14 @@ function renderShipmentsTable(items) {
     const partnerName = s.supplierName || s.customerName || '---';
     const incoterm = s.incoterms || s.deliveryTerm || (s.type === 'Export' ? 'FOB' : 'CIF');
 
-    const productText = (s.productNames && s.productNames.length > 0)
-      ? s.productNames.join(', ')
-      : (s.items?.[0]?.productName || '---');
+    const productList = (s.productNames && s.productNames.length > 0)
+      ? s.productNames
+      : (s.items?.length ? [...new Set(s.items.map(i => i.productName).filter(Boolean))] : []);
+    const primaryProduct = productList[0] || '---';
+    const extraProductCount = Math.max(0, productList.length - 1);
+    const productTooltip = productList.length > 0
+      ? productList.map((p, idx) => `${idx + 1}. ${p}`).join('\n')
+      : '---';
 
     // Invoices
     let invoiceHtml = `<span class="doc-empty">---</span>`;
@@ -824,7 +817,10 @@ function renderShipmentsTable(items) {
 
     if (cols.products) {
       rowHtml += `<td>
-        <div class="product-cell" title="${escapeHtml(productText)}">${escapeHtml(productText)}</div>
+        <div class="product-cell" title="${escapeHtml(productTooltip)}">
+          <div class="product-main-name">${escapeHtml(primaryProduct)}</div>
+          ${extraProductCount > 0 ? `<span class="product-more-pill">+${extraProductCount} mặt hàng khác</span>` : ''}
+        </div>
       </td>`;
     }
 

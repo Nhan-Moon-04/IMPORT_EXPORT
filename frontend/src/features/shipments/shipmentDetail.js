@@ -226,10 +226,23 @@ function formatSdMoney(val, curr = 'USD') {
 // Trạng thái khóa/mở kéo thả đổi vị trí dòng hàng (mặc định: khóa)
 let itemsOrderUnlocked = false;
 
-export async function renderShipmentDetail(container, shipmentId, activePane = null) {
+/** Render lại trang chi tiết lô hàng. opts.silent = true: không hiện spinner, giữ nguyên vị trí cuộn (không bị chớp). */
+export async function renderShipmentDetail(container, shipmentId, activePane = null, opts = {}) {
+  if (!opts?.silent) return renderShipmentDetailImpl(container, shipmentId, activePane, false);
+  const saved = [];
+  for (let el = container; el; el = el.parentElement) {
+    if (el.scrollTop > 0 || el.scrollLeft > 0) saved.push([el, el.scrollTop, el.scrollLeft]);
+  }
+  const winY = window.scrollY, winX = window.scrollX;
+  await renderShipmentDetailImpl(container, shipmentId, activePane, true);
+  saved.forEach(([el, t, l]) => { el.scrollTop = t; el.scrollLeft = l; });
+  window.scrollTo(winX, winY);
+}
+
+async function renderShipmentDetailImpl(container, shipmentId, activePane = null, silent = false) {
   const currentPane = activePane || container.querySelector('.sd-tab.active')?.dataset?.pane || 'items';
 
-  container.innerHTML = `
+  if (!silent) container.innerHTML = `
     <div class="sdx-page">
       <div class="sdx-topbar" style="justify-content:center; padding:48px 16px;">
         <div style="text-align:center;">
@@ -1155,9 +1168,6 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                   C/O <span class="sdx-tab-count">${coDocs.length}/1</span>
                 </button>
               ` : ''}
-              <button class="sd-tab ${currentPane === 'costs' ? 'active' : ''}" data-pane="costs">
-                Chi phí
-              </button>
               <button class="sd-tab ${currentPane === 'documents' ? 'active' : ''}" data-pane="documents">
                 Tài liệu <span class="sdx-tab-count">${combinedDocs.length}</span>
               </button>
@@ -1189,7 +1199,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     ${ICON.excel} Xuất Excel
                   </button>
                   <button type="button" class="sdx-btn sdx-btn-danger sdx-btn-sm" id="sd-btn-clear-items" ${isCompleted ? 'disabled' : ''}>
-                    Xóa hết dòng
+                    Xóa hết dòng
+
                   </button>
                   <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-lock-items" ${isCompleted ? 'disabled' : ''} title="Mở khóa để kéo thả đổi vị trí dòng hàng"></button>
                 </div>
@@ -1389,22 +1400,22 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     </tr></thead>
                     <tbody>
                       ${salesContracts.length ? salesContracts.map((c, i) => {
-                        const cDate = c.invoiceDate || c.issueDate || c.createdAt;
-                        const cDateStr = cDate ? new Date(cDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
-                        const cItemsSum = Array.isArray(c.items) && c.items.length > 0
-                          ? c.items.reduce((s, x) => s + (Number(x.amount) || (Number(x.quantity || 0) * Number(x.unitPrice || 0))), 0)
-                          : null;
-                        const cVal = Number(c.totalValue ?? c.totalAmount ?? cItemsSum ?? totalVal ?? 0);
-                        const cCurr = (c.currency || currency || 'USD').toUpperCase();
+      const cDate = c.invoiceDate || c.issueDate || c.createdAt;
+      const cDateStr = cDate ? new Date(cDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
+      const cItemsSum = Array.isArray(c.items) && c.items.length > 0
+        ? c.items.reduce((s, x) => s + (Number(x.amount) || (Number(x.quantity || 0) * Number(x.unitPrice || 0))), 0)
+        : null;
+      const cVal = Number(c.totalValue ?? c.totalAmount ?? cItemsSum ?? totalVal ?? 0);
+      const cCurr = (c.currency || currency || 'USD').toUpperCase();
 
-                        const cDoc = combinedDocs.find(d =>
-                          (d.entityId && String(d.entityId).toLowerCase() === String(c.id).toLowerCase())
-                          || (d.fileName && c.invoiceNumber && d.fileName.toLowerCase().includes(c.invoiceNumber.toLowerCase()))
-                          || (d.originalFileName && c.invoiceNumber && d.originalFileName.toLowerCase().includes(c.invoiceNumber.toLowerCase()))
-                        );
-                        const hasFile = !!cDoc;
+      const cDoc = combinedDocs.find(d =>
+        (d.entityId && String(d.entityId).toLowerCase() === String(c.id).toLowerCase())
+        || (d.fileName && c.invoiceNumber && d.fileName.toLowerCase().includes(c.invoiceNumber.toLowerCase()))
+        || (d.originalFileName && c.invoiceNumber && d.originalFileName.toLowerCase().includes(c.invoiceNumber.toLowerCase()))
+      );
+      const hasFile = !!cDoc;
 
-                        return `
+      return `
                         <tr>
                           <td class="erp-td-center erp-td-muted">${i + 1}</td>
                           <td class="erp-td-code">${escapeHtml(c.invoiceNumber || '---')}</td>
@@ -1423,7 +1434,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           </td>
                         </tr>
                         `;
-                      }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hợp đồng cho lô hàng này. Nhấn <strong>"+ Tạo hợp đồng"</strong> để lập.</td></tr>`}
+    }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hợp đồng cho lô hàng này. Nhấn <strong>"+ Tạo hợp đồng"</strong> để lập.</td></tr>`}
                     </tbody>
                   </table>
                 </div>
@@ -1460,23 +1471,23 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     </tr></thead>
                     <tbody>
                       ${trueInvoices.length ? trueInvoices.map((inv, i) => {
-                        const displayType = inv.type === 'ProformaInvoice' ? 'Proforma Invoice' : inv.type === 'CommercialInvoice' ? 'Commercial Invoice' : inv.type === 'TaxInvoice' ? 'Tax Invoice' : (inv.type || 'Commercial Invoice');
-                        const invDate = inv.invoiceDate || inv.issueDate || inv.createdAt;
-                        const invDateStr = invDate ? new Date(invDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
-                        const invItemsSum = Array.isArray(inv.items) && inv.items.length > 0
-                          ? inv.items.reduce((s, x) => s + (Number(x.amount) || (Number(x.quantity || 0) * Number(x.unitPrice || 0))), 0)
-                          : null;
-                        const invVal = Number(inv.totalValue ?? inv.totalAmount ?? invItemsSum ?? totalVal ?? 0);
-                        const invCurr = (inv.currency || currency || 'USD').toUpperCase();
+      const displayType = inv.type === 'ProformaInvoice' ? 'Proforma Invoice' : inv.type === 'CommercialInvoice' ? 'Commercial Invoice' : inv.type === 'TaxInvoice' ? 'Tax Invoice' : (inv.type || 'Commercial Invoice');
+      const invDate = inv.invoiceDate || inv.issueDate || inv.createdAt;
+      const invDateStr = invDate ? new Date(invDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
+      const invItemsSum = Array.isArray(inv.items) && inv.items.length > 0
+        ? inv.items.reduce((s, x) => s + (Number(x.amount) || (Number(x.quantity || 0) * Number(x.unitPrice || 0))), 0)
+        : null;
+      const invVal = Number(inv.totalValue ?? inv.totalAmount ?? invItemsSum ?? totalVal ?? 0);
+      const invCurr = (inv.currency || currency || 'USD').toUpperCase();
 
-                        const invDoc = combinedDocs.find(d =>
-                          (d.entityId && String(d.entityId).toLowerCase() === String(inv.id).toLowerCase())
-                          || (d.fileName && inv.invoiceNumber && d.fileName.toLowerCase().includes(inv.invoiceNumber.toLowerCase()))
-                          || (d.originalFileName && inv.invoiceNumber && d.originalFileName.toLowerCase().includes(inv.invoiceNumber.toLowerCase()))
-                        );
-                        const hasFile = !!invDoc;
+      const invDoc = combinedDocs.find(d =>
+        (d.entityId && String(d.entityId).toLowerCase() === String(inv.id).toLowerCase())
+        || (d.fileName && inv.invoiceNumber && d.fileName.toLowerCase().includes(inv.invoiceNumber.toLowerCase()))
+        || (d.originalFileName && inv.invoiceNumber && d.originalFileName.toLowerCase().includes(inv.invoiceNumber.toLowerCase()))
+      );
+      const hasFile = !!invDoc;
 
-                        return `
+      return `
                         <tr>
                           <td class="erp-td-center erp-td-muted">${i + 1}</td>
                           <td class="erp-td-code">${escapeHtml(inv.invoiceNumber || '---')}</td>
@@ -1495,7 +1506,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           </td>
                         </tr>
                         `;
-                      }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hóa đơn thương mại cho lô hàng này. Nhấn <strong>"+ Tạo hóa đơn"</strong> để lập.</td></tr>`}
+    }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có hóa đơn thương mại cho lô hàng này. Nhấn <strong>"+ Tạo hóa đơn"</strong> để lập.</td></tr>`}
                     </tbody>
                   </table>
                 </div>
@@ -1532,25 +1543,25 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     </tr></thead>
                     <tbody>
                       ${packingLists.length ? packingLists.map((p, i) => {
-                        const pDate = p.invoiceDate || p.packingListDate || p.issueDate || p.createdAt;
-                        const pDateStr = pDate ? new Date(pDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
-                        let pMeta = {};
-                        try { if (p.notes && String(p.notes).trim().startsWith('{')) pMeta = JSON.parse(p.notes); } catch {}
-                        const pItemsQty = Array.isArray(p.items) && p.items.length > 0
-                          ? p.items.reduce((s, x) => s + (Number(x.quantity) || 0), 0)
-                          : 0;
-                        const plPkgs = Number(p.totalPackages || pMeta.totalPackages || totalPackages || 0);
-                        const plNw = Number(p.netWeight || pMeta.netWeight || pItemsQty || totalNetWeight || 0);
-                        const plGw = Number(p.grossWeight || pMeta.grossWeight || totalGrossWeight || 0);
+      const pDate = p.invoiceDate || p.packingListDate || p.issueDate || p.createdAt;
+      const pDateStr = pDate ? new Date(pDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '---';
+      let pMeta = {};
+      try { if (p.notes && String(p.notes).trim().startsWith('{')) pMeta = JSON.parse(p.notes); } catch { }
+      const pItemsQty = Array.isArray(p.items) && p.items.length > 0
+        ? p.items.reduce((s, x) => s + (Number(x.quantity) || 0), 0)
+        : 0;
+      const plPkgs = Number(p.totalPackages || pMeta.totalPackages || totalPackages || 0);
+      const plNw = Number(p.netWeight || pMeta.netWeight || pItemsQty || totalNetWeight || 0);
+      const plGw = Number(p.grossWeight || pMeta.grossWeight || totalGrossWeight || 0);
 
-                        const pDoc = combinedDocs.find(d =>
-                          (d.entityId && String(d.entityId).toLowerCase() === String(p.id).toLowerCase())
-                          || (d.fileName && p.invoiceNumber && d.fileName.toLowerCase().includes(p.invoiceNumber.toLowerCase()))
-                          || (d.originalFileName && p.invoiceNumber && d.originalFileName.toLowerCase().includes(p.invoiceNumber.toLowerCase()))
-                        );
-                        const hasFile = !!pDoc;
+      const pDoc = combinedDocs.find(d =>
+        (d.entityId && String(d.entityId).toLowerCase() === String(p.id).toLowerCase())
+        || (d.fileName && p.invoiceNumber && d.fileName.toLowerCase().includes(p.invoiceNumber.toLowerCase()))
+        || (d.originalFileName && p.invoiceNumber && d.originalFileName.toLowerCase().includes(p.invoiceNumber.toLowerCase()))
+      );
+      const hasFile = !!pDoc;
 
-                        return `
+      return `
                         <tr>
                           <td class="erp-td-center erp-td-muted">${i + 1}</td>
                           <td class="erp-td-code">${escapeHtml(p.invoiceNumber || '---')}</td>
@@ -1569,7 +1580,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                           </td>
                         </tr>
                         `;
-                      }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có Packing List cho lô hàng này. Nhấn <strong>"+ Tạo Packing List"</strong> để lập.</td></tr>`}
+    }).join('') : `<tr><td colspan="8" class="erp-empty-cell">Chưa có Packing List cho lô hàng này. Nhấn <strong>"+ Tạo Packing List"</strong> để lập.</td></tr>`}
                     </tbody>
                   </table>
                 </div>
@@ -1592,85 +1603,6 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                 </div>
               </div>
               ${customsHtml}
-            </div>
-
-            <!-- ═══ TAB 7: CHI PHÍ ═══ -->
-            <div class="sd-pane ${currentPane === 'costs' ? 'active' : ''}" id="sd-pane-costs">
-              <div class="erp-section-card">
-                <div class="erp-section-header">
-                  <div class="erp-section-title-group">
-                    <span class="erp-section-title">Bảng tính giá vốn nhập kho (Landed Cost)</span>
-                    <span class="erp-code-tag">Mục 2–5: Ước tính tham chiếu</span>
-                  </div>
-                  ${customsExchangeRate && !isVnd ? `<span class="erp-code-tag">Tỷ giá quy đổi: ${Number(customsExchangeRate).toLocaleString('vi-VN')} VNĐ/USD</span>` : ''}
-                </div>
-                <div class="sdx-table-wrap" style="border:none; border-radius:0;">
-                  <table class="sdx-table">
-                    <thead><tr>
-                      <th style="width:38px; text-align:center;">#</th>
-                      <th>Khoản mục chi phí</th>
-                      <th>Đơn vị cung cấp / Nguồn</th>
-                      ${!isVnd ? '<th style="width:140px; text-align:right;">Nguyên tệ (USD)</th>' : ''}
-                      <th style="width:165px; text-align:right;">Quy đổi (VNĐ)</th>
-                      <th style="width:180px;">Tiêu thức phân bổ</th>
-                    </tr></thead>
-                    <tbody>
-                      <tr>
-                        <td class="erp-td-center erp-td-muted">1</td>
-                        <td><strong>Trị giá tiền hàng (Invoice Value)</strong></td>
-                        <td>${escapeHtml(supplierTitle)}</td>
-                        ${!isVnd ? `<td class="erp-td-num erp-td-strong">$${Number(totalVal).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>` : ''}
-                        <td class="erp-td-num erp-td-money">
-                          ${isVnd ? `${Number(totalVal).toLocaleString('vi-VN')} ₫` : (customsTaxableVal ? `${Number(customsTaxableVal).toLocaleString('vi-VN')} ₫` : `${Math.round(totalVal * 25450).toLocaleString('vi-VN')} ₫`)}
-                        </td>
-                        <td>Trực tiếp theo mặt hàng</td>
-                      </tr>
-                      <tr>
-                        <td class="erp-td-center erp-td-muted">2</td>
-                        <td><strong>Cước vận tải biển (Ước tính)</strong></td>
-                        <td>${escapeHtml(primaryBL?.shippingLine && primaryBL.shippingLine !== '---' ? primaryBL.shippingLine : 'Hãng tàu tham chiếu')}</td>
-                        ${!isVnd ? `<td class="erp-td-num">$250.00</td>` : ''}
-                        <td class="erp-td-num">${((250 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
-                        <td>Theo trọng lượng cả bì (GW)</td>
-                      </tr>
-                      <tr>
-                        <td class="erp-td-center erp-td-muted">3</td>
-                        <td><strong>Phụ phí THC &amp; Local Charges (Ước tính)</strong></td>
-                        <td>Cảng xếp dỡ</td>
-                        ${!isVnd ? `<td class="erp-td-num">$120.00</td>` : ''}
-                        <td class="erp-td-num">${((120 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
-                        <td>Theo số lượng Container</td>
-                      </tr>
-                      <tr>
-                        <td class="erp-td-center erp-td-muted">4</td>
-                        <td><strong>Bảo hiểm hàng hải (Ước tính)</strong></td>
-                        <td>Đơn vị bảo hiểm</td>
-                        ${!isVnd ? `<td class="erp-td-num">$25.00</td>` : ''}
-                        <td class="erp-td-num">${((25 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
-                        <td>Theo trị giá hàng hóa</td>
-                      </tr>
-                      <tr>
-                        <td class="erp-td-center erp-td-muted">5</td>
-                        <td><strong>Lưu kho bãi &amp; Hạ tầng cảng (Ước tính)</strong></td>
-                        <td>Cảng đích</td>
-                        ${!isVnd ? `<td class="erp-td-num">$35.00</td>` : ''}
-                        <td class="erp-td-num">${((35 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫</td>
-                        <td>Theo ngày lưu bãi</td>
-                      </tr>
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <td colspan="3" style="text-align:right;">Tổng giá vốn nhập kho ước tính:</td>
-                        ${!isVnd ? `<td class="erp-td-num" style="color:#0266b3;">$${(totalVal + 430).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>` : ''}
-                        <td class="erp-td-num" style="color:#008a45; font-size:13.5px;">
-                          ${isVnd ? `${(totalVal + 10943500).toLocaleString('vi-VN')} ₫` : `${((customsTaxableVal || Math.round(totalVal * 25450)) + (430 * (customsExchangeRate || 25450))).toLocaleString('vi-VN')} ₫`}
-                        </td>
-                        <td></td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
             </div>
 
             ${showCO ? `
@@ -1707,12 +1639,12 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     </thead>
                     <tbody>
                       ${coDocs.length ? coDocs.map((doc, idx) => {
-                        const fName = doc.originalFileName || doc.fileName || 'CO.pdf';
-                        const fSize = doc.fileSize
-                          ? (doc.fileSize >= 1024 * 1024 ? `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(doc.fileSize / 1024))} KB`)
-                          : '---';
-                        const fDate = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '---';
-                        return `
+      const fName = doc.originalFileName || doc.fileName || 'CO.pdf';
+      const fSize = doc.fileSize
+        ? (doc.fileSize >= 1024 * 1024 ? `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(doc.fileSize / 1024))} KB`)
+        : '---';
+      const fDate = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '---';
+      return `
                           <tr>
                             <td class="erp-td-center erp-td-muted">${idx + 1}</td>
                             <td>
@@ -1729,7 +1661,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                             </td>
                           </tr>
                         `;
-                      }).join('') : `
+    }).join('') : `
                         <tr>
                           <td colspan="6" class="erp-empty-cell">
                             Lô hàng này có yêu cầu <strong>Chứng nhận xuất xứ (C/O)</strong> nhưng chưa có tệp đính kèm. Nhấn <strong>"+ Tải lên C/O"</strong> để bổ sung.
@@ -1783,60 +1715,60 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                     </thead>
                     <tbody>
                       ${combinedDocs.length ? combinedDocs.map((doc, idx) => {
-                        const fName = doc.originalFileName || doc.fileName || 'Chung_tu.pdf';
-                        const fLower = fName.toLowerCase();
-                        const fSize = doc.fileSize
-                          ? (doc.fileSize >= 1024 * 1024 ? `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(doc.fileSize / 1024))} KB`)
-                          : '---';
-                        const fDate = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '---';
-                        const catMap = {
-                          Contract: 'Hợp đồng ngoại thương',
-                          SalesContract: 'Hợp đồng ngoại thương',
-                          CommercialInvoice: 'Commercial Invoice',
-                          ProformaInvoice: 'Proforma Invoice',
-                          Invoice: 'Commercial Invoice',
-                          PackingList: 'Packing List',
-                          BookingConfirmation: 'Booking Confirmation',
-                          BillOfLading: 'Vận đơn B/L',
-                          Customs: 'Tờ khai Hải quan',
-                          CustomsDeclaration: 'Tờ khai Hải quan',
-                          CertificateOfOrigin: 'Chứng nhận xuất xứ (C/O)',
-                          Insurance: 'Bảo hiểm hàng hải',
-                          InsuranceCertificate: 'Bảo hiểm hàng hải',
-                          InspectionCertificate: 'Chứng thư kiểm định'
-                        };
-                        const rawCat = String(doc.category || '').trim();
-                        const entType = String(doc.entityType || '').toLowerCase();
-                        let fCat = (rawCat && rawCat !== 'Other' && catMap[rawCat]) ? catMap[rawCat] : '';
-                        if (!fCat) {
-                          if (fLower.includes('sales contract') || fLower.includes('contract') || fLower.includes('hop dong') || fLower.includes('hopdong') || /(^|[^a-z])(sc|hd)([^a-z]|$)/.test(fLower)) {
-                            fCat = 'Hợp đồng ngoại thương';
-                          } else if (fLower.includes('tokhai') || fLower.includes('to khai') || fLower.includes('tkhq') || fLower.includes('customs') || entType === 'customsdeclaration') {
-                            fCat = 'Tờ khai Hải quan';
-                          } else if (fLower.includes('certificate of origin') || fLower.includes('origin') || /(^|[^a-z])c[\/_-]?o([^a-z]|$)/.test(fLower) || entType === 'certificateoforigin') {
-                            fCat = 'Chứng nhận xuất xứ (C/O)';
-                          } else if (fLower.includes('packing') || /(^|[^a-z])(pk|pl)([^a-z]|$)/.test(fLower) || entType === 'packinglist') {
-                            fCat = 'Packing List';
-                          } else if (fLower.includes('invoice') || /(^|[^a-z])inv([^a-z]|$)/.test(fLower)) {
-                            fCat = 'Commercial Invoice';
-                          } else if (fLower.includes('bill of lading') || fLower.includes('billoflading') || /(^|[^a-z])b[\/_-]?l([^a-z]|$)/.test(fLower)) {
-                            fCat = 'Vận đơn B/L';
-                          } else if (fLower.includes('insurance') || fLower.includes('bao hiem')) {
-                            fCat = 'Bảo hiểm hàng hải';
-                          } else {
-                            fCat = 'Chứng từ khác';
-                          }
-                        }
-                        const catBadgeStyle =
-                          fCat === 'Hợp đồng ngoại thương' ? 'background:#eef2ff; color:#3730a3;' :
-                          fCat === 'Commercial Invoice' || fCat === 'Proforma Invoice' ? 'background:#ecfdf5; color:#047857;' :
-                          fCat === 'Packing List' ? 'background:#fff7ed; color:#c2410c;' :
-                          fCat === 'Vận đơn B/L' ? 'background:#eff6ff; color:#1d4ed8;' :
-                          fCat === 'Tờ khai Hải quan' ? 'background:#fef3c7; color:#b45309;' :
-                          fCat === 'Chứng nhận xuất xứ (C/O)' ? 'background:#f3e8ff; color:#7e22ce;' :
-                          'background:#f1f5f9; color:#475569;';
-                        const fDesc = doc.description || 'Đính kèm theo lô hàng';
-                        return `
+      const fName = doc.originalFileName || doc.fileName || 'Chung_tu.pdf';
+      const fLower = fName.toLowerCase();
+      const fSize = doc.fileSize
+        ? (doc.fileSize >= 1024 * 1024 ? `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB` : `${Math.max(1, Math.round(doc.fileSize / 1024))} KB`)
+        : '---';
+      const fDate = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : '---';
+      const catMap = {
+        Contract: 'Hợp đồng ngoại thương',
+        SalesContract: 'Hợp đồng ngoại thương',
+        CommercialInvoice: 'Commercial Invoice',
+        ProformaInvoice: 'Proforma Invoice',
+        Invoice: 'Commercial Invoice',
+        PackingList: 'Packing List',
+        BookingConfirmation: 'Booking Confirmation',
+        BillOfLading: 'Vận đơn B/L',
+        Customs: 'Tờ khai Hải quan',
+        CustomsDeclaration: 'Tờ khai Hải quan',
+        CertificateOfOrigin: 'Chứng nhận xuất xứ (C/O)',
+        Insurance: 'Bảo hiểm hàng hải',
+        InsuranceCertificate: 'Bảo hiểm hàng hải',
+        InspectionCertificate: 'Chứng thư kiểm định'
+      };
+      const rawCat = String(doc.category || '').trim();
+      const entType = String(doc.entityType || '').toLowerCase();
+      let fCat = (rawCat && rawCat !== 'Other' && catMap[rawCat]) ? catMap[rawCat] : '';
+      if (!fCat) {
+        if (fLower.includes('sales contract') || fLower.includes('contract') || fLower.includes('hop dong') || fLower.includes('hopdong') || /(^|[^a-z])(sc|hd)([^a-z]|$)/.test(fLower)) {
+          fCat = 'Hợp đồng ngoại thương';
+        } else if (fLower.includes('tokhai') || fLower.includes('to khai') || fLower.includes('tkhq') || fLower.includes('customs') || entType === 'customsdeclaration') {
+          fCat = 'Tờ khai Hải quan';
+        } else if (fLower.includes('certificate of origin') || fLower.includes('origin') || /(^|[^a-z])c[\/_-]?o([^a-z]|$)/.test(fLower) || entType === 'certificateoforigin') {
+          fCat = 'Chứng nhận xuất xứ (C/O)';
+        } else if (fLower.includes('packing') || /(^|[^a-z])(pk|pl)([^a-z]|$)/.test(fLower) || entType === 'packinglist') {
+          fCat = 'Packing List';
+        } else if (fLower.includes('invoice') || /(^|[^a-z])inv([^a-z]|$)/.test(fLower)) {
+          fCat = 'Commercial Invoice';
+        } else if (fLower.includes('bill of lading') || fLower.includes('billoflading') || /(^|[^a-z])b[\/_-]?l([^a-z]|$)/.test(fLower)) {
+          fCat = 'Vận đơn B/L';
+        } else if (fLower.includes('insurance') || fLower.includes('bao hiem')) {
+          fCat = 'Bảo hiểm hàng hải';
+        } else {
+          fCat = 'Chứng từ khác';
+        }
+      }
+      const catBadgeStyle =
+        fCat === 'Hợp đồng ngoại thương' ? 'background:#eef2ff; color:#3730a3;' :
+          fCat === 'Commercial Invoice' || fCat === 'Proforma Invoice' ? 'background:#ecfdf5; color:#047857;' :
+            fCat === 'Packing List' ? 'background:#fff7ed; color:#c2410c;' :
+              fCat === 'Vận đơn B/L' ? 'background:#eff6ff; color:#1d4ed8;' :
+                fCat === 'Tờ khai Hải quan' ? 'background:#fef3c7; color:#b45309;' :
+                  fCat === 'Chứng nhận xuất xứ (C/O)' ? 'background:#f3e8ff; color:#7e22ce;' :
+                    'background:#f1f5f9; color:#475569;';
+      const fDesc = doc.description || 'Đính kèm theo lô hàng';
+      return `
                           <tr>
                             <td class="erp-td-center">
                               <input type="checkbox" class="sd-doc-chk" value="${doc.id}" style="cursor:pointer; accent-color:#2563eb;">
@@ -1863,7 +1795,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
                             </td>
                           </tr>
                         `;
-                      }).join('') : `
+    }).join('') : `
                         <tr>
                           <td colspan="8" class="erp-empty-cell">
                             Chưa có tệp đính kèm nào cho lô hàng này. Nhấn <strong>"+ Đính kèm tệp"</strong> để tải lên chứng từ.
@@ -2651,7 +2583,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           notes: shipment.notes,
           supplierId: shipment.supplierId,
           customerId: shipment.customerId
-        }).catch(() => {});
+        }).catch(() => { });
 
         toast('Đã xóa dòng hàng thành công', 'success');
         renderShipmentDetail(container, shipmentId);
@@ -2809,8 +2741,8 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
             <div class="sdx-suggest-empty">
               <div style="margin-bottom:8px;">
                 ${candidates.length === 0
-                  ? `Không còn sản phẩm khả dụng trong bảng ${partnerTypeLabel} <strong>${escapeHtml(supplierTitle)}</strong>.`
-                  : `Không tìm thấy sản phẩm khớp "<strong>${escapeHtml(inputEl.value)}</strong>".`}
+          ? `Không còn sản phẩm khả dụng trong bảng ${partnerTypeLabel} <strong>${escapeHtml(supplierTitle)}</strong>.`
+          : `Không tìm thấy sản phẩm khớp "<strong>${escapeHtml(inputEl.value)}</strong>".`}
               </div>
               <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sdx-suggest-jump-add">+ Thêm sản phẩm mới</button>
             </div>
@@ -2933,11 +2865,11 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
         notes: shipment.notes,
         supplierId: shipment.supplierId,
         customerId: shipment.customerId
-      }).catch(() => {});
+      }).catch(() => { });
 
       closeInlineSuggest();
       toast(successMsg, 'success');
-      renderShipmentDetail(container, shipmentId, 'items');
+      await renderShipmentDetail(container, shipmentId, 'items', { silent: true });
     };
 
     const resolveAndValidateRow = (rowModel, trEl, allowEditItemIdx = null) => {
@@ -3323,7 +3255,7 @@ export async function renderShipmentDetail(container, shipmentId, activePane = n
           notes: shipment.notes,
           supplierId: shipment.supplierId,
           customerId: shipment.customerId
-        }).catch(() => {});
+        }).catch(() => { });
 
         toast('Đã xóa toàn bộ dòng hàng thành công', 'success');
         renderShipmentDetail(container, shipmentId);

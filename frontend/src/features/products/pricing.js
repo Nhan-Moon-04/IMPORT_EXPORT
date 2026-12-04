@@ -19,7 +19,7 @@
  * 4. Bảo lưu lịch sử: Khi cập nhật giá mới (VD: từ 4$ lên 5$), giá cũ được bảo lưu vào dòng thời gian (timeline).
  *    Các tờ khai hải quan và lô hàng quá khứ đã hoàn thành giữ nguyên mức giá snapshot lúc chốt.
  */
-import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
+import { api, showToast, showConfirm, openModal, openDrawer, closeModal } from "../../core/api.js";
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
 
 function escapeHtml(str) {
@@ -30,6 +30,179 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+/**
+ * Unified Searchable Dropdown (Combobox):
+ * Bấm vào ô chọn để mở danh sách + ô tìm kiếm ngay bên trong dropdown.
+ */
+function createSearchableSelect(hostEl, {
+  placeholder = 'Chọn...',
+  searchPlaceholder = 'Tìm kiếm...',
+  emptyText = 'Không có dữ liệu phù hợp',
+  options = [],
+  value = '',
+  disabled = false,
+  onChange = () => {}
+} = {}) {
+  if (!hostEl) return null;
+
+  let currentOptions = Array.isArray(options) ? options : [];
+  let selectedValue = value || '';
+  let isDisabled = Boolean(disabled);
+  let isOpen = false;
+  let currentPlaceholder = placeholder;
+
+  hostEl.innerHTML = `
+    <div class="pcombo ${isDisabled ? 'is-disabled' : ''}">
+      <button type="button" class="pcombo-trigger" ${isDisabled ? 'disabled' : ''}>
+        <span class="pcombo-label is-placeholder">${escapeHtml(currentPlaceholder)}</span>
+        <svg class="pcombo-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+      <div class="pcombo-menu">
+        <div class="pcombo-search-wrap">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" class="pcombo-search" placeholder="${escapeHtml(searchPlaceholder)}" autocomplete="off">
+        </div>
+        <div class="pcombo-list"></div>
+      </div>
+    </div>
+  `;
+
+  const root = hostEl.querySelector('.pcombo');
+  const trigger = hostEl.querySelector('.pcombo-trigger');
+  const labelEl = hostEl.querySelector('.pcombo-label');
+  const searchInp = hostEl.querySelector('.pcombo-search');
+  const listEl = hostEl.querySelector('.pcombo-list');
+
+  const getSelectedOption = () => currentOptions.find(o => String(o.value) === String(selectedValue)) || null;
+
+  const updateTriggerLabel = () => {
+    const opt = getSelectedOption();
+    if (opt) {
+      labelEl.textContent = opt.displayLabel || opt.label;
+      labelEl.classList.remove('is-placeholder');
+      trigger.title = opt.displayLabel || opt.label;
+    } else {
+      labelEl.textContent = currentPlaceholder;
+      labelEl.classList.add('is-placeholder');
+      trigger.title = '';
+    }
+  };
+
+  const renderList = (keyword = '') => {
+    const q = String(keyword || '').trim().toLowerCase();
+    const matched = currentOptions.filter(o => {
+      if (!q) return true;
+      const hay = (o.searchText || `${o.label || ''} ${o.sublabel || ''} ${o.rightText || ''}`).toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (matched.length === 0) {
+      listEl.innerHTML = `<div class="pcombo-empty">${escapeHtml(emptyText)}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = matched.map(o => {
+      const isSel = String(o.value) === String(selectedValue);
+      return `
+        <button type="button" class="pcombo-option ${isSel ? 'is-selected' : ''} ${o.isSpecial ? 'is-special' : ''}" data-val="${escapeHtml(o.value)}">
+          <div class="pcombo-opt-main">
+            <div class="pcombo-opt-label">${escapeHtml(o.label)}</div>
+            ${o.sublabel ? `<div class="pcombo-opt-sub">${escapeHtml(o.sublabel)}</div>` : ''}
+          </div>
+          ${o.rightText ? `<div class="pcombo-opt-right">${escapeHtml(o.rightText)}</div>` : ''}
+        </button>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('.pcombo-option').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-val') ?? '';
+        selectedValue = val;
+        updateTriggerLabel();
+        closeMenu();
+        onChange(getSelectedOption(), selectedValue);
+      });
+    });
+  };
+
+  const openMenu = () => {
+    if (isDisabled) return;
+    // Đóng các combobox khác đang mở
+    document.querySelectorAll('.pcombo.is-open').forEach(el => {
+      if (el !== root) el.classList.remove('is-open');
+    });
+    isOpen = true;
+    root.classList.add('is-open');
+    searchInp.value = '';
+    renderList('');
+    setTimeout(() => searchInp.focus(), 10);
+  };
+
+  const closeMenu = () => {
+    isOpen = false;
+    root.classList.remove('is-open');
+  };
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (isOpen) closeMenu();
+    else openMenu();
+  });
+
+  searchInp.addEventListener('input', () => renderList(searchInp.value));
+  searchInp.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      closeMenu();
+      trigger.focus();
+    }
+  });
+
+  const onDocClick = (e) => {
+    if (!document.body.contains(root)) {
+      document.removeEventListener('click', onDocClick);
+      return;
+    }
+    if (isOpen && !root.contains(e.target)) closeMenu();
+  };
+  document.addEventListener('click', onDocClick);
+
+  updateTriggerLabel();
+
+  return {
+    getValue: () => selectedValue,
+    getOption: getSelectedOption,
+    setValue: (val, silent = true) => {
+      selectedValue = val || '';
+      updateTriggerLabel();
+      if (!silent) onChange(getSelectedOption(), selectedValue);
+    },
+    setOptions: (newOpts, { preserveValue = true, newPlaceholder = null, newEmptyText = null } = {}) => {
+      currentOptions = Array.isArray(newOpts) ? newOpts : [];
+      if (newPlaceholder !== null) currentPlaceholder = newPlaceholder;
+      if (newEmptyText !== null) emptyText = newEmptyText;
+      if (!preserveValue || !currentOptions.some(o => String(o.value) === String(selectedValue))) {
+        selectedValue = '';
+      }
+      updateTriggerLabel();
+      if (isOpen) renderList(searchInp.value);
+    },
+    setDisabled: (flag, newPlaceholder = null) => {
+      isDisabled = Boolean(flag);
+      if (newPlaceholder !== null) currentPlaceholder = newPlaceholder;
+      root.classList.toggle('is-disabled', isDisabled);
+      trigger.disabled = isDisabled;
+      if (isDisabled) closeMenu();
+      updateTriggerLabel();
+    },
+    focus: () => trigger.focus()
+  };
 }
 
 function formatMoney(amount, currency = 'USD') {
@@ -440,6 +613,14 @@ function renderPurchaseTable(items) {
       </td>
       <td class="sp-col-actions">
         <div class="sp-row-actions">
+          <button type="button" class="sp-action-btn sp-action-btn-sales" title="Xem mặt hàng này bán cho ai &amp; giá bán ra" onclick="window.xnkOpenPurchaseSalesModal('${it.id}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </button>
           <button type="button" class="sp-action-btn" title="Điều chỉnh giá mua mới (lưu giá cũ vào lịch sử)" onclick="window.xnkOpenUpdatePurchaseModal('${it.id}')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
@@ -532,7 +713,7 @@ function exportPurchaseToExcel() {
   showToast('Đã xuất file bảng giá mua vào thành công!', 'success');
 }
 
-// Modal Thêm Giá Mua Vào Mới
+// Side-Drawer Thêm Giá Mua Vào Mới
 async function openAddPurchaseModal(prefill = null) {
   let products = [];
   let suppliers = [];
@@ -548,136 +729,64 @@ async function openAddPurchaseModal(prefill = null) {
   const prefillSup = prefill?.partnerId
     ? suppliers.find(s => String(s.id).toLowerCase() === String(prefill.partnerId).toLowerCase())
     : null;
-  const prefillSupCountryKey = prefillSup?.country ? normalizeCountryKey(prefillSup.country) : '';
-
-  const buildProductOptionsHtml = (keyword = '', supCountryKey = '', supplier = null) => {
-    const q = (keyword || '').toLowerCase().trim();
-    if (!supplier || (!supplier.supplierId && !supplier.supplierName)) {
-      return `<option value="">-- Vui lòng chọn Nhà cung cấp trước --</option>`;
-    }
-    const filtered = products.filter(p => {
-      // Ẩn SP đã có giá với NCC này
-      if (findDuplicatePurchasePrice({ productId: p.id, supplierId: supplier.supplierId, supplierName: supplier.supplierName })) return false;
-      // Ẩn SP khác nước xuất xứ với NCC
-      const pKey = normalizeCountryKey(p.countryOfOrigin);
-      if (supCountryKey && pKey && supCountryKey !== pKey) return false;
-      if (!q) return true;
-      return [p.sku, p.name, p.countryOfOrigin, p.manufacturer]
-        .filter(Boolean).join(' ').toLowerCase().includes(q);
-    });
-    if (filtered.length === 0) {
-      return `<option value="">-- Không còn sản phẩm nào để thêm giá cho NCC này --</option>`;
-    }
-    return `
-      <option value="">-- Chọn sản phẩm từ danh mục (${filtered.length} SP) --</option>
-      ${filtered.map(p => {
-        const pCountryKey = normalizeCountryKey(p.countryOfOrigin);
-        const isMismatch = Boolean(supCountryKey && pCountryKey && supCountryKey !== pCountryKey);
-        const countryText = p.countryOfOrigin ? formatCountryText(p.countryOfOrigin) : 'Chưa rõ nước nhập';
-        const suffix = isMismatch ? ' — Khác quốc gia NCC' : '';
-        return `
-          <option value="${p.id}" data-sku="${escapeHtml(p.sku)}" data-name="${escapeHtml(p.name)}" data-country="${escapeHtml(p.countryOfOrigin || '')}" data-manufacturer="${escapeHtml(p.manufacturer || '')}">
-            [${escapeHtml(p.sku)}] ${escapeHtml(p.name)} (${escapeHtml(countryText)})${suffix}
-          </option>
-        `;
-      }).join('')}
-    `;
-  };
 
   const content = `
-    <div style="padding: 10px 0;">
+    <div class="pform-root">
       ${prefill?.returnToShipment ? `
-        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; margin-bottom:12px; font-size:12px; color:#1e40af; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-          <span>Đang bổ sung giá mua vào từ form Lô hàng${prefill.partnerName ? ` (NCC: <strong>${escapeHtml(prefill.partnerName)}</strong>)` : ''}.</span>
-          <button type="button" id="btnBackToShipmentFromPurchase" class="btn btn-default" style="height:26px; font-size:11.5px; padding:0 8px;">← Quay lại Lô hàng</button>
+        <div class="pform-banner">
+          <span>Bổ sung giá mua từ Lô hàng${prefill.partnerName ? ` · <strong>${escapeHtml(prefill.partnerName)}</strong>` : ''}</span>
+          <button type="button" id="btnBackToShipmentFromPurchase" class="pmd-link-btn">← Quay lại Lô hàng</button>
         </div>
       ` : ''}
 
-      <!-- Chọn Đối Tác (Nhà Cung Cấp) -->
-      <div style="margin-bottom: 14px;">
-        <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          Đối Tác (Nhà Cung Cấp)
-        </label>
-        <select id="ppAddSupplierSelect" class="form-select" style="width:100%; font-size:13px; padding:8px 10px;">
-          <option value="">-- Chọn Nhà Cung Cấp từ danh mục Nhà Cung Cấp --</option>
-          ${suppliers.map(s => `
-            <option value="${s.id}" data-name="${escapeHtml(s.companyName || s.name)}" data-country="${escapeHtml(s.country || '')}" ${(prefill?.partnerId && String(s.id).toLowerCase() === String(prefill.partnerId).toLowerCase()) ? 'selected' : ''}>
-              ${escapeHtml(s.companyName || s.name)} ${s.country ? `(${escapeHtml(formatCountryText(s.country))})` : ''}
-            </option>
-          `).join('')}
-          <option value="CUSTOM_OTHER">+ Nhà cung cấp khác (nhập tay)...</option>
-        </select>
-        <input type="text" id="ppAddSupplierName" class="form-input" placeholder="Nhập tên Nhà Cung Cấp..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-top:5px; display:none;">
-        <div style="font-size:11.5px; color:#64748b; margin-top:3px;">
-          Chọn NCC trước — danh sách sản phẩm bên dưới chỉ hiện SP cùng nước xuất xứ và chưa có giá với NCC này.
-        </div>
+      <div class="pform-group">
+        <label class="pform-label required">Nhà cung cấp</label>
+        <div id="ppAddSupplierCombo"></div>
+        <input type="text" id="ppAddSupplierName" class="pform-input" placeholder="Nhập tên nhà cung cấp..." style="margin-top:8px; display:none;">
       </div>
 
-      <div style="margin-bottom: 14px;">
-        <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          Chọn Sản Phẩm / Nguyên Liệu Mua Vào
-        </label>
-        <input type="text" id="ppAddProductSearch" class="form-input" value="${escapeHtml(prefill?.keyword || '')}" placeholder="Tìm nhanh theo mã SKU, tên sản phẩm, nước xuất xứ..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-bottom:6px;">
-        <select id="ppAddProductSelect" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
-          ${buildProductOptionsHtml(prefill?.keyword || '', prefillSupCountryKey, prefillSup ? { supplierId: prefillSup.id, supplierName: prefillSup.companyName || prefillSup.name } : null)}
-        </select>
-        <div id="ppAddProductPreview" style="margin-top:6px; font-size:12px; color:#475569; display:none;">
-          <span style="font-weight:600;">Nước xuất xứ / nước nhập:</span> <span id="ppAddProductCountryBadge"></span>
-        </div>
+      <div class="pform-group">
+        <label class="pform-label required">Sản phẩm mua vào</label>
+        <div id="ppAddProductCombo"></div>
       </div>
 
-      <div id="ppAddValidationAlert" style="display:none; margin-bottom:14px; border-radius:6px; padding:10px 12px; font-size:12.5px; line-height:1.45;"></div>
+      <div id="ppAddValidationAlert" class="pform-alert" style="display:none;"></div>
 
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom: 14px;">
-        <div>
-          <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-            Đơn Vị Tiền Tệ
-          </label>
-          <select id="ppAddCurrency" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
-            <option value="USD">USD ($ - Đô la Mỹ)</option>
-            <option value="VND">VND (₫ - Đồng Việt Nam)</option>
+      <div class="pform-grid-2">
+        <div class="pform-group">
+          <label class="pform-label required">Tiền tệ</label>
+          <select id="ppAddCurrency" class="pform-select">
+            <option value="USD">USD ($)</option>
+            <option value="VND">VND (₫)</option>
           </select>
         </div>
-        <div>
-          <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-            Đơn Giá Mua Vào (trên 1 KG)
-          </label>
-          <input type="number" id="ppAddUnitPrice" step="0.0001" min="0" class="form-input" placeholder="VD: 4.00" style="width:100%; font-size:13.5px; padding:8px 10px; font-weight:700;">
+        <div class="pform-group">
+          <label class="pform-label required">Đơn giá mua vào (1 KG)</label>
+          <input type="number" id="ppAddUnitPrice" step="0.0001" min="0" class="pform-input pform-input-num" placeholder="0.00">
         </div>
       </div>
 
-      <div style="margin-bottom: 14px;">
-        <label class="form-label" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          Ngày Bắt Đầu Áp Dụng / Hiệu Lực
-        </label>
-        <input type="date" id="ppAddEffectiveDate" class="form-input" value="${new Date().toISOString().slice(0, 10)}" style="width:100%; font-size:13px; padding:7px 10px;">
+      <div class="pform-group">
+        <label class="pform-label">Ngày hiệu lực</label>
+        <input type="date" id="ppAddEffectiveDate" class="pform-input" value="${new Date().toISOString().slice(0, 10)}">
       </div>
 
-      <div style="margin-bottom: 14px;">
-        <label class="form-label" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          Ghi Chú Hợp Đồng / Nhà Cung Cấp
-        </label>
-        <textarea id="ppAddNotes" class="form-input" rows="2" placeholder="VD: Giá mua theo hợp đồng số FMT-2026 đợt 1 từ Formosa..." style="width:100%; font-size:13px; padding:8px 10px;"></textarea>
-      </div>
-
-      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
-        <strong>Quy tắc hệ thống:</strong> Quốc gia NCC phải trùng nước xuất xứ hàng hóa. Không thể tạo trùng giá cho cùng một (Sản phẩm + Nhà cung cấp); khi thay đổi đơn giá hãy dùng chức năng Điều chỉnh giá.
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
-        <button type="button" class="btn btn-default" onclick="window.closeModal()">Hủy bỏ</button>
-        <button type="button" class="btn btn-primary" id="btnConfirmAddPurchase">Xác nhận tạo giá</button>
+      <div class="pform-group">
+        <label class="pform-label">Ghi chú</label>
+        <textarea id="ppAddNotes" class="pform-textarea" rows="2" placeholder="Số hợp đồng, điều kiện mua..."></textarea>
       </div>
     </div>
   `;
 
-  openModal('Thêm Giá Mua Vào Mới', content);
+  const footer = `
+    <div style="display:flex; justify-content:flex-end; gap:8px; width:100%;">
+      <button type="button" class="misa-btn misa-btn-default" onclick="window.closeModal()">Hủy</button>
+      <button type="button" class="misa-btn misa-btn-primary" id="btnConfirmAddPurchase">Tạo giá mua vào</button>
+    </div>
+  `;
 
-  const searchInp = document.getElementById('ppAddProductSearch');
-  const sel = document.getElementById('ppAddProductSelect');
-  const previewDiv = document.getElementById('ppAddProductPreview');
-  const countryBadge = document.getElementById('ppAddProductCountryBadge');
-  const supSel = document.getElementById('ppAddSupplierSelect');
+  openModal('Thêm Giá Mua Vào', content, footer, { variant: 'drawer', width: '560px', staticBackdrop: true });
+
   const supCustomInp = document.getElementById('ppAddSupplierName');
   const alertBox = document.getElementById('ppAddValidationAlert');
   const confirmBtn = document.getElementById('btnConfirmAddPurchase');
@@ -687,25 +796,70 @@ async function openAddPurchaseModal(prefill = null) {
     window.appNavigateTo?.('shipment-form', prefill?.shipmentId || null);
   });
 
-  const getCurrentSupplierInfo = () => {
-    const isCustomSup = supSel?.value === 'CUSTOM_OTHER';
-    const supplierId = (!isCustomSup && supSel?.value) ? supSel.value : null;
-    const opt = supSel?.options[supSel.selectedIndex];
-    let supplierName = isCustomSup
-      ? (supCustomInp?.value.trim() || '')
-      : (opt?.getAttribute('data-name') || supCustomInp?.value.trim() || '');
-    if (!supplierName && opt && opt.value && opt.value !== 'CUSTOM_OTHER') {
-      supplierName = opt.text.trim();
+  const supplierOptions = [
+    ...suppliers.map(s => {
+      const name = s.companyName || s.name || '';
+      const country = s.country ? formatCountryText(s.country) : '';
+      return {
+        value: String(s.id),
+        label: name,
+        sublabel: country,
+        displayLabel: country ? `${name} (${country})` : name,
+        searchText: `${name} ${s.country || ''} ${country}`,
+        raw: s
+      };
+    }),
+    {
+      value: 'CUSTOM_OTHER',
+      label: '+ Nhập nhà cung cấp khác...',
+      isSpecial: true,
+      searchText: 'nhap khac other'
     }
-    const supplierCountry = (!isCustomSup && opt?.value) ? (opt.getAttribute('data-country') || '') : '';
+  ];
+
+  let supCombo = null;
+  let prodCombo = null;
+
+  const getCurrentSupplierInfo = () => {
+    const val = supCombo?.getValue() || '';
+    const opt = supCombo?.getOption();
+    const isCustomSup = val === 'CUSTOM_OTHER';
+    const supplierId = (!isCustomSup && val) ? val : null;
+    const supplierName = isCustomSup
+      ? (supCustomInp?.value.trim() || '')
+      : (opt?.raw?.companyName || opt?.raw?.name || '');
+    const supplierCountry = (!isCustomSup && opt?.raw?.country) ? opt.raw.country : '';
     return { isCustomSup, supplierId, supplierName, supplierCountry };
   };
 
+  const buildProductComboOptions = (supInfo) => {
+    if (!supInfo || (!supInfo.supplierId && !supInfo.supplierName)) return [];
+    const supCountryKey = normalizeCountryKey(supInfo.supplierCountry);
+    return products
+      .filter(p => {
+        if (findDuplicatePurchasePrice({ productId: p.id, supplierId: supInfo.supplierId, supplierName: supInfo.supplierName })) return false;
+        const pKey = normalizeCountryKey(p.countryOfOrigin);
+        if (supCountryKey && pKey && supCountryKey !== pKey) return false;
+        return true;
+      })
+      .map(p => {
+        const countryText = p.countryOfOrigin ? formatCountryText(p.countryOfOrigin) : '';
+        return {
+          value: String(p.id),
+          label: `${p.sku} — ${p.name}`,
+          sublabel: countryText || undefined,
+          displayLabel: `[${p.sku}] ${p.name}`,
+          searchText: `${p.sku || ''} ${p.name || ''} ${p.countryOfOrigin || ''} ${countryText} ${p.manufacturer || ''}`,
+          raw: p
+        };
+      });
+  };
+
   const validatePurchaseState = () => {
-    const prodOpt = sel?.options[sel.selectedIndex];
+    const prodOpt = prodCombo?.getOption();
     const productId = prodOpt?.value || '';
-    const prodCountry = prodOpt?.getAttribute('data-country') || '';
-    const prodSku = prodOpt?.getAttribute('data-sku') || '';
+    const prodCountry = prodOpt?.raw?.countryOfOrigin || '';
+    const prodSku = prodOpt?.raw?.sku || '';
     const { supplierId, supplierName, supplierCountry } = getCurrentSupplierInfo();
 
     let errorMsg = '';
@@ -713,7 +867,7 @@ async function openAddPurchaseModal(prefill = null) {
 
     if (productId && supplierCountry && prodCountry) {
       if (normalizeCountryKey(supplierCountry) !== normalizeCountryKey(prodCountry)) {
-        errorMsg = `Không hợp lệ: Quốc gia của NCC <strong>${escapeHtml(supplierName)}</strong> (${escapeHtml(formatCountryText(supplierCountry))}) phải trùng với nước xuất xứ sản phẩm (${escapeHtml(formatCountryText(prodCountry))}).`;
+        errorMsg = `Quốc gia của NCC <strong>${escapeHtml(supplierName)}</strong> (${escapeHtml(formatCountryText(supplierCountry))}) không khớp xuất xứ sản phẩm (${escapeHtml(formatCountryText(prodCountry))}).`;
       }
     }
 
@@ -723,22 +877,19 @@ async function openAddPurchaseModal(prefill = null) {
         const curPrice = dupRecord.currency === 'VND'
           ? `${Number(dupRecord.unitPrice).toLocaleString('vi-VN')} ₫`
           : `$${Number(dupRecord.unitPrice).toFixed(2)}`;
-        errorMsg = `Đã tồn tại giá mua vào: Nhà cung cấp <strong>${escapeHtml(supplierName)}</strong> đã có đơn giá <strong>${curPrice}/kg</strong> cho sản phẩm <strong>${escapeHtml(prodSku || dupRecord.productSku)}</strong>. Không được tạo trùng.`;
+        errorMsg = `NCC <strong>${escapeHtml(supplierName)}</strong> đã có giá <strong>${curPrice}/kg</strong> cho mã <strong>${escapeHtml(prodSku || dupRecord.productSku)}</strong>.`;
       }
     }
 
     if (alertBox) {
       if (errorMsg) {
         alertBox.style.display = 'block';
-        alertBox.style.background = '#fef2f2';
-        alertBox.style.border = '1px solid #fecaca';
-        alertBox.style.color = '#991b1b';
         alertBox.innerHTML = `
           <div>${errorMsg}</div>
           ${dupRecord ? `
             <div style="margin-top:8px;">
-              <button type="button" id="btnSwitchToUpdatePurchase" class="btn btn-default" style="height:26px; font-size:12px; padding:0 10px; border-color:#fca5a5; color:#991b1b; background:#fff;">
-                Mở Điều chỉnh giá cho bản ghi này
+              <button type="button" id="btnSwitchToUpdatePurchase" class="misa-btn misa-btn-default" style="height:28px; font-size:12px;">
+                Mở Điều chỉnh giá
               </button>
             </div>
           ` : ''}
@@ -755,110 +906,81 @@ async function openAddPurchaseModal(prefill = null) {
 
     if (confirmBtn) {
       confirmBtn.disabled = Boolean(errorMsg);
-      confirmBtn.style.opacity = errorMsg ? '0.55' : '1';
-      confirmBtn.style.cursor = errorMsg ? 'not-allowed' : 'pointer';
     }
 
     return { errorMsg, dupRecord };
   };
 
-  searchInp?.addEventListener('input', () => {
-    const prevVal = sel?.value || '';
-    const { supplierCountry } = getCurrentSupplierInfo();
-    sel.innerHTML = buildProductOptionsHtml(searchInp.value, normalizeCountryKey(supplierCountry), getCurrentSupplierInfo());
-    if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
-      sel.value = prevVal;
-    } else if (sel.options.length === 2 && sel.options[1].value) {
-      sel.selectedIndex = 1;
-      sel.dispatchEvent(new Event('change'));
+  const refreshProductsForSupplier = () => {
+    const supInfo = getCurrentSupplierInfo();
+    const hasSup = Boolean(supInfo.supplierId || supInfo.supplierName);
+    if (!hasSup) {
+      prodCombo.setOptions([], { preserveValue: false });
+      prodCombo.setDisabled(true, 'Chọn nhà cung cấp trước...');
+    } else {
+      const opts = buildProductComboOptions(supInfo);
+      prodCombo.setDisabled(false, opts.length ? `Chọn sản phẩm (${opts.length} mã)...` : 'Không còn sản phẩm chưa có giá cho NCC này');
+      prodCombo.setOptions(opts, {
+        preserveValue: true,
+        newEmptyText: 'Không còn sản phẩm nào chưa có giá cho NCC này'
+      });
     }
     validatePurchaseState();
-  });
+  };
 
-  sel?.addEventListener('change', () => {
-    const opt = sel.options[sel.selectedIndex];
-    if (opt && opt.value) {
-      const country = opt.getAttribute('data-country');
-      countryBadge.textContent = formatCountryText(country);
-      previewDiv.style.display = 'block';
-
-      // Tự động gợi ý Nhà cung cấp nếu chưa chọn và trùng tên nhà sản xuất + cùng quốc gia
-      const mfr = (opt.getAttribute('data-manufacturer') || '').toLowerCase().trim();
-      const prodCountryKey = normalizeCountryKey(country);
-      if (mfr && supSel && !supSel.value) {
-        for (let i = 0; i < supSel.options.length; i++) {
-          const sName = (supSel.options[i].getAttribute('data-name') || '').toLowerCase();
-          const sCtry = normalizeCountryKey(supSel.options[i].getAttribute('data-country') || '');
-          const countryOk = !prodCountryKey || !sCtry || prodCountryKey === sCtry;
-          if (countryOk && sName && (sName.includes(mfr) || mfr.includes(sName))) {
-            supSel.selectedIndex = i;
-            if (supCustomInp) supCustomInp.style.display = 'none';
-            break;
-          }
-        }
-      }
-    } else {
-      previewDiv.style.display = 'none';
-    }
-    validatePurchaseState();
-  });
-
-  supSel?.addEventListener('change', () => {
-    const val = supSel.value;
-    if (val === 'CUSTOM_OTHER') {
-      supCustomInp.style.display = 'block';
-      supCustomInp.focus();
-      supCustomInp.value = '';
-    } else {
-      supCustomInp.style.display = 'none';
-      const opt = supSel.options[supSel.selectedIndex];
-      if (opt && opt.value) {
-        supCustomInp.value = opt.getAttribute('data-name') || opt.text.trim();
-      } else {
+  supCombo = createSearchableSelect(document.getElementById('ppAddSupplierCombo'), {
+    placeholder: 'Chọn nhà cung cấp...',
+    searchPlaceholder: 'Tìm tên nhà cung cấp, quốc gia...',
+    emptyText: 'Không tìm thấy nhà cung cấp',
+    options: supplierOptions,
+    value: prefillSup ? String(prefillSup.id) : '',
+    onChange: (opt, val) => {
+      if (val === 'CUSTOM_OTHER') {
+        supCustomInp.style.display = 'block';
         supCustomInp.value = '';
+        supCustomInp.focus();
+      } else {
+        supCustomInp.style.display = 'none';
+        supCustomInp.value = opt?.raw?.companyName || opt?.raw?.name || '';
       }
+      refreshProductsForSupplier();
     }
-    // Re-annotate product options based on selected supplier country
-    const prevProd = sel?.value || '';
-    const { supplierCountry } = getCurrentSupplierInfo();
-    sel.innerHTML = buildProductOptionsHtml(searchInp?.value || '', normalizeCountryKey(supplierCountry), getCurrentSupplierInfo());
-    if (prevProd && Array.from(sel.options).some(o => o.value === prevProd)) {
-      sel.value = prevProd;
-    }
-    validatePurchaseState();
   });
 
-  supCustomInp?.addEventListener('input', () => {
-    const { supplierCountry } = getCurrentSupplierInfo();
-    const prev = sel?.value || '';
-    sel.innerHTML = buildProductOptionsHtml(searchInp?.value || '', normalizeCountryKey(supplierCountry), getCurrentSupplierInfo());
-    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
-    validatePurchaseState();
+  prodCombo = createSearchableSelect(document.getElementById('ppAddProductCombo'), {
+    placeholder: 'Chọn nhà cung cấp trước...',
+    searchPlaceholder: 'Tìm mã SKU, tên sản phẩm...',
+    emptyText: 'Không còn sản phẩm phù hợp',
+    options: [],
+    disabled: !prefillSup,
+    onChange: () => {
+      validatePurchaseState();
+    }
   });
 
-  // Trigger initial state if prefilled
-  if (prefill?.partnerId && supSel) {
-    const opt = supSel.options[supSel.selectedIndex];
-    if (opt && opt.value) supCustomInp.value = opt.getAttribute('data-name') || '';
+  supCustomInp?.addEventListener('input', refreshProductsForSupplier);
+
+  if (prefillSup) {
+    refreshProductsForSupplier();
   }
-  validatePurchaseState();
 
   document.getElementById('btnConfirmAddPurchase')?.addEventListener('click', async () => {
-    const productId = sel.value;
+    const productId = prodCombo?.getValue() || '';
     const currency = document.getElementById('ppAddCurrency').value;
     const unitPrice = parseFloat(document.getElementById('ppAddUnitPrice').value);
     const effectiveDate = document.getElementById('ppAddEffectiveDate').value;
     const notes = document.getElementById('ppAddNotes').value;
     const { isCustomSup, supplierId, supplierName } = getCurrentSupplierInfo();
 
-    if (!productId) {
-      showToast('Vui lòng chọn sản phẩm nguyên liệu', 'warning');
+    if (!supplierName) {
+      showToast('Vui lòng chọn hoặc nhập nhà cung cấp', 'warning');
+      if (isCustomSup) supCustomInp?.focus();
+      else supCombo?.focus();
       return;
     }
-    if (!supplierName) {
-      showToast('Vui lòng chọn hoặc nhập tên Đối Tác (Nhà Cung Cấp)', 'warning');
-      if (isCustomSup) supCustomInp?.focus();
-      else supSel?.focus();
+    if (!productId) {
+      showToast('Vui lòng chọn sản phẩm mua vào', 'warning');
+      prodCombo?.focus();
       return;
     }
     const { errorMsg } = validatePurchaseState();
@@ -868,6 +990,7 @@ async function openAddPurchaseModal(prefill = null) {
     }
     if (isNaN(unitPrice) || unitPrice < 0) {
       showToast('Đơn giá mua không hợp lệ', 'warning');
+      document.getElementById('ppAddUnitPrice')?.focus();
       return;
     }
 
@@ -1053,78 +1176,238 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
   });
 };
 
-// Modal Xem Toàn Bộ Lịch Sử Biến Động Giá Mua Vào
-window.xnkOpenPurchaseHistoryModal = async function(id) {
+// Side-Drawer Tổng Quan Giá Mua Vào (chuẩn Stripe / Linear / MISA AMIS)
+async function openPurchaseOverviewModal(id, focusSection = 'sales') {
   let item = null;
+  let allSalePrices = [];
   try {
-    const res = await api.get(`/api/purchase-prices/${id}`);
-    item = res.data;
+    const [ppRes, spRes] = await Promise.all([
+      api.get(`/api/purchase-prices/${id}`),
+      api.get('/api/sale-prices').catch(() => ({ data: [] }))
+    ]);
+    item = ppRes.data;
+    allSalePrices = spRes?.data?.items || spRes?.data || [];
   } catch {
-    showToast('Lỗi khi tải lịch sử giá', 'error');
+    showToast('Lỗi khi tải thông tin giá mua vào', 'error');
     return;
   }
 
   const history = item.history || [item];
+  const historyIdSet = new Set([
+    String(item.id || '').toLowerCase(),
+    ...history.map(h => String(h.id || '').toLowerCase())
+  ].filter(Boolean));
+  const itemSkuNorm = String(item.productSku || '').trim().toLowerCase();
+  const itemSupNorm = String(item.supplierName || '').trim().toLowerCase();
 
-  const content = `
-    <div style="padding: 6px 0;">
-      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:16px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-          <div>
-            <div style="font-size:11.5px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.3px;">Mã sản phẩm</div>
-            <div style="font-size:14px; font-weight:600; color:#0f172a; display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
-              <span class="sp-sku-in">${escapeHtml(item.productSku)}</span>
-              <span>${escapeHtml(item.productName)}</span>
-              ${item.countryOfOrigin ? `<span style="font-size:12px; font-weight:400; color:#64748b;">· ${escapeHtml(formatCountryText(item.countryOfOrigin))}</span>` : ''}
+  const linkedSales = allSalePrices.filter(s => {
+    const ppId = String(s.purchasePriceId || '').toLowerCase();
+    if (ppId && historyIdSet.has(ppId)) return true;
+    const sSku = String(s.inputProductSku || '').trim().toLowerCase();
+    const sSup = String(s.inputSupplierName || '').trim().toLowerCase();
+    return Boolean(itemSkuNorm && sSku === itemSkuNorm && (!itemSupNorm || !sSup || sSup === itemSupNorm));
+  });
+
+  const CUST_TYPE_MAP = {
+    ParentCompany: 'Công ty Mẹ',
+    ForeignBuyer: 'Khách Nước Ngoài',
+    Domestic: 'Khách Nội Địa'
+  };
+
+  const buyCurr = String(item.currency || 'USD').toUpperCase();
+  const buyVal = Number(item.unitPrice || 0);
+  const currentPriceText = buyCurr === 'VND'
+    ? `${Math.round(buyVal).toLocaleString('vi-VN')} ₫`
+    : `$${buyVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+
+  const computeSaleMargin = (s) => {
+    const sCurr = String(s.currency || 'USD').toUpperCase();
+    const sVal = Number(s.unitPrice || 0);
+    const rate = Number(s.exchangeRate || 25450);
+    if (buyCurr === sCurr) {
+      const diff = sVal - buyVal;
+      const pct = buyVal > 0 ? (diff / buyVal) * 100 : null;
+      const sign = diff >= 0 ? '+' : '-';
+      const diffTxt = sCurr === 'VND'
+        ? `${sign}${Math.round(Math.abs(diff)).toLocaleString('vi-VN')} ₫`
+        : `${sign}$${Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+      return { diffTxt, pct, isPos: diff >= 0 };
+    }
+    const buyUsd = buyCurr === 'USD' ? buyVal : (rate > 0 ? buyVal / rate : 0);
+    const sellUsd = sCurr === 'USD' ? sVal : (rate > 0 ? sVal / rate : 0);
+    const diffUsd = sellUsd - buyUsd;
+    const pct = buyUsd > 0 ? (diffUsd / buyUsd) * 100 : null;
+    const sign = diffUsd >= 0 ? '+' : '-';
+    return {
+      diffTxt: `${sign}$${Math.abs(diffUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`,
+      pct,
+      isPos: diffUsd >= 0
+    };
+  };
+
+  const salesListHtml = linkedSales.length === 0 ? `
+    <div class="pmd-empty-inline">
+      <span>Chưa có khách hàng nào áp dụng giá bán ra từ mặt hàng nhập này.</span>
+      <button type="button" class="pmd-link-btn" onclick="window.closeModal(); window.appNavigateTo?.('sale-prices');">Thiết lập ngay →</button>
+    </div>
+  ` : `
+    <div class="pmd-list">
+      ${linkedSales.map(s => {
+        const sCurr = String(s.currency || 'USD').toUpperCase();
+        const sVal = Number(s.unitPrice || 0);
+        const sPriceTxt = sCurr === 'VND'
+          ? `${Math.round(sVal).toLocaleString('vi-VN')} ₫`
+          : `$${sVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+        const m = computeSaleMargin(s);
+        const cType = CUST_TYPE_MAP[s.customerType] || s.customerType || '';
+        const market = s.destinationCountry ? formatCountryText(s.destinationCountry) : '';
+        const metaLine = [cType, market, s.outputSku ? `SKU: ${s.outputSku}` : ''].filter(Boolean).join(' · ');
+        return `
+          <div class="pmd-sale-row">
+            <div class="pmd-sale-left">
+              <div class="pmd-sale-cust">${escapeHtml(s.customerName || 'Khách lẻ / Chung')}</div>
+              <div class="pmd-sale-meta">${escapeHtml(metaLine || '---')}</div>
+              ${s.notes ? `<div class="pmd-sale-note">${escapeHtml(s.notes)}</div>` : ''}
+            </div>
+            <div class="pmd-sale-right">
+              <div class="pmd-sale-price">${sPriceTxt}<span>/kg</span></div>
+              <div class="pmd-sale-margin ${m.isPos ? 'is-pos' : 'is-neg'}">
+                ${m.diffTxt}${m.pct !== null ? ` (${m.pct >= 0 ? '+' : ''}${m.pct.toFixed(1)}%)` : ''}
+              </div>
+              <div class="pmd-sale-date">HL: ${formatDate(s.effectiveDate)}</div>
             </div>
           </div>
-          <div style="text-align:right;">
-            <div style="font-size:11.5px; color:#64748b;">Tổng số lần biến động giá</div>
-            <div style="font-size:16px; font-weight:700; color:#0266b3;">${history.length} mốc thời gian</div>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  const historyListHtml = `
+    <div class="pmd-audit-list">
+      ${history.map((h, idx) => {
+        const isActive = h.isActive;
+        const hCurr = String(h.currency || 'USD').toUpperCase();
+        const hVal = Number(h.unitPrice || 0);
+        const priceFormatted = hCurr === 'VND'
+          ? `${Math.round(hVal).toLocaleString('vi-VN')} ₫`
+          : `$${hVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+        const prev = history[idx + 1];
+        let deltaHtml = '';
+        if (prev && String(prev.currency || 'USD').toUpperCase() === hCurr) {
+          const d = hVal - Number(prev.unitPrice || 0);
+          if (Math.abs(d) > 0.0001) {
+            const sign = d > 0 ? '+' : '-';
+            const dTxt = hCurr === 'VND'
+              ? `${sign}${Math.round(Math.abs(d)).toLocaleString('vi-VN')} ₫`
+              : `${sign}$${Math.abs(d).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+            deltaHtml = `<span class="pmd-delta ${d > 0 ? 'is-up' : 'is-down'}">${dTxt}</span>`;
+          }
+        }
+        return `
+          <div class="pmd-audit-row ${isActive ? 'is-active' : ''}">
+            <div class="pmd-audit-dot"></div>
+            <div class="pmd-audit-main">
+              <div class="pmd-audit-top">
+                <div class="pmd-audit-price-group">
+                  <span class="pmd-audit-price">${priceFormatted}<span>/kg</span></span>
+                  ${deltaHtml}
+                  ${isActive ? '<span class="pmd-active-tag">Đang áp dụng</span>' : ''}
+                </div>
+                <span class="pmd-audit-date">${formatDate(h.effectiveDate)}</span>
+              </div>
+              <div class="pmd-audit-sub">
+                <span>${escapeHtml(h.supplierName || '---')}</span>
+                <span>·</span>
+                <span>${escapeHtml(h.createdBy || 'Hệ thống')} (${formatDate(h.createdAt)})</span>
+              </div>
+              ${h.notes ? `<div class="pmd-audit-note">${escapeHtml(h.notes)}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  const content = `
+    <div class="pmd-root">
+      <!-- 1. Flat Header & Key-Value Metadata -->
+      <div class="pmd-section">
+        <div class="pmd-product-name">${escapeHtml(item.productName)}</div>
+        <div class="pmd-kv-grid">
+          <div class="pmd-kv">
+            <span class="pmd-kv-label">Giá mua hiện tại</span>
+            <span class="pmd-kv-value pmd-kv-price">${currentPriceText}<span>/kg</span></span>
+          </div>
+          <div class="pmd-kv">
+            <span class="pmd-kv-label">Ngày hiệu lực</span>
+            <span class="pmd-kv-value pmd-mono">${formatDate(item.effectiveDate)}</span>
+          </div>
+          <div class="pmd-kv">
+            <span class="pmd-kv-label">Nhà cung cấp</span>
+            <span class="pmd-kv-value">${escapeHtml(item.supplierName || '---')}</span>
+          </div>
+          <div class="pmd-kv">
+            <span class="pmd-kv-label">Xuất xứ · Tiền tệ</span>
+            <span class="pmd-kv-value">${escapeHtml(item.countryOfOrigin ? formatCountryText(item.countryOfOrigin) : '---')} · ${escapeHtml(buyCurr)}</span>
           </div>
         </div>
       </div>
 
-      <div style="max-height: 420px; overflow-y: auto; padding-right: 6px;">
-        <div class="price-history-timeline">
-          ${history.map((h) => {
-            const isActive = h.isActive;
-            const priceFormatted = h.currency === 'VND' 
-              ? `${Number(h.unitPrice).toLocaleString('vi-VN')} ₫ / kg`
-              : `$${Number(h.unitPrice).toFixed(2)} / kg`;
-            return `
-              <div class="timeline-item ${isActive ? 'active' : ''}">
-                <div class="timeline-node"></div>
-                <div class="timeline-content">
-                  <div class="timeline-header">
-                    <span class="timeline-price" style="color:${isActive ? '#0266b3' : '#334155'}; font-size:15px;">
-                      ${priceFormatted}
-                    </span>
-                    <span class="timeline-badge ${isActive ? 'badge-active' : 'badge-history'}">
-                      ${isActive ? 'Đang áp dụng' : 'Giá cũ'}
-                    </span>
-                  </div>
-                  <div class="timeline-meta">
-                    <span><strong>Hiệu lực:</strong> ${formatDate(h.effectiveDate)}</span>
-                    ${h.supplierName ? `<span><strong>NCC:</strong> ${escapeHtml(h.supplierName)}</span>` : ''}
-                    <span><strong>Người cập nhật:</strong> ${escapeHtml(h.createdBy || 'Hệ thống')}</span>
-                    <span><strong>Thời điểm lưu:</strong> ${formatDate(h.createdAt)}</span>
-                  </div>
-                  ${h.notes ? `<div class="timeline-notes">${escapeHtml(h.notes)}</div>` : ''}
-                </div>
-              </div>
-            `;
-          }).join('')}
+      <!-- 2. Đầu ra: Bán cho ai & Giá bán -->
+      <div class="pmd-section" id="pmd-sec-sales">
+        <div class="pmd-section-head">
+          <div class="pmd-section-title">
+            Kênh bán ra (Khách hàng &amp; Giá bán)
+            <span class="pmd-count">${linkedSales.length}</span>
+          </div>
+          <button type="button" class="pmd-link-btn" onclick="window.closeModal(); window.appNavigateTo?.('sale-prices');">+ Thêm giá bán</button>
         </div>
+        ${salesListHtml}
       </div>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:16px; border-top:1px solid #e2e8f0; padding-top:12px;">
-        <button type="button" class="btn btn-default" onclick="window.closeModal()">Đóng</button>
+      <!-- 3. Lịch sử biến động giá mua -->
+      <div class="pmd-section" id="pmd-sec-history">
+        <div class="pmd-section-head">
+          <div class="pmd-section-title">
+            Lịch sử biến động giá mua
+            <span class="pmd-count">${history.length}</span>
+          </div>
+          <button type="button" class="pmd-link-btn" onclick="window.xnkOpenUpdatePurchaseModal('${item.id}')">Điều chỉnh giá</button>
+        </div>
+        ${historyListHtml}
       </div>
     </div>
   `;
 
-  openModal(`Lịch Sử Biến Động Giá: ${item.productSku}`, content);
+  const footer = `
+    <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
+      <button type="button" class="misa-btn misa-btn-default" onclick="window.closeModal(); window.appNavigateTo?.('pricing-summary');">
+        Xem bảng tổng hợp giá
+      </button>
+      <button type="button" class="misa-btn misa-btn-default" onclick="window.closeModal()">Đóng</button>
+    </div>
+  `;
+
+  openModal(
+    `<span class="pmd-drawer-title"><span class="sp-sku-in">${escapeHtml(item.productSku)}</span><span class="pmd-drawer-sub">Chi tiết giá nhập</span></span>`,
+    content,
+    footer,
+    { variant: 'drawer', width: '580px', staticBackdrop: false }
+  );
+
+  if (focusSection === 'history') {
+    setTimeout(() => {
+      document.getElementById('pmd-sec-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }
+}
+
+window.xnkOpenPurchaseSalesModal = function(id) {
+  return openPurchaseOverviewModal(id, 'sales');
+};
+
+window.xnkOpenPurchaseHistoryModal = function(id) {
+  return openPurchaseOverviewModal(id, 'history');
 };
 
 // Xóa giá mua vào
@@ -1595,17 +1878,20 @@ function exportSaleToExcel() {
   showToast('Đã xuất file bảng giá bán ra thành công!', 'success');
 }
 
-// Modal Thêm Thiết Lập Giá Bán Ra Mới
+// Side-Drawer Thiết Lập Giá Bán Ra Mới
 async function openAddSaleModal(prefill = null) {
   let purchases = [];
   let customers = [];
+  let existingSales = [];
   try {
-    const [pRes, cRes] = await Promise.all([
+    const [pRes, cRes, sRes] = await Promise.all([
       api.get('/api/purchase-prices'),
-      api.get('/api/customers?pageSize=1000')
+      api.get('/api/customers?pageSize=1000'),
+      api.get('/api/sale-prices').catch(() => ({ data: [] }))
     ]);
-    purchases = pRes.data || [];
+    purchases = pRes.data?.items || pRes.data || [];
     customers = cRes.data?.items || cRes.items || cRes.data || [];
+    existingSales = sRes.data?.items || sRes.data || [];
   } catch { }
 
   if (purchases.length === 0) {
@@ -1613,190 +1899,145 @@ async function openAddSaleModal(prefill = null) {
     return;
   }
 
-  const buildPurchaseOptionsHtml = (keyword = '') => {
-    const q = (keyword || '').toLowerCase().trim();
-    const filtered = purchases.filter(p => {
-      if (!q) return true;
-      return [p.productSku, p.productName, p.supplierName, p.countryOfOrigin]
-        .filter(Boolean).join(' ').toLowerCase().includes(q);
-    });
-    if (filtered.length === 0) {
-      return `<option value="">-- Không tìm thấy nguyên liệu khớp từ khóa --</option>`;
-    }
-    return `
-      <option value="">-- Chọn sản phẩm mua vào đã có giá (${filtered.length} nguồn) --</option>
-      ${filtered.map(p => `
-        <option value="${p.id}" data-curr="${p.currency}" data-price="${p.unitPrice}" data-sku="${escapeHtml(p.productSku)}" data-name="${escapeHtml(p.productName)}" data-country="${escapeHtml(p.countryOfOrigin || '')}" data-supplier="${escapeHtml(p.supplierName || '')}">
-          [${escapeHtml(p.productSku)}] ${escapeHtml(p.productName)} ${p.supplierName ? `• NCC: ${escapeHtml(p.supplierName)}` : ''} ${p.countryOfOrigin ? `(${formatCountryText(p.countryOfOrigin)})` : ''} — Giá mua: ${p.currency === 'VND' ? `${Number(p.unitPrice).toLocaleString('vi-VN')} ₫` : `$${Number(p.unitPrice).toFixed(2)}`}
-        </option>
-      `).join('')}
-    `;
-  };
+  const prefillCust = prefill?.partnerId
+    ? customers.find(c => String(c.id).toLowerCase() === String(prefill.partnerId).toLowerCase())
+    : null;
 
   const content = `
-    <div style="padding: 10px 0;">
+    <div class="pform-root">
       ${prefill?.returnToShipment ? `
-        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; margin-bottom:12px; font-size:12px; color:#1e40af; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-          <span>Đang bổ sung giá bán ra từ form Lô hàng xuất khẩu${prefill.partnerName ? ` (KH: <strong>${escapeHtml(prefill.partnerName)}</strong>)` : ''}.</span>
-          <button type="button" id="btnBackToShipmentFromSale" class="btn btn-default" style="height:26px; font-size:11.5px; padding:0 8px;">← Quay lại Lô hàng</button>
+        <div class="pform-banner">
+          <span>Bổ sung giá bán từ Lô hàng xuất khẩu${prefill.partnerName ? ` · <strong>${escapeHtml(prefill.partnerName)}</strong>` : ''}</span>
+          <button type="button" id="btnBackToShipmentFromSale" class="pmd-link-btn">← Quay lại Lô hàng</button>
         </div>
       ` : ''}
 
-      <!-- Step 1: Chọn SP mua vào -->
-      <div style="margin-bottom: 14px;">
-        <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          1. Chọn Sản Phẩm Mua Vào Làm Nguồn Tham Chiếu
-        </label>
-        <input type="text" id="spAddPurchaseSearch" class="form-input" placeholder="Tìm nhanh nguyên liệu theo SKU, tên, NCC hoặc nước nhập..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-bottom:6px;">
-        <select id="spAddPurchaseSelect" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
-          ${buildPurchaseOptionsHtml('')}
-        </select>
-        <div id="spAddInputInfo" style="margin-top:6px; font-size:12px; color:#475569; display:none; background:#f8fafc; padding:6px 10px; border-radius:4px; border:1px solid #e2e8f0;">
-          <span id="spAddInputBadge"></span>
+      <!-- 1. Khách hàng & Thị trường -->
+      <div class="pform-section">
+        <div class="pform-section-label">1. Khách hàng</div>
+        <div class="pform-group">
+          <label class="pform-label required">Khách hàng (Đối tác)</label>
+          <div id="spAddCustomerCombo"></div>
+          <input type="text" id="spAddCustomerName" class="pform-input" placeholder="Nhập tên khách hàng..." style="margin-top:8px; display:none;">
         </div>
-      </div>
-
-      <!-- Step 2: Thông tin mã xuất khẩu -->
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom: 14px;">
-        <div>
-          <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-            2. Mã Xuất Khẩu / Bán Ra (Output SKU)
-          </label>
-          <input type="text" id="spAddOutputSku" class="form-input" value="${escapeHtml(prefill?.keyword || '')}" placeholder="VD: VN905" style="width:100%; font-size:13.5px; padding:8px 10px; font-weight:700; color:#7c3aed; text-transform:uppercase;">
-          <div style="font-size:11.5px; color:#64748b; margin-top:3px;">
-            Mã định danh khi bán hoặc xuất khẩu (VD: <strong>VN905</strong>)
-          </div>
-        </div>
-        <div>
-          <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-            Tên Hàng Hoá Bán Ra / Xuất Khẩu
-          </label>
-          <input type="text" id="spAddOutputName" class="form-input" placeholder="VD: Sợi Polyester DTY 75D/36F Đã Gia Công" style="width:100%; font-size:13.5px; padding:8px 10px;">
-        </div>
-      </div>
-
-      <!-- Step 3: Khách Hàng & Phân Loại -->
-      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:14px;">
-        <div style="font-size:12.5px; font-weight:600; color:#334155; margin-bottom:8px;">
-          3. Đối Tác (Khách Hàng), Phân Loại &amp; Thị Trường Xuất Bán
-        </div>
-        <div style="display:grid; grid-template-columns: 1.3fr 1fr 1fr; gap:10px;">
-          <div>
-            <label class="form-label required" style="font-size:12px; font-weight:600; margin-bottom:4px; display:block;">
-              Khách Hàng (Đối Tác)
-            </label>
-            <select id="spAddCustomerSelect" class="form-select" style="width:100%; font-size:12.5px; padding:7px 8px;">
-              <option value="">-- Chọn Khách Hàng từ danh mục Khách Hàng --</option>
-              ${customers.map(c => `
-                <option value="${c.id}" data-name="${escapeHtml(c.companyName || c.name)}" data-country="${escapeHtml(c.country || 'Việt Nam')}" ${(prefill?.partnerId && String(c.id).toLowerCase() === String(prefill.partnerId).toLowerCase()) ? 'selected' : ''}>
-                  ${escapeHtml(c.companyName || c.name)} ${c.country ? `(${escapeHtml(formatCountryText(c.country))})` : ''}
-                </option>
-              `).join('')}
-              <option value="CUSTOM_OTHER">+ Khách hàng khác (nhập tay)...</option>
-            </select>
-            <input type="text" id="spAddCustomerName" class="form-input" placeholder="Nhập tên khách hàng..." style="width:100%; font-size:12.5px; padding:6px 10px; margin-top:5px; display:none;">
-            <div style="font-size:11px; color:#64748b; margin-top:3px;">
-              Tự động đồng bộ từ danh mục <strong>Khách Hàng</strong>
-            </div>
-          </div>
-          <div>
-            <label class="form-label required" style="font-size:12px; font-weight:600; margin-bottom:4px; display:block;">
-              Phân Loại Đối Tượng
-            </label>
-            <select id="spAddCustomerType" class="form-select" style="width:100%; font-size:12.5px; padding:6px 8px;">
+        <div class="pform-grid-2">
+          <div class="pform-group">
+            <label class="pform-label required">Phân loại đối tượng</label>
+            <select id="spAddCustomerType" class="pform-select">
               <option value="ParentCompany">Công ty Mẹ (Tongkun Global)</option>
-              <option value="ForeignBuyer" selected>Khách Nước Ngoài Độc Lập</option>
-              <option value="Domestic">Khách Hàng Nội Địa VN</option>
+              <option value="ForeignBuyer" selected>Khách Nước Ngoài</option>
+              <option value="Domestic">Khách Nội Địa VN</option>
             </select>
           </div>
-          <div>
-            <label class="form-label" style="font-size:12px; font-weight:600; margin-bottom:4px; display:block;">
-              Thị Trường / Nước Đến
+          <div class="pform-group">
+            <label class="pform-label">Thị trường / Nước đến</label>
+            <input type="text" id="spAddDestCountry" class="pform-input" placeholder="VD: Trung Quốc, Đài Loan..." value="">
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Nhà cung cấp & Sản phẩm nguồn (Mua vào) -->
+      <div class="pform-section">
+        <div class="pform-section-label">2. Nguồn hàng mua vào</div>
+        <div class="pform-group">
+          <label class="pform-label">Nhà cung cấp</label>
+          <div id="spAddSupplierCombo"></div>
+        </div>
+        <div class="pform-group">
+          <label class="pform-label required">Sản phẩm mua vào</label>
+          <div id="spAddPurchaseCombo"></div>
+        </div>
+      </div>
+
+      <!-- 3. Thông tin hàng bán ra -->
+      <div class="pform-section">
+        <div class="pform-section-label">3. Thông tin hàng bán ra</div>
+        <div class="pform-grid-2">
+          <div class="pform-group">
+            <label class="pform-label required">Mã bán ra (Output SKU)</label>
+            <input type="text" id="spAddOutputSku" class="pform-input pform-input-sku" value="${escapeHtml(prefill?.keyword || '')}" placeholder="VD: VN905">
+          </div>
+          <div class="pform-group">
+            <label class="pform-label required">Tên hàng hóa bán ra</label>
+            <input type="text" id="spAddOutputName" class="pform-input" placeholder="Tên hàng xuất bán...">
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Đơn giá & Tiền tệ -->
+      <div class="pform-section">
+        <div class="pform-section-label">4. Đơn giá &amp; Hiệu lực</div>
+        <div class="pform-grid-2">
+          <div class="pform-group">
+            <label class="pform-label required">Tiền tệ bán ra</label>
+            <select id="spAddCurrency" class="pform-select">
+              <option value="USD">USD ($)</option>
+              <option value="VND">VND (₫)</option>
+            </select>
+          </div>
+          <div class="pform-group">
+            <label class="pform-label">Ngày hiệu lực</label>
+            <input type="date" id="spAddEffectiveDate" class="pform-input" value="${new Date().toISOString().slice(0, 10)}">
+          </div>
+        </div>
+
+        <div class="pform-grid-2">
+          <div class="pform-group">
+            <label class="pform-label pform-label-flex">
+              <span>Giá mua vào (1 KG)</span>
+              <span class="pform-lock-tag" title="Chỉ xem để đối chiếu">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                Khóa
+              </span>
             </label>
-            <input type="text" id="spAddDestCountry" class="form-input" placeholder="VD: Trung Quốc, Đài Loan..." value="Đài Loan" style="width:100%; font-size:12.5px; padding:6px 10px;">
+            <input type="text" id="spAddLockedBuyPrice" class="pform-input pform-input-locked" value="—" readonly disabled>
           </div>
-        </div>
-        <div style="font-size:11px; color:#64748b; margin-top:6px;">
-          * Giá bán cho công ty mẹ và khách mua độc lập có chính sách đơn giá khác nhau.
-        </div>
-      </div>
-
-      <!-- Step 4: Tiền Tệ & Đơn Giá & Tỷ Giá Quy Đổi -->
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom: 12px;">
-        <div>
-          <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-            Đơn Vị Tiền Tệ Bán Ra
-          </label>
-          <select id="spAddCurrency" class="form-select" style="width:100%; font-size:13.5px; padding:8px 10px;">
-            <option value="USD">USD ($ - Đô la Mỹ)</option>
-            <option value="VND">VND (₫ - Đồng Việt Nam)</option>
-          </select>
-        </div>
-        <div>
-          <label class="form-label required" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-            Đơn Giá Bán Ra (trên 1 KG)
-          </label>
-          <input type="number" id="spAddUnitPrice" step="0.0001" min="0" class="form-input" placeholder="VD: 5.50" style="width:100%; font-size:14px; padding:8px 10px; font-weight:700; color:#059669;">
-        </div>
-      </div>
-
-      <!-- Cross-currency Exchange Rate Box -->
-      <div id="spAddRateRow" style="display:none; margin-bottom:14px;">
-        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:10px 12px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px;">
-            <label class="form-label required" style="font-weight:600; font-size:12.5px; margin:0; color:#1e40af;">
-              Tỷ Giá Hải Quan / Quy Đổi Tham Chiếu (1 USD = ? VNĐ)
+          <div class="pform-group">
+            <label class="pform-label required pform-label-flex">
+              <span>Đơn giá bán ra (1 KG)</span>
+              <span id="spAddInlineMargin" class="pform-margin-inline"></span>
             </label>
-            <input type="number" id="spAddExchangeRate" step="1" min="1" class="form-input" value="25450" style="width:130px; font-size:13px; padding:4px 8px; font-weight:700; text-align:right;">
+            <input type="number" id="spAddUnitPrice" step="0.0001" min="0" class="pform-input pform-input-sell" placeholder="0.00">
           </div>
-          <div class="rate-preview-box" id="spAddRatePreview">
-            <div class="rate-preview-row">
-              <span style="color:#64748b;">Giá vốn mua vào quy đổi:</span>
-              <strong id="spAddConvertedCost" style="font-family:monospace;">---</strong>
-            </div>
-            <div class="rate-preview-row">
-              <span style="color:#64748b;">Biên độ chênh lệch dự kiến:</span>
-              <strong id="spAddMarginPreview" style="font-family:monospace;">---</strong>
-            </div>
+        </div>
+
+        <div id="spAddRateRow" class="pform-rate-row" style="display:none;">
+          <div class="pform-rate-top">
+            <label class="pform-label required" style="margin:0;">Tỷ giá quy đổi (1 USD = ? VNĐ)</label>
+            <input type="number" id="spAddExchangeRate" step="1" min="1" class="pform-input pform-rate-input" value="25450">
           </div>
+          <div class="pform-rate-meta">
+            <span>Giá vốn quy đổi: <strong id="spAddConvertedCost">---</strong></span>
+            <span>Chênh lệch: <strong id="spAddMarginPreview">---</strong></span>
+          </div>
+        </div>
+
+        <div class="pform-group" style="margin-top:4px;">
+          <label class="pform-label">Ghi chú</label>
+          <textarea id="spAddNotes" class="pform-textarea" rows="2" placeholder="Điều kiện giao hàng, thanh toán..."></textarea>
         </div>
       </div>
 
-      <div style="margin-bottom: 14px;">
-        <label class="form-label" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          Ngày Bắt Đầu Áp Dụng / Hiệu Lực
-        </label>
-        <input type="date" id="spAddEffectiveDate" class="form-input" value="${new Date().toISOString().slice(0, 10)}" style="width:100%; font-size:13px; padding:7px 10px;">
-      </div>
-
-      <div style="margin-bottom: 14px;">
-        <label class="form-label" style="font-weight:600; font-size:13px; margin-bottom:5px; display:block;">
-          Ghi Chú Hợp Đồng / Điều Kiện Bán
-        </label>
-        <textarea id="spAddNotes" class="form-input" rows="2" placeholder="VD: Hợp đồng FOB xuất khẩu, điều khoản thanh toán LC..." style="width:100%; font-size:13px; padding:8px 10px;"></textarea>
-      </div>
-
-      <div id="spAddValidationAlert" style="display:none; margin-bottom:14px; border-radius:6px; padding:10px 12px; font-size:12.5px; line-height:1.45;"></div>
-
-      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; font-size:12px; color:#475569; line-height:1.4;">
-        <strong>Quy tắc khóa chính giá bán:</strong> Tổ hợp <strong>(Giá mua vào + Khách hàng + Phân loại + Thị trường xuất bán)</strong> là duy nhất. Cho phép mua từ một quốc gia và xuất bán sang quốc gia khác.
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px; border-top:1px solid #e2e8f0; padding-top:12px;">
-        <button type="button" class="btn btn-default" onclick="window.closeModal()">Hủy bỏ</button>
-        <button type="button" class="btn btn-primary" id="btnConfirmAddSale">Xác nhận tạo giá bán</button>
-      </div>
+      <div id="spAddValidationAlert" class="pform-alert" style="display:none;"></div>
     </div>
   `;
 
-  openModal('Thiết Lập Giá Bán Ra & Ánh Xạ Xuất Khẩu', content);
+  const footer = `
+    <div style="display:flex; justify-content:flex-end; gap:8px; width:100%;">
+      <button type="button" class="misa-btn misa-btn-default" onclick="window.closeModal()">Hủy</button>
+      <button type="button" class="misa-btn misa-btn-primary" id="btnConfirmAddSale">Tạo giá bán ra</button>
+    </div>
+  `;
 
-  const purchaseSearchInp = document.getElementById('spAddPurchaseSearch');
-  const purchaseSel = document.getElementById('spAddPurchaseSelect');
-  const inputInfo = document.getElementById('spAddInputInfo');
-  const inputBadge = document.getElementById('spAddInputBadge');
+  openModal('Thiết Lập Giá Bán Ra', content, footer, { variant: 'drawer', width: '600px', staticBackdrop: true });
+
+  const custCustomInp = document.getElementById('spAddCustomerName');
+  const destInp = document.getElementById('spAddDestCountry');
+  const typeSel = document.getElementById('spAddCustomerType');
   const currencySel = document.getElementById('spAddCurrency');
+  const lockedBuyInp = document.getElementById('spAddLockedBuyPrice');
   const unitPriceInp = document.getElementById('spAddUnitPrice');
+  const inlineMarginEl = document.getElementById('spAddInlineMargin');
   const rateRow = document.getElementById('spAddRateRow');
   const exchangeRateInp = document.getElementById('spAddExchangeRate');
   const convertedCostEl = document.getElementById('spAddConvertedCost');
@@ -1809,27 +2050,183 @@ async function openAddSaleModal(prefill = null) {
     window.appNavigateTo?.('shipment-form', prefill?.shipmentId || null);
   });
 
-  const custSel = document.getElementById('spAddCustomerSelect');
-  const custCustomInp = document.getElementById('spAddCustomerName');
-  const destInp = document.getElementById('spAddDestCountry');
-  const typeSel = document.getElementById('spAddCustomerType');
+  // Danh sách khách hàng cho combobox
+  const customerOptions = [
+    ...customers.map(c => {
+      const name = c.companyName || c.name || '';
+      const country = c.country ? formatCountryText(c.country) : '';
+      return {
+        value: String(c.id),
+        label: name,
+        sublabel: country,
+        displayLabel: country ? `${name} (${country})` : name,
+        searchText: `${name} ${c.country || ''} ${country}`,
+        raw: c
+      };
+    }),
+    {
+      value: 'CUSTOM_OTHER',
+      label: '+ Nhập khách hàng khác...',
+      isSpecial: true,
+      searchText: 'nhap khac other'
+    }
+  ];
+
+  // Danh sách NCC trích từ các bản ghi giá mua vào hiện có
+  const supplierNameList = Array.from(new Set(
+    purchases.map(p => (p.supplierName || '').trim()).filter(Boolean)
+  )).sort((a, b) => a.localeCompare(b));
+
+  const supplierFilterOptions = [
+    { value: '', label: 'Tất cả nhà cung cấp', displayLabel: 'Tất cả nhà cung cấp', searchText: 'tat ca all' },
+    ...supplierNameList.map(name => {
+      const cnt = purchases.filter(p => (p.supplierName || '').trim() === name).length;
+      return {
+        value: name,
+        label: name,
+        rightText: `${cnt} SP`,
+        displayLabel: name,
+        searchText: name
+      };
+    })
+  ];
+
+  let custCombo = null;
+  let supFilterCombo = null;
+  let purchaseCombo = null;
 
   const getSaleKeyValues = () => {
-    const purchasePriceId = purchaseSel?.value || '';
-    const isCustomCust = custSel?.value === 'CUSTOM_OTHER';
-    const customerId = (!isCustomCust && custSel?.value) ? custSel.value : null;
-    let customerName = isCustomCust
+    const purchasePriceId = purchaseCombo?.getValue() || '';
+    const custVal = custCombo?.getValue() || '';
+    const custOpt = custCombo?.getOption();
+    const isCustomCust = custVal === 'CUSTOM_OTHER';
+    const customerId = (!isCustomCust && custVal) ? custVal : null;
+    const customerName = isCustomCust
       ? (custCustomInp?.value.trim() || '')
-      : (custSel?.options[custSel.selectedIndex]?.getAttribute('data-name') || custCustomInp?.value.trim() || '');
-    if (!customerName && custSel && custSel.selectedIndex > 0) {
-      const opt = custSel.options[custSel.selectedIndex];
-      if (opt && opt.value && opt.value !== 'CUSTOM_OTHER') {
-        customerName = opt.getAttribute('data-name') || opt.text.trim();
-      }
-    }
+      : (custOpt?.raw?.companyName || custOpt?.raw?.name || '');
     const customerType = typeSel?.value || 'ForeignBuyer';
     const destinationCountry = destInp?.value.trim() || '';
     return { purchasePriceId, isCustomCust, customerId, customerName, customerType, destinationCountry };
+  };
+
+  // Kiểm tra khách hàng đã có giá bán cho sản phẩm mua vào p chưa (ẩn luôn khỏi list)
+  const isAlreadyPricedForCustomer = (purchaseItem, custInfo) => {
+    if (!custInfo.customerId && !custInfo.customerName) return false;
+    const normCustId = String(custInfo.customerId || '').toLowerCase();
+    const normCustName = String(custInfo.customerName || '').trim().toLowerCase();
+    const pId = String(purchaseItem.id || '').toLowerCase();
+
+    return existingSales.some(s => {
+      if (String(s.purchasePriceId || '').toLowerCase() !== pId) return false;
+      const sCustId = String(s.customerId || '').toLowerCase();
+      const sCustName = String(s.customerName || '').trim().toLowerCase();
+      if (normCustId && sCustId && normCustId === sCustId) return true;
+      if (normCustName && sCustName && normCustName === sCustName) return true;
+      return false;
+    });
+  };
+
+  const buildAvailablePurchaseOptions = () => {
+    const custInfo = getSaleKeyValues();
+    if (!custInfo.customerId && !custInfo.customerName) return [];
+    const selectedSup = supFilterCombo?.getValue() || '';
+
+    return purchases
+      .filter(p => {
+        if (selectedSup && (p.supplierName || '').trim() !== selectedSup) return false;
+        if (isAlreadyPricedForCustomer(p, custInfo)) return false;
+        return true;
+      })
+      .map(p => {
+        const curr = String(p.currency || 'USD').toUpperCase();
+        const priceTxt = curr === 'VND'
+          ? `${Math.round(Number(p.unitPrice || 0)).toLocaleString('vi-VN')} ₫/kg`
+          : `$${Number(p.unitPrice || 0).toFixed(2)}/kg`;
+        const subParts = [p.supplierName, p.countryOfOrigin ? formatCountryText(p.countryOfOrigin) : ''].filter(Boolean);
+        return {
+          value: String(p.id),
+          label: `${p.productSku} — ${p.productName}`,
+          sublabel: subParts.join(' · '),
+          rightText: priceTxt,
+          displayLabel: `[${p.productSku}] ${p.productName}`,
+          searchText: `${p.productSku || ''} ${p.productName || ''} ${p.supplierName || ''} ${p.countryOfOrigin || ''}`,
+          raw: p
+        };
+      });
+  };
+
+  const updatePriceAndMarginPreview = () => {
+    const pOpt = purchaseCombo?.getOption();
+    const p = pOpt?.raw || null;
+
+    if (!p) {
+      if (lockedBuyInp) lockedBuyInp.value = '—';
+      if (inlineMarginEl) inlineMarginEl.innerHTML = '';
+      if (rateRow) rateRow.style.display = 'none';
+      return;
+    }
+
+    const inCurr = String(p.currency || 'USD').toUpperCase();
+    const inPrice = Number(p.unitPrice || 0);
+    if (lockedBuyInp) {
+      lockedBuyInp.value = inCurr === 'VND'
+        ? `${Math.round(inPrice).toLocaleString('vi-VN')} ₫ / kg`
+        : `$${inPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} / kg`;
+    }
+
+    const outCurr = currencySel.value;
+    const sVal = parseFloat(unitPriceInp.value);
+    const hasSaleVal = !isNaN(sVal) && sVal > 0;
+    const isCross = inCurr !== outCurr;
+
+    if (isCross) {
+      rateRow.style.display = 'block';
+      const rate = parseFloat(exchangeRateInp.value) || 25450;
+      if (inCurr === 'VND' && outCurr === 'USD') {
+        const costUSD = rate > 0 ? (inPrice / rate) : 0;
+        convertedCostEl.textContent = `$${costUSD.toFixed(3)} / kg`;
+        if (hasSaleVal && costUSD > 0) {
+          const diff = sVal - costUSD;
+          const pct = (diff / costUSD) * 100;
+          const color = diff >= 0 ? '#059669' : '#dc2626';
+          const txt = `${diff >= 0 ? '+' : ''}$${diff.toFixed(2)} (${diff >= 0 ? '+' : ''}${pct.toFixed(1)}%)`;
+          marginPreviewEl.innerHTML = `<span style="color:${color};">${txt}</span>`;
+          if (inlineMarginEl) inlineMarginEl.innerHTML = `<span style="color:${color};">${txt}</span>`;
+        } else {
+          marginPreviewEl.textContent = '---';
+          if (inlineMarginEl) inlineMarginEl.innerHTML = '';
+        }
+      } else if (inCurr === 'USD' && outCurr === 'VND') {
+        const costVND = inPrice * rate;
+        convertedCostEl.textContent = `${Math.round(costVND).toLocaleString('vi-VN')} ₫ / kg`;
+        if (hasSaleVal && costVND > 0) {
+          const diff = sVal - costVND;
+          const pct = (diff / costVND) * 100;
+          const color = diff >= 0 ? '#059669' : '#dc2626';
+          const txt = `${diff >= 0 ? '+' : ''}${Math.round(diff).toLocaleString('vi-VN')} ₫ (${diff >= 0 ? '+' : ''}${pct.toFixed(1)}%)`;
+          marginPreviewEl.innerHTML = `<span style="color:${color};">${txt}</span>`;
+          if (inlineMarginEl) inlineMarginEl.innerHTML = `<span style="color:${color};">${txt}</span>`;
+        } else {
+          marginPreviewEl.textContent = '---';
+          if (inlineMarginEl) inlineMarginEl.innerHTML = '';
+        }
+      }
+    } else {
+      rateRow.style.display = 'none';
+      if (hasSaleVal && inPrice > 0) {
+        const diff = sVal - inPrice;
+        const pct = (diff / inPrice) * 100;
+        const color = diff >= 0 ? '#059669' : '#dc2626';
+        const diffStr = outCurr === 'VND'
+          ? `${diff >= 0 ? '+' : ''}${Math.round(diff).toLocaleString('vi-VN')} ₫`
+          : `${diff >= 0 ? '+' : ''}$${diff.toFixed(2)}`;
+        if (inlineMarginEl) {
+          inlineMarginEl.innerHTML = `<span style="color:${color};">${diffStr} (${diff >= 0 ? '+' : ''}${pct.toFixed(1)}%)</span>`;
+        }
+      } else if (inlineMarginEl) {
+        inlineMarginEl.innerHTML = '';
+      }
+    }
   };
 
   const validateSaleState = () => {
@@ -1845,14 +2242,11 @@ async function openAddSaleModal(prefill = null) {
           ? `${Number(dupSale.unitPrice).toLocaleString('vi-VN')} ₫`
           : `$${Number(dupSale.unitPrice).toFixed(2)}`;
         saleAlertBox.style.display = 'block';
-        saleAlertBox.style.background = '#fef2f2';
-        saleAlertBox.style.border = '1px solid #fecaca';
-        saleAlertBox.style.color = '#991b1b';
         saleAlertBox.innerHTML = `
-          <div>Trùng khóa chính giá bán ra: Tổ hợp <strong>[${escapeHtml(dupSale.inputProductSku)}] → Khách hàng ${escapeHtml(customerName)} · ${escapeHtml(formatCustomerTypeLabel(customerType))} · ${escapeHtml(formatCountryText(destinationCountry))}</strong> đã tồn tại với mã bán <strong>${escapeHtml(dupSale.outputSku)}</strong> (${curPrice}/kg).</div>
+          <div>Khách hàng <strong>${escapeHtml(customerName)}</strong> đã có giá bán cho mã <strong>${escapeHtml(dupSale.inputProductSku)}</strong> → <strong>${escapeHtml(dupSale.outputSku)}</strong> (${curPrice}/kg).</div>
           <div style="margin-top:8px;">
-            <button type="button" id="btnSwitchToUpdateSale" class="btn btn-default" style="height:26px; font-size:12px; padding:0 10px; border-color:#fca5a5; color:#991b1b; background:#fff;">
-              Mở Điều chỉnh giá cho bản ghi này
+            <button type="button" id="btnSwitchToUpdateSale" class="misa-btn misa-btn-default" style="height:28px; font-size:12px;">
+              Mở Điều chỉnh giá
             </button>
           </div>
         `;
@@ -1868,121 +2262,110 @@ async function openAddSaleModal(prefill = null) {
 
     if (confirmSaleBtn) {
       confirmSaleBtn.disabled = Boolean(dupSale);
-      confirmSaleBtn.style.opacity = dupSale ? '0.55' : '1';
-      confirmSaleBtn.style.cursor = dupSale ? 'not-allowed' : 'pointer';
     }
 
     return dupSale;
   };
 
-  function updateRateVisibilityAndCalculation() {
-    const opt = purchaseSel.options[purchaseSel.selectedIndex];
-    if (!opt || !opt.value) {
-      inputInfo.style.display = 'none';
-      rateRow.style.display = 'none';
-      return;
-    }
-
-    const inCurr = opt.getAttribute('data-curr') || 'USD';
-    const inPrice = parseFloat(opt.getAttribute('data-price') || '0');
-    const inCountry = opt.getAttribute('data-country') || '';
-    const inSku = opt.getAttribute('data-sku') || '';
-    const inSupplier = opt.getAttribute('data-supplier') || '';
-    const inName = opt.getAttribute('data-name') || '';
-
-    inputInfo.style.display = 'block';
-    inputBadge.innerHTML = `Đã chọn: <strong>${escapeHtml(inSku)}</strong> — ${escapeHtml(inName)} ${inSupplier ? `· NCC: <strong>${escapeHtml(inSupplier)}</strong>` : ''} · Nước nhập: <strong>${escapeHtml(formatCountryText(inCountry))}</strong> · Giá vốn: <strong>${inCurr === 'VND' ? `${inPrice.toLocaleString('vi-VN')} ₫` : `$${inPrice.toFixed(2)}`}</strong>`;
-
-    const outCurr = currencySel.value;
-    const isCross = inCurr !== outCurr;
-
-    if (isCross) {
-      rateRow.style.display = 'block';
-      const rate = parseFloat(exchangeRateInp.value) || 25450;
-      const sVal = parseFloat(unitPriceInp.value) || 0;
-
-      if (inCurr === 'VND' && outCurr === 'USD') {
-        const costUSD = rate > 0 ? (inPrice / rate) : 0;
-        convertedCostEl.textContent = `$${costUSD.toFixed(3)} / kg`;
-        if (sVal > 0 && costUSD > 0) {
-          const diff = sVal - costUSD;
-          const pct = (diff / costUSD) * 100;
-          marginPreviewEl.innerHTML = `<span style="color:${diff >= 0 ? '#15803d' : '#dc2626'};">${diff >= 0 ? '+' : ''}${pct.toFixed(1)}% (Lãi: $${diff.toFixed(2)}/kg)</span>`;
-        } else {
-          marginPreviewEl.textContent = '---';
-        }
-      } else if (inCurr === 'USD' && outCurr === 'VND') {
-        const costVND = inPrice * rate;
-        convertedCostEl.textContent = `${Math.round(costVND).toLocaleString('vi-VN')} ₫ / kg`;
-        if (sVal > 0 && costVND > 0) {
-          const diff = sVal - costVND;
-          const pct = (diff / costVND) * 100;
-          marginPreviewEl.innerHTML = `<span style="color:${diff >= 0 ? '#15803d' : '#dc2626'};">${diff >= 0 ? '+' : ''}${pct.toFixed(1)}% (Lãi: ${Math.round(diff).toLocaleString('vi-VN')} ₫/kg)</span>`;
-        } else {
-          marginPreviewEl.textContent = '---';
-        }
-      }
+  const refreshPurchaseOptions = () => {
+    const custInfo = getSaleKeyValues();
+    const hasCust = Boolean(custInfo.customerId || custInfo.customerName);
+    if (!hasCust) {
+      purchaseCombo.setOptions([], { preserveValue: false });
+      purchaseCombo.setDisabled(true, 'Chọn khách hàng trước...');
     } else {
-      rateRow.style.display = 'none';
+      const opts = buildAvailablePurchaseOptions();
+      purchaseCombo.setDisabled(false, opts.length ? `Chọn sản phẩm mua vào (${opts.length} mã)...` : 'Khách hàng này đã có đủ giá bán cho các SP của NCC này');
+      purchaseCombo.setOptions(opts, {
+        preserveValue: true,
+        newEmptyText: 'Khách hàng này đã có giá bán cho tất cả sản phẩm phù hợp'
+      });
     }
-  }
-
-  purchaseSearchInp?.addEventListener('input', () => {
-    const prevVal = purchaseSel?.value || '';
-    purchaseSel.innerHTML = buildPurchaseOptionsHtml(purchaseSearchInp.value);
-    if (prevVal && Array.from(purchaseSel.options).some(o => o.value === prevVal)) {
-      purchaseSel.value = prevVal;
-    } else if (purchaseSel.options.length === 2 && purchaseSel.options[1].value) {
-      purchaseSel.selectedIndex = 1;
-      purchaseSel.dispatchEvent(new Event('change'));
-    }
+    updatePriceAndMarginPreview();
     validateSaleState();
-  });
+  };
 
-  custSel?.addEventListener('change', () => {
-    const val = custSel.value;
-    if (val === 'CUSTOM_OTHER') {
-      custCustomInp.style.display = 'block';
-      custCustomInp.focus();
-      custCustomInp.value = '';
-    } else {
-      custCustomInp.style.display = 'none';
-      const opt = custSel.options[custSel.selectedIndex];
-      if (opt && opt.value) {
-        const name = opt.getAttribute('data-name') || '';
-        const country = opt.getAttribute('data-country') || 'Việt Nam';
-        custCustomInp.value = name;
-        if (destInp) destInp.value = country;
-        if (typeSel) {
-          const lCountry = country.toLowerCase();
-          const lName = name.toLowerCase();
-          if (lName.includes('tongkun') || lName.includes('cty mẹ') || lName.includes('mẹ')) {
-            typeSel.value = 'ParentCompany';
-          } else if (lCountry.includes('viet') || lCountry.includes('vn')) {
-            typeSel.value = 'Domestic';
-          } else {
-            typeSel.value = 'ForeignBuyer';
-          }
-        }
+  const applyCustomerMeta = (custObj) => {
+    if (!custObj) return;
+    const name = custObj.companyName || custObj.name || '';
+    const country = custObj.country || 'Việt Nam';
+    if (destInp) destInp.value = country;
+    if (typeSel) {
+      const lCountry = country.toLowerCase();
+      const lName = name.toLowerCase();
+      if (lName.includes('tongkun') || lName.includes('cty mẹ') || lName.includes('mẹ')) {
+        typeSel.value = 'ParentCompany';
+      } else if (lCountry.includes('viet') || lCountry.includes('vn')) {
+        typeSel.value = 'Domestic';
       } else {
-        custCustomInp.value = '';
+        typeSel.value = 'ForeignBuyer';
       }
     }
-    validateSaleState();
+  };
+
+  custCombo = createSearchableSelect(document.getElementById('spAddCustomerCombo'), {
+    placeholder: 'Chọn khách hàng...',
+    searchPlaceholder: 'Tìm tên khách hàng, quốc gia...',
+    emptyText: 'Không tìm thấy khách hàng',
+    options: customerOptions,
+    value: prefillCust ? String(prefillCust.id) : '',
+    onChange: (opt, val) => {
+      if (val === 'CUSTOM_OTHER') {
+        custCustomInp.style.display = 'block';
+        custCustomInp.value = '';
+        custCustomInp.focus();
+      } else {
+        custCustomInp.style.display = 'none';
+        custCustomInp.value = opt?.raw?.companyName || opt?.raw?.name || '';
+        applyCustomerMeta(opt?.raw);
+      }
+      refreshPurchaseOptions();
+    }
   });
 
-  if (prefill?.partnerId && custSel && custSel.value) {
-    custSel.dispatchEvent(new Event('change'));
+  supFilterCombo = createSearchableSelect(document.getElementById('spAddSupplierCombo'), {
+    placeholder: 'Tất cả nhà cung cấp',
+    searchPlaceholder: 'Tìm nhà cung cấp...',
+    emptyText: 'Không tìm thấy nhà cung cấp',
+    options: supplierFilterOptions,
+    value: '',
+    onChange: () => {
+      refreshPurchaseOptions();
+    }
+  });
+
+  purchaseCombo = createSearchableSelect(document.getElementById('spAddPurchaseCombo'), {
+    placeholder: 'Chọn khách hàng trước...',
+    searchPlaceholder: 'Tìm mã SKU, tên sản phẩm, NCC...',
+    emptyText: 'Không có sản phẩm phù hợp',
+    options: [],
+    disabled: !prefillCust,
+    onChange: (opt) => {
+      const p = opt?.raw;
+      if (p) {
+        // Mặc định chọn tiền tệ bán ra cùng tiền tệ mua vào để dễ nhập
+        if (currencySel && p.currency) {
+          currencySel.value = String(p.currency).toUpperCase() === 'VND' ? 'VND' : 'USD';
+        }
+        const outNameInp = document.getElementById('spAddOutputName');
+        if (outNameInp && !outNameInp.value.trim() && p.productName) {
+          outNameInp.value = p.productName;
+        }
+      }
+      updatePriceAndMarginPreview();
+      validateSaleState();
+    }
+  });
+
+  if (prefillCust) {
+    applyCustomerMeta(prefillCust);
+    refreshPurchaseOptions();
   }
 
-  purchaseSel?.addEventListener('change', () => {
-    updateRateVisibilityAndCalculation();
-    validateSaleState();
-  });
-  currencySel?.addEventListener('change', updateRateVisibilityAndCalculation);
-  unitPriceInp?.addEventListener('input', updateRateVisibilityAndCalculation);
-  exchangeRateInp?.addEventListener('input', updateRateVisibilityAndCalculation);
-  custCustomInp?.addEventListener('input', validateSaleState);
+  custCustomInp?.addEventListener('input', refreshPurchaseOptions);
+  currencySel?.addEventListener('change', updatePriceAndMarginPreview);
+  unitPriceInp?.addEventListener('input', updatePriceAndMarginPreview);
+  exchangeRateInp?.addEventListener('input', updatePriceAndMarginPreview);
   typeSel?.addEventListener('change', validateSaleState);
   destInp?.addEventListener('input', validateSaleState);
 
@@ -1996,24 +2379,25 @@ async function openAddSaleModal(prefill = null) {
     const effectiveDate = document.getElementById('spAddEffectiveDate').value;
     const notes = document.getElementById('spAddNotes').value;
 
+    if (!customerName) {
+      showToast('Vui lòng chọn hoặc nhập khách hàng', 'warning');
+      if (isCustomCust) custCustomInp?.focus();
+      else custCombo?.focus();
+      return;
+    }
     if (!purchasePriceId) {
       showToast('Vui lòng chọn sản phẩm mua vào', 'warning');
+      purchaseCombo?.focus();
       return;
     }
     if (!outputSku) {
-      showToast('Vui lòng nhập mã bán ra / xuất khẩu (VD: VN905)', 'warning');
+      showToast('Vui lòng nhập mã bán ra (Output SKU)', 'warning');
       document.getElementById('spAddOutputSku')?.focus();
-      return;
-    }
-    if (!customerName) {
-      showToast('Vui lòng chọn hoặc nhập tên Khách Hàng', 'warning');
-      if (isCustomCust) custCustomInp?.focus();
-      else custSel?.focus();
       return;
     }
     const dupSale = validateSaleState();
     if (dupSale) {
-      showToast('Đã tồn tại giá bán ra theo khóa chính này, vui lòng dùng Điều chỉnh giá!', 'warning');
+      showToast('Khách hàng đã có giá bán cho mặt hàng này!', 'warning');
       return;
     }
     if (isNaN(unitPrice) || unitPrice < 0) {

@@ -257,7 +257,7 @@ public class ShipmentsController : ControllerBase
     {
         var entity = await _uow.Shipments.GetWithDetailsAsync(id);
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
-        var items = entity.Items.Select(MapItemToDto).ToList();
+        var items = entity.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).Select(MapItemToDto).ToList();
         return Ok(ApiResponse<List<ShipmentItemDto>>.Ok(items));
     }
 
@@ -325,7 +325,7 @@ public class ShipmentsController : ControllerBase
         ItemCount = s.Items?.Count ?? 0,
         InvoiceCount = s.Invoices?.Count(inv => inv.Type != InvoiceType.PackingList && inv.Type != InvoiceType.SalesContract && inv.Type != InvoiceType.BillOfLading) ?? 0,
         DocumentCount = s.Documents?.Count ?? 0, CreatedAt = s.CreatedAt,
-        Items = s.Items?.Select(MapItemToDto).ToList() ?? new(),
+        Items = s.Items?.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).Select(MapItemToDto).ToList() ?? new(),
         Bookings = s.Bookings?.Select(b => new BookingDto
         {
             Id = b.Id, BookingNumber = b.BookingNumber, ETD = b.ETD, ETA = b.ETA,
@@ -348,7 +348,7 @@ public class ShipmentsController : ControllerBase
             .Select(inv => inv.InvoiceNumber.Trim())
             .Distinct()
             .ToList() ?? new(),
-        ProductNames = s.Items?.Select(it => it.Product?.Name ?? it.Notes ?? "Sợi Polyester").Distinct().ToList() ?? new(),
+        ProductNames = s.Items?.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).Select(it => it.Product?.Name ?? it.Notes ?? "Sợi Polyester").Distinct().ToList() ?? new(),
         ContainerNumbers = s.Containers?.Select(c => c.ContainerNumber).Distinct().ToList() ?? new(),
         DeclarationNumbers = s.CustomsDeclarations?.Select(d => d.DeclarationNumber).Distinct().ToList() ?? new()
     };
