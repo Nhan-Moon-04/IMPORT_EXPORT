@@ -22,6 +22,7 @@ import { renderDocuments } from './features/documents/documents.js';
 import { renderCertificateOfOrigin } from './features/documents/certificateOfOrigin.js';
 import { renderExcelTool } from './features/excel/excel.js';
 import { renderCustoms } from './features/customs/customs.js';
+import { renderCustomsDeclarations } from './features/customs/customsDeclarations.js';
 import { renderShipping } from './features/shipping/shipping.js';
 import { renderFinance } from './features/finance/finance.js';
 import { renderReports } from './features/reports/reports.js';
@@ -56,7 +57,7 @@ const ROUTE_TITLES = {
   'containers': 'Quản Lý Container & Số Chì (Seal)',
   'tracking': 'Theo Dõi Hải Trình Tàu / ETD / ETA',
   'customs-accounts': 'Tài Khoản Hải Quan & Token Điện Tử',
-  'customs-declarations': 'Tờ Khai Hải Quan',
+  'customs-declarations': 'Tờ Khai Hải Quan Điện Tử (VNACCS/VCIS)',
   'customs-taxes': 'Thuế Hải Quan & C/O Form E',
   'partners-suppliers': 'Danh Bạ Nhà Cung Cấp',
   'partners-customers': 'Danh Bạ Khách Hàng',
@@ -460,7 +461,7 @@ function initGlobalEvents() {
     });
   }
 
-  // Modal backdrop click
+  // Modal backdrop click (anti accidental close when selecting/dragging text out to edge)
   const modalOverlay = document.getElementById('modalOverlay');
   if (modalOverlay) {
     let modalMouseDownTarget = null;
@@ -468,8 +469,12 @@ function initGlobalEvents() {
       modalMouseDownTarget = e.target;
     });
     modalOverlay.addEventListener('click', (e) => {
-      if (modalOverlay.classList.contains('modal-static')) return;
-      if (e.target === modalOverlay && modalMouseDownTarget === modalOverlay) {
+      if (modalOverlay.classList.contains('modal-static')) {
+        modalMouseDownTarget = null;
+        return;
+      }
+      const hasTextSelection = Boolean(window.getSelection?.()?.toString().trim());
+      if (!hasTextSelection && e.target === modalOverlay && modalMouseDownTarget === modalOverlay) {
         closeModal();
       }
       modalMouseDownTarget = null;
@@ -479,7 +484,13 @@ function initGlobalEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && modalOverlay?.classList.contains('show')) {
       const confirmActive = document.getElementById('xnkConfirmOverlay')?.classList.contains('active');
-      if (!confirmActive) closeModal();
+      if (confirmActive) return;
+      // Avoid wiping unsaved form data if user hits Escape inside an input/datalist in a static form modal
+      if (modalOverlay.classList.contains('modal-static')) {
+        const tag = (document.activeElement?.tagName || '').toUpperCase();
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+      }
+      closeModal();
     }
   });
 }
@@ -825,8 +836,11 @@ export function navigateTo(tab, updateHistory = true, param = null) {
       renderShipping(mainContent, tab);
       break;
 
-    case 'customs-accounts':
     case 'customs-declarations':
+      renderCustomsDeclarations(mainContent);
+      break;
+
+    case 'customs-accounts':
     case 'customs-taxes':
       renderCustoms(mainContent, tab);
       break;

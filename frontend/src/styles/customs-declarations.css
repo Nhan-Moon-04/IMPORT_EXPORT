@@ -1,0 +1,990 @@
+/* ==========================================================================
+   IMEX N — TỜ KHAI HẢI QUAN ĐIỆN TỬ VNACCS/VCIS (customs-declarations.css)
+   Dedicated modular stylesheet exclusively for /customs-declarations (.tkhq-*).
+   Synchronized with .uwx-workspace Master Data & Trade Document Suite (Light/Dark).
+   ========================================================================== */
+
+/* ── 1. Toolbar, Channel Segmented Filter & Subbar (.tkhq-*) ──────────────── */
+.tkhq-toolbar {
+  flex-wrap: nowrap !important;
+  gap: 8px 10px !important;
+}
+
+.tkhq-toolbar .uwx-tb-left,
+.tkhq-toolbar .uwx-tb-right {
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+}
+
+.tkhq-toolbar .uwx-search {
+  width: 215px;
+  min-width: 170px;
+}
+
+.tkhq-subbar {
+  gap: 8px 10px !important;
+}
+
+.tkhq-subbar .uwx-subbar-left {
+  gap: 6px !important;
+}
+
+.tkhq-channel-seg {
+  height: 29px !important;
+  padding: 2px !important;
+}
+
+.tkhq-channel-seg .uwx-seg-item {
+  height: 23px !important;
+  padding: 0 8px !important;
+  font-size: 11.5px !important;
+  gap: 4px;
+}
+
+@media (max-width: 1120px) {
+  .tkhq-toolbar {
+    flex-wrap: wrap !important;
+  }
+  .tkhq-toolbar .uwx-tb-left,
+  .tkhq-toolbar .uwx-tb-right {
+    flex-wrap: wrap !important;
+  }
+}
+
+.tkhq-tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.tkhq-seg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.tkhq-seg-dot.is-green  { background: #16a34a; }
+.tkhq-seg-dot.is-yellow { background: #d97706; }
+.tkhq-seg-dot.is-red    { background: #dc2626; }
+
+.tkhq-seg-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(100, 116, 139, 0.14);
+  color: inherit;
+  margin-left: 3px;
+}
+
+.uwx-seg-item.active .tkhq-seg-cnt {
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+}
+
+.tkhq-sub-select {
+  height: 29px !important;
+  font-size: 12px !important;
+  padding: 0 26px 0 9px !important;
+  border-radius: 6px !important;
+  background-color: var(--bg-surface) !important;
+}
+
+.tkhq-date-range {
+  height: 29px !important;
+  border-radius: 6px !important;
+  background: var(--bg-surface) !important;
+}
+
+.tkhq-date-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tkhq-date-meta.is-filtered {
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+
+/* ── 2. Customs Declarations Data Grid (.tkhq-table) ──────────────────────── */
+.tkhq-table {
+  width: 100%;
+  min-width: 1180px;
+  table-layout: auto;
+}
+
+.tkhq-table thead th {
+  padding: 0 10px !important;
+  text-align: left !important;
+}
+
+.tkhq-table tbody td {
+  padding: 9px 10px !important;
+  text-align: left !important;
+  vertical-align: middle !important;
+}
+
+.tkhq-table .uwx-th-content {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 4px;
+}
+
+.tkhq-table th.tkhq-col-right,
+.tkhq-table td.tkhq-col-right {
+  text-align: right !important;
+}
+
+.tkhq-table th.tkhq-col-right .uwx-th-content {
+  justify-content: flex-end !important;
+}
+
+.tkhq-table th.tkhq-col-center,
+.tkhq-table td.tkhq-col-center {
+  text-align: center !important;
+}
+
+.tkhq-table th.tkhq-col-center .uwx-th-content {
+  justify-content: center !important;
+}
+
+.tkhq-table .uwx-col-check {
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  padding: 0 !important;
+  text-align: center !important;
+}
+
+.tkhq-col-actions {
+  width: 112px !important;
+  min-width: 112px !important;
+  max-width: 112px !important;
+  padding: 0 8px !important;
+  text-align: center !important;
+  box-shadow: -4px 0 8px -5px rgba(15, 23, 42, 0.12);
+}
+
+.tkhq-table tbody td.tkhq-col-actions .uwx-action-group {
+  justify-content: center;
+}
+
+.tkhq-decl-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tkhq-num-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tkhq-num-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: color 0.14s ease;
+}
+
+.tkhq-num-btn:hover {
+  text-decoration: underline;
+}
+
+.tkhq-mini-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tkhq-mini-tag.is-cleared {
+  background: var(--amis-green-light);
+  border-color: rgba(4, 120, 87, 0.22);
+  color: var(--amis-green);
+}
+
+.tkhq-decl-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 215px;
+}
+
+/* Customs Channel Pills (Xanh / Vàng / Đỏ / Chưa phân luồng) */
+.tkhq-channel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.tkhq-channel-pill .tkhq-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tkhq-channel-pill.is-green {
+  background: rgba(22, 163, 74, 0.11);
+  border-color: rgba(22, 163, 74, 0.26);
+  color: #15803d;
+}
+.tkhq-channel-pill.is-green .tkhq-dot { background: #16a34a; }
+
+.tkhq-channel-pill.is-yellow {
+  background: rgba(217, 119, 6, 0.13);
+  border-color: rgba(217, 119, 6, 0.3);
+  color: #b45309;
+}
+.tkhq-channel-pill.is-yellow .tkhq-dot { background: #d97706; }
+
+.tkhq-channel-pill.is-red {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.28);
+  color: #b91c1c;
+}
+.tkhq-channel-pill.is-red .tkhq-dot { background: #dc2626; }
+
+.tkhq-channel-pill.is-pending {
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
+  color: var(--text-muted);
+}
+.tkhq-channel-pill.is-pending .tkhq-dot { background: #94a3b8; }
+
+[data-theme="dark"] .tkhq-channel-pill.is-green {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.32);
+  color: #4ade80;
+}
+[data-theme="dark"] .tkhq-channel-pill.is-yellow {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+[data-theme="dark"] .tkhq-channel-pill.is-red {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: rgba(248, 113, 113, 0.34);
+  color: #fca5a5;
+}
+
+/* Type Code Badge (A12, A11, E21, B11...) */
+.tkhq-type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.tkhq-type-pill.is-import {
+  background: var(--amis-blue-light);
+  border-color: rgba(29, 78, 216, 0.2);
+  color: var(--brand-primary);
+}
+
+.tkhq-type-pill.is-export {
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.24);
+  color: #7c3aed;
+}
+
+[data-theme="dark"] .tkhq-type-pill.is-export {
+  background: rgba(167, 139, 250, 0.16);
+  border-color: rgba(167, 139, 250, 0.3);
+  color: #c4b5fd;
+}
+
+/* Shipment Link Pill */
+.tkhq-ship-pill {
+  appearance: none;
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  background: var(--amis-blue-light);
+  color: var(--brand-primary);
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.tkhq-ship-pill:hover {
+  background: var(--brand-primary);
+  color: #ffffff;
+}
+
+.tkhq-ship-pill svg {
+  width: 11.5px;
+  height: 11.5px;
+}
+
+.tkhq-branch-cell {
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+
+.tkhq-partner-cell {
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+
+.tkhq-sub-line {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 185px;
+}
+
+.tkhq-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tkhq-mono-num.is-usd {
+  font-weight: 600;
+  color: var(--brand-primary);
+}
+
+.tkhq-mono-num.is-vnd {
+  font-weight: 600;
+  color: var(--amis-green);
+}
+
+.tkhq-mono-num.is-rate {
+  color: var(--text-secondary);
+}
+
+.tkhq-mono-num.is-taxable {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.tkhq-mono-num.is-tax {
+  font-weight: 700;
+  color: var(--amis-orange);
+}
+
+.tkhq-date-txt {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tkhq-file-pill {
+  appearance: none;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 155px;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.tkhq-file-pill:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.tkhq-file-pill svg {
+  width: 12.5px;
+  height: 12.5px;
+  color: var(--amis-green);
+  flex-shrink: 0;
+}
+
+.tkhq-file-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 3. Slide-Over Declaration Form & VNACCS Excel Reader (.tkhq-drw-*) ───── */
+.tkhq-drw-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tkhq-drw-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--amis-blue-light);
+  border: 1px solid rgba(29, 78, 216, 0.22);
+  color: var(--brand-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.tkhq-drw-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.tkhq-drw-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.tkhq-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* VNACCS Excel Smart Reader Dropzone */
+.tkhq-excel-drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--brand-primary);
+  background: var(--amis-blue-light);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.tkhq-excel-drop:hover,
+.tkhq-excel-drop.is-dragover {
+  background: rgba(29, 78, 216, 0.13);
+}
+
+.tkhq-excel-drop-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tkhq-excel-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid rgba(29, 78, 216, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+.tkhq-excel-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.tkhq-excel-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.tkhq-excel-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* Parsed Highlights Banner */
+.tkhq-parsed-card {
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: var(--amis-green-light);
+  border: 1px solid rgba(4, 120, 87, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tkhq-parsed-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--amis-green);
+}
+
+.tkhq-parsed-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tkhq-parsed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 11.5px;
+  color: var(--text-main);
+}
+
+.tkhq-parsed-chip strong {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* Form Sections & Grids */
+.tkhq-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.tkhq-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.tkhq-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--text-muted);
+}
+
+.tkhq-section-title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--brand-primary);
+}
+
+.tkhq-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px 13px;
+}
+
+.tkhq-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px 13px;
+}
+
+.tkhq-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px 13px;
+}
+
+@media (max-width: 720px) {
+  .tkhq-grid-3,
+  .tkhq-grid-4,
+  .tkhq-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tkhq-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tkhq-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.tkhq-label.is-req::after {
+  content: " *";
+  color: var(--amis-red);
+}
+
+.tkhq-input,
+.tkhq-select {
+  width: 100%;
+  height: 35px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tkhq-input:focus,
+.tkhq-select:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+}
+
+.tkhq-input.is-mono {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tkhq-input.is-code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.tkhq-input[readonly] {
+  background: var(--bg-subtle);
+}
+
+/* Interactive Channel Selector Cards inside Form */
+.tkhq-channel-selector {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .tkhq-channel-selector {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tkhq-ch-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.tkhq-ch-card input {
+  display: none;
+}
+
+.tkhq-ch-card .tkhq-ch-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tkhq-ch-card .tkhq-ch-txt {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.tkhq-ch-card .tkhq-ch-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.tkhq-ch-card .tkhq-ch-desc {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.tkhq-ch-card.is-green.active {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.1);
+}
+.tkhq-ch-card.is-yellow.active {
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.12);
+}
+.tkhq-ch-card.is-red.active {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.11);
+}
+.tkhq-ch-card.is-pending.active {
+  border-color: var(--brand-primary);
+  background: var(--amis-blue-light);
+}
+
+/* Tax Breakdown Banner inside Form */
+.tkhq-tax-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.tkhq-tax-total-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--amis-red);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Extracted Line Items Table in Form & Detail Drawer */
+.tkhq-items-wrap {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 270px;
+}
+
+.tkhq-items-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 760px;
+}
+
+.tkhq-items-tbl th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: 11.5px;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tkhq-items-tbl td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-main);
+  vertical-align: middle;
+}
+
+.tkhq-items-tbl tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tkhq-item-desc {
+  max-width: 245px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+  font-size: 11.5px;
+}
+
+/* ── 4. VNACCS Inspection & Clearance Detail Drawer (.tkhq-insp-*) ────────── */
+.tkhq-insp-hero {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tkhq-insp-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tkhq-insp-num {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--brand-primary);
+  letter-spacing: 0.03em;
+}
+
+.tkhq-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+@media (max-width: 680px) {
+  .tkhq-kv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tkhq-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tkhq-kv-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.tkhq-kv-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tkhq-kv-val.is-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tkhq-tax-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .tkhq-tax-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tkhq-tax-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tkhq-tax-card.is-highlight {
+  background: rgba(220, 38, 38, 0.06);
+  border-color: rgba(220, 38, 38, 0.25);
+}
+
+.tkhq-tax-card-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.tkhq-tax-card-val {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.tkhq-tax-card.is-highlight .tkhq-tax-card-val {
+  color: var(--amis-red);
+}

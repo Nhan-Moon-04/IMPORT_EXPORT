@@ -63,12 +63,14 @@ export function openModal(title, contentHtml, footerHtml, options = {}) {
   if (!overlay || !titleEl || !bodyEl) return;
 
   const isDrawer = options?.variant === "drawer";
-  const isStatic = options?.staticBackdrop !== undefined ? Boolean(options.staticBackdrop) : isDrawer;
+  const hasForm = typeof contentHtml === "string" && /<form[\s>]/i.test(contentHtml);
+  const isStatic = options?.staticBackdrop !== undefined ? Boolean(options.staticBackdrop) : (isDrawer || hasForm);
 
   overlay.classList.toggle("is-drawer", isDrawer);
   overlay.classList.toggle("modal-static", isStatic);
 
   if (container) {
+    container.style.width = "";
     if (isDrawer) {
       container.style.maxWidth = "";
       container.style.setProperty("--drawer-width", options?.width || "780px");
@@ -109,6 +111,7 @@ export function closeModal() {
   if (container) {
     container.style.removeProperty("--drawer-width");
     container.style.maxWidth = "";
+    container.style.width = "";
   }
 }
 

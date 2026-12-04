@@ -40,7 +40,8 @@ const EXCLUDED_ENTITY_TYPES = new Set([
   'Contract',
   'PackingList',
   'BillOfLading',
-  'CertificateOfOrigin'
+  'CertificateOfOrigin',
+  'CustomsDeclaration'
 ]);
 
 /**

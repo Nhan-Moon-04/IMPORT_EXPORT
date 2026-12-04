@@ -1,35 +1,20 @@
-// frontend/src/features/partners/partners.js
+/**
+ * IMEX N — Danh Bạ Nhà Cung Cấp, Khách Hàng & Hãng Tàu / Forwarder
+ * Routes: /partners-suppliers | /partners-customers | /forwarders
+ * Built on Canonical Master Data Workspace (.uwx-*) & Dedicated partners.css (.ptn-*).
+ *
+ * Key UX Improvements:
+ * - Zero redundant "Vai trò đối tác (Buyer / Supplier)" switcher inside form (automatically scoped to active module)
+ * - Slide-Over Form Drawer with staticBackdrop: true (dragging text selection outside edges NEVER closes the form)
+ * - Pixel-aligned columns, Quick Sort, Region Segmented Filter, Activity Filter, SheetJS Export & Profile History Drawer
+ */
 import { api, showToast, openModal, closeModal, showConfirm } from '../../core/api.js';
-import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
+import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
 
-// =========================================================
-// MODULE STATE (KHÁCH HÀNG /api/customers & NHÀ CUNG CẤP /api/suppliers)
-// =========================================================
-let activePartnerTab = 'partners-customers';
-let customersCache = [];
-let suppliersCache = [];
-let allShipmentsCache = [];
-
-// Table state for Partners (Customers / Suppliers)
-let ptSearchQuery = '';
-let ptCountryFilter = 'ALL';
-let ptIncotermFilter = 'ALL';
-let ptSortField = 'code';
-let ptSortAsc = true;
-let ptCurrentPage = 1;
-let ptPageSize = getMisaPageSize('xnk_partners_page_size', 20);
-let selectedPartnerIds = new Set();
-
-// Table state for Forwarders (Local catalog so no 404 API calls)
-let fwSearchQuery = '';
-let fwTypeFilter = 'ALL';
-let fwSortField = 'code';
-let fwSortAsc = true;
-let fwCurrentPage = 1;
-let fwPageSize = getMisaPageSize('xnk_forwarders_page_size', 20);
-let selectedForwarderIds = new Set();
-
+const MIN_VISIBLE_COLS = 4;
+const PT_COL_STORAGE_KEY = 'xnk_partners_col_config_v4';
 const FW_STORAGE_KEY = 'xnk_forwarders_catalog_v1';
+
 const DEFAULT_FORWARDERS = [
   { id: 'fw-cosco', code: 'COSCO', name: 'COSCO SHIPPING LINES CO., LTD', type: 'SHIPPING_LINE', contactPerson: 'Booking Desk VN', phone: '028 3823 9000', email: 'booking.sgn@coscon.com', trackingUrl: 'https://elines.coscoshipping.com', notes: 'Tuyến Thượng Hải / Ninh Ba / Thanh Đảo về Cát Lái & Hải Phòng' },
   { id: 'fw-sitc', code: 'SITC', name: 'SITC CONTAINER LINES', type: 'SHIPPING_LINE', contactPerson: 'Customer Service', phone: '028 3910 5588', email: 'cs.hcm@sitc.com', trackingUrl: 'https://www.sitcline.com', notes: 'Chuyên tuyến Intra-Asia (Trung Quốc, Đài Loan, Hàn Quốc, Nhật Bản)' },
@@ -38,6 +23,105 @@ const DEFAULT_FORWARDERS = [
   { id: 'fw-wanhai', code: 'WHL', name: 'WAN HAI LINES LTD.', type: 'SHIPPING_LINE', contactPerson: 'Operations Team', phone: '028 3827 6868', email: 'whlsgn@wanhai.com', trackingUrl: 'https://www.wanhai.com', notes: 'Tuyến Đài Loan, Hoa Nam, Ấn Độ' }
 ];
 
+const DEFAULT_PARTNER_COLS = [
+  { key: 'code',          label: 'Mã đối tác',            visible: true,  sortable: true,  width: '124px' },
+  { key: 'name',          label: 'Tên công ty & Địa chỉ', visible: true,  sortable: true,  minWidth: '235px' },
+  { key: 'country',       label: 'Quốc gia',              visible: true,  sortable: true,  width: '116px' },
+  { key: 'taxCode',       label: 'Mã số thuế',            visible: true,  sortable: true,  width: '118px' },
+  { key: 'contactPerson', label: 'Người liên hệ (PIC)',   visible: true,  sortable: true,  minWidth: '185px' },
+  { key: 'incoterm',      label: 'Incoterm',              visible: true,  sortable: true,  width: '86px',  align: 'center' },
+  { key: 'paymentTerms',  label: 'Thanh toán & Tiền tệ',  visible: true,  sortable: true,  minWidth: '165px' },
+  { key: 'shipments',     label: 'Lô hàng',               visible: true,  sortable: true,  width: '88px',  align: 'center' },
+  { key: 'notes',         label: 'Ngân hàng / Ghi chú',   visible: false, sortable: false, minWidth: '175px' },
+  { key: 'address',       label: 'Địa chỉ trụ sở',        visible: false, sortable: false, minWidth: '200px' }
+];
+
+// ── Module State ─────────────────────────────────────────────────────────────
+let activePartnerTab = 'partners-suppliers';
+let customersCache = [];
+let suppliersCache = [];
+let allShipmentsCache = [];
+let docCleanupFn = null;
+
+const ptState = {
+  keyword: '',
+  regionFilter: 'ALL',      // 'ALL' | 'INTL' | 'VN'
+  countryFilter: 'ALL',
+  incotermFilter: 'ALL',
+  activityFilter: 'ALL',    // 'ALL' | 'ACTIVE' | 'EMPTY'
+  sortCol: 'code',
+  sortDir: 'asc',
+  page: 1,
+  pageSize: getMisaPageSize('xnk_partners_page_size', 20),
+  cols: loadPartnerColumns()
+};
+let selectedPartnerIds = new Set();
+
+const fwState = {
+  keyword: '',
+  typeFilter: 'ALL',
+  sortCol: 'code',
+  sortDir: 'asc',
+  page: 1,
+  pageSize: getMisaPageSize('xnk_forwarders_page_size', 20)
+};
+let selectedForwarderIds = new Set();
+
+// ── Utilities ────────────────────────────────────────────────────────────────
+function esc(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function refreshIcons() {
+  window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
+}
+
+function isVietnamCountry(country) {
+  const c = (country || '').trim().toLowerCase();
+  return c === 'vietnam' || c === 'việt nam' || c === 'vn' || c === 'viet nam';
+}
+
+function getSortSVG(activeCol, activeDir, colKey) {
+  if (activeCol !== colKey) {
+    return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>`;
+  }
+  return activeDir === 'asc'
+    ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m18 15-6-6-6 6"/></svg>`
+    : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>`;
+}
+
+function loadPartnerColumns() {
+  try {
+    const raw = localStorage.getItem(PT_COL_STORAGE_KEY);
+    if (!raw) return DEFAULT_PARTNER_COLS.map(c => ({ ...c }));
+    const saved = JSON.parse(raw);
+    const loaded = DEFAULT_PARTNER_COLS.map(c => ({
+      ...c,
+      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
+    }));
+    if (loaded.filter(c => c.visible).length < MIN_VISIBLE_COLS) {
+      return DEFAULT_PARTNER_COLS.map(c => ({ ...c }));
+    }
+    return loaded;
+  } catch {
+    return DEFAULT_PARTNER_COLS.map(c => ({ ...c }));
+  }
+}
+
+function savePartnerColumns(cols) {
+  try {
+    const map = {};
+    cols.forEach(c => { map[c.key] = c.visible; });
+    localStorage.setItem(PT_COL_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
 function loadForwardersCatalog() {
   try {
     const raw = localStorage.getItem(FW_STORAGE_KEY);
@@ -45,55 +129,16 @@ function loadForwardersCatalog() {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     }
-  } catch { /* ignore */ }
+  } catch {}
   return DEFAULT_FORWARDERS.map(f => ({ ...f }));
 }
 
 function saveForwardersCatalog(list) {
   try {
     localStorage.setItem(FW_STORAGE_KEY, JSON.stringify(list));
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// Column definitions for Partners
-const DEFAULT_PARTNER_COLS = [
-  { key: 'code',          label: 'Mã / Tên viết tắt',      visible: true,  required: true,  sortable: true,  width: '140px' },
-  { key: 'name',          label: 'Tên công ty / Đối tác',  visible: true,  required: true,  sortable: true,  width: '260px' },
-  { key: 'country',       label: 'Quốc gia',               visible: true,  required: false, sortable: true,  width: '135px' },
-  { key: 'taxCode',       label: 'Mã số thuế',             visible: true,  required: false, sortable: true,  width: '130px' },
-  { key: 'contactPerson', label: 'Người liên hệ & Kênh',   visible: true,  required: false, sortable: true,  width: '215px' },
-  { key: 'incoterm',      label: 'Incoterm',               visible: true,  required: false, sortable: true,  width: '95px',  align: 'center' },
-  { key: 'paymentTerms',  label: 'Điều khoản thanh toán',  visible: true,  required: false, sortable: true,  width: '190px' },
-  { key: 'shipments',     label: 'Lô hàng GD',             visible: true,  required: false, sortable: true,  width: '115px', align: 'center' },
-  { key: 'address',       label: 'Địa chỉ trụ sở',         visible: false, required: false, sortable: false, width: '220px' },
-  { key: 'notes',         label: 'Ghi chú / Ngân hàng',    visible: true,  required: false, sortable: false, width: '190px' }
-];
-
-const PT_COL_STORAGE_KEY = 'xnk_partners_col_config_v3';
-
-function loadPartnerColumns() {
-  try {
-    const saved = localStorage.getItem(PT_COL_STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return DEFAULT_PARTNER_COLS.map(col => {
-        const found = parsed.find(p => p.key === col.key);
-        return found ? { ...col, visible: col.required ? true : !!found.visible } : { ...col };
-      });
-    }
-  } catch { /* ignore */ }
-  return DEFAULT_PARTNER_COLS.map(c => ({ ...c }));
-}
-
-function savePartnerColumns(cols) {
-  try {
-    localStorage.setItem(PT_COL_STORAGE_KEY, JSON.stringify(cols.map(c => ({ key: c.key, visible: c.visible }))));
-  } catch { /* ignore */ }
-}
-
-let partnerColumns = loadPartnerColumns();
-
-// Helper to parse structured metadata stored inside `notes`
 function parsePartnerNotes(rawNotes) {
   const result = {
     partnerCode: '',
@@ -131,7 +176,6 @@ function parsePartnerNotes(rawNotes) {
 
 function buildPartnerNotes({ partnerCode, isCustomer, currency, defaultPort, bankInfo, cleanNotes }) {
   const parts = [];
-  // Customer entity in DB doesn't have a TradeName column, so preserve code in notes tag
   if (isCustomer && partnerCode) parts.push(`[Mã: ${partnerCode}]`);
   if (currency && currency !== 'USD') parts.push(`[Tiền tệ: ${currency}]`);
   if (defaultPort) parts.push(`[Cảng: ${defaultPort}]`);
@@ -140,7 +184,6 @@ function buildPartnerNotes({ partnerCode, isCustomer, currency, defaultPort, ban
   return parts.join(' ').trim() || null;
 }
 
-// Normalize backend CustomerDto / SupplierDto into unified Partner object
 function normalizePartnerDto(item, type, index) {
   const meta = parsePartnerNotes(item.notes);
   const isCust = type === 'CUSTOMER';
@@ -152,8 +195,8 @@ function normalizePartnerDto(item, type, index) {
     id: item.id,
     type,
     code: rawCode,
-    name: item.companyName || item.name || '---',
-    companyName: item.companyName || item.name || '---',
+    name: item.companyName || item.name || '—',
+    companyName: item.companyName || item.name || '—',
     tradeName: item.tradeName || rawCode,
     country: item.country || (isCust ? 'Vietnam' : 'China'),
     taxCode: item.taxCode || '',
@@ -166,31 +209,31 @@ function normalizePartnerDto(item, type, index) {
     paymentTerms: item.paymentTerms || '',
     shipmentCount: item.shipmentCount ?? 0,
     notes: item.notes || '',
-    createdAt: item.createdAt
+    createdAt: item.createdAt || ''
   };
 }
 
-function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function generateSuggestedPartnerCode(type) {
+  const isCust = type === 'CUSTOMER';
+  const prefix = isCust ? 'KH' : 'NCC';
+  const year = new Date().getFullYear();
+  const list = isCust ? customersCache : suppliersCache;
+  const nextIndex = String(list.length + 1).padStart(3, '0');
+  const candidate = `${prefix}-${year}-${nextIndex}`;
+  const exists = list.some(p => (p.code || '').toUpperCase() === candidate);
+  if (!exists) return candidate;
+  return `${prefix}-${year}-${Math.floor(100 + Math.random() * 900)}`;
 }
 
-function isVietnamCountry(country) {
-  const c = (country || '').trim().toLowerCase();
-  return c === 'vietnam' || c === 'việt nam' || c === 'vn' || c === 'viet nam';
-}
-
-// =========================================================
-// MAIN ENTRY POINT
-// =========================================================
+// ── Main Entry Point ─────────────────────────────────────────────────────────
 export async function renderPartners(container, subTab = 'partners-suppliers') {
+  if (typeof docCleanupFn === 'function') {
+    docCleanupFn();
+    docCleanupFn = null;
+  }
+
   activePartnerTab = subTab || 'partners-suppliers';
 
-  // Fetch from the real ASP.NET Core endpoints: /api/customers, /api/suppliers, /api/shipments
   try {
     const [custRes, supRes, shipRes] = await Promise.all([
       api.get('/api/customers?page=1&pageSize=500').catch(() => ({ data: { items: [] } })),
@@ -211,578 +254,711 @@ export async function renderPartners(container, subTab = 'partners-suppliers') {
   }
 
   if (activePartnerTab === 'forwarders') {
-    await renderForwardersList(container);
+    await renderForwardersWorkspace(container);
   } else {
     const typeFilter = activePartnerTab === 'partners-customers' ? 'CUSTOMER' : 'SUPPLIER';
-    await renderPartnersList(container, typeFilter);
+    await renderPartnersWorkspace(container, typeFilter);
   }
 }
 
-// =========================================================
-// 1. DANH SÁCH KHÁCH HÀNG & NHÀ CUNG CẤP (MISA AMIS UI)
-// =========================================================
-async function renderPartnersList(container, typeFilter) {
+// ============================================================================
+// 1. DANH BẠ NHÀ CUNG CẤP & KHÁCH HÀNG (.uwx-workspace + .ptn-*)
+// ============================================================================
+async function renderPartnersWorkspace(container, typeFilter) {
   const isCustomer = typeFilter === 'CUSTOMER';
   const entityLabel = isCustomer ? 'Khách hàng' : 'Nhà cung cấp';
-  const entityUpper = isCustomer ? 'Khách Hàng' : 'Nhà Cung Cấp';
-
   const currentTypeList = isCustomer ? customersCache : suppliersCache;
-  const forwardersList = loadForwardersCatalog();
 
-  // Map shipments per partner (by supplierId/customerId or matching company name)
+  // Map shipments linked to each partner
   const shipmentMap = new Map();
   currentTypeList.forEach(p => {
-    const pNameLower = (p.name || '').trim().toLowerCase();
+    const pNameLow = (p.name || '').trim().toLowerCase();
     const matched = allShipmentsCache.filter(s => {
       if (isCustomer && s.customerId === p.id) return true;
       if (!isCustomer && s.supplierId === p.id) return true;
       const sName = ((isCustomer ? s.customerName : s.supplierName) || '').trim().toLowerCase();
-      return sName && sName === pNameLower;
+      return sName && sName === pNameLow;
     });
     shipmentMap.set(p.id, matched);
   });
 
-  // KPI metrics for current type
-  const totalCount = currentTypeList.length;
-  const intlCount = currentTypeList.filter(p => !isVietnamCountry(p.country)).length;
-  const domesticCount = currentTypeList.filter(p => isVietnamCountry(p.country)).length;
-  const activeTradingCount = currentTypeList.filter(p => {
-    const linked = shipmentMap.get(p.id)?.length || p.shipmentCount || 0;
-    return linked > 0;
-  }).length;
-
-  // Unique countries for dropdown
-  const uniqueCountries = [...new Set(currentTypeList.map(p => (p.country || '').trim()).filter(Boolean))].sort();
-
-  // Prune selectedPartnerIds that no longer exist in current tab
   const validIds = new Set(currentTypeList.map(p => p.id));
-  selectedPartnerIds.forEach(id => {
+  for (const id of Array.from(selectedPartnerIds)) {
     if (!validIds.has(id)) selectedPartnerIds.delete(id);
-  });
+  }
+
+  const uniqueCountries = Array.from(new Set(currentTypeList.map(p => (p.country || '').trim()).filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b, 'vi'));
 
   container.innerHTML = `
-    <div class="ptx-page">
-      <!-- Action Toolbar -->
-      <div class="ptx-toolbar">
-        <div class="ptx-toolbar-left">
-          <button type="button" id="btnPartnerAdd" class="ptx-btn ptx-btn-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            <span>Thêm mới</span>
+    <div class="uwx-workspace">
+      <!-- 1. SINGLE-ROW COMMAND, SORT & SEARCH TOOLBAR -->
+      <div class="uwx-toolbar ptn-toolbar">
+        <div class="uwx-tb-left">
+          <button type="button" id="ptnBtnAdd" class="uwx-btn uwx-btn-primary">
+            <i data-lucide="plus"></i>
+            <span>Thêm ${entityLabel}</span>
           </button>
 
-          <button type="button" id="btnPartnerView" class="ptx-btn ptx-btn-ghost" disabled title="Xem hồ sơ chi tiết &amp; lịch sử lô hàng">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
+          <span id="ptnSelChip" class="uwx-sel-chip" style="display:none;">
+            <span id="ptnSelText">1 đã chọn</span>
+            <button type="button" id="ptnBtnClearSel" title="Bỏ chọn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </span>
+
+          <button type="button" id="ptnBtnView" class="uwx-btn" disabled title="Xem hồ sơ chi tiết &amp; lịch sử lô hàng">
+            <i data-lucide="eye"></i>
             <span>Xem hồ sơ</span>
           </button>
 
-          <button type="button" id="btnPartnerEdit" class="ptx-btn ptx-btn-ghost" disabled title="Chỉnh sửa thông tin đối tác">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-            </svg>
+          <button type="button" id="ptnBtnEdit" class="uwx-btn" disabled title="Chỉnh sửa thông tin ${entityLabel.toLowerCase()}">
+            <i data-lucide="pencil"></i>
             <span>Sửa</span>
           </button>
 
-          <button type="button" id="btnPartnerDelete" class="ptx-btn ptx-btn-danger" disabled title="Xóa đối tác đã chọn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-            </svg>
-            <span id="btnPartnerDeleteLabel">Xóa</span>
+          <button type="button" id="ptnBtnDelete" class="uwx-btn uwx-btn-danger" disabled title="Xóa ${entityLabel.toLowerCase()} đã chọn">
+            <i data-lucide="trash-2"></i>
+            <span>Xóa</span>
           </button>
-
-          <div class="ptx-divider"></div>
-
-          <button type="button" id="btnPartnerExport" class="ptx-btn ptx-btn-ghost" title="Xuất danh sách ${entityLabel} ra file Excel (.xlsx)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>Xuất Excel</span>
-          </button>
-
-          <div id="partnerSelectionChipWrap"></div>
         </div>
 
-        <div class="ptx-toolbar-right">
-          <div class="ptx-search-box">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input
-              type="text"
-              id="partnerSearchInput"
-              placeholder="Tìm mã, tên công ty, MST, liên hệ..."
-              value="${escapeHtml(ptSearchQuery)}"
-            />
+        <div class="uwx-tb-right">
+          <select id="ptnQuickSort" class="uwx-select" title="Sắp xếp danh bạ ${entityLabel.toLowerCase()}">
+            <option value="code:asc">Mã đối tác A → Z</option>
+            <option value="name:asc">Tên công ty A → Z</option>
+            <option value="shipments:desc">Nhiều lô giao dịch nhất</option>
+            <option value="country:asc">Theo Quốc gia A → Z</option>
+            <option value="createdAt:desc">Mới thêm gần nhất</option>
+          </select>
+
+          <div class="uwx-search">
+            <i data-lucide="search"></i>
+            <input type="text" id="ptnSearchInput" value="${esc(ptState.keyword)}" placeholder="Tìm mã, tên công ty, MST, liên hệ..." autocomplete="off">
+            <button type="button" id="ptnBtnClearSearch" class="uwx-search-clear" title="Xóa từ khóa">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </div>
 
-          <select id="partnerCountryFilter" class="ptx-select" title="Lọc theo khu vực / quốc gia">
-            <option value="ALL" ${ptCountryFilter === 'ALL' ? 'selected' : ''}>Tất cả quốc gia</option>
-            <option value="INTL" ${ptCountryFilter === 'INTL' ? 'selected' : ''}>Quốc tế (${intlCount})</option>
-            <option value="VN" ${ptCountryFilter === 'VN' ? 'selected' : ''}>Nội địa (${domesticCount})</option>
-            ${uniqueCountries.map(c => `<option value="${escapeHtml(c)}" ${ptCountryFilter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
-          </select>
+          <button type="button" id="ptnBtnExport" class="uwx-btn" title="Xuất danh sách ${entityLabel} ra Excel (.xlsx)">
+            <i data-lucide="file-spreadsheet"></i>
+            <span id="ptnExportText">Xuất Excel</span>
+          </button>
 
-          <select id="partnerIncotermFilter" class="ptx-select" style="min-width:120px;" title="Lọc theo Incoterms">
-            <option value="ALL" ${ptIncotermFilter === 'ALL' ? 'selected' : ''}>Mọi Incoterm</option>
-            ${['FOB', 'CIF', 'CFR', 'EXW', 'FCA', 'DAP', 'DDP'].map(ic => `<option value="${ic}" ${ptIncotermFilter === ic ? 'selected' : ''}>${ic}</option>`).join('')}
-          </select>
+          <button type="button" id="ptnBtnRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại danh bạ">
+            <i data-lucide="refresh-cw"></i>
+          </button>
 
-          <!-- Column Picker -->
-          <div class="amis-col-picker-wrap">
-            <button type="button" id="btnPartnerColPicker" class="ptx-btn ptx-btn-ghost" title="Tuỳ chỉnh cột hiển thị">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-                <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-              </svg>
-              <span>Cột</span>
+          <div class="uwx-col-wrap" id="ptnColWrap">
+            <button type="button" id="ptnBtnCols" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS} cột)">
+              <i data-lucide="sliders-horizontal"></i>
             </button>
-            <div id="partnerColDropdown" class="amis-col-dropdown" style="display:none;">
-              <div class="col-dropdown-header" style="display:flex; align-items:center; justify-content:space-between;">
-                <span>Tuỳ chỉnh cột</span>
-                <button type="button" id="btnPartnerResetCols" style="border:none; background:none; color:#0266b3; font-size:11.5px; font-weight:600; cursor:pointer; text-transform:none;">Mặc định</button>
+            <div class="uwx-col-popover" id="ptnColPopover">
+              <div class="uwx-col-head">Cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS})</div>
+              <div class="uwx-col-list" id="ptnColList"></div>
+              <div class="uwx-col-foot">
+                <button type="button" class="uwx-btn uwx-btn-xs" id="ptnBtnResetCols">Mặc định</button>
+                <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="ptnBtnApplyCols">Áp dụng</button>
               </div>
-              <div id="partnerColList" class="col-dropdown-list"></div>
             </div>
           </div>
+        </div>
+      </div>
 
-          <button type="button" id="btnPartnerRefresh" class="ptx-btn ptx-btn-ghost ptx-btn-icon" title="Nạp lại dữ liệu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-            </svg>
+      <!-- 2. SECONDARY REGION, COUNTRY, INCOTERM & ACTIVITY SUBBAR -->
+      <div class="uwx-subbar">
+        <div class="uwx-subbar-left">
+          <div class="uwx-seg ptn-seg" id="ptnRegionSeg" role="group" aria-label="Khu vực đối tác">
+            <button type="button" class="uwx-seg-item ${ptState.regionFilter === 'ALL' ? 'active' : ''}" data-region="ALL">
+              <span>Tất cả</span>
+              <span class="ptn-seg-cnt" id="ptnCntALL">0</span>
+            </button>
+            <button type="button" class="uwx-seg-item ${ptState.regionFilter === 'INTL' ? 'active' : ''}" data-region="INTL">
+              <span>Quốc tế</span>
+              <span class="ptn-seg-cnt" id="ptnCntINTL">0</span>
+            </button>
+            <button type="button" class="uwx-seg-item ${ptState.regionFilter === 'VN' ? 'active' : ''}" data-region="VN">
+              <span>Nội địa VN</span>
+              <span class="ptn-seg-cnt" id="ptnCntVN">0</span>
+            </button>
+          </div>
+
+          <span class="ptn-tb-sep" aria-hidden="true"></span>
+
+          <select id="ptnCountrySelect" class="uwx-select ptn-sub-select" title="Lọc theo quốc gia">
+            <option value="ALL">Tất cả quốc gia</option>
+            ${uniqueCountries.map(c => `<option value="${esc(c)}" ${ptState.countryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+          </select>
+
+          <select id="ptnIncotermSelect" class="uwx-select ptn-sub-select" title="Lọc theo Incoterms mặc định">
+            <option value="ALL">Mọi Incoterm</option>
+            ${['FOB', 'CIF', 'CFR', 'EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DDP'].map(ic =>
+              `<option value="${ic}" ${ptState.incotermFilter === ic ? 'selected' : ''}>${ic}</option>`
+            ).join('')}
+          </select>
+
+          <select id="ptnActivitySelect" class="uwx-select ptn-sub-select" title="Lọc theo phát sinh giao dịch">
+            <option value="ALL" ${ptState.activityFilter === 'ALL' ? 'selected' : ''}>Mọi trạng thái GD</option>
+            <option value="ACTIVE" ${ptState.activityFilter === 'ACTIVE' ? 'selected' : ''}>Đã phát sinh lô hàng</option>
+            <option value="EMPTY" ${ptState.activityFilter === 'EMPTY' ? 'selected' : ''}>Chưa có lô hàng</option>
+          </select>
+        </div>
+
+        <div class="uwx-subbar-right">
+          <span class="ptn-meta-txt" id="ptnFilterMeta">Danh bạ ${entityLabel}</span>
+          <button type="button" id="ptnBtnResetFilters" class="uwx-btn uwx-btn-xs" style="display:none;">
+            <i data-lucide="rotate-ccw"></i>
+            <span>Đặt lại</span>
           </button>
         </div>
       </div>
 
-      <!-- Table Area -->
-      <div class="ptx-table-wrap">
-        <table class="ptx-table" id="partnerMainTable">
-          <thead id="partnerTableHead"></thead>
-          <tbody id="partnerTableBody"></tbody>
+      <!-- 3. FULL-HEIGHT SCROLLABLE DATA GRID -->
+      <div class="uwx-table-scroll" id="ptnTableScroll">
+        <table class="uwx-table ptn-table" id="ptnMainTable">
+          <thead id="ptnThead"></thead>
+          <tbody id="ptnTbody"></tbody>
         </table>
       </div>
 
-      <!-- Footer / Pagination -->
-      <div class="ptx-footer" id="partnerTableFooter"></div>
+      <!-- 4. QUIET SINGLE-LINE LEDGER SUMMARY BAR -->
+      <div class="uwx-ledger-foot" id="ptnLedgerFoot"></div>
+
+      <!-- 5. PAGINATION BAR -->
+      <div id="ptnPaginationBar"></div>
     </div>
   `;
 
-  // Filtered + Sorted list getter
-  const getFilteredPartners = () => {
-    const kw = ptSearchQuery.trim().toLowerCase();
-    const filtered = currentTypeList.filter(p => {
-      if (ptCountryFilter === 'INTL' && isVietnamCountry(p.country)) return false;
-      if (ptCountryFilter === 'VN' && !isVietnamCountry(p.country)) return false;
-      if (ptCountryFilter !== 'ALL' && ptCountryFilter !== 'INTL' && ptCountryFilter !== 'VN') {
-        if ((p.country || '').trim() !== ptCountryFilter) return false;
+  refreshIcons();
+
+  const getShipCount = (p) => Math.max(shipmentMap.get(p.id)?.length || 0, p.shipmentCount || 0);
+
+  const getFilteredSortedPartners = () => {
+    const kw = ptState.keyword.trim().toLowerCase();
+
+    // Base without region filter for segmented counters
+    const base = currentTypeList.filter(p => {
+      if (ptState.countryFilter !== 'ALL' && (p.country || '').trim() !== ptState.countryFilter) return false;
+      if (ptState.incotermFilter !== 'ALL' && (p.defaultIncoterm || '').toUpperCase() !== ptState.incotermFilter) return false;
+      const sc = getShipCount(p);
+      if (ptState.activityFilter === 'ACTIVE' && sc === 0) return false;
+      if (ptState.activityFilter === 'EMPTY' && sc > 0) return false;
+      if (kw) {
+        const hay = [
+          p.code, p.name, p.country, p.taxCode,
+          p.contactPerson, p.phone, p.email, p.paymentTerms, p.address, p.notes
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(kw)) return false;
       }
-      if (ptIncotermFilter !== 'ALL') {
-        if ((p.defaultIncoterm || '').toUpperCase() !== ptIncotermFilter) return false;
-      }
-      if (!kw) return true;
-      return (
-        (p.code && p.code.toLowerCase().includes(kw)) ||
-        (p.name && p.name.toLowerCase().includes(kw)) ||
-        (p.country && p.country.toLowerCase().includes(kw)) ||
-        (p.taxCode && p.taxCode.toLowerCase().includes(kw)) ||
-        (p.contactPerson && p.contactPerson.toLowerCase().includes(kw)) ||
-        (p.phone && p.phone.toLowerCase().includes(kw)) ||
-        (p.email && p.email.toLowerCase().includes(kw)) ||
-        (p.paymentTerms && p.paymentTerms.toLowerCase().includes(kw))
-      );
+      return true;
     });
 
+    const cntAll = base.length;
+    const cntVn = base.filter(p => isVietnamCountry(p.country)).length;
+    const cntIntl = cntAll - cntVn;
+    const elAll = document.getElementById('ptnCntALL');
+    const elIntl = document.getElementById('ptnCntINTL');
+    const elVn = document.getElementById('ptnCntVN');
+    if (elAll) elAll.textContent = String(cntAll);
+    if (elIntl) elIntl.textContent = String(cntIntl);
+    if (elVn) elVn.textContent = String(cntVn);
+
+    const filtered = base.filter(p => {
+      if (ptState.regionFilter === 'INTL' && isVietnamCountry(p.country)) return false;
+      if (ptState.regionFilter === 'VN' && !isVietnamCountry(p.country)) return false;
+      return true;
+    });
+
+    const dir = ptState.sortDir === 'asc' ? 1 : -1;
     filtered.sort((a, b) => {
-      if (ptSortField === 'shipments') {
-        const ca = shipmentMap.get(a.id)?.length || a.shipmentCount || 0;
-        const cb = shipmentMap.get(b.id)?.length || b.shipmentCount || 0;
-        return ptSortAsc ? ca - cb : cb - ca;
+      if (ptState.sortCol === 'shipments') {
+        return (getShipCount(a) - getShipCount(b)) * dir;
       }
-      const fieldKey = ptSortField === 'incoterm' ? 'defaultIncoterm' : ptSortField;
-      const va = String(a[fieldKey] || '').toLowerCase();
-      const vb = String(b[fieldKey] || '').toLowerCase();
-      return ptSortAsc ? va.localeCompare(vb, 'vi') : vb.localeCompare(va, 'vi');
+      if (ptState.sortCol === 'createdAt') {
+        return (new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()) * dir;
+      }
+      const key = ptState.sortCol === 'incoterm' ? 'defaultIncoterm' : ptState.sortCol;
+      return String(a[key] || '').localeCompare(String(b[key] || ''), 'vi') * dir;
     });
 
     return filtered;
   };
 
-  // Update toolbar buttons & selection chip
-  const syncPartnerToolbarState = () => {
-    const count = selectedPartnerIds.size;
-    const btnView = document.getElementById('btnPartnerView');
-    const btnEdit = document.getElementById('btnPartnerEdit');
-    const btnDelete = document.getElementById('btnPartnerDelete');
-    const delLabel = document.getElementById('btnPartnerDeleteLabel');
-    const chipWrap = document.getElementById('partnerSelectionChipWrap');
+  const renderAll = () => {
+    const rows = getFilteredSortedPartners();
+    const visCols = ptState.cols.filter(c => c.visible);
 
-    if (btnView) btnView.disabled = count !== 1;
-    if (btnEdit) btnEdit.disabled = count !== 1;
-    if (btnDelete) btnDelete.disabled = count === 0;
-    if (delLabel) delLabel.textContent = count > 1 ? `Xóa (${count})` : 'Xóa';
+    // Sync Search clear & Reset filter buttons
+    const clrBtn = document.getElementById('ptnBtnClearSearch');
+    if (clrBtn) clrBtn.style.display = ptState.keyword ? 'inline-flex' : 'none';
+    const hasFilter = Boolean(
+      ptState.keyword ||
+      ptState.regionFilter !== 'ALL' ||
+      ptState.countryFilter !== 'ALL' ||
+      ptState.incotermFilter !== 'ALL' ||
+      ptState.activityFilter !== 'ALL'
+    );
+    const rstBtn = document.getElementById('ptnBtnResetFilters');
+    if (rstBtn) rstBtn.style.display = hasFilter ? 'inline-flex' : 'none';
 
-    if (chipWrap) {
-      if (count > 0) {
-        chipWrap.innerHTML = `
-          <span class="pt-selection-chip">
-            Đã chọn <strong>${count}</strong> ${entityLabel}
-            <button type="button" id="btnPartnerClearSelection">Bỏ chọn</button>
-          </span>
-        `;
-        document.getElementById('btnPartnerClearSelection')?.addEventListener('click', () => {
-          selectedPartnerIds.clear();
-          refreshPartnerTable();
-        });
-      } else {
-        chipWrap.innerHTML = '';
-      }
-    }
-  };
-
-  // Render Column Picker List
-  const renderColPickerList = () => {
-    const listEl = document.getElementById('partnerColList');
-    if (!listEl) return;
-    listEl.innerHTML = partnerColumns.map(col => `
-      <label class="col-check-row" style="${col.required ? 'opacity:0.6; cursor:not-allowed;' : ''}">
-        <input
-          type="checkbox"
-          data-col-key="${col.key}"
-          ${col.visible ? 'checked' : ''}
-          ${col.required ? 'disabled' : ''}
-        />
-        <span>${col.label}</span>
-      </label>
-    `).join('');
-
-    listEl.querySelectorAll('input[type="checkbox"]:not([disabled])').forEach(chk => {
-      chk.addEventListener('change', (e) => {
-        const key = e.target.getAttribute('data-col-key');
-        const target = partnerColumns.find(c => c.key === key);
-        if (target) {
-          target.visible = e.target.checked;
-          savePartnerColumns(partnerColumns);
-          refreshPartnerTable();
-        }
-      });
-    });
-  };
-
-  // Render Table Header + Rows + Pagination
-  const refreshPartnerTable = () => {
-    const visibleCols = partnerColumns.filter(c => c.visible);
-    const filtered = getFilteredPartners();
-    const total = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(total / ptPageSize));
-    if (ptCurrentPage > totalPages) ptCurrentPage = totalPages;
-    const startIdx = (ptCurrentPage - 1) * ptPageSize;
-    const pageRows = filtered.slice(startIdx, startIdx + ptPageSize);
+    // Sync Quick Sort dropdown
+    const qs = document.getElementById('ptnQuickSort');
+    const pair = `${ptState.sortCol}:${ptState.sortDir}`;
+    if (qs && Array.from(qs.options).some(o => o.value === pair)) qs.value = pair;
 
     // 1. Render THEAD
-    const thead = document.getElementById('partnerTableHead');
+    const thead = document.getElementById('ptnThead');
     if (thead) {
-      const allOnPageSelected = pageRows.length > 0 && pageRows.every(r => selectedPartnerIds.has(r.id));
-      const someOnPageSelected = pageRows.some(r => selectedPartnerIds.has(r.id));
-
       thead.innerHTML = `
         <tr>
-          <th class="ptx-col-check">
-            <input type="checkbox" id="checkAllPartners" title="Chọn / Bỏ chọn trang này" ${allOnPageSelected ? 'checked' : ''} />
+          <th class="uwx-col-check">
+            <input type="checkbox" id="ptnCheckAll" title="Chọn tất cả trang này">
           </th>
-          ${visibleCols.map(col => {
-            const isSorted = ptSortField === col.key;
-            const sortIcon = col.sortable
-              ? `<span class="ptx-sort-icon ${isSorted ? 'active' : ''}">${isSorted ? (ptSortAsc ? '↑' : '↓') : '↕'}</span>`
-              : '';
-            const alignStyle = col.align ? `text-align:${col.align};` : '';
+          ${visCols.map(col => {
+            const st = [
+              col.width ? `width:${col.width};` : '',
+              col.minWidth ? `min-width:${col.minWidth};` : ''
+            ].filter(Boolean).join(' ');
+            const alignCls = col.align === 'center'
+              ? 'ptn-col-center'
+              : (col.align === 'right' ? 'uwx-th-right ptn-col-right' : '');
             return `
-              <th
-                style="min-width:${col.width || '120px'}; ${alignStyle}"
-                class="${col.sortable ? 'ptx-th-sortable' : ''}"
-                data-sort="${col.sortable ? col.key : ''}"
-              >
-                ${col.label} ${sortIcon}
+              <th class="${col.sortable ? 'is-sortable' : ''} ${alignCls}" data-sort="${col.key}" style="${st}">
+                <span class="uwx-th-content">
+                  <span>${esc(col.label)}</span>
+                  ${col.sortable ? `<span class="uwx-sort-ind ${ptState.sortCol === col.key ? 'is-sorted' : ''}">${getSortSVG(ptState.sortCol, ptState.sortDir, col.key)}</span>` : ''}
+                </span>
               </th>
             `;
           }).join('')}
-          <th class="ptx-col-actions">Thao tác</th>
+          <th class="uwx-col-actions ptn-col-actions">Thao tác</th>
         </tr>
       `;
 
-      const chkAll = document.getElementById('checkAllPartners');
-      if (chkAll) {
-        chkAll.indeterminate = !allOnPageSelected && someOnPageSelected;
-        chkAll.addEventListener('change', (e) => {
-          if (e.target.checked) {
-            pageRows.forEach(r => selectedPartnerIds.add(r.id));
-          } else {
-            pageRows.forEach(r => selectedPartnerIds.delete(r.id));
-          }
-          refreshPartnerTable();
-        });
-      }
-
-      thead.querySelectorAll('.ptx-th-sortable').forEach(th => {
+      thead.querySelectorAll('th.is-sortable').forEach(th => {
         th.addEventListener('click', () => {
-          const field = th.getAttribute('data-sort');
-          if (!field) return;
-          if (ptSortField === field) {
-            ptSortAsc = !ptSortAsc;
+          const col = th.getAttribute('data-sort');
+          if (ptState.sortCol === col) {
+            ptState.sortDir = ptState.sortDir === 'asc' ? 'desc' : 'asc';
           } else {
-            ptSortField = field;
-            ptSortAsc = true;
+            ptState.sortCol = col;
+            ptState.sortDir = col === 'shipments' ? 'desc' : 'asc';
           }
-          refreshPartnerTable();
+          renderAll();
         });
       });
     }
 
     // 2. Render TBODY
-    const tbody = document.getElementById('partnerTableBody');
+    const tbody = document.getElementById('ptnTbody');
+    const sliced = sliceMisaPage(rows, ptState.page, ptState.pageSize);
+    ptState.page = sliced.page;
+    const pageItems = sliced.pageItems;
+
     if (tbody) {
-      if (pageRows.length === 0) {
+      if (sliced.total === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="${visibleCols.length + 2}" class="amis-table-empty">
-              <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
-                <span>Không tìm thấy dữ liệu ${entityLabel.toLowerCase()} phù hợp với bộ lọc hiện tại.</span>
-                <button type="button" class="ptx-btn ptx-btn-primary" style="margin-top:4px;" onclick="window.openPartnerModal(null, '${typeFilter}')">
-                  + Thêm ${entityLabel.toLowerCase()}
-                </button>
+            <td colspan="${visCols.length + 2}" class="uwx-empty-cell">
+              <div class="uwx-empty-box">
+                <i data-lucide="building-2" style="width:28px;height:28px;opacity:0.45;"></i>
+                <span class="uwx-empty-title">Chưa có ${entityLabel.toLowerCase()} nào phù hợp</span>
+                <span class="uwx-empty-sub">Nhấn <strong>"Thêm ${entityLabel}"</strong> để khởi tạo hồ sơ mới hoặc đặt lại bộ lọc</span>
               </div>
             </td>
           </tr>
         `;
       } else {
-        tbody.innerHTML = pageRows.map(p => {
-          const isChecked = selectedPartnerIds.has(p.id);
-          const partnerShipments = shipmentMap.get(p.id) || [];
-          const shipCount = Math.max(partnerShipments.length, p.shipmentCount || 0);
-          const parsedNotes = parsePartnerNotes(p.notes);
+        tbody.innerHTML = pageItems.map(p => {
+          const idSafe = esc(p.id);
+          const isSel = selectedPartnerIds.has(p.id);
+          const shipCount = getShipCount(p);
+          const meta = parsePartnerNotes(p.notes);
+          const isVn = isVietnamCountry(p.country);
 
-          const cellsHtml = visibleCols.map(col => {
+          const cellsHtml = visCols.map(col => {
             switch (col.key) {
               case 'code':
                 return `
                   <td>
-                    <span class="ptx-code-link" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')" title="Xem hồ sơ chi tiết">
-                      ${escapeHtml(p.code)}
-                    </span>
+                    <button type="button" class="ptn-code-btn" data-view-id="${idSafe}" title="Xem hồ sơ &amp; lịch sử giao dịch">
+                      ${esc(p.code)}
+                    </button>
                   </td>
                 `;
+
               case 'name':
                 return `
                   <td>
-                    <div class="ptx-name-main" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')">
-                      ${escapeHtml(p.name)}
+                    <div class="ptn-stack">
+                      <button type="button" class="ptn-name-btn" data-view-id="${idSafe}" title="${esc(p.name)}">
+                        ${esc(p.name)}
+                      </button>
+                      ${p.address ? `<div class="ptn-subline" title="${esc(p.address)}">${esc(p.address)}</div>` : ''}
                     </div>
-                    ${p.address ? `<div class="ptx-subline" title="${escapeHtml(p.address)}">${escapeHtml(p.address)}</div>` : ''}
                   </td>
                 `;
+
               case 'country':
-                return `<td><span class="ptx-country-text">${escapeHtml(p.country || '—')}</span></td>`;
-              case 'taxCode':
-                return `<td>${p.taxCode ? `<span class="ptx-mono-muted">${escapeHtml(p.taxCode)}</span>` : '<span style="color:#94a3b8;">—</span>'}</td>`;
-              case 'contactPerson': {
-                const contactMeta = [p.phone, p.email].filter(Boolean).join(' · ');
                 return `
                   <td>
-                    <div style="font-weight:500; color:#0f172a;">
-                      ${p.contactPerson ? escapeHtml(p.contactPerson) : '<span style="color:#94a3b8; font-weight:400;">Chưa cập nhật</span>'}
+                    <span class="ptn-country-pill ${isVn ? 'is-vn' : 'is-intl'}">
+                      ${esc(p.country || '—')}
+                    </span>
+                  </td>
+                `;
+
+              case 'taxCode':
+                return `<td>${p.taxCode ? `<span class="ptn-mono-txt">${esc(p.taxCode)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+
+              case 'contactPerson': {
+                const channels = [p.phone, p.email].filter(Boolean).join(' · ');
+                return `
+                  <td>
+                    <div class="ptn-stack">
+                      <span style="font-size:12.5px; font-weight:500; color:${p.contactPerson ? 'var(--text-main)' : 'var(--text-muted)'};">
+                        ${esc(p.contactPerson || 'Chưa cập nhật')}
+                      </span>
+                      ${channels ? `<div class="ptn-subline" style="max-width:205px;" title="${esc(channels)}">${esc(channels)}</div>` : ''}
                     </div>
-                    ${contactMeta ? `<div class="ptx-subline" title="${escapeHtml(contactMeta)}">${escapeHtml(contactMeta)}</div>` : ''}
                   </td>
                 `;
               }
+
               case 'incoterm':
                 return `
-                  <td style="text-align:center;">
-                    ${p.defaultIncoterm ? `<span class="ptx-incoterm-code">${escapeHtml(p.defaultIncoterm)}</span>` : '<span style="color:#94a3b8;">—</span>'}
+                  <td class="ptn-col-center">
+                    ${p.defaultIncoterm
+                      ? `<span class="ptn-incoterm-badge">${esc(p.defaultIncoterm)}</span>`
+                      : '<span class="uwx-muted-dash">—</span>'}
                   </td>
                 `;
+
               case 'paymentTerms': {
-                const payMeta = [parsedNotes.currency, parsedNotes.defaultPort].filter(Boolean).join(' · ');
+                const subPay = [meta.currency, meta.defaultPort].filter(Boolean).join(' · ');
                 return `
                   <td>
-                    <div style="font-size:12.5px; color:#1e293b;">${escapeHtml(p.paymentTerms || '—')}</div>
-                    ${payMeta ? `<div class="ptx-subline">${escapeHtml(payMeta)}</div>` : ''}
+                    <div class="ptn-stack">
+                      <span style="font-size:12.5px; color:var(--text-main); max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(p.paymentTerms || '')}">
+                        ${esc(p.paymentTerms || '—')}
+                      </span>
+                      ${subPay ? `<div class="ptn-subline" style="max-width:190px;" title="${esc(subPay)}">${esc(subPay)}</div>` : ''}
+                    </div>
                   </td>
                 `;
               }
+
               case 'shipments':
                 return `
-                  <td style="text-align:center;">
+                  <td class="ptn-col-center">
                     ${shipCount > 0
-                      ? `<button type="button" class="ptx-ship-link" onclick="event.stopPropagation(); window.openPartnerDetailModal('${p.id}', '${typeFilter}')" title="Xem ${shipCount} lô hàng">
-                          ${shipCount} lô
-                        </button>`
-                      : '<span style="color:#94a3b8;">—</span>'}
+                      ? `<button type="button" class="ptn-ship-pill" data-view-id="${idSafe}" title="Xem ${shipCount} lô hàng đã giao dịch">${shipCount} lô</button>`
+                      : '<span class="uwx-muted-dash">—</span>'}
                   </td>
                 `;
-              case 'address':
-                return `<td><div class="ptx-subline" style="font-size:12.5px; color:#475569;" title="${escapeHtml(p.address || '')}">${escapeHtml(p.address || '—')}</div></td>`;
+
               case 'notes':
                 return `
                   <td>
-                    ${parsedNotes.bankInfo ? `<div class="ptx-subline" style="color:#0266b3; font-weight:500;" title="${escapeHtml(parsedNotes.bankInfo)}">${escapeHtml(parsedNotes.bankInfo)}</div>` : ''}
-                    <div class="ptx-subline" style="font-size:12px;" title="${escapeHtml(parsedNotes.cleanNotes || '')}">${escapeHtml(parsedNotes.cleanNotes || (!parsedNotes.bankInfo ? '—' : ''))}</div>
+                    <div class="ptn-stack">
+                      ${meta.bankInfo ? `<div class="ptn-bank-line" title="${esc(meta.bankInfo)}">${esc(meta.bankInfo)}</div>` : ''}
+                      <div class="ptn-subline" style="max-width:205px;" title="${esc(meta.cleanNotes || '')}">
+                        ${esc(meta.cleanNotes || (!meta.bankInfo ? '—' : ''))}
+                      </div>
+                    </div>
                   </td>
                 `;
+
+              case 'address':
+                return `<td><div class="ptn-subline" style="color:var(--text-secondary);" title="${esc(p.address || '')}">${esc(p.address || '—')}</div></td>`;
+
               default:
-                return '<td>—</td>';
+                return `<td></td>`;
             }
           }).join('');
 
           return `
-            <tr data-id="${p.id}" class="${isChecked ? 'amis-row-selected' : ''}">
-              <td class="ptx-col-check" onclick="event.stopPropagation()">
-                <input type="checkbox" class="partner-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} />
+            <tr data-id="${idSafe}" class="ptn-main-row ${isSel ? 'is-selected' : ''}">
+              <td class="uwx-col-check">
+                <input type="checkbox" class="ptn-row-chk" value="${idSafe}" ${isSel ? 'checked' : ''}>
               </td>
               ${cellsHtml}
-              <td class="ptx-col-actions" onclick="event.stopPropagation()">
-                <div class="ptx-row-actions">
-                  <button type="button" class="ptx-action-btn" title="Xem hồ sơ &amp; Lịch sử lô hàng" onclick="window.openPartnerDetailModal('${p.id}', '${typeFilter}')">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                      <circle cx="12" cy="12" r="3"></circle>
-                    </svg>
+              <td class="uwx-col-actions ptn-col-actions">
+                <div class="uwx-action-group">
+                  <button type="button" class="uwx-icon-btn" data-view-id="${idSafe}" title="Xem hồ sơ &amp; lịch sử lô hàng">
+                    <i data-lucide="eye"></i>
                   </button>
-                  <button type="button" class="ptx-action-btn" title="Chỉnh sửa ${entityLabel}" onclick="window.openPartnerModal('${p.id}', '${typeFilter}')">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                    </svg>
+                  <button type="button" class="uwx-icon-btn" data-edit-id="${idSafe}" title="Chỉnh sửa ${entityLabel.toLowerCase()}">
+                    <i data-lucide="pencil"></i>
                   </button>
-                  <button type="button" class="ptx-action-btn" title="Nhân bản đối tác này" onclick="window.duplicatePartnerRecord('${p.id}', '${typeFilter}')">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
+                  <button type="button" class="uwx-icon-btn" data-dup-id="${idSafe}" title="Nhân bản hồ sơ này">
+                    <i data-lucide="copy"></i>
                   </button>
-                  <button type="button" class="ptx-action-btn ptx-action-btn-danger" title="Xóa ${entityLabel}" onclick="window.deletePartnerRecord('${p.id}', '${escapeHtml(p.name)}', '${typeFilter}')">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                      <polyline points="3 6 5 6 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
+                  <button type="button" class="uwx-icon-btn is-danger" data-del-id="${idSafe}" data-del-name="${esc(p.name)}" title="Xóa ${entityLabel.toLowerCase()}">
+                    <i data-lucide="trash-2"></i>
                   </button>
                 </div>
               </td>
             </tr>
           `;
         }).join('');
-
-        // Bind row checkboxes & row click
-        tbody.querySelectorAll('.partner-row-check').forEach(chk => {
-          chk.addEventListener('change', (e) => {
-            const id = e.target.getAttribute('data-id');
-            if (e.target.checked) selectedPartnerIds.add(id);
-            else selectedPartnerIds.delete(id);
-            refreshPartnerTable();
-          });
-        });
-
-        tbody.querySelectorAll('tr[data-id]').forEach(tr => {
-          tr.addEventListener('click', () => {
-            const id = tr.getAttribute('data-id');
-            if (selectedPartnerIds.has(id)) selectedPartnerIds.delete(id);
-            else selectedPartnerIds.add(id);
-            refreshPartnerTable();
-          });
-          tr.addEventListener('dblclick', () => {
-            const id = tr.getAttribute('data-id');
-            window.openPartnerModal(id, typeFilter);
-          });
-        });
       }
     }
 
-    // 3. Render FOOTER / PAGINATION
-    renderMisaPagination('partnerTableFooter', {
-      total,
-      page: ptCurrentPage,
-      pageSize: ptPageSize,
-      storageKey: 'xnk_partners_page_size',
-      label: 'đối tác',
-      scrollTarget: '.ptx-table-scroll',
-      onPageChange: (p) => { ptCurrentPage = p; refreshPartnerTable(); },
-      onPageSizeChange: (sz) => { ptPageSize = sz; ptCurrentPage = 1; refreshPartnerTable(); }
+    refreshIcons();
+
+    // Sync CheckAll & Row Selection
+    const chkAll = document.getElementById('ptnCheckAll');
+    const syncChkAll = () => {
+      if (!chkAll) return;
+      chkAll.checked = pageItems.length > 0 && pageItems.every(r => selectedPartnerIds.has(r.id));
+      chkAll.indeterminate = !chkAll.checked && pageItems.some(r => selectedPartnerIds.has(r.id));
+    };
+    syncChkAll();
+
+    const syncToolbarSel = () => {
+      const cnt = selectedPartnerIds.size;
+      const chip = document.getElementById('ptnSelChip');
+      const txt = document.getElementById('ptnSelText');
+      const bView = document.getElementById('ptnBtnView');
+      const bEdit = document.getElementById('ptnBtnEdit');
+      const bDel = document.getElementById('ptnBtnDelete');
+      const bExpTxt = document.getElementById('ptnExportText');
+
+      if (chip) chip.style.display = cnt > 0 ? 'inline-flex' : 'none';
+      if (txt) txt.textContent = `${cnt} đã chọn`;
+      if (bView) bView.disabled = cnt !== 1;
+      if (bEdit) bEdit.disabled = cnt !== 1;
+      if (bDel) bDel.disabled = cnt === 0;
+      if (bExpTxt) bExpTxt.textContent = cnt > 0 ? `Xuất Excel (${cnt})` : 'Xuất Excel';
+    };
+    syncToolbarSel();
+
+    chkAll?.addEventListener('change', (e) => {
+      const on = e.target.checked;
+      pageItems.forEach(r => {
+        if (on) selectedPartnerIds.add(r.id);
+        else selectedPartnerIds.delete(r.id);
+      });
+      tbody?.querySelectorAll('tr.ptn-main-row').forEach(tr => {
+        const id = tr.getAttribute('data-id');
+        const sel = selectedPartnerIds.has(id);
+        tr.classList.toggle('is-selected', sel);
+        const cb = tr.querySelector('.ptn-row-chk');
+        if (cb) cb.checked = sel;
+      });
+      syncChkAll();
+      syncToolbarSel();
     });
 
-    syncPartnerToolbarState();
+    tbody?.querySelectorAll('.ptn-row-chk').forEach(cb => {
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedPartnerIds.add(cb.value);
+        else selectedPartnerIds.delete(cb.value);
+        cb.closest('tr.ptn-main-row')?.classList.toggle('is-selected', cb.checked);
+        syncChkAll();
+        syncToolbarSel();
+      });
+    });
+
+    tbody?.querySelectorAll('tr.ptn-main-row').forEach(tr => {
+      tr.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button, a, input')) return;
+        window.openPartnerModal(tr.getAttribute('data-id'), typeFilter);
+      });
+    });
+
+    tbody?.querySelectorAll('[data-view-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.openPartnerDetailModal(btn.getAttribute('data-view-id'), typeFilter);
+      });
+    });
+
+    tbody?.querySelectorAll('[data-edit-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.openPartnerModal(btn.getAttribute('data-edit-id'), typeFilter);
+      });
+    });
+
+    tbody?.querySelectorAll('[data-dup-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.duplicatePartnerRecord(btn.getAttribute('data-dup-id'), typeFilter);
+      });
+    });
+
+    tbody?.querySelectorAll('[data-del-id]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.deletePartnerRecord(btn.getAttribute('data-del-id'), btn.getAttribute('data-del-name'), typeFilter);
+      });
+    });
+
+    // 3. Quiet Ledger Summary Bar
+    const foot = document.getElementById('ptnLedgerFoot');
+    if (foot) {
+      const intlCnt = rows.filter(p => !isVietnamCountry(p.country)).length;
+      const vnCnt = rows.length - intlCnt;
+      const activeCnt = rows.filter(p => getShipCount(p) > 0).length;
+      const totalLinkedShipments = rows.reduce((sum, p) => sum + getShipCount(p), 0);
+      foot.innerHTML = `
+        <div class="uwx-ledger-metrics">
+          <span class="uwx-ledger-metric">Tổng ${entityLabel}: <strong>${rows.length}</strong> <span>(Quốc tế: ${intlCnt} · Nội địa VN: ${vnCnt})</span></span>
+          <span class="uwx-ledger-metric is-out">Đang giao dịch: <strong>${activeCnt}</strong></span>
+          <span class="uwx-ledger-metric">Tổng lô liên kết: <strong>${totalLinkedShipments} lô</strong></span>
+        </div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Nhấp đúp vào dòng để chỉnh sửa hồ sơ · Nhấp vào mã để xem lịch sử giao dịch</div>
+      `;
+    }
+
+    // 4. Pagination
+    renderMisaPagination('ptnPaginationBar', {
+      total: sliced.total,
+      page: ptState.page,
+      pageSize: ptState.pageSize,
+      storageKey: 'xnk_partners_page_size',
+      label: entityLabel.toLowerCase(),
+      scrollTarget: '#ptnTableScroll',
+      onPageChange: (p) => { ptState.page = p; renderAll(); },
+      onPageSizeChange: (sz) => { ptState.pageSize = sz; ptState.page = 1; renderAll(); }
+    });
   };
 
-  // Initial render
-  renderColPickerList();
-  refreshPartnerTable();
+  renderAll();
 
-  // ── Bind Toolbar Events ──
-  document.getElementById('btnPartnerAdd')?.addEventListener('click', () => {
-    window.openPartnerModal(null, typeFilter);
-  });
-
-  document.getElementById('btnPartnerView')?.addEventListener('click', () => {
-    const id = [...selectedPartnerIds][0];
+  // ── Bind Workspace Events ──────────────────────────────────────────────────
+  document.getElementById('ptnBtnAdd')?.addEventListener('click', () => window.openPartnerModal(null, typeFilter));
+  document.getElementById('ptnBtnClearSel')?.addEventListener('click', () => { selectedPartnerIds.clear(); renderAll(); });
+  document.getElementById('ptnBtnView')?.addEventListener('click', () => {
+    const id = Array.from(selectedPartnerIds)[0];
     if (id) window.openPartnerDetailModal(id, typeFilter);
   });
-
-  document.getElementById('btnPartnerEdit')?.addEventListener('click', () => {
-    const id = [...selectedPartnerIds][0];
+  document.getElementById('ptnBtnEdit')?.addEventListener('click', () => {
+    const id = Array.from(selectedPartnerIds)[0];
     if (id) window.openPartnerModal(id, typeFilter);
   });
 
-  document.getElementById('btnPartnerDelete')?.addEventListener('click', async () => {
-    const ids = [...selectedPartnerIds];
+  document.getElementById('ptnBtnDelete')?.addEventListener('click', async () => {
+    const ids = Array.from(selectedPartnerIds);
     if (ids.length === 0) return;
-    const endpoint = isCustomer ? '/api/customers' : '/api/suppliers';
     if (ids.length === 1) {
       const target = currentTypeList.find(p => p.id === ids[0]);
       if (target) await window.deletePartnerRecord(target.id, target.name, typeFilter);
-    } else {
-      const ok = await showConfirm({
-        title: `Xóa ${ids.length} ${entityLabel} đã chọn`,
-        message: `Bạn có chắc chắn muốn xóa ${ids.length} ${entityLabel} đang được chọn khỏi danh bạ?`,
-        highlight: `${ids.length} đối tác sẽ bị xóa`,
-        type: 'danger',
-        confirmText: `Xóa ${ids.length} đối tác`,
-        cancelText: 'Hủy bỏ'
-      });
-      if (!ok) return;
-      let successCount = 0;
-      for (const id of ids) {
-        try {
-          await api.delete(`${endpoint}/${id}`);
-          successCount++;
-          selectedPartnerIds.delete(id);
-        } catch { /* ignore individual error */ }
-      }
-      showToast(`Đã xóa thành công ${successCount}/${ids.length} ${entityLabel}.`, 'success');
-      await renderPartners(container, activePartnerTab);
-    }
-  });
-
-  document.getElementById('btnPartnerExport')?.addEventListener('click', () => {
-    const rowsToExport = getFilteredPartners();
-    if (rowsToExport.length === 0) {
-      showToast(`Không có dữ liệu ${entityLabel} để xuất Excel`, 'warning');
       return;
     }
-    const excelData = rowsToExport.map((p, idx) => {
-      const meta = parsePartnerNotes(p.notes);
+    const ok = await showConfirm({
+      title: `Xóa ${ids.length} ${entityLabel} đã chọn`,
+      message: `Bạn có chắc chắn muốn xóa ${ids.length} ${entityLabel.toLowerCase()} đang chọn khỏi danh bạ?`,
+      type: 'danger',
+      confirmText: `Xóa (${ids.length})`
+    });
+    if (!ok) return;
+    const endpoint = isCustomer ? '/api/customers' : '/api/suppliers';
+    let okCount = 0;
+    for (const id of ids) {
+      try {
+        await api.delete(`${endpoint}/${id}`);
+        selectedPartnerIds.delete(id);
+        okCount++;
+      } catch {}
+    }
+    showToast(`Đã xóa ${okCount}/${ids.length} ${entityLabel.toLowerCase()}`, 'success');
+    await renderPartners(container, activePartnerTab);
+  });
+
+  document.getElementById('ptnQuickSort')?.addEventListener('change', (e) => {
+    const [col, dir] = String(e.target.value || 'code:asc').split(':');
+    ptState.sortCol = col || 'code';
+    ptState.sortDir = dir || 'asc';
+    ptState.page = 1;
+    renderAll();
+  });
+
+  const searchIn = document.getElementById('ptnSearchInput');
+  searchIn?.addEventListener('input', () => {
+    ptState.keyword = searchIn.value || '';
+    ptState.page = 1;
+    renderAll();
+  });
+  document.getElementById('ptnBtnClearSearch')?.addEventListener('click', () => {
+    if (searchIn) searchIn.value = '';
+    ptState.keyword = '';
+    ptState.page = 1;
+    renderAll();
+  });
+
+  document.querySelectorAll('#ptnRegionSeg .uwx-seg-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#ptnRegionSeg .uwx-seg-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ptState.regionFilter = btn.getAttribute('data-region') || 'ALL';
+      ptState.page = 1;
+      renderAll();
+    });
+  });
+
+  document.getElementById('ptnCountrySelect')?.addEventListener('change', (e) => {
+    ptState.countryFilter = e.target.value || 'ALL';
+    ptState.page = 1;
+    renderAll();
+  });
+
+  document.getElementById('ptnIncotermSelect')?.addEventListener('change', (e) => {
+    ptState.incotermFilter = e.target.value || 'ALL';
+    ptState.page = 1;
+    renderAll();
+  });
+
+  document.getElementById('ptnActivitySelect')?.addEventListener('change', (e) => {
+    ptState.activityFilter = e.target.value || 'ALL';
+    ptState.page = 1;
+    renderAll();
+  });
+
+  document.getElementById('ptnBtnResetFilters')?.addEventListener('click', () => {
+    ptState.keyword = '';
+    ptState.regionFilter = 'ALL';
+    ptState.countryFilter = 'ALL';
+    ptState.incotermFilter = 'ALL';
+    ptState.activityFilter = 'ALL';
+    ptState.page = 1;
+
+    if (searchIn) searchIn.value = '';
+    const cSel = document.getElementById('ptnCountrySelect');
+    const iSel = document.getElementById('ptnIncotermSelect');
+    const aSel = document.getElementById('ptnActivitySelect');
+    if (cSel) cSel.value = 'ALL';
+    if (iSel) iSel.value = 'ALL';
+    if (aSel) aSel.value = 'ALL';
+    document.querySelectorAll('#ptnRegionSeg .uwx-seg-item').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-region') === 'ALL');
+    });
+    renderAll();
+  });
+
+  document.getElementById('ptnBtnExport')?.addEventListener('click', () => {
+    const allFiltered = getFilteredSortedPartners();
+    const rows = selectedPartnerIds.size > 0
+      ? allFiltered.filter(p => selectedPartnerIds.has(p.id))
+      : allFiltered;
+    if (rows.length === 0) {
+      showToast(`Không có dữ liệu ${entityLabel.toLowerCase()} để xuất Excel`, 'warning');
+      return;
+    }
+    if (!window.XLSX) {
+      showToast('Thư viện SheetJS chưa sẵn sàng', 'error');
+      return;
+    }
+    const data = rows.map((p, idx) => {
+      const m = parsePartnerNotes(p.notes);
       return {
         'STT': idx + 1,
         'Mã Đối Tác': p.code || '',
         'Tên Công Ty / Đối Tác': p.name || '',
-        'Phân Loại': isCustomer ? 'Khách hàng' : 'Nhà cung cấp',
+        'Phân Loại': entityLabel,
         'Quốc Gia': p.country || '',
         'Mã Số Thuế': p.taxCode || '',
         'Người Liên Hệ': p.contactPerson || '',
@@ -790,88 +966,94 @@ async function renderPartnersList(container, typeFilter) {
         'Email': p.email || '',
         'Incoterm Mặc Định': p.defaultIncoterm || '',
         'Điều Khoản Thanh Toán': p.paymentTerms || '',
-        'Tiền Tệ': meta.currency || 'USD',
-        'Cảng Thường Dùng': meta.defaultPort || '',
-        'Thông Tin Ngân Hàng': meta.bankInfo || '',
-        'Số Lô Hàng Giao Dịch': Math.max(shipmentMap.get(p.id)?.length || 0, p.shipmentCount || 0),
-        'Địa Chỉ': p.address || '',
-        'Ghi Chú': meta.cleanNotes || ''
+        'Tiền Tệ': m.currency || 'USD',
+        'Cảng Thường Dùng': m.defaultPort || '',
+        'Thông Tin Ngân Hàng': m.bankInfo || '',
+        'Số Lô Hàng Giao Dịch': getShipCount(p),
+        'Địa Chỉ Trụ Sở': p.address || '',
+        'Ghi Chú': m.cleanNotes || ''
       };
     });
-
-    if (window.XLSX) {
-      const ws = window.XLSX.utils.json_to_sheet(excelData);
-      const wb = window.XLSX.utils.book_new();
-      window.XLSX.utils.book_append_sheet(wb, ws, isCustomer ? 'KhachHang' : 'NhaCungCap');
-      const fileName = `DanhBa_${isCustomer ? 'KhachHang' : 'NhaCungCap'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      window.XLSX.writeFile(wb, fileName);
-      showToast(`Đã xuất ${rowsToExport.length} ${entityLabel} ra file ${fileName}`, 'success');
-    } else {
-      showToast('Đã chuẩn bị dữ liệu xuất Excel', 'info');
-    }
+    const wb = window.XLSX.utils.book_new();
+    const ws = window.XLSX.utils.json_to_sheet(data);
+    ws['!cols'] = [
+      { wch: 5 },  { wch: 15 }, { wch: 34 }, { wch: 14 }, { wch: 14 },
+      { wch: 16 }, { wch: 20 }, { wch: 18 }, { wch: 24 }, { wch: 12 },
+      { wch: 28 }, { wch: 10 }, { wch: 22 }, { wch: 30 }, { wch: 14 },
+      { wch: 36 }, { wch: 28 }
+    ];
+    window.XLSX.utils.book_append_sheet(wb, ws, isCustomer ? 'KhachHang' : 'NhaCungCap');
+    const fname = `IMEX_${isCustomer ? 'KhachHang' : 'NhaCungCap'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    window.XLSX.writeFile(wb, fname);
+    showToast(`Đã xuất ${rows.length} ${entityLabel.toLowerCase()} ra tệp ${fname}`, 'success');
   });
 
-  document.getElementById('btnPartnerRefresh')?.addEventListener('click', async () => {
+  document.getElementById('ptnBtnRefresh')?.addEventListener('click', async () => {
     await renderPartners(container, activePartnerTab);
-    showToast(`Đã làm mới danh bạ ${entityUpper}`, 'info');
+    showToast(`Đã làm mới danh bạ ${entityLabel}`, 'info');
   });
 
-  document.getElementById('partnerSearchInput')?.addEventListener('input', (e) => {
-    ptSearchQuery = e.target.value;
-    ptCurrentPage = 1;
-    refreshPartnerTable();
-  });
+  // Column Visibility Picker
+  const colWrap = document.getElementById('ptnColWrap');
+  const colBtn = document.getElementById('ptnBtnCols');
+  const colPop = document.getElementById('ptnColPopover');
+  const colList = document.getElementById('ptnColList');
+  let draftCols = ptState.cols.map(c => ({ ...c }));
 
-  document.getElementById('partnerCountryFilter')?.addEventListener('change', (e) => {
-    ptCountryFilter = e.target.value;
-    ptCurrentPage = 1;
-    refreshPartnerTable();
-  });
-
-  document.getElementById('partnerIncotermFilter')?.addEventListener('change', (e) => {
-    ptIncotermFilter = e.target.value;
-    ptCurrentPage = 1;
-    refreshPartnerTable();
-  });
-
-  // Column picker toggle
-  const btnColPicker = document.getElementById('btnPartnerColPicker');
-  const colDropdown = document.getElementById('partnerColDropdown');
-  if (btnColPicker && colDropdown) {
-    btnColPicker.addEventListener('click', (e) => {
-      e.stopPropagation();
-      colDropdown.style.display = colDropdown.style.display === 'none' ? 'block' : 'none';
+  const renderColDraft = () => {
+    if (!colList) return;
+    const visCount = draftCols.filter(c => c.visible).length;
+    colList.innerHTML = draftCols.map(c => {
+      const lock = c.visible && visCount <= MIN_VISIBLE_COLS;
+      return `
+        <label class="uwx-col-item ${lock ? 'is-disabled' : ''}">
+          <input type="checkbox" value="${c.key}" ${c.visible ? 'checked' : ''} ${lock ? 'disabled' : ''}>
+          <span>${esc(c.label)}</span>
+        </label>
+      `;
+    }).join('');
+    colList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const target = draftCols.find(x => x.key === cb.value);
+        if (target) target.visible = cb.checked;
+        renderColDraft();
+      });
     });
-    colDropdown.addEventListener('click', (e) => e.stopPropagation());
-    document.addEventListener('click', () => {
-      colDropdown.style.display = 'none';
-    }, { once: false });
-  }
+  };
 
-  document.getElementById('btnPartnerResetCols')?.addEventListener('click', () => {
-    partnerColumns = DEFAULT_PARTNER_COLS.map(c => ({ ...c }));
-    savePartnerColumns(partnerColumns);
-    renderColPickerList();
-    refreshPartnerTable();
+  colBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    draftCols = ptState.cols.map(c => ({ ...c }));
+    renderColDraft();
+    colPop?.classList.toggle('open');
   });
+  colPop?.addEventListener('click', e => e.stopPropagation());
+
+  document.getElementById('ptnBtnResetCols')?.addEventListener('click', () => {
+    draftCols = DEFAULT_PARTNER_COLS.map(c => ({ ...c }));
+    renderColDraft();
+  });
+  document.getElementById('ptnBtnApplyCols')?.addEventListener('click', () => {
+    ptState.cols = draftCols.map(c => ({ ...c }));
+    savePartnerColumns(ptState.cols);
+    colPop?.classList.remove('open');
+    renderAll();
+  });
+
+  const onDocClick = (e) => {
+    if (colWrap && !colWrap.contains(e.target)) {
+      colPop?.classList.remove('open');
+    }
+  };
+  document.addEventListener('click', onDocClick);
+  docCleanupFn = () => document.removeEventListener('click', onDocClick);
 }
 
-// =========================================================
-// 2. MODAL THÊM MỚI / CHỈNH SỬA KHÁCH HÀNG & NHÀ CUNG CẤP
-// =========================================================
-function generateSuggestedPartnerCode(type) {
-  const isCust = type === 'CUSTOMER';
-  const prefix = isCust ? 'KH' : 'NCC';
-  const year = new Date().getFullYear();
-  const list = isCust ? customersCache : suppliersCache;
-  const nextIndex = String(list.length + 1).padStart(3, '0');
-  const candidate = `${prefix}-${year}-${nextIndex}`;
-  const exists = list.some(p => (p.code || '').toUpperCase() === candidate);
-  if (!exists) return candidate;
-  return `${prefix}-${year}-${Math.floor(100 + Math.random() * 900)}`;
-}
-
-window.openPartnerModal = async (id = null, defaultType = 'CUSTOMER', prefillData = null) => {
+// ============================================================================
+// 2. SLIDE-OVER FORM THÊM / SỬA ĐỐI TÁC (STATIC BACKDROP — KHÔNG BAO GIỜ TỰ ĐÓNG)
+//    Đã gỡ bỏ dòng "Vai trò đối tác: Khách hàng / Nhà cung cấp" thừa
+// ============================================================================
+window.openPartnerModal = async (id = null, defaultType = null, prefillData = null) => {
   const isEdit = Boolean(id);
   const resolvedType = defaultType || (activePartnerTab === 'partners-customers' ? 'CUSTOMER' : 'SUPPLIER');
   const sourceList = resolvedType === 'CUSTOMER' ? customersCache : suppliersCache;
@@ -885,339 +1067,180 @@ window.openPartnerModal = async (id = null, defaultType = 'CUSTOMER', prefillDat
 
   if (isEdit) {
     const found = sourceList.find(x => x.id === id) || customersCache.find(x => x.id === id) || suppliersCache.find(x => x.id === id);
-    if (found) {
-      partner = { ...found };
-    }
+    if (found) partner = { ...found };
   }
 
-  const meta = parsePartnerNotes(partner.notes);
   const currentType = partner.type || resolvedType;
   const isCustomer = currentType === 'CUSTOMER';
+  const entityLabel = isCustomer ? 'Khách hàng' : 'Nhà cung cấp';
+  const meta = parsePartnerNotes(partner.notes);
   const isVn = isVietnamCountry(partner.country);
 
-  const modalContainer = document.getElementById('modalContainer');
-  if (modalContainer) {
-    modalContainer.style.maxWidth = '760px';
-    modalContainer.style.width = '95%';
-  }
-
   const titleHtml = `
-    <div style="display:flex; align-items:center; gap:10px;">
-      <span style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:6px; background:#eff6ff; color:#0266b3;">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-          <circle cx="9" cy="7" r="4"></circle>
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-        </svg>
-      </span>
-      <span>${isEdit ? `Chỉnh Sửa ${isCustomer ? 'Khách Hàng' : 'Nhà Cung Cấp'}: ${escapeHtml(partner.code)}` : `Thêm Mới ${isCustomer ? 'Khách Hàng' : 'Nhà Cung Cấp'}`}</span>
-    </div>
+    <span class="ptn-drw-head">
+      <span class="ptn-drw-badge ${isCustomer ? 'is-customer' : ''}">${isCustomer ? 'KHÁCH HÀNG' : 'NHÀ CUNG CẤP'}</span>
+      <span class="ptn-drw-title">${isEdit ? `Chỉnh sửa hồ sơ: ${esc(partner.code)}` : `Thêm mới ${entityLabel}`}</span>
+    </span>
   `;
 
   const bodyHtml = `
-    <form id="form-partner-modern" autocomplete="off">
-      <!-- Top Partner Classification & Region Strip -->
-      <div class="pt-modal-banner">
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:12px; font-weight:600; color:#475569;">Vai trò đối tác:</span>
-          <input type="hidden" id="p_type" value="${escapeHtml(currentType)}" />
-          <div class="pt-type-selector">
-            <button type="button" class="pt-type-radio ${currentType === 'CUSTOMER' ? 'active' : ''}" data-ptype="CUSTOMER" ${isEdit ? 'disabled style="opacity:0.7;cursor:not-allowed;"' : ''}>
-              <span>Khách hàng (Buyer)</span>
-            </button>
-            <button type="button" class="pt-type-radio ${currentType === 'SUPPLIER' ? 'active' : ''}" data-ptype="SUPPLIER" ${isEdit ? 'disabled style="opacity:0.7;cursor:not-allowed;"' : ''}>
-              <span>Nhà cung cấp (Supplier)</span>
-            </button>
+    <form class="ptn-form" id="ptnDrawerForm" autocomplete="off">
+      <input type="hidden" id="p_type" value="${esc(currentType)}">
+
+      <!-- SECTION 1: ĐỊNH DANH PHÁP LÝ & ĐỊA CHỈ -->
+      <div class="ptn-section">
+        <div class="ptn-section-head">
+          <span class="ptn-section-title">
+            <i data-lucide="building-2"></i>
+            <span>1. Thông tin định danh doanh nghiệp</span>
+          </span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="ptn-section-sub">Khu vực:</span>
+            <div class="ptn-region-toggle">
+              <button type="button" class="ptn-region-btn ${!isVn ? 'active' : ''}" id="ptnBtnIntl">Quốc tế</button>
+              <button type="button" class="ptn-region-btn ${isVn ? 'active' : ''}" id="ptnBtnVn">Nội địa (VN)</button>
+            </div>
           </div>
         </div>
 
-        <div class="pt-region-pills">
-          <span style="font-size:12px; font-weight:600; color:#475569;">Khu vực:</span>
-          <button type="button" class="pt-region-btn ${!isVn ? 'active' : ''}" id="btnRegionIntl">Quốc tế</button>
-          <button type="button" class="pt-region-btn ${isVn ? 'active' : ''}" id="btnRegionVn">Nội địa (VN)</button>
+        <div class="ptn-grid-3">
+          <div class="ptn-field">
+            <label class="ptn-label is-req" for="p_code">Mã ${entityLabel.toLowerCase()} / Tên viết tắt</label>
+            <div class="ptn-code-group">
+              <input type="text" id="p_code" class="ptn-input is-code" value="${esc(partner.code || '')}" autocomplete="off" required>
+              <button type="button" class="uwx-btn" id="btnGenPartnerCode" title="Tự sinh mã theo thứ tự">Tự sinh</button>
+            </div>
+          </div>
+
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_tax">Mã số thuế / Business Reg No.</label>
+            <input type="text" id="p_tax" class="ptn-input" value="${esc(partner.taxCode || '')}" autocomplete="off">
+          </div>
+
+          <div class="ptn-field">
+            <label class="ptn-label is-req" for="p_country">Quốc gia (Country)</label>
+            <input type="text" id="p_country" class="ptn-input" value="${esc(partner.country || (isCustomer ? 'Vietnam' : 'China'))}" autocomplete="off" required>
+          </div>
+        </div>
+
+        <div class="ptn-quick-chips">
+          <span class="ptn-chip-lbl">Chọn nhanh quốc gia:</span>
+          ${['China', 'Taiwan', 'South Korea', 'Japan', 'Vietnam', 'Thailand', 'India', 'Singapore', 'USA'].map(c =>
+            `<button type="button" class="ptn-quick-chip" data-country-chip="${c}">${c}</button>`
+          ).join('')}
+        </div>
+
+        <div class="ptn-field">
+          <label class="ptn-label is-req" for="p_name">Tên công ty / ${entityLabel} đầy đủ (Company Name)</label>
+          <input type="text" id="p_name" class="ptn-input is-bold" value="${esc(partner.name || '')}" autocomplete="off" required>
+        </div>
+
+        <div class="ptn-field">
+          <label class="ptn-label" for="p_address">Địa chỉ trụ sở / Kho giao nhận (In trên Hợp đồng, Invoice &amp; B/L)</label>
+          <input type="text" id="p_address" class="ptn-input" value="${esc(partner.address || '')}" autocomplete="off">
         </div>
       </div>
 
-      <!-- TAB 1: THÔNG TIN ĐỊNH DANH & LIÊN HỆ -->
-      <div id="tabGeneral" style="display:block;">
-        <!-- Card 1: Định danh pháp lý -->
-        <div class="pt-form-card">
-          <div class="pt-card-head">
-            <div class="pt-card-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-              </svg>
-              <span>Thông tin định danh doanh nghiệp</span>
-            </div>
-            <span class="pt-card-sub">Dùng để in Hợp đồng, Commercial Invoice, B/L & Tờ khai</span>
-          </div>
-
-          <div class="form-row-3">
-            <div class="pt-field-wrap">
-              <label class="form-label required">Mã đối tác / Tên viết tắt</label>
-              <div class="pt-code-input-group">
-                <input
-                  type="text"
-                  id="p_code"
-                  class="form-input"
-                  value="${escapeHtml(partner.code || '')}"
-                  placeholder="VD: KH-2026-001"
-                  required
-                />
-                <button type="button" id="btnGenPartnerCode" class="pt-btn-autogen" title="Tự động sinh mã theo chuẩn">
-                  Tự sinh
-                </button>
-              </div>
-            </div>
-
-            <div class="pt-field-wrap">
-              <label class="form-label">Mã số thuế / Business Reg No.</label>
-              <input
-                type="text"
-                id="p_tax"
-                class="form-input"
-                value="${escapeHtml(partner.taxCode || '')}"
-                placeholder="VD: 0312345678 / USCI..."
-              />
-            </div>
-
-            <div class="pt-field-wrap">
-              <label class="form-label required">Quốc gia (Country)</label>
-              <input
-                type="text"
-                id="p_country"
-                class="form-input"
-                list="countryPresetsList"
-                value="${escapeHtml(partner.country || 'China')}"
-                placeholder="Nhập hoặc chọn quốc gia..."
-                required
-              />
-              <datalist id="countryPresetsList">
-                <option value="China"></option>
-                <option value="Taiwan"></option>
-                <option value="South Korea"></option>
-                <option value="Japan"></option>
-                <option value="Vietnam"></option>
-                <option value="USA"></option>
-                <option value="Thailand"></option>
-                <option value="India"></option>
-                <option value="Singapore"></option>
-                <option value="Indonesia"></option>
-                <option value="Malaysia"></option>
-                <option value="Germany"></option>
-              </datalist>
-            </div>
-          </div>
-
-          <!-- Quick Country Chips -->
-          <div class="pt-quick-chips" style="margin-bottom:12px;">
-            <span style="font-size:11px; color:#64748b;">Chọn nhanh quốc gia:</span>
-            ${['China', 'Taiwan', 'South Korea', 'Japan', 'USA', 'Thailand', 'India', 'Singapore', 'Vietnam'].map(c =>
-              `<button type="button" class="pt-quick-chip" data-country-chip="${c}">${c}</button>`
-            ).join('')}
-          </div>
-
-          <div class="pt-field-wrap" style="margin-bottom:12px;">
-            <label class="form-label required">Tên công ty / Đối tác đầy đủ (Company Name)</label>
-            <input
-              type="text"
-              id="p_name"
-              class="form-input"
-              style="font-weight:600;"
-              value="${escapeHtml(partner.name || '')}"
-              placeholder="VD: SHANGHAI SHILEJU TEXTILE CO., LTD. hoặc CÔNG TY TNHH DỆT SỢI..."
-              required
-            />
-          </div>
-
-          <div class="pt-field-wrap">
-            <label class="form-label">Địa chỉ trụ sở / Kho giao nhận (Address on Invoice & B/L)</label>
-            <input
-              type="text"
-              id="p_address"
-              class="form-input"
-              value="${escapeHtml(partner.address || '')}"
-              placeholder="Số nhà, đường, khu công nghiệp, thành phố, quốc gia..."
-            />
-          </div>
+      <!-- SECTION 2: NGƯỜI LIÊN HỆ & KÊNH CHỨNG TỪ (PIC) -->
+      <div class="ptn-section">
+        <div class="ptn-section-head">
+          <span class="ptn-section-title">
+            <i data-lucide="phone-call"></i>
+            <span>2. Người liên hệ &amp; Kênh trao đổi chứng từ (PIC)</span>
+          </span>
+          <span class="ptn-section-sub">Dùng trao đổi đơn hàng, nháp B/L &amp; chứng từ gốc</span>
         </div>
 
-        <!-- Card 2: Người liên hệ (PIC) -->
-        <div class="pt-form-card">
-          <div class="pt-card-head">
-            <div class="pt-card-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path>
-              </svg>
-              <span>Người liên hệ & Kênh giao dịch chứng từ (PIC)</span>
-            </div>
-            <span class="pt-card-sub">Phục vụ trao đổi PO/SO, gửi nháp B/L & chứng từ gốc</span>
+        <div class="ptn-grid-3">
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_contact">Người liên hệ chính</label>
+            <input type="text" id="p_contact" class="ptn-input" value="${esc(partner.contactPerson || '')}" autocomplete="off">
           </div>
 
-          <div class="form-row-3" style="margin-bottom:0;">
-            <div class="pt-field-wrap">
-              <label class="form-label">Người liên hệ chính (Contact Person)</label>
-              <input
-                type="text"
-                id="p_contact"
-                class="form-input"
-                value="${escapeHtml(partner.contactPerson || '')}"
-                placeholder="VD: Mr. Zhang Wei / Ms. Linda"
-              />
-            </div>
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_phone">Điện thoại / WeChat / WhatsApp</label>
+            <input type="text" id="p_phone" class="ptn-input" value="${esc(partner.phone || '')}" autocomplete="off">
+          </div>
 
-            <div class="pt-field-wrap">
-              <label class="form-label">Điện thoại / WeChat / WhatsApp</label>
-              <input
-                type="text"
-                id="p_phone"
-                class="form-input"
-                value="${escapeHtml(partner.phone || '')}"
-                placeholder="VD: +86 138 0013 8000"
-              />
-            </div>
-
-            <div class="pt-field-wrap">
-              <label class="form-label">Email nhận chứng từ (Email)</label>
-              <input
-                type="email"
-                id="p_email"
-                class="form-input"
-                value="${escapeHtml(partner.email || '')}"
-                placeholder="VD: export@partner.com"
-              />
-            </div>
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_email">Email nhận chứng từ</label>
+            <input type="email" id="p_email" class="ptn-input" value="${esc(partner.email || '')}" autocomplete="off">
           </div>
         </div>
       </div>
 
-      <!-- TAB 2: ĐIỀU KHOẢN THƯƠNG MẠI & NGÂN HÀNG -->
-      <div id="tabSpec" style="display:none;">
-        <div class="pt-form-card">
-          <div class="pt-card-head">
-            <div class="pt-card-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="2" y1="12" x2="22" y2="12"></line>
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-              </svg>
-              <span>Điều khoản giao hàng & Thanh toán ngoại thương</span>
-            </div>
-            <span class="pt-card-sub">Tự động điền sẵn khi tạo Lô hàng hoặc Hợp đồng mới</span>
-          </div>
+      <!-- SECTION 3: ĐIỀU KHOẢN THƯƠNG MẠI & NGÂN HÀNG -->
+      <div class="ptn-section">
+        <div class="ptn-section-head">
+          <span class="ptn-section-title">
+            <i data-lucide="landmark"></i>
+            <span>3. Điều khoản thương mại, Ngân hàng &amp; Ghi chú</span>
+          </span>
+          <span class="ptn-section-sub">Tự động điền sẵn khi tạo Lô hàng &amp; Hợp đồng</span>
+        </div>
 
-          <div class="form-row-3">
-            <div class="pt-field-wrap">
-              <label class="form-label">Điều kiện Incoterms® 2020</label>
-              <select id="p_incoterm" class="form-select">
-                <option value="">-- Chọn Incoterm --</option>
-                ${[
-                  ['FOB', 'FOB - Giao lên tàu'],
-                  ['CIF', 'CIF - Tiền hàng, Bảo hiểm & Cước'],
-                  ['CFR', 'CFR - Tiền hàng & Cước phí'],
-                  ['EXW', 'EXW - Giao tại xưởng'],
-                  ['FCA', 'FCA - Giao cho người chuyên chở'],
-                  ['CPT', 'CPT - Cước phí trả tới'],
-                  ['CIP', 'CIP - Cước phí & Bảo hiểm trả tới'],
-                  ['DAP', 'DAP - Giao tại nơi đến'],
-                  ['DPU', 'DPU - Giao tại nơi đến đã dỡ'],
-                  ['DDP', 'DDP - Giao đã nộp thuế']
-                ].map(([code, desc]) =>
-                  `<option value="${code}" ${(partner.defaultIncoterm || partner.deliveryTerm) === code ? 'selected' : ''}>${desc}</option>`
-                ).join('')}
-              </select>
-            </div>
-
-            <div class="pt-field-wrap">
-              <label class="form-label">Đồng tiền giao dịch mặc định</label>
-              <select id="p_currency" class="form-select">
-                ${['USD', 'VND', 'CNY', 'EUR', 'JPY', 'KRW'].map(cur =>
-                  `<option value="${cur}" ${meta.currency === cur ? 'selected' : ''}>${cur}</option>`
-                ).join('')}
-              </select>
-            </div>
-
-            <div class="pt-field-wrap">
-              <label class="form-label">Cảng giao / nhận thường dùng (POL/POD)</label>
-              <input
-                type="text"
-                id="p_port"
-                class="form-input"
-                list="portPresetsList"
-                value="${escapeHtml(meta.defaultPort || '')}"
-                placeholder="VD: Shanghai Port, China"
-              />
-              <datalist id="portPresetsList">
-                <option value="Shanghai Port, China"></option>
-                <option value="Ningbo Port, China"></option>
-                <option value="Qingdao Port, China"></option>
-                <option value="Xiamen Port, China"></option>
-                <option value="Kaohsiung Port, Taiwan"></option>
-                <option value="Keelung Port, Taiwan"></option>
-                <option value="Busan Port, South Korea"></option>
-                <option value="Cat Lai Port, Ho Chi Minh City"></option>
-                <option value="Hai Phong Port, Vietnam"></option>
-              </datalist>
-            </div>
-          </div>
-
-          <div class="pt-field-wrap">
-            <label class="form-label">Điều khoản thanh toán (Payment Terms)</label>
-            <input
-              type="text"
-              id="p_payment"
-              class="form-input"
-              value="${escapeHtml(partner.paymentTerms || '')}"
-              placeholder="VD: T/T 30% Deposit, 70% Against Copy of B/L hoặc L/C At Sight..."
-            />
-            <div class="pt-quick-chips">
-              <span style="font-size:11px; color:#64748b;">Mẫu thông dụng:</span>
+        <div class="ptn-grid-3">
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_incoterm">Điều kiện Incoterms 2020</label>
+            <select id="p_incoterm" class="ptn-select">
+              <option value="">-- Chọn Incoterm --</option>
               ${[
-                'T/T 30% Deposit, 70% Against Copy B/L',
-                'T/T 100% Before Shipment',
-                'T/T 100% Within 15 Days After B/L',
-                'Irrevocable L/C At Sight',
-                'L/C Usance 60 Days',
-                'D/P At Sight',
-                'Chuyển khoản công nợ 30 ngày'
-              ].map(term => `<button type="button" class="pt-quick-chip" data-pay-chip="${term}">${term}</button>`).join('')}
-            </div>
+                ['FOB', 'FOB — Giao lên tàu'],
+                ['CIF', 'CIF — Tiền hàng, BH & Cước'],
+                ['CFR', 'CFR — Tiền hàng & Cước phí'],
+                ['EXW', 'EXW — Giao tại xưởng'],
+                ['FCA', 'FCA — Giao cho người vận chuyển'],
+                ['CPT', 'CPT — Cước phí trả tới'],
+                ['CIP', 'CIP — Cước & BH trả tới'],
+                ['DAP', 'DAP — Giao tại nơi đến'],
+                ['DPU', 'DPU — Giao đã dỡ hàng'],
+                ['DDP', 'DDP — Giao đã nộp thuế']
+              ].map(([code, desc]) =>
+                `<option value="${code}" ${(partner.defaultIncoterm || partner.deliveryTerm) === code ? 'selected' : ''}>${desc}</option>`
+              ).join('')}
+            </select>
+          </div>
+
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_currency">Đồng tiền giao dịch mặc định</label>
+            <select id="p_currency" class="ptn-select">
+              ${['USD', 'VND', 'CNY', 'EUR', 'JPY', 'KRW'].map(cur =>
+                `<option value="${cur}" ${meta.currency === cur ? 'selected' : ''}>${cur}</option>`
+              ).join('')}
+            </select>
+          </div>
+
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_port">Cảng thường dùng (POL / POD)</label>
+            <input type="text" id="p_port" class="ptn-input" value="${esc(meta.defaultPort || '')}" autocomplete="off">
           </div>
         </div>
 
-        <div class="pt-form-card">
-          <div class="pt-card-head">
-            <div class="pt-card-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-                <line x1="1" y1="10" x2="23" y2="10"></line>
-              </svg>
-              <span>Tài khoản ngân hàng thụ hưởng & Ghi chú nội bộ</span>
-            </div>
-            <span class="pt-card-sub">Dùng đối chiếu lệnh chuyển tiền T/T hoặc mở L/C</span>
+        <div class="ptn-field">
+          <label class="ptn-label" for="p_payment">Điều khoản thanh toán (Payment Terms)</label>
+          <input type="text" id="p_payment" class="ptn-input" value="${esc(partner.paymentTerms || '')}" autocomplete="off">
+          <div class="ptn-quick-chips">
+            <span class="ptn-chip-lbl">Mẫu phổ biến:</span>
+            ${[
+              'T/T 30% Deposit, 70% Against Copy B/L',
+              'T/T 100% Before Shipment',
+              'T/T 100% Within 15 Days After B/L',
+              'Irrevocable L/C At Sight',
+              'L/C Usance 60 Days',
+              'Chuyển khoản công nợ 30 ngày'
+            ].map(term => `<button type="button" class="ptn-quick-chip" data-pay-chip="${esc(term)}">${esc(term)}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="ptn-grid-2">
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_bank">Ngân hàng thụ hưởng (Bank / SWIFT BIC / Account No.)</label>
+            <input type="text" id="p_bank" class="ptn-input" value="${esc(meta.bankInfo || '')}" autocomplete="off">
           </div>
 
-          <div class="pt-field-wrap" style="margin-bottom:12px;">
-            <label class="form-label">Thông tin Ngân hàng (Bank Name / SWIFT BIC / Account No.)</label>
-            <input
-              type="text"
-              id="p_bank"
-              class="form-input"
-              value="${escapeHtml(meta.bankInfo || '')}"
-              placeholder="VD: BANK OF CHINA SHANGHAI BRANCH - SWIFT: BKCHCNBJ300 - A/C: 4567890123..."
-            />
-          </div>
-
-          <div class="pt-field-wrap">
-            <label class="form-label">Ghi chú & Đánh giá uy tín đối tác</label>
-            <textarea
-              id="p_notes"
-              class="form-textarea"
-              rows="2"
-              placeholder="Ghi chú về chất lượng hàng, tiến độ giao chứng từ C/O Form E, chiết khấu..."
-            >${escapeHtml(meta.cleanNotes || '')}</textarea>
+          <div class="ptn-field">
+            <label class="ptn-label" for="p_notes">Ghi chú &amp; Đánh giá đối tác</label>
+            <input type="text" id="p_notes" class="ptn-input" value="${esc(meta.cleanNotes || '')}" autocomplete="off">
           </div>
         </div>
       </div>
@@ -1225,181 +1248,158 @@ window.openPartnerModal = async (id = null, defaultType = 'CUSTOMER', prefillDat
   `;
 
   const footerHtml = `
-    <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
-      <div style="font-size:12px; color:#64748b;">
-        Các trường có dấu <span style="color:#dc2626; font-weight:700;">*</span> là thông tin bắt buộc.
-      </div>
+    <div class="ptn-drw-footer">
+      <span style="font-size:11.5px; color:var(--text-muted);">Bôi đen sao chép thoải mái — form được khóa chống đóng nhầm khi kéo chuột ra ngoài rìa</span>
       <div style="display:flex; align-items:center; gap:8px;">
-        <button type="button" class="amis-btn amis-btn-ghost" onclick="window.closeGlobalModal()">Hủy bỏ</button>
+        <button type="button" class="uwx-btn" id="ptnFormCancel">Hủy bỏ</button>
         ${!isEdit ? `
-          <button type="button" id="btnPartnerSaveAndNew" class="amis-btn amis-btn-ghost" style="border-color:#0266b3; color:#0266b3;">
-            <span>Lưu & Thêm tiếp</span>
+          <button type="button" class="uwx-btn" id="btnPartnerSaveAndNew">
+            <i data-lucide="plus"></i>
+            <span>Lưu &amp; Thêm tiếp</span>
           </button>
         ` : ''}
-        <button type="button" id="btnPartnerSaveSubmit" class="amis-btn amis-btn-primary">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          <span>${isEdit ? 'Cập nhật đối tác' : 'Lưu đối tác'}</span>
+        <button type="button" class="uwx-btn uwx-btn-primary" id="btnPartnerSaveSubmit">
+          <i data-lucide="check"></i>
+          <span>${isEdit ? 'Cập nhật hồ sơ' : `Lưu ${entityLabel.toLowerCase()}`}</span>
         </button>
       </div>
     </div>
   `;
 
-  openModal(titleHtml, bodyHtml, footerHtml);
+  openModal(titleHtml, bodyHtml, footerHtml, {
+    variant: 'drawer',
+    width: '760px',
+    staticBackdrop: true
+  });
+  refreshIcons();
 
-  // Configure Modal Tabs (#modalTabs)
-  const tabsEl = document.getElementById('modalTabs');
-  if (tabsEl) {
-    tabsEl.style.display = 'flex';
-    tabsEl.innerHTML = `
-      <button type="button" class="modal-tab-btn active" onclick="window.switchFormTab('tabGeneral')">
-        1. Thông tin định danh & Liên hệ
-      </button>
-      <button type="button" class="modal-tab-btn" onclick="window.switchFormTab('tabSpec')">
-        2. Điều khoản thương mại & Ngân hàng
-      </button>
-    `;
-  }
-
-  // Bind Type Radio Selector (when creating new)
-  if (!isEdit) {
-    document.querySelectorAll('.pt-type-radio').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const newType = btn.getAttribute('data-ptype');
-        document.getElementById('p_type').value = newType;
-        document.querySelectorAll('.pt-type-radio').forEach(b => b.classList.toggle('active', b === btn));
-        const codeInput = document.getElementById('p_code');
-        if (codeInput && (codeInput.value.startsWith('KH-') || codeInput.value.startsWith('NCC-') || !codeInput.value.trim())) {
-          codeInput.value = generateSuggestedPartnerCode(newType);
-        }
-      });
-    });
-  }
-
-  // Bind Region Buttons
-  const btnIntl = document.getElementById('btnRegionIntl');
-  const btnVn = document.getElementById('btnRegionVn');
+  // Region toggle
+  const btnIntl = document.getElementById('ptnBtnIntl');
+  const btnVn = document.getElementById('ptnBtnVn');
   btnIntl?.addEventListener('click', () => {
     btnIntl.classList.add('active');
     btnVn?.classList.remove('active');
-    const cInput = document.getElementById('p_country');
-    if (cInput && isVietnamCountry(cInput.value)) cInput.value = 'China';
+    const cIn = document.getElementById('p_country');
+    if (cIn && isVietnamCountry(cIn.value)) cIn.value = 'China';
     const curSel = document.getElementById('p_currency');
     if (curSel) curSel.value = 'USD';
   });
   btnVn?.addEventListener('click', () => {
     btnVn.classList.add('active');
     btnIntl?.classList.remove('active');
-    const cInput = document.getElementById('p_country');
-    if (cInput) cInput.value = 'Vietnam';
+    const cIn = document.getElementById('p_country');
+    if (cIn) cIn.value = 'Vietnam';
     const curSel = document.getElementById('p_currency');
     if (curSel) curSel.value = 'VND';
   });
 
-  // Bind Auto-generate Code button
   document.getElementById('btnGenPartnerCode')?.addEventListener('click', () => {
-    const t = document.getElementById('p_type')?.value || resolvedType;
     const codeEl = document.getElementById('p_code');
     if (codeEl) {
-      codeEl.value = generateSuggestedPartnerCode(t);
+      codeEl.value = generateSuggestedPartnerCode(currentType);
       codeEl.focus();
     }
   });
 
-  // Bind Country quick chips
   document.querySelectorAll('[data-country-chip]').forEach(chip => {
     chip.addEventListener('click', () => {
       const c = chip.getAttribute('data-country-chip');
-      const cInput = document.getElementById('p_country');
-      if (cInput) cInput.value = c;
+      const cIn = document.getElementById('p_country');
+      if (cIn) cIn.value = c;
       const vn = isVietnamCountry(c);
       btnVn?.classList.toggle('active', vn);
       btnIntl?.classList.toggle('active', !vn);
+      const curSel = document.getElementById('p_currency');
+      if (curSel) curSel.value = vn ? 'VND' : 'USD';
     });
   });
 
-  // Bind Payment Terms quick chips
   document.querySelectorAll('[data-pay-chip]').forEach(chip => {
     chip.addEventListener('click', () => {
-      const term = chip.getAttribute('data-pay-chip');
-      const pInput = document.getElementById('p_payment');
-      if (pInput) pInput.value = term;
+      const pIn = document.getElementById('p_payment');
+      if (pIn) pIn.value = chip.getAttribute('data-pay-chip');
     });
   });
 
-  // Submit handler calling /api/customers or /api/suppliers
-  const submitPartner = async (keepOpenForNew = false) => {
-    const code = document.getElementById('p_code')?.value.trim().toUpperCase();
-    const companyName = document.getElementById('p_name')?.value.trim();
-    const type = document.getElementById('p_type')?.value || resolvedType;
-    const isCust = type === 'CUSTOMER';
-    const endpoint = isCust ? '/api/customers' : '/api/suppliers';
-    const country = document.getElementById('p_country')?.value.trim() || 'Vietnam';
+  document.getElementById('ptnFormCancel')?.addEventListener('click', () => closeModal());
 
-    if (!code || !companyName) {
-      window.switchFormTab('tabGeneral');
-      showToast('Vui lòng nhập đầy đủ Mã đối tác và Tên công ty!', 'error');
+  const submitPartner = async (keepOpenForNew = false) => {
+    const code = (document.getElementById('p_code')?.value || '').trim().toUpperCase();
+    const companyName = (document.getElementById('p_name')?.value || '').trim();
+    const country = (document.getElementById('p_country')?.value || '').trim() || (isCustomer ? 'Vietnam' : 'China');
+    const endpoint = isCustomer ? '/api/customers' : '/api/suppliers';
+
+    if (!code) {
+      showToast(`Vui lòng nhập Mã ${entityLabel.toLowerCase()}`, 'warning');
+      document.getElementById('p_code')?.focus();
+      return;
+    }
+    if (!companyName) {
+      showToast(`Vui lòng nhập Tên công ty ${entityLabel.toLowerCase()}`, 'warning');
+      document.getElementById('p_name')?.focus();
       return;
     }
 
     const combinedNotes = buildPartnerNotes({
       partnerCode: code,
-      isCustomer: isCust,
+      isCustomer,
       currency: document.getElementById('p_currency')?.value || 'USD',
-      defaultPort: document.getElementById('p_port')?.value.trim() || '',
-      bankInfo: document.getElementById('p_bank')?.value.trim() || '',
-      cleanNotes: document.getElementById('p_notes')?.value.trim() || ''
+      defaultPort: (document.getElementById('p_port')?.value || '').trim(),
+      bankInfo: (document.getElementById('p_bank')?.value || '').trim(),
+      cleanNotes: (document.getElementById('p_notes')?.value || '').trim()
     });
 
-    // Bidirectional payload matching CreateCustomerDto & CreateSupplierDto in backend
     const payload = {
       companyName,
       name: companyName,
       tradeName: code,
       code,
       country,
-      taxCode: document.getElementById('p_tax')?.value.trim() || null,
-      address: document.getElementById('p_address')?.value.trim() || null,
-      contactPerson: document.getElementById('p_contact')?.value.trim() || null,
-      phone: document.getElementById('p_phone')?.value.trim() || null,
-      email: document.getElementById('p_email')?.value.trim() || null,
+      taxCode: (document.getElementById('p_tax')?.value || '').trim() || null,
+      address: (document.getElementById('p_address')?.value || '').trim() || null,
+      contactPerson: (document.getElementById('p_contact')?.value || '').trim() || null,
+      phone: (document.getElementById('p_phone')?.value || '').trim() || null,
+      email: (document.getElementById('p_email')?.value || '').trim() || null,
       deliveryTerm: document.getElementById('p_incoterm')?.value || null,
-      paymentTerms: document.getElementById('p_payment')?.value.trim() || null,
+      paymentTerms: (document.getElementById('p_payment')?.value || '').trim() || null,
       notes: combinedNotes
     };
+
+    const submitBtn = document.getElementById('btnPartnerSaveSubmit');
+    if (submitBtn) submitBtn.disabled = true;
 
     try {
       if (isEdit) {
         await api.put(`${endpoint}/${id}`, payload);
-        showToast(`Đã cập nhật thông tin ${isCust ? 'khách hàng' : 'nhà cung cấp'} ${code}`, 'success');
+        showToast(`Đã cập nhật thông tin ${entityLabel.toLowerCase()} ${code}`, 'success');
       } else {
         await api.post(endpoint, payload);
-        showToast(`Đã thêm mới ${isCust ? 'khách hàng' : 'nhà cung cấp'} ${code} thành công`, 'success');
+        showToast(`Đã thêm mới ${entityLabel.toLowerCase()} ${code} thành công`, 'success');
       }
 
       const mainEl = document.getElementById('main-content');
-      const targetTab = isCust ? 'partners-customers' : 'partners-suppliers';
+      const targetTab = isCustomer ? 'partners-customers' : 'partners-suppliers';
 
       if (keepOpenForNew) {
         if (mainEl) await renderPartners(mainEl, targetTab);
-        window.openPartnerModal(null, type);
+        window.openPartnerModal(null, currentType);
       } else {
         closeModal();
         if (mainEl) await renderPartners(mainEl, targetTab);
       }
-    } catch { /* error handled by api.js toast */ }
+    } catch {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   };
 
   document.getElementById('btnPartnerSaveSubmit')?.addEventListener('click', () => submitPartner(false));
   document.getElementById('btnPartnerSaveAndNew')?.addEventListener('click', () => submitPartner(true));
-  document.getElementById('form-partner-modern')?.addEventListener('submit', (e) => {
+  document.getElementById('ptnDrawerForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     submitPartner(false);
   });
 };
 
-// Duplicate Partner helper
 window.duplicatePartnerRecord = (id, typeFilter) => {
   const list = typeFilter === 'CUSTOMER' ? customersCache : suppliersCache;
   const source = list.find(p => p.id === id);
@@ -1413,148 +1413,180 @@ window.duplicatePartnerRecord = (id, typeFilter) => {
   window.openPartnerModal(null, typeFilter, copy);
 };
 
-// Delete Single Partner helper
 window.deletePartnerRecord = async (id, name, typeFilter) => {
   const isCust = typeFilter === 'CUSTOMER';
+  const entityLabel = isCust ? 'Khách hàng' : 'Nhà cung cấp';
   const endpoint = isCust ? '/api/customers' : '/api/suppliers';
   const ok = await showConfirm({
-    title: `Xóa ${isCust ? 'Khách hàng' : 'Nhà cung cấp'}`,
-    message: `Bạn có chắc chắn muốn xóa đối tác này khỏi danh bạ?`,
-    highlight: name,
+    title: `Xóa ${entityLabel}`,
+    message: `Bạn có chắc chắn muốn xóa ${entityLabel.toLowerCase()} này khỏi danh bạ?`,
+    highlight: name || '',
     type: 'danger',
-    confirmText: 'Xóa đối tác',
-    cancelText: 'Hủy bỏ'
+    confirmText: `Xóa ${entityLabel.toLowerCase()}`
   });
   if (!ok) return;
   try {
     await api.delete(`${endpoint}/${id}`);
     selectedPartnerIds.delete(id);
-    showToast(`Đã xóa đối tác ${name}`, 'success');
+    showToast(`Đã xóa ${entityLabel.toLowerCase()} ${name}`, 'success');
     const mainEl = document.getElementById('main-content');
     if (mainEl) await renderPartners(mainEl, isCust ? 'partners-customers' : 'partners-suppliers');
-  } catch { /* handled by api.js */ }
+  } catch {}
 };
 
-// =========================================================
-// 3. MODAL XEM HỒ SƠ ĐỐI TÁC & LỊCH SỬ LÔ HÀNG GIAO DỊCH
-// =========================================================
-window.openPartnerDetailModal = async (id, typeFilter = 'CUSTOMER') => {
+// ============================================================================
+// 3. SLIDE-OVER HỒ SƠ CHI TIẾT ĐỐI TÁC & LỊCH SỬ LÔ HÀNG (820px)
+// ============================================================================
+window.openPartnerDetailModal = async (id, typeFilter = 'SUPPLIER') => {
   const list = typeFilter === 'CUSTOMER' ? customersCache : suppliersCache;
   const partner = list.find(p => p.id === id) || customersCache.find(p => p.id === id) || suppliersCache.find(p => p.id === id);
   if (!partner) return;
 
   const isCustomer = partner.type === 'CUSTOMER';
+  const entityLabel = isCustomer ? 'Khách hàng' : 'Nhà cung cấp';
   const meta = parsePartnerNotes(partner.notes);
 
-  // Find all shipments linked to this partner
-  const pNameLower = (partner.name || '').trim().toLowerCase();
+  const pNameLow = (partner.name || '').trim().toLowerCase();
   const linkedShipments = allShipmentsCache.filter(s => {
     if (isCustomer && s.customerId === partner.id) return true;
     if (!isCustomer && s.supplierId === partner.id) return true;
     const sPartner = ((isCustomer ? s.customerName : s.supplierName) || '').trim().toLowerCase();
-    return sPartner && sPartner === pNameLower;
+    return sPartner && sPartner === pNameLow;
   });
 
-  const totalUsdValue = linkedShipments.reduce((sum, s) => sum + (Number(s.totalValue || s.totalValueUsd || s.totalAmount || 0) || 0), 0);
+  const usdTotal = linkedShipments
+    .filter(s => (s.currency || 'USD').toUpperCase() !== 'VND')
+    .reduce((sum, s) => sum + Number(s.totalValue || s.totalValueUsd || s.totalAmount || 0), 0);
+  const vndTotal = linkedShipments
+    .filter(s => (s.currency || 'USD').toUpperCase() === 'VND')
+    .reduce((sum, s) => sum + Number(s.totalValue || s.totalAmount || 0), 0);
 
-  const modalContainer = document.getElementById('modalContainer');
-  if (modalContainer) {
-    modalContainer.style.maxWidth = '840px';
-    modalContainer.style.width = '95%';
-  }
+  const turnoverDisplay = (vndTotal > 0 && usdTotal === 0)
+    ? `${Math.round(vndTotal).toLocaleString('vi-VN')} ₫`
+    : `$${usdTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const titleHtml = `
-    <div style="display:flex; align-items:center; gap:10px;">
-      <span class="amis-sku-badge" style="font-size:13px;">${escapeHtml(partner.code)}</span>
-      <span>Hồ Sơ ${isCustomer ? 'Khách Hàng' : 'Nhà Cung Cấp'}: ${escapeHtml(partner.name)}</span>
-    </div>
+    <span class="ptn-drw-head">
+      <span class="ptn-drw-badge ${isCustomer ? 'is-customer' : ''}">${esc(partner.code)}</span>
+      <span class="ptn-drw-title">Hồ sơ ${entityLabel}: ${esc(partner.name)}</span>
+    </span>
   `;
 
   const bodyHtml = `
-    <div style="display:flex; flex-direction:column; gap:14px;">
-      <!-- KPI Summary Row -->
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
-          <div style="font-size:11.5px; color:#64748b; font-weight:500;">Phân loại &amp; Khu vực</div>
-          <div style="font-size:15px; font-weight:700; color:#0f172a; margin-top:4px;">
-            ${isCustomer ? 'Khách hàng' : 'Nhà cung cấp'} · ${escapeHtml(partner.country || '—')}
+    <div class="ptn-prof-root">
+      <div class="ptn-prof-stats">
+        <div class="ptn-stat-card">
+          <span class="ptn-stat-lbl">Phân loại &amp; Quốc gia</span>
+          <span class="ptn-stat-val" style="font-family:inherit; font-size:14.5px;">${entityLabel} · ${esc(partner.country || '—')}</span>
+          <span class="ptn-stat-sub">MST: ${esc(partner.taxCode || 'Chưa cập nhật')}</span>
+        </div>
+
+        <div class="ptn-stat-card">
+          <span class="ptn-stat-lbl">Tổng lô hàng đã giao dịch</span>
+          <span class="ptn-stat-val is-primary">${Math.max(linkedShipments.length, partner.shipmentCount || 0)} lô</span>
+          <span class="ptn-stat-sub">Incoterm: <strong>${esc(partner.defaultIncoterm || '—')}</strong> · Tiền tệ: <strong>${esc(meta.currency)}</strong></span>
+        </div>
+
+        <div class="ptn-stat-card">
+          <span class="ptn-stat-lbl">Tổng kim ngạch lũy kế</span>
+          <span class="ptn-stat-val is-green">${turnoverDisplay}</span>
+          <span class="ptn-stat-sub">PTTT: ${esc(partner.paymentTerms || 'Theo hợp đồng')}</span>
+        </div>
+      </div>
+
+      <div class="ptn-section">
+        <div class="ptn-section-head">
+          <span class="ptn-section-title">
+            <i data-lucide="contact"></i>
+            <span>Thông tin liên hệ, Địa chỉ &amp; Ngân hàng</span>
+          </span>
+        </div>
+        <div class="ptn-kv-grid">
+          <div class="ptn-kv-row">
+            <span class="ptn-kv-lbl">Người đại diện (PIC)</span>
+            <span class="ptn-kv-val">${esc(partner.contactPerson || '—')}</span>
           </div>
-          <div style="font-size:11.5px; color:#64748b; margin-top:2px;">MST: ${escapeHtml(partner.taxCode || 'Chưa cập nhật')}</div>
-        </div>
-
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
-          <div style="font-size:11.5px; color:#64748b; font-weight:500;">Tổng số lô hàng đã giao dịch</div>
-          <div style="font-size:18px; font-weight:700; color:#0266b3; margin-top:4px;">${Math.max(linkedShipments.length, partner.shipmentCount || 0)} lô hàng</div>
-          <div style="font-size:11.5px; color:#475569; margin-top:2px;">Incoterm: <strong>${escapeHtml(partner.defaultIncoterm || '—')}</strong> · Tiền tệ: <strong>${escapeHtml(meta.currency)}</strong></div>
-        </div>
-
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px 14px;">
-          <div style="font-size:11.5px; color:#64748b; font-weight:500;">Tổng kim ngạch lũy kế (USD)</div>
-          <div style="font-size:18px; font-weight:700; color:#15803d; margin-top:4px;">$${totalUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-          <div style="font-size:11.5px; color:#475569; margin-top:2px;">PTTT: ${escapeHtml(partner.paymentTerms || 'Theo hợp đồng')}</div>
+          <div class="ptn-kv-row">
+            <span class="ptn-kv-lbl">Điện thoại / WeChat / WhatsApp</span>
+            <span class="ptn-kv-val">${esc(partner.phone || '—')}</span>
+          </div>
+          <div class="ptn-kv-row">
+            <span class="ptn-kv-lbl">Email chứng từ</span>
+            <span class="ptn-kv-val" style="color:var(--brand-primary);">${esc(partner.email || '—')}</span>
+          </div>
+          <div class="ptn-kv-row">
+            <span class="ptn-kv-lbl">Cảng giao / nhận thường dùng</span>
+            <span class="ptn-kv-val">${esc(meta.defaultPort || '—')}</span>
+          </div>
+          <div class="ptn-kv-row is-full">
+            <span class="ptn-kv-lbl">Địa chỉ trụ sở</span>
+            <span class="ptn-kv-val">${esc(partner.address || '—')}</span>
+          </div>
+          ${meta.bankInfo ? `
+            <div class="ptn-kv-row is-full">
+              <span class="ptn-kv-lbl">Tài khoản ngân hàng thụ hưởng</span>
+              <span class="ptn-kv-val" style="color:var(--brand-primary);">${esc(meta.bankInfo)}</span>
+            </div>
+          ` : ''}
+          ${meta.cleanNotes ? `
+            <div class="ptn-kv-row is-full">
+              <span class="ptn-kv-lbl">Ghi chú nội bộ</span>
+              <span class="ptn-kv-val" style="font-weight:400;">${esc(meta.cleanNotes)}</span>
+            </div>
+          ` : ''}
         </div>
       </div>
 
-      <!-- Detail Info Card -->
-      <div class="pt-form-card" style="margin-bottom:0;">
-        <div class="pt-card-head">
-          <div class="pt-card-title">Thông tin liên hệ &amp; Điều khoản thương mại</div>
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px 20px; font-size:12.5px;">
-          <div><span style="color:#64748b;">Người đại diện (PIC):</span> <strong style="color:#0f172a;">${escapeHtml(partner.contactPerson || '—')}</strong></div>
-          <div><span style="color:#64748b;">Điện thoại / WeChat:</span> <strong style="color:#0f172a;">${escapeHtml(partner.phone || '—')}</strong></div>
-          <div><span style="color:#64748b;">Email chứng từ:</span> <strong style="color:#0266b3;">${escapeHtml(partner.email || '—')}</strong></div>
-          <div><span style="color:#64748b;">Cảng giao/nhận (POL/POD):</span> <strong style="color:#0f172a;">${escapeHtml(meta.defaultPort || '—')}</strong></div>
-          <div style="grid-column:1 / -1;"><span style="color:#64748b;">Địa chỉ trụ sở:</span> <strong style="color:#0f172a;">${escapeHtml(partner.address || '—')}</strong></div>
-          ${meta.bankInfo ? `<div style="grid-column:1 / -1;"><span style="color:#64748b;">Ngân hàng thụ hưởng:</span> <strong style="color:#0266b3;">${escapeHtml(meta.bankInfo)}</strong></div>` : ''}
-          ${meta.cleanNotes ? `<div style="grid-column:1 / -1;"><span style="color:#64748b;">Ghi chú nội bộ:</span> <span>${escapeHtml(meta.cleanNotes)}</span></div>` : ''}
-        </div>
-      </div>
-
-      <!-- Shipment History Table -->
-      <div class="pt-form-card" style="margin-bottom:0; padding:0; overflow:hidden;">
-        <div style="padding:10px 14px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between;">
-          <span style="font-size:13px; font-weight:600; color:#0f172a;">Lịch sử lô hàng xuất nhập khẩu (${linkedShipments.length})</span>
-          <button type="button" class="ptx-btn ptx-btn-primary" style="height:28px; font-size:12px;" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-form')">
-            + Tạo lô hàng mới
+      <div class="ptn-hist-wrap">
+        <div class="ptn-hist-head">
+          <span style="font-size:12.5px; font-weight:700; color:var(--text-main);">Lịch sử lô hàng xuất nhập khẩu (${linkedShipments.length})</span>
+          <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="ptnProfNewShipment">
+            <i data-lucide="plus"></i>
+            <span>Tạo lô hàng mới</span>
           </button>
         </div>
+
         ${linkedShipments.length === 0 ? `
-          <div style="padding:28px; text-align:center; color:#64748b; font-size:12.5px;">
-            Chưa có lô hàng nào được liên kết trực tiếp với đối tác này.
+          <div style="padding:26px; text-align:center; color:var(--text-muted); font-size:12.5px;">
+            Chưa có lô hàng nào được liên kết trực tiếp với ${entityLabel.toLowerCase()} này.
           </div>
         ` : `
-          <div style="max-height:240px; overflow-y:auto;">
-            <table class="ptx-table" style="min-width:100%;">
+          <div class="ptn-hist-scroll">
+            <table class="ptn-hist-tbl">
               <thead>
                 <tr>
                   <th>Mã lô hàng</th>
                   <th>Loại hình</th>
                   <th>Hành trình (POL → POD)</th>
-                  <th>Incoterm</th>
-                  <th style="text-align:right;">Kim ngạch (USD)</th>
-                  <th style="text-align:center;">Thao tác</th>
+                  <th style="text-align:center;">Incoterm</th>
+                  <th style="text-align:right;">Kim ngạch</th>
+                  <th style="text-align:center;">Mở hồ sơ</th>
                 </tr>
               </thead>
               <tbody>
-                ${linkedShipments.map(s => `
-                  <tr>
-                    <td>
-                      <span class="ptx-code-link" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-detail', '${s.id}')">
-                        ${escapeHtml(s.shipmentCode || s.code || '—')}
-                      </span>
-                    </td>
-                    <td>${(s.type || '').toUpperCase().includes('EXPORT') ? 'Xuất khẩu' : 'Nhập khẩu'}</td>
-                    <td style="font-size:12px;">${escapeHtml(s.portOfLoading || '—')} → ${escapeHtml(s.portOfDischarge || '—')}</td>
-                    <td><span class="ptx-incoterm-code">${escapeHtml(s.deliveryTerm || s.incoterm || 'CIF')}</span></td>
-                    <td style="text-align:right; font-weight:600; color:#15803d;">$${Number(s.totalValue || s.totalValueUsd || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                    <td style="text-align:center;">
-                      <button type="button" class="ptx-btn ptx-btn-ghost" style="height:26px; padding:0 8px; font-size:11.5px;" onclick="window.closeGlobalModal(); window.appNavigateTo('shipment-detail', '${s.id}')">
-                        Mở chứng từ →
-                      </button>
-                    </td>
-                  </tr>
-                `).join('')}
+                ${linkedShipments.map(s => {
+                  const cur = (s.currency || 'USD').toUpperCase();
+                  const val = Number(s.totalValue || s.totalValueUsd || 0);
+                  const valTxt = cur === 'VND'
+                    ? `${Math.round(val).toLocaleString('vi-VN')} ₫`
+                    : `${val.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${cur}`;
+                  return `
+                    <tr>
+                      <td>
+                        <button type="button" class="ptn-code-btn" data-prof-ship="${esc(s.id)}">
+                          ${esc(s.shipmentCode || s.code || '—')}
+                        </button>
+                      </td>
+                      <td>${(s.type || '').toUpperCase().includes('EXPORT') ? 'Xuất khẩu' : 'Nhập khẩu'}</td>
+                      <td>${esc(s.portOfLoading || '—')} → ${esc(s.portOfDischarge || '—')}</td>
+                      <td style="text-align:center;"><span class="ptn-incoterm-badge">${esc(s.deliveryTerm || s.incoterm || 'CIF')}</span></td>
+                      <td style="text-align:right; font-family:var(--font-mono); font-weight:600; color:var(--amis-green);">${valTxt}</td>
+                      <td style="text-align:center;">
+                        <button type="button" class="uwx-btn uwx-btn-xs" data-prof-ship="${esc(s.id)}">Chứng từ →</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -1564,259 +1596,256 @@ window.openPartnerDetailModal = async (id, typeFilter = 'CUSTOMER') => {
   `;
 
   const footerHtml = `
-    <div style="display:flex; justify-content:space-between; width:100%;">
-      <button type="button" class="ptx-btn ptx-btn-ghost" onclick="window.closeGlobalModal()">Đóng</button>
-      <button type="button" class="ptx-btn ptx-btn-primary" onclick="window.closeGlobalModal(); window.openPartnerModal('${partner.id}', '${partner.type}')">
-        Chỉnh sửa hồ sơ đối tác
+    <div class="ptn-drw-footer">
+      <button type="button" class="uwx-btn" id="ptnProfClose">Đóng</button>
+      <button type="button" class="uwx-btn uwx-btn-primary" id="ptnProfEdit">
+        <i data-lucide="pencil"></i>
+        <span>Chỉnh sửa hồ sơ</span>
       </button>
     </div>
   `;
 
-  openModal(titleHtml, bodyHtml, footerHtml);
+  openModal(titleHtml, bodyHtml, footerHtml, { variant: 'drawer', width: '820px' });
+  refreshIcons();
+
+  document.getElementById('ptnProfClose')?.addEventListener('click', () => closeModal());
+  document.getElementById('ptnProfEdit')?.addEventListener('click', () => {
+    closeModal();
+    window.openPartnerModal(partner.id, partner.type);
+  });
+  document.getElementById('ptnProfNewShipment')?.addEventListener('click', () => {
+    closeModal();
+    window.appNavigateTo?.('shipment-form');
+  });
+  document.querySelectorAll('[data-prof-ship]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      closeModal();
+      window.appNavigateTo?.('shipment-detail', btn.getAttribute('data-prof-ship'));
+    });
+  });
 };
 
-// =========================================================
-// 4. DANH SÁCH HÃNG TÀU & ĐẠI LÝ FORWARDER (ĐỒNG BỘ MISA UI)
-// =========================================================
-async function renderForwardersList(container) {
-  const forwardersList = loadForwardersCatalog();
-  const validIds = new Set(forwardersList.map(f => f.id));
-  selectedForwarderIds.forEach(id => {
+// ============================================================================
+// 4. HÃNG TÀU & ĐẠI LÝ FORWARDER (.uwx-workspace + .ptn-*)
+// ============================================================================
+async function renderForwardersWorkspace(container) {
+  const catalog = loadForwardersCatalog();
+  const validIds = new Set(catalog.map(f => f.id));
+  for (const id of Array.from(selectedForwarderIds)) {
     if (!validIds.has(id)) selectedForwarderIds.delete(id);
-  });
-
-  const shippingLinesCount = forwardersList.filter(f => f.type === 'SHIPPING_LINE').length;
-  const forwarderAgentsCount = forwardersList.filter(f => f.type !== 'SHIPPING_LINE').length;
+  }
 
   container.innerHTML = `
-    <div class="ptx-page">
-      <!-- Toolbar -->
-      <div class="ptx-toolbar">
-        <div class="ptx-toolbar-left">
-          <button type="button" id="btnFwAdd" class="ptx-btn ptx-btn-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            <span>Thêm mới</span>
+    <div class="uwx-workspace">
+      <div class="uwx-toolbar ptn-toolbar">
+        <div class="uwx-tb-left">
+          <button type="button" id="fwBtnAdd" class="uwx-btn uwx-btn-primary">
+            <i data-lucide="plus"></i>
+            <span>Thêm Hãng tàu / Forwarder</span>
           </button>
 
-          <button type="button" id="btnFwEdit" class="ptx-btn ptx-btn-ghost" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-            </svg>
+          <button type="button" id="fwBtnEdit" class="uwx-btn" disabled>
+            <i data-lucide="pencil"></i>
             <span>Sửa</span>
           </button>
 
-          <button type="button" id="btnFwDelete" class="ptx-btn ptx-btn-danger" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-            </svg>
-            <span id="btnFwDeleteLabel">Xóa</span>
+          <button type="button" id="fwBtnDelete" class="uwx-btn uwx-btn-danger" disabled>
+            <i data-lucide="trash-2"></i>
+            <span>Xóa</span>
           </button>
         </div>
 
-        <div class="ptx-toolbar-right">
-          <div class="ptx-search-box">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="text" id="fwSearchInput" placeholder="Tìm mã, tên hãng tàu, liên hệ..." value="${escapeHtml(fwSearchQuery)}" />
-          </div>
-
-          <select id="fwTypeFilterSelect" class="ptx-select">
-            <option value="ALL" ${fwTypeFilter === 'ALL' ? 'selected' : ''}>Tất cả loại hình</option>
-            <option value="SHIPPING_LINE" ${fwTypeFilter === 'SHIPPING_LINE' ? 'selected' : ''}>Hãng tàu (Carrier)</option>
-            <option value="FORWARDER" ${fwTypeFilter === 'FORWARDER' ? 'selected' : ''}>Đại lý Forwarder</option>
+        <div class="uwx-tb-right">
+          <select id="fwTypeSelect" class="uwx-select">
+            <option value="ALL" ${fwState.typeFilter === 'ALL' ? 'selected' : ''}>Tất cả loại hình</option>
+            <option value="SHIPPING_LINE" ${fwState.typeFilter === 'SHIPPING_LINE' ? 'selected' : ''}>Hãng tàu (Carrier)</option>
+            <option value="FORWARDER" ${fwState.typeFilter === 'FORWARDER' ? 'selected' : ''}>Đại lý Forwarder</option>
           </select>
 
-          <button type="button" id="btnFwRefresh" class="ptx-btn ptx-btn-ghost ptx-btn-icon" title="Nạp lại">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-            </svg>
+          <div class="uwx-search">
+            <i data-lucide="search"></i>
+            <input type="text" id="fwSearchInput" value="${esc(fwState.keyword)}" placeholder="Tìm mã, tên hãng tàu, liên hệ..." autocomplete="off">
+          </div>
+
+          <button type="button" id="fwBtnRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại">
+            <i data-lucide="refresh-cw"></i>
           </button>
         </div>
       </div>
 
-      <!-- Table -->
-      <div class="ptx-table-wrap">
-        <table class="ptx-table">
-          <thead id="fwTableHead"></thead>
-          <tbody id="fwTableBody"></tbody>
+      <div class="uwx-table-scroll" id="fwTableScroll">
+        <table class="uwx-table ptn-table">
+          <thead id="fwThead"></thead>
+          <tbody id="fwTbody"></tbody>
         </table>
       </div>
-      <div class="ptx-footer" id="fwTableFooter"></div>
+
+      <div class="uwx-ledger-foot" id="fwLedgerFoot"></div>
+      <div id="fwPaginationBar"></div>
     </div>
   `;
 
-  const getFilteredFw = () => {
-    const currentFw = loadForwardersCatalog();
-    const kw = fwSearchQuery.trim().toLowerCase();
-    const list = currentFw.filter(f => {
-      if (fwTypeFilter !== 'ALL' && f.type !== fwTypeFilter) return false;
+  refreshIcons();
+
+  const renderFwAll = () => {
+    const list = loadForwardersCatalog();
+    const kw = fwState.keyword.trim().toLowerCase();
+    const filtered = list.filter(f => {
+      if (fwState.typeFilter !== 'ALL' && f.type !== fwState.typeFilter) return false;
       if (!kw) return true;
-      return (
-        (f.code && f.code.toLowerCase().includes(kw)) ||
-        (f.name && f.name.toLowerCase().includes(kw)) ||
-        (f.contactPerson && f.contactPerson.toLowerCase().includes(kw)) ||
-        (f.phone && f.phone.toLowerCase().includes(kw)) ||
-        (f.email && f.email.toLowerCase().includes(kw))
-      );
+      return [f.code, f.name, f.contactPerson, f.phone, f.email, f.notes].filter(Boolean).join(' ').toLowerCase().includes(kw);
     });
-    list.sort((a, b) => {
-      const va = String(a[fwSortField] || '').toLowerCase();
-      const vb = String(b[fwSortField] || '').toLowerCase();
-      return fwSortAsc ? va.localeCompare(vb, 'vi') : vb.localeCompare(va, 'vi');
-    });
-    return list;
-  };
+    filtered.sort((a, b) => String(a[fwState.sortCol] || '').localeCompare(String(b[fwState.sortCol] || ''), 'vi') * (fwState.sortDir === 'asc' ? 1 : -1));
 
-  const refreshFwTable = () => {
-    const filtered = getFilteredFw();
-    const total = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(total / fwPageSize));
-    if (fwCurrentPage > totalPages) fwCurrentPage = totalPages;
-    const startIdx = (fwCurrentPage - 1) * fwPageSize;
-    const pageRows = filtered.slice(startIdx, startIdx + fwPageSize);
+    const sliced = sliceMisaPage(filtered, fwState.page, fwState.pageSize);
+    fwState.page = sliced.page;
+    const pageItems = sliced.pageItems;
 
-    const allSelected = pageRows.length > 0 && pageRows.every(r => selectedForwarderIds.has(r.id));
-    const thead = document.getElementById('fwTableHead');
+    const thead = document.getElementById('fwThead');
     if (thead) {
       thead.innerHTML = `
         <tr>
-          <th class="ptx-col-check"><input type="checkbox" id="checkAllFw" ${allSelected ? 'checked' : ''} /></th>
-          <th style="width:120px;">Mã đơn vị</th>
+          <th class="uwx-col-check"><input type="checkbox" id="fwCheckAll"></th>
+          <th style="width:115px;">Mã đơn vị</th>
           <th style="min-width:230px;">Tên Hãng tàu / Đại lý Forwarder</th>
-          <th style="width:155px;">Phân loại</th>
-          <th style="width:220px;">Người liên hệ (Booking / Docs)</th>
-          <th style="width:170px;">Website tra cứu</th>
-          <th>Ghi chú tuyến vận chuyển</th>
-          <th class="ptx-col-actions" style="width:96px;">Thao tác</th>
+          <th class="ptn-col-center" style="width:120px;">Phân loại</th>
+          <th style="min-width:210px;">Người liên hệ (Booking / Docs)</th>
+          <th style="width:150px;">Tra cứu Vận đơn</th>
+          <th style="min-width:210px;">Ghi chú tuyến vận chuyển</th>
+          <th class="uwx-col-actions ptn-col-actions">Thao tác</th>
         </tr>
       `;
-      document.getElementById('checkAllFw')?.addEventListener('change', (e) => {
-        if (e.target.checked) pageRows.forEach(r => selectedForwarderIds.add(r.id));
-        else pageRows.forEach(r => selectedForwarderIds.delete(r.id));
-        refreshFwTable();
-      });
     }
 
-    const tbody = document.getElementById('fwTableBody');
+    const tbody = document.getElementById('fwTbody');
     if (tbody) {
-      if (pageRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="amis-table-empty">Không có dữ liệu Hãng tàu / Forwarder phù hợp.</td></tr>`;
+      if (sliced.total === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="uwx-empty-cell">Chưa có dữ liệu Hãng tàu / Forwarder phù hợp.</td></tr>`;
       } else {
-        tbody.innerHTML = pageRows.map(f => {
-          const isChecked = selectedForwarderIds.has(f.id);
+        tbody.innerHTML = pageItems.map(f => {
+          const isSel = selectedForwarderIds.has(f.id);
           const contactMeta = [f.phone, f.email].filter(Boolean).join(' · ');
           return `
-            <tr data-id="${f.id}" class="${isChecked ? 'amis-row-selected' : ''}">
-              <td class="ptx-col-check" onclick="event.stopPropagation()">
-                <input type="checkbox" class="fw-row-check" data-id="${f.id}" ${isChecked ? 'checked' : ''} />
-              </td>
-              <td><span class="ptx-code-link" style="cursor:default;">${escapeHtml(f.code)}</span></td>
-              <td style="font-weight:600; color:#0f172a;">${escapeHtml(f.name)}</td>
+            <tr data-id="${esc(f.id)}" class="ptn-main-row ${isSel ? 'is-selected' : ''}">
+              <td class="uwx-col-check"><input type="checkbox" class="fw-row-chk" value="${esc(f.id)}" ${isSel ? 'checked' : ''}></td>
+              <td><span class="ptn-code-btn" style="cursor:default;">${esc(f.code)}</span></td>
+              <td style="font-weight:600;">${esc(f.name)}</td>
+              <td class="ptn-col-center"><span class="ptn-incoterm-badge">${f.type === 'SHIPPING_LINE' ? 'Hãng tàu' : 'Forwarder'}</span></td>
               <td>
-                <span class="ptx-incoterm-code">
-                  ${f.type === 'SHIPPING_LINE' ? 'Hãng tàu' : 'Forwarder'}
-                </span>
-              </td>
-              <td>
-                <div style="font-weight:500;">${escapeHtml(f.contactPerson || '—')}</div>
-                ${contactMeta ? `<div class="ptx-subline">${escapeHtml(contactMeta)}</div>` : ''}
+                <div class="ptn-stack">
+                  <span style="font-size:12.5px; font-weight:500;">${esc(f.contactPerson || '—')}</span>
+                  ${contactMeta ? `<div class="ptn-subline">${esc(contactMeta)}</div>` : ''}
+                </div>
               </td>
               <td>
-                ${f.trackingUrl ? `<a href="${escapeHtml(f.trackingUrl)}" target="_blank" style="color:#0266b3; font-size:12.5px; font-weight:500; text-decoration:none;">Tra cứu cont/bill</a>` : '<span style="color:#94a3b8;">—</span>'}
+                ${f.trackingUrl
+                  ? `<a href="${esc(f.trackingUrl)}" target="_blank" rel="noopener" style="color:var(--brand-primary); font-size:12px; font-weight:600; text-decoration:none;">Tra cứu Cont/B-L ↗</a>`
+                  : '<span class="uwx-muted-dash">—</span>'}
               </td>
-              <td><div class="ptx-subline" style="font-size:12.5px;" title="${escapeHtml(f.notes || '')}">${escapeHtml(f.notes || '—')}</div></td>
-              <td class="ptx-col-actions" onclick="event.stopPropagation()">
-                <div class="ptx-row-actions">
-                  <button type="button" class="ptx-action-btn" title="Sửa" onclick="window.openForwarderModal('${f.id}')">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                    </svg>
-                  </button>
-                  <button type="button" class="ptx-action-btn ptx-action-btn-danger" title="Xóa" onclick="window.deleteForwarderRecord('${f.id}', '${escapeHtml(f.code)}')">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                      <polyline points="3 6 5 6 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                  </button>
+              <td><div class="ptn-subline" style="color:var(--text-secondary);" title="${esc(f.notes || '')}">${esc(f.notes || '—')}</div></td>
+              <td class="uwx-col-actions ptn-col-actions">
+                <div class="uwx-action-group">
+                  <button type="button" class="uwx-icon-btn" data-fw-edit="${esc(f.id)}" title="Chỉnh sửa"><i data-lucide="pencil"></i></button>
+                  <button type="button" class="uwx-icon-btn is-danger" data-fw-del="${esc(f.id)}" data-fw-code="${esc(f.code)}" title="Xóa"><i data-lucide="trash-2"></i></button>
                 </div>
               </td>
             </tr>
           `;
         }).join('');
-
-        tbody.querySelectorAll('.fw-row-check').forEach(chk => {
-          chk.addEventListener('change', (e) => {
-            const id = e.target.getAttribute('data-id');
-            if (e.target.checked) selectedForwarderIds.add(id);
-            else selectedForwarderIds.delete(id);
-            refreshFwTable();
-          });
-        });
-
-        tbody.querySelectorAll('tr[data-id]').forEach(tr => {
-          tr.addEventListener('click', () => {
-            const id = tr.getAttribute('data-id');
-            if (selectedForwarderIds.has(id)) selectedForwarderIds.delete(id);
-            else selectedForwarderIds.add(id);
-            refreshFwTable();
-          });
-        });
       }
     }
 
-    renderMisaPagination('fwTableFooter', {
-      total,
-      page: fwCurrentPage,
-      pageSize: fwPageSize,
-      storageKey: 'xnk_forwarders_page_size',
-      label: 'đơn vị vận tải',
-      scrollTarget: '.ptx-table-scroll',
-      onPageChange: (p) => { fwCurrentPage = p; refreshFwTable(); },
-      onPageSizeChange: (sz) => { fwPageSize = sz; fwCurrentPage = 1; refreshFwTable(); }
+    refreshIcons();
+
+    const syncFwSel = () => {
+      const cnt = selectedForwarderIds.size;
+      const bEdit = document.getElementById('fwBtnEdit');
+      const bDel = document.getElementById('fwBtnDelete');
+      if (bEdit) bEdit.disabled = cnt !== 1;
+      if (bDel) bDel.disabled = cnt === 0;
+    };
+    syncFwSel();
+
+    const chkAll = document.getElementById('fwCheckAll');
+    if (chkAll) {
+      chkAll.checked = pageItems.length > 0 && pageItems.every(r => selectedForwarderIds.has(r.id));
+      chkAll.addEventListener('change', (e) => {
+        pageItems.forEach(r => e.target.checked ? selectedForwarderIds.add(r.id) : selectedForwarderIds.delete(r.id));
+        renderFwAll();
+      });
+    }
+
+    tbody?.querySelectorAll('.fw-row-chk').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedForwarderIds.add(cb.value);
+        else selectedForwarderIds.delete(cb.value);
+        cb.closest('tr')?.classList.toggle('is-selected', cb.checked);
+        syncFwSel();
+      });
     });
 
-    const cnt = selectedForwarderIds.size;
-    const btnEdit = document.getElementById('btnFwEdit');
-    const btnDel = document.getElementById('btnFwDelete');
-    const delLbl = document.getElementById('btnFwDeleteLabel');
-    if (btnEdit) btnEdit.disabled = cnt !== 1;
-    if (btnDel) btnDel.disabled = cnt === 0;
-    if (delLbl) delLbl.textContent = cnt > 1 ? `Xóa (${cnt})` : 'Xóa';
+    tbody?.querySelectorAll('[data-fw-edit]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.openForwarderModal(btn.getAttribute('data-fw-edit'));
+      });
+    });
+
+    tbody?.querySelectorAll('[data-fw-del]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.deleteForwarderRecord(btn.getAttribute('data-fw-del'), btn.getAttribute('data-fw-code'));
+      });
+    });
+
+    const foot = document.getElementById('fwLedgerFoot');
+    if (foot) {
+      const linesCnt = filtered.filter(f => f.type === 'SHIPPING_LINE').length;
+      const fwdCnt = filtered.length - linesCnt;
+      foot.innerHTML = `
+        <div class="uwx-ledger-metrics">
+          <span class="uwx-ledger-metric">Tổng đơn vị vận tải: <strong>${filtered.length}</strong> <span>(Hãng tàu: ${linesCnt} · Forwarder: ${fwdCnt})</span></span>
+        </div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Danh mục phục vụ chọn Hãng tàu &amp; Tra cứu hành trình vận đơn</div>
+      `;
+    }
+
+    renderMisaPagination('fwPaginationBar', {
+      total: sliced.total,
+      page: fwState.page,
+      pageSize: fwState.pageSize,
+      storageKey: 'xnk_forwarders_page_size',
+      label: 'đơn vị vận tải',
+      scrollTarget: '#fwTableScroll',
+      onPageChange: (p) => { fwState.page = p; renderFwAll(); },
+      onPageSizeChange: (sz) => { fwState.pageSize = sz; fwState.page = 1; renderFwAll(); }
+    });
   };
 
-  refreshFwTable();
+  renderFwAll();
 
-  document.getElementById('btnFwAdd')?.addEventListener('click', () => window.openForwarderModal(null));
-  document.getElementById('btnFwEdit')?.addEventListener('click', () => {
-    const id = [...selectedForwarderIds][0];
+  document.getElementById('fwBtnAdd')?.addEventListener('click', () => window.openForwarderModal(null));
+  document.getElementById('fwBtnEdit')?.addEventListener('click', () => {
+    const id = Array.from(selectedForwarderIds)[0];
     if (id) window.openForwarderModal(id);
   });
-  document.getElementById('btnFwDelete')?.addEventListener('click', async () => {
-    const ids = [...selectedForwarderIds];
+  document.getElementById('fwBtnDelete')?.addEventListener('click', async () => {
+    const ids = Array.from(selectedForwarderIds);
     if (ids.length === 1) {
       const target = loadForwardersCatalog().find(f => f.id === ids[0]);
       if (target) await window.deleteForwarderRecord(target.id, target.code);
     }
   });
-  document.getElementById('btnFwRefresh')?.addEventListener('click', () => renderPartners(container, 'forwarders'));
+  document.getElementById('fwBtnRefresh')?.addEventListener('click', () => renderPartners(container, 'forwarders'));
   document.getElementById('fwSearchInput')?.addEventListener('input', (e) => {
-    fwSearchQuery = e.target.value;
-    fwCurrentPage = 1;
-    refreshFwTable();
+    fwState.keyword = e.target.value || '';
+    fwState.page = 1;
+    renderFwAll();
   });
-  document.getElementById('fwTypeFilterSelect')?.addEventListener('change', (e) => {
-    fwTypeFilter = e.target.value;
-    fwCurrentPage = 1;
-    refreshFwTable();
+  document.getElementById('fwTypeSelect')?.addEventListener('change', (e) => {
+    fwState.typeFilter = e.target.value || 'ALL';
+    fwState.page = 1;
+    renderFwAll();
   });
 }
 
@@ -1829,69 +1858,86 @@ window.openForwarderModal = async (id = null) => {
     if (found) fw = { ...found };
   }
 
-  const titleHtml = isEdit ? `Chỉnh Sửa Hãng Tàu / Forwarder: ${escapeHtml(fw.code)}` : 'Thêm Mới Hãng Tàu & Đại Lý Forwarder';
+  const titleHtml = `
+    <span class="ptn-drw-head">
+      <span class="ptn-drw-badge">VẬN TẢI</span>
+      <span class="ptn-drw-title">${isEdit ? `Chỉnh sửa Hãng tàu / Forwarder: ${esc(fw.code)}` : 'Thêm mới Hãng tàu &amp; Đại lý Forwarder'}</span>
+    </span>
+  `;
+
   const bodyHtml = `
-    <form id="form-forwarder-modern" autocomplete="off">
-      <div class="pt-form-card" style="margin-bottom:0;">
-        <div class="form-row-2">
-          <div class="pt-field-wrap">
-            <label class="form-label required">Mã hãng tàu / Forwarder</label>
-            <input type="text" id="f_code" class="form-input" style="font-family:monospace; font-weight:700; text-transform:uppercase;" value="${escapeHtml(fw.code || '')}" required />
+    <form class="ptn-form" id="fwDrawerForm" autocomplete="off">
+      <div class="ptn-section">
+        <div class="ptn-grid-2">
+          <div class="ptn-field">
+            <label class="ptn-label is-req" for="f_code">Mã hãng tàu / Forwarder</label>
+            <input type="text" id="f_code" class="ptn-input is-code" value="${esc(fw.code || '')}" autocomplete="off" required>
           </div>
-          <div class="pt-field-wrap">
-            <label class="form-label required">Loại hình đơn vị</label>
-            <select id="f_type" class="form-select">
-              <option value="SHIPPING_LINE" ${fw.type === 'SHIPPING_LINE' ? 'selected' : ''}>Hãng Tàu Biển (Shipping Line / Carrier)</option>
-              <option value="FORWARDER" ${fw.type === 'FORWARDER' ? 'selected' : ''}>Đại Lý Giao Nhận (Freight Forwarder)</option>
+          <div class="ptn-field">
+            <label class="ptn-label is-req" for="f_type">Loại hình đơn vị</label>
+            <select id="f_type" class="ptn-select">
+              <option value="SHIPPING_LINE" ${fw.type === 'SHIPPING_LINE' ? 'selected' : ''}>Hãng Tàu Biển (Shipping Line)</option>
+              <option value="FORWARDER" ${fw.type === 'FORWARDER' ? 'selected' : ''}>Đại Lý Giao Nhận (Forwarder)</option>
             </select>
           </div>
         </div>
 
-        <div class="pt-field-wrap" style="margin-bottom:12px;">
-          <label class="form-label required">Tên đầy đủ Hãng tàu / Đại lý vận tải</label>
-          <input type="text" id="f_name" class="form-input" value="${escapeHtml(fw.name || '')}" placeholder="VD: COSCO SHIPPING LINES / SITC CONTAINER LINES..." required />
+        <div class="ptn-field">
+          <label class="ptn-label is-req" for="f_name">Tên đầy đủ Hãng tàu / Đại lý vận tải</label>
+          <input type="text" id="f_name" class="ptn-input is-bold" value="${esc(fw.name || '')}" autocomplete="off" required>
         </div>
 
-        <div class="form-row-3">
-          <div class="pt-field-wrap">
-            <label class="form-label">Người liên hệ (Booking/Docs)</label>
-            <input type="text" id="f_contact" class="form-input" value="${escapeHtml(fw.contactPerson || '')}" />
+        <div class="ptn-grid-3">
+          <div class="ptn-field">
+            <label class="ptn-label" for="f_contact">Người liên hệ (Booking / Docs)</label>
+            <input type="text" id="f_contact" class="ptn-input" value="${esc(fw.contactPerson || '')}" autocomplete="off">
           </div>
-          <div class="pt-field-wrap">
-            <label class="form-label">Số điện thoại</label>
-            <input type="text" id="f_phone" class="form-input" value="${escapeHtml(fw.phone || '')}" />
+          <div class="ptn-field">
+            <label class="ptn-label" for="f_phone">Số điện thoại</label>
+            <input type="text" id="f_phone" class="ptn-input" value="${esc(fw.phone || '')}" autocomplete="off">
           </div>
-          <div class="pt-field-wrap">
-            <label class="form-label">Email chứng từ / AN</label>
-            <input type="email" id="f_email" class="form-input" value="${escapeHtml(fw.email || '')}" />
+          <div class="ptn-field">
+            <label class="ptn-label" for="f_email">Email chứng từ / Arrival Notice</label>
+            <input type="email" id="f_email" class="ptn-input" value="${esc(fw.email || '')}" autocomplete="off">
           </div>
         </div>
 
-        <div class="pt-field-wrap" style="margin-bottom:12px;">
-          <label class="form-label">Đường dẫn tra cứu Container / B/L (Tracking URL)</label>
-          <input type="url" id="f_url" class="form-input" value="${escapeHtml(fw.trackingUrl || '')}" placeholder="https://elines.coscoshipping.com/..." />
+        <div class="ptn-field">
+          <label class="ptn-label" for="f_url">Đường dẫn tra cứu Container / B-L (Tracking URL)</label>
+          <input type="url" id="f_url" class="ptn-input" value="${esc(fw.trackingUrl || '')}" autocomplete="off">
         </div>
 
-        <div class="pt-field-wrap">
-          <label class="form-label">Ghi chú tuyến thế mạnh & Local Charges</label>
-          <textarea id="f_notes" class="form-textarea" rows="2">${escapeHtml(fw.notes || '')}</textarea>
+        <div class="ptn-field">
+          <label class="ptn-label" for="f_notes">Ghi chú tuyến thế mạnh &amp; Local Charges</label>
+          <textarea id="f_notes" class="ptn-textarea" rows="3">${esc(fw.notes || '')}</textarea>
         </div>
       </div>
     </form>
   `;
 
   const footerHtml = `
-    <button type="button" class="amis-btn amis-btn-ghost" onclick="window.closeGlobalModal()">Hủy bỏ</button>
-    <button type="button" id="btnSaveFwSubmit" class="amis-btn amis-btn-primary">${isEdit ? 'Cập nhật' : 'Lưu đơn vị'}</button>
+    <div class="ptn-drw-footer" style="justify-content:flex-end;">
+      <button type="button" class="uwx-btn" id="fwFormCancel">Hủy bỏ</button>
+      <button type="button" class="uwx-btn uwx-btn-primary" id="btnSaveFwSubmit">
+        <i data-lucide="check"></i>
+        <span>${isEdit ? 'Cập nhật đơn vị' : 'Lưu đơn vị'}</span>
+      </button>
+    </div>
   `;
 
-  openModal(titleHtml, bodyHtml, footerHtml);
+  openModal(titleHtml, bodyHtml, footerHtml, {
+    variant: 'drawer',
+    width: '660px',
+    staticBackdrop: true
+  });
+  refreshIcons();
 
+  document.getElementById('fwFormCancel')?.addEventListener('click', () => closeModal());
   document.getElementById('btnSaveFwSubmit')?.addEventListener('click', async () => {
-    const code = document.getElementById('f_code')?.value.trim().toUpperCase();
-    const name = document.getElementById('f_name')?.value.trim();
+    const code = (document.getElementById('f_code')?.value || '').trim().toUpperCase();
+    const name = (document.getElementById('f_name')?.value || '').trim();
     if (!code || !name) {
-      showToast('Vui lòng nhập Mã và Tên đơn vị vận tải!', 'error');
+      showToast('Vui lòng nhập Mã và Tên đơn vị vận tải!', 'warning');
       return;
     }
     const list = loadForwardersCatalog();
@@ -1900,11 +1946,11 @@ window.openForwarderModal = async (id = null) => {
       code,
       name,
       type: document.getElementById('f_type')?.value || 'SHIPPING_LINE',
-      contactPerson: document.getElementById('f_contact')?.value.trim() || '',
-      phone: document.getElementById('f_phone')?.value.trim() || '',
-      email: document.getElementById('f_email')?.value.trim() || '',
-      trackingUrl: document.getElementById('f_url')?.value.trim() || '',
-      notes: document.getElementById('f_notes')?.value.trim() || ''
+      contactPerson: (document.getElementById('f_contact')?.value || '').trim(),
+      phone: (document.getElementById('f_phone')?.value || '').trim(),
+      email: (document.getElementById('f_email')?.value || '').trim(),
+      trackingUrl: (document.getElementById('f_url')?.value || '').trim(),
+      notes: (document.getElementById('f_notes')?.value || '').trim()
     };
     if (isEdit) {
       const idx = list.findIndex(x => x.id === id);
@@ -1924,11 +1970,10 @@ window.openForwarderModal = async (id = null) => {
 window.deleteForwarderRecord = async (id, code) => {
   const ok = await showConfirm({
     title: 'Xóa Hãng tàu / Forwarder',
-    message: 'Bạn có chắc chắn muốn xóa đơn vị vận tải này?',
-    highlight: code,
+    message: 'Bạn có chắc chắn muốn xóa đơn vị vận tải này khỏi danh mục?',
+    highlight: code || '',
     type: 'danger',
-    confirmText: 'Xóa',
-    cancelText: 'Hủy bỏ'
+    confirmText: 'Xóa'
   });
   if (!ok) return;
   const list = loadForwardersCatalog().filter(x => x.id !== id);
