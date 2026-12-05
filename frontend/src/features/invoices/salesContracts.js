@@ -788,13 +788,13 @@ async function openContractDetailDrawer(id) {
       const amt = Number(it.totalAmount ?? (qty * price));
       return `
         <tr>
-          <td style="text-align:center; color:var(--text-muted); width:40px;">${idx + 1}</td>
-          <td><span class="sct-drw-badge">${esc(it.productCode || '—')}</span></td>
-          <td><strong>${esc(it.productName || it.description || '—')}</strong></td>
-          <td class="uwx-num-cell">${qty.toLocaleString('vi-VN')}</td>
-          <td style="text-align:center;">${esc(it.unit || 'KG')}</td>
-          <td class="uwx-num-cell">${fmtMoney(price, curr, 4)}</td>
-          <td class="uwx-num-cell"><strong>${fmtMoney(amt, curr, 2)}</strong></td>
+          <td class="sct-cell-nowrap" style="text-align:center; color:var(--text-muted);">${idx + 1}</td>
+          <td class="sct-cell-nowrap"><span class="sct-drw-badge">${esc(it.productCode || '—')}</span></td>
+          <td><div class="sct-item-desc">${esc(it.productName || it.description || '—')}</div></td>
+          <td class="uwx-num-cell sct-cell-nowrap">${qty.toLocaleString('vi-VN')}</td>
+          <td class="sct-cell-nowrap" style="text-align:center;">${esc(it.unit || 'KG')}</td>
+          <td class="uwx-num-cell sct-cell-nowrap">${fmtMoney(price, curr, 4)}</td>
+          <td class="uwx-num-cell sct-cell-nowrap"><strong>${fmtMoney(amt, curr, 2)}</strong></td>
         </tr>
       `;
     }).join('') : `<tr><td colspan="7" style="padding:20px; text-align:center; color:var(--text-muted);">Chưa có danh mục mặt hàng trong hợp đồng</td></tr>`;
@@ -818,13 +818,9 @@ async function openContractDetailDrawer(id) {
           </div>
 
           <div class="sct-kv-grid">
-            <div class="sct-kv">
+            <div class="sct-kv is-span-2">
               <span class="sct-kv-lbl">Đối tác ký kết</span>
-              <span class="sct-kv-val" title="${esc(inv.partnerName || '')}">${esc(inv.partnerName || '—')}</span>
-            </div>
-            <div class="sct-kv">
-              <span class="sct-kv-lbl">Ngày ký hợp đồng</span>
-              <span class="sct-kv-val" style="font-family:var(--font-mono);">${fmtDate(inv.invoiceDate)}</span>
+              <span class="sct-kv-val">${esc(inv.partnerName || '—')}</span>
             </div>
             <div class="sct-kv">
               <span class="sct-kv-lbl">Lô hàng liên kết</span>
@@ -838,12 +834,12 @@ async function openContractDetailDrawer(id) {
               </span>
             </div>
             <div class="sct-kv">
-              <span class="sct-kv-lbl">Đồng tiền thanh toán</span>
-              <span class="sct-kv-val" style="font-family:var(--font-mono);">${esc(curr)}</span>
+              <span class="sct-kv-lbl">Ngày ký hợp đồng</span>
+              <span class="sct-kv-val" style="font-family:var(--font-mono);">${fmtDate(inv.invoiceDate)}</span>
             </div>
             <div class="sct-kv">
-              <span class="sct-kv-lbl">Điều kiện thanh toán</span>
-              <span class="sct-kv-val">${esc(inv.paymentTerms || 'Theo thỏa thuận HĐ')}</span>
+              <span class="sct-kv-lbl">Đồng tiền · Thanh toán</span>
+              <span class="sct-kv-val"><span style="font-family:var(--font-mono);">${esc(curr)}</span> · ${esc(inv.paymentTerms || 'Theo thỏa thuận HĐ')}</span>
             </div>
             <div class="sct-kv">
               <span class="sct-kv-lbl">Tổng khối lượng</span>
@@ -856,13 +852,13 @@ async function openContractDetailDrawer(id) {
           <table class="sct-items-table">
             <thead>
               <tr>
-                <th style="width:40px; text-align:center;">STT</th>
-                <th style="width:120px;">Mã hàng</th>
+                <th style="width:44px; text-align:center;">STT</th>
+                <th style="width:1%;">Mã hàng</th>
                 <th>Mô tả mặt hàng sợi</th>
-                <th style="width:110px; text-align:right;">Số lượng</th>
-                <th style="width:66px; text-align:center;">ĐVT</th>
-                <th style="width:115px; text-align:right;">Đơn giá</th>
-                <th style="width:130px; text-align:right;">Thành tiền</th>
+                <th style="width:1%; text-align:right;">Số lượng</th>
+                <th style="width:1%; text-align:center;">ĐVT</th>
+                <th style="width:1%; text-align:right;">Đơn giá</th>
+                <th style="width:1%; text-align:right;">Thành tiền</th>
               </tr>
             </thead>
             <tbody>${itemsRowsHtml}</tbody>
@@ -912,7 +908,7 @@ async function openContractDetailDrawer(id) {
       </div>
     `;
 
-    openModal(titleHtml, content, footer, { variant: 'drawer', width: '720px', staticBackdrop: false });
+    openModal(titleHtml, content, footer, { variant: 'drawer', width: 'min(1020px, 94vw)', staticBackdrop: false });
     refreshIcons();
 
     document.getElementById('sctDrwGoShip')?.addEventListener('click', () => {
@@ -1184,7 +1180,7 @@ async function openCreateContractDrawer() {
     </div>
   `;
 
-  openModal(titleHtml, content, footer, { variant: 'drawer', width: '740px', staticBackdrop: true });
+  openModal(titleHtml, content, footer, { variant: 'drawer', width: 'min(880px, 94vw)', staticBackdrop: true });
   refreshIcons();
 
   document.getElementById('sctBtnGenCode')?.addEventListener('click', () => {

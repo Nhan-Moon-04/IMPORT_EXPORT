@@ -1125,13 +1125,13 @@ async function viewInvoiceDetail(id) {
 
     const itemsRows = items.map((it, idx) => `
       <tr>
-        <td style="text-align:center; color:var(--text-muted);">${idx + 1}</td>
-        <td><strong style="font-family:var(--font-mono); color:var(--brand-primary);">${esc(it.productCode || '—')}</strong></td>
-        <td>${esc(it.description || it.productName || '—')}</td>
-        <td style="text-align:right; font-family:var(--font-mono);">${Number(it.quantity || 0).toLocaleString('vi-VN')}</td>
-        <td style="text-align:center;">${esc(it.unit || 'kg')}</td>
-        <td style="text-align:right; font-family:var(--font-mono);">${fmtMoney(it.unitPrice || 0, curr, 4)}</td>
-        <td style="text-align:right; font-family:var(--font-mono); font-weight:700; color:var(--amis-green);">${fmtMoney(it.totalAmount || ((it.quantity || 0) * (it.unitPrice || 0)), curr, 2)}</td>
+        <td style="text-align:center; color:var(--text-muted); white-space:nowrap;">${idx + 1}</td>
+        <td style="white-space:nowrap;"><strong style="font-family:var(--font-mono); color:var(--brand-primary);">${esc(it.productCode || '—')}</strong></td>
+        <td style="min-width:260px; line-height:1.45;">${esc(it.description || it.productName || '—')}</td>
+        <td style="text-align:right; font-family:var(--font-mono); white-space:nowrap;">${Number(it.quantity || 0).toLocaleString('vi-VN')}</td>
+        <td style="text-align:center; white-space:nowrap;">${esc(it.unit || 'kg')}</td>
+        <td style="text-align:right; font-family:var(--font-mono); white-space:nowrap;">${fmtMoney(it.unitPrice || 0, curr, 4)}</td>
+        <td style="text-align:right; font-family:var(--font-mono); font-weight:700; color:var(--amis-green); white-space:nowrap;">${fmtMoney(it.totalAmount || ((it.quantity || 0) * (it.unitPrice || 0)), curr, 2)}</td>
       </tr>
     `).join('');
 
@@ -1165,12 +1165,12 @@ async function viewInvoiceDetail(id) {
             <thead>
               <tr>
                 <th style="width:40px; text-align:center;">#</th>
-                <th style="width:130px;">Mã hàng</th>
+                <th style="width:1%;">Mã hàng</th>
                 <th>Mô tả mặt hàng</th>
-                <th style="width:95px; text-align:right;">Số lượng</th>
-                <th style="width:55px; text-align:center;">ĐVT</th>
-                <th style="width:95px; text-align:right;">Đơn giá</th>
-                <th style="width:120px; text-align:right;">Thành tiền</th>
+                <th style="width:1%; text-align:right;">Số lượng</th>
+                <th style="width:1%; text-align:center;">ĐVT</th>
+                <th style="width:1%; text-align:right;">Đơn giá</th>
+                <th style="width:1%; text-align:right;">Thành tiền</th>
               </tr>
             </thead>
             <tbody>
@@ -1198,7 +1198,7 @@ async function viewInvoiceDetail(id) {
       </div>
     `;
 
-    openDrawer(titleHtml, bodyHtml, footerHtml, '760px');
+    openDrawer(titleHtml, bodyHtml, footerHtml, 'min(980px, 94vw)');
     refreshIcons();
 
     document.getElementById('invDrwDownload')?.addEventListener('click', () => downloadInvoiceDoc(inv.id));
