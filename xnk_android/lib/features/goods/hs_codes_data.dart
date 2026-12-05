@@ -1,0 +1,148 @@
+class HsCodeEntry {
+  final String code;
+  final String group;
+  final String description;
+  final double mfnTax;
+  final double prefTax;
+  final double vat;
+  final bool cbpg;
+  final String cbpgRange;
+  final String coForms;
+  final String notes;
+
+  const HsCodeEntry({
+    required this.code,
+    required this.group,
+    required this.description,
+    required this.mfnTax,
+    required this.prefTax,
+    required this.vat,
+    required this.cbpg,
+    required this.cbpgRange,
+    required this.coForms,
+    required this.notes,
+  });
+}
+
+const kVietnamYarnHsCodes = <HsCodeEntry>[
+  HsCodeEntry(
+    code: '5402.31.00',
+    group: 'DTY',
+    description: 'Sợi dún (Textured Yarn) từ ni lông hoặc polyamit khác (PA6/PA66), độ mảnh từng sợi đơn ≤ 50 tex',
+    mfnTax: 0,
+    prefTax: 0,
+    vat: 8,
+    cbpg: false,
+    cbpgRange: '0%',
+    coForms: 'Form E, Form D, Form VK, RCEP',
+    notes: 'Sợi Nylon dún (DTY Nylon). Thuế MFN 0% theo NĐ 26/2023/NĐ-CP, không chịu thuế CBPG.',
+  ),
+  HsCodeEntry(
+    code: '5402.33.10',
+    group: 'DTY',
+    description: 'Sợi filament tổng hợp từ polyeste, sợi dún (DTY) — Loại có màu trừ màu trắng',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: true,
+    cbpgRange: '3.36% - 54.9%',
+    coForms: 'Form E, Form D, Form VK, Form AI, RCEP',
+    notes: 'Sợi DTY màu. Thuộc diện thuế CBPG (QĐ 2652/QĐ-BCT) khi nhập từ TQ, Ấn Độ, Indonesia, Malaysia.',
+  ),
+  HsCodeEntry(
+    code: '5402.33.90',
+    group: 'DTY',
+    description: 'Sợi filament tổng hợp từ polyeste, sợi dún (DTY) — Loại khác (trắng thô / Raw White)',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: true,
+    cbpgRange: '3.36% - 54.9%',
+    coForms: 'Form E, Form D, Form VK, Form AI, RCEP',
+    notes: 'Sợi DTY Raw White thông dụng nhất. Kiểm tra Manufacturer Certificate khi áp mức CBPG riêng.',
+  ),
+  HsCodeEntry(
+    code: '5402.44.90',
+    group: 'OTHER',
+    description: 'Sợi đàn hồi (Spandex / Elastomeric), sợi đơn, không xoắn hoặc xoắn ≤ 50 vòng/m — Loại khác',
+    mfnTax: 0,
+    prefTax: 0,
+    vat: 8,
+    cbpg: false,
+    cbpgRange: '0%',
+    coForms: 'Form E, Form D, Form VK, RCEP',
+    notes: 'Sợi chun Spandex pha dệt co giãn. Thuế MFN 0%, không thuộc diện CBPG.',
+  ),
+  HsCodeEntry(
+    code: '5402.46.10',
+    group: 'POY',
+    description: 'Sợi polyeste đơn (xoắn ≤ 50 vòng/m), định hướng một phần (POY) — Loại có màu trừ màu trắng',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: true,
+    cbpgRange: '3.36% - 54.9%',
+    coForms: 'Form E, Form D, Form VK, Form AI, RCEP',
+    notes: 'Sợi nguyên liệu POY màu. Chịu thuế CBPG theo QĐ 2652/QĐ-BCT với 4 nước bị điều tra.',
+  ),
+  HsCodeEntry(
+    code: '5402.46.90',
+    group: 'POY',
+    description: 'Sợi polyeste đơn (xoắn ≤ 50 vòng/m), định hướng một phần (POY) — Loại khác (Raw White)',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: true,
+    cbpgRange: '3.36% - 54.9%',
+    coForms: 'Form E, Form D, Form VK, Form AI, RCEP',
+    notes: 'Sợi nguyên liệu POY trắng thô dùng kéo sợi DTY. Thuộc diện CBPG (QĐ 2652/QĐ-BCT).',
+  ),
+  HsCodeEntry(
+    code: '5402.47.10',
+    group: 'FDY',
+    description: 'Sợi filament khác từ polyeste, sợi đơn, xoắn ≤ 50 vòng/m (FDY) — Loại có màu trừ màu trắng',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: true,
+    cbpgRange: '3.36% - 54.9%',
+    coForms: 'Form E, Form D, Form VK, Form AI, RCEP',
+    notes: 'Sợi FDY màu. Thuộc diện áp thuế CBPG (QĐ 2652/QĐ-BCT) khi nhập từ TQ, Ấn Độ, Indonesia, Malaysia.',
+  ),
+  HsCodeEntry(
+    code: '5402.47.90',
+    group: 'FDY',
+    description: 'Sợi filament khác từ polyeste, sợi đơn, xoắn ≤ 50 vòng/m (FDY) — Loại khác (Raw White)',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: true,
+    cbpgRange: '3.36% - 54.9%',
+    coForms: 'Form E, Form D, Form VK, Form AI, RCEP',
+    notes: 'Sợi FDY Raw White dùng dệt thoi/dệt kim. Thuộc diện CBPG (QĐ 2652/QĐ-BCT).',
+  ),
+  HsCodeEntry(
+    code: '5402.52.00',
+    group: 'OTHER',
+    description: 'Sợi filament khác từ polyeste, sợi đơn, có độ xoắn trên 50 vòng/m (High Twist Polyester Yarn)',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: false,
+    cbpgRange: '0%',
+    coForms: 'Form E, Form D, Form VK, RCEP',
+    notes: 'Sợi polyeste xoắn cao (> 50 TPM). Không nằm trong danh mục 6 mã HS bị áp thuế CBPG.',
+  ),
+  HsCodeEntry(
+    code: '5402.62.90',
+    group: 'OTHER',
+    description: 'Sợi filament tổng hợp từ polyeste, sợi xe hoặc sợi cáp (nhiều sợi chập) — Loại khác',
+    mfnTax: 3,
+    prefTax: 0,
+    vat: 8,
+    cbpg: false,
+    cbpgRange: '0%',
+    coForms: 'Form E, Form D, Form VK, RCEP',
+    notes: 'Sợi xe nhiều chập (twisted/folded). Không chịu thuế CBPG PFY.',
+  ),
+];

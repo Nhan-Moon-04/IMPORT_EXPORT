@@ -1,0 +1,31 @@
+name: xnk_android
+description: "IMEX N — Hệ thống Quản lý Xuất Nhập Khẩu Sợi & Chứng từ Ngoại thương (Android)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  dio: ^5.7.0
+  flutter_riverpod: ^2.6.1
+  flutter_secure_storage: ^9.2.4
+  shared_preferences: ^2.3.5
+  google_fonts: ^6.2.1
+  fl_chart: ^0.70.2
+  intl: ^0.20.2
+  file_picker: ^10.3.3
+  path_provider: ^2.1.5
+  open_filex: ^4.6.0
+  share_plus: ^10.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
