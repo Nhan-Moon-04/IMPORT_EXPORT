@@ -213,7 +213,7 @@ function getEtaAlertMeta(expectedDate, status) {
       kind: 'arriving-soon',
       badge: `Sắp cập cảng (${diffDays} ngày)`,
       title: `Lô hàng sắp cập cảng sau ${diffDays} ngày (${dateStr})`,
-      message: 'Chuẩn bị bộ chứng từ thông quan và lịch nhận/giao hàng tại cảng.'
+      message: ''
     };
   }
   return null;
@@ -1101,19 +1101,13 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
             <!-- ═══ TAB 1: HÀNG HÓA ═══ -->
             <div class="sd-pane ${currentPane === 'items' ? 'active' : ''}" id="sd-pane-items">
               ${String(shipment.type || '').toLowerCase() === 'export' ? `
-                <div class="expk-sd-strip">
+                <div class="expk-sd-strip" style="padding:10px 14px;">
                   <div class="expk-sd-strip-left">
-                    <div class="expk-sd-strip-icon">
+                    <div class="expk-sd-strip-icon" style="width:30px; height:30px; border-radius:7px;">
                       <i data-lucide="file-spreadsheet"></i>
                     </div>
-                    <div style="min-width:0;">
-                      <div class="expk-sd-strip-title">
-                        <span>Bộ Chứng Từ Xuất Khẩu Liên Kết</span>
-                        <span class="expk-sd-strip-tags">SC · Invoice · Packing List · Detail PL · 首頁</span>
-                      </div>
-                      <div class="expk-sd-strip-sub">
-                        Tải form <code>.xlsm</code> theo danh sách hàng &amp; số kiện bên dưới để điền từng thùng rồi tải lên lại (lưu 3 bản gần nhất), hoặc sửa trực tiếp trên Web Studio.
-                      </div>
+                    <div class="expk-sd-strip-title">
+                      <span>Bộ Chứng Từ Xuất Khẩu</span>
                     </div>
                   </div>
                   <div class="expk-sd-strip-acts">

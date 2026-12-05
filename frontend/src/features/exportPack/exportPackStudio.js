@@ -89,6 +89,7 @@ export async function renderExportPackStudio(container, shipmentId) {
   let customerSpecs = []; // Remembered { itemCode, productId, goodsName, chineseName, colorBelt, colorCone, weightPerCone, sourceContractNo }
   let excelGridCleanup = null;
   const undoStack = [];
+  const redoStack = [];
 
   const SPEC_CACHE_KEY = 'xnk_expk_customer_specs_v1';
   const getCustomerKey = () => {
@@ -160,19 +161,40 @@ export async function renderExportPackStudio(container, shipmentId) {
 
   const pushUndo = () => {
     try {
-      undoStack.push(JSON.stringify(pack.lots || []));
-      if (undoStack.length > 25) undoStack.shift();
+      const snap = JSON.stringify(pack.lots || []);
+      if (undoStack.length > 0 && undoStack[undoStack.length - 1] === snap) return;
+      undoStack.push(snap);
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack.length = 0; // New edit clears redo history (standard Excel Undo/Redo)
     } catch { /* ignore */ }
   };
   const performUndo = () => {
     if (state.isCompleted || undoStack.length === 0) return false;
     try {
+      const currentSnap = JSON.stringify(pack.lots || []);
+      redoStack.push(currentSnap);
+      if (redoStack.length > 40) redoStack.shift();
       const prev = JSON.parse(undoStack.pop());
       pack.lots = prev;
       recomputePack(pack);
       state.dirty = true;
       renderSheetOnly();
-      showToast('Đã hoàn tác thao tác trước (Ctrl+Z)', 'info');
+      showToast('Đã hoàn tác (Ctrl+Z)', 'info');
+      return true;
+    } catch { return false; }
+  };
+  const performRedo = () => {
+    if (state.isCompleted || redoStack.length === 0) return false;
+    try {
+      const currentSnap = JSON.stringify(pack.lots || []);
+      undoStack.push(currentSnap);
+      if (undoStack.length > 40) undoStack.shift();
+      const next = JSON.parse(redoStack.pop());
+      pack.lots = next;
+      recomputePack(pack);
+      state.dirty = true;
+      renderSheetOnly();
+      showToast('Đã làm lại (Ctrl+Y)', 'info');
       return true;
     } catch { return false; }
   };
@@ -1094,7 +1116,7 @@ export async function renderExportPackStudio(container, shipmentId) {
       });
     });
 
-    // Ctrl+S silent save shortcut inside Web Studio
+    // Ctrl+S silent save + global Ctrl+Z / Ctrl+Y fallback (works even right after clicking Add/Delete row buttons!)
     if (window._expkCtrlSHandler) {
       document.removeEventListener('keydown', window._expkCtrlSHandler);
     }
@@ -1103,9 +1125,25 @@ export async function renderExportPackStudio(container, shipmentId) {
         document.removeEventListener('keydown', window._expkCtrlSHandler);
         return;
       }
-      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) {
+      const ctrl = ev.ctrlKey || ev.metaKey;
+      if (!ctrl) return;
+      if (ev.key === 's' || ev.key === 'S') {
         ev.preventDefault();
         savePackToDb(false);
+        return;
+      }
+      const active = document.activeElement;
+      // Don't hijack Ctrl+Z/Y inside non-grid inputs (e.g. header ContractNo, modal inputs, or textareas)
+      if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) && !active.classList?.contains('js-ctn-in')) {
+        return;
+      }
+      // If active is inside grid cell, exportPackExcelGrid's keydown already handles it (prevent double-fire)
+      if (active && active.classList?.contains('js-ctn-in')) return;
+
+      if (!ev.shiftKey && (ev.key === 'z' || ev.key === 'Z')) {
+        if (performUndo()) ev.preventDefault();
+      } else if ((ev.key === 'y' || ev.key === 'Y') || (ev.shiftKey && (ev.key === 'z' || ev.key === 'Z'))) {
+        if (performRedo()) ev.preventDefault();
       }
     };
     document.addEventListener('keydown', window._expkCtrlSHandler);
@@ -1316,6 +1354,7 @@ export async function renderExportPackStudio(container, shipmentId) {
           isReadOnly: state.isCompleted,
           pushUndo,
           performUndo,
+          performRedo,
           recomputePack,
           markDirty,
           updateLiveTotalsDom,

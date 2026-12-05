@@ -141,6 +141,12 @@ export function renderShipmentDetailHeaderHtml(ctx) {
       </div>
 
       <div class="sdx-topbar-right">
+        ${isCompleted ? `
+          <button type="button" class="sdx-btn sdx-btn-ghost" id="sd-btn-focus-unlock" title='Đã chốt sổ — bấm để tới Ghi chú tiến độ (gõ "mở khóa" nếu cần mở lại)' style="background:#ecfdf5; border-color:#a7f3d0; color:#047857; font-weight:600;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            Đã chốt sổ
+          </button>
+        ` : ''}
         <button type="button" class="sdx-btn sdx-btn-ghost" id="sd-btn-crosscheck" title="Kiểm tra đối chiếu chéo bộ chứng từ">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           Đối chiếu hồ sơ
@@ -159,24 +165,12 @@ export function renderShipmentDetailHeaderHtml(ctx) {
       </div>
     </div>
 
-    <!-- 2. SEMANTIC LOCKED & ETA BANNERS -->
-    ${isCompleted ? `
-      <div class="sdx-banner is-locked">
-        <div class="sdx-banner-main">
-          <span class="sdx-banner-badge is-green">Đã chốt sổ</span>
-          <span><strong>Đã hoàn thành &amp; khóa chứng từ:</strong> Mọi thao tác thêm/sửa/xóa hàng hóa, hóa đơn, hợp đồng, packing list, vận đơn, tờ khai và tệp đính kèm đều đã được bảo vệ.</span>
-        </div>
-        <button type="button" class="sdx-banner-link" id="sd-btn-focus-unlock" title="Di chuyển tới ô Ghi chú tiến độ để nhập lệnh mở khóa">
-          Gõ "mở khóa" ở Ghi chú tiến độ ↗
-        </button>
-      </div>
-    ` : ''}
-
+    <!-- 2. ETA ALERT BANNER -->
     ${etaAlert ? `
       <div class="sdx-banner sdx-eta-alert ${etaAlert.level === 'danger' ? 'is-danger' : 'is-warn'}">
         <div class="sdx-banner-main">
           <span class="sdx-banner-badge ${etaAlert.level === 'danger' ? 'is-red' : 'is-amber'}">${esc(etaAlert.badge)}</span>
-          <span><strong>${esc(etaAlert.title)}:</strong> ${esc(etaAlert.message)}</span>
+          <span><strong>${esc(etaAlert.title)}</strong>${etaAlert.message ? `: ${esc(etaAlert.message)}` : ''}</span>
         </div>
         <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-eta-quick-fix">
           ${etaAlert.kind === 'missing-eta' ? 'Cập nhật ETA ngay' : 'Ghi chú tiến độ'}

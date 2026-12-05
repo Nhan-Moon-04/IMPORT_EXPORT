@@ -61,6 +61,7 @@ export function attachExcelGridEngine(container, {
   isReadOnly,
   pushUndo,
   performUndo,
+  performRedo,
   recomputePack,
   markDirty,
   updateLiveTotalsDom,
@@ -81,6 +82,7 @@ export function attachExcelGridEngine(container, {
 
   // Excel Ready/Navigation mode vs Explicit Edit mode (F2 or double-click)
   let editModeKey = null; // e.g. "0:2:1" when user explicitly double-clicked or pressed F2
+  let undoCapturedCellKey = null; // Ensures typing in a single cell captures an Undo snapshot for Ctrl+Z / Ctrl+Y
 
   const makeCellKey = (l, r, c) => `${l}:${r}:${c}`;
 
@@ -172,12 +174,18 @@ export function attachExcelGridEngine(container, {
       const lIdx = Number(el.getAttribute('data-lot-sel-status'));
       const ns = normSel();
       if (!ns || ns.lotIdx !== lIdx) {
-        el.innerHTML = `<span class="expk-excel-hint">Mẹo Excel: <strong>Ctrl+V</strong> dán nhiều dòng/cột · <strong>Ctrl+Shift+↓</strong> chọn xuống cuối · <strong>Ctrl+D</strong> điền xuống · Kéo <strong>■</strong> góc ô hoặc nháy đúp để fill</span>`;
+        el.style.display = 'none';
+        el.innerHTML = '';
+        return;
+      }
+      const rowCount = ns.maxR - ns.minR + 1;
+      const colCount = ns.maxC - ns.minC + 1;
+      if (rowCount <= 1 && colCount <= 1) {
+        el.style.display = 'none';
+        el.innerHTML = '';
         return;
       }
       const lot = getLot(lIdx);
-      const rowCount = ns.maxR - ns.minR + 1;
-      const colCount = ns.maxC - ns.minC + 1;
       const cellCount = rowCount * colCount;
 
       let numSum = 0;
@@ -199,11 +207,7 @@ export function attachExcelGridEngine(container, {
       if (numCount > 0) {
         parts.push(`SUM: <strong>${numSum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>`);
       }
-      if (rowCount > 1) {
-        parts.push(`Nhấn <strong>Ctrl+D</strong> điền xuống · <strong>Del</strong> xóa nhanh`);
-      } else {
-        parts.push(`<strong>Ctrl+Shift+↓</strong> chọn hết cột · Kéo <strong>■</strong> hoặc nháy đúp để fill xuống`);
-      }
+      el.style.display = 'flex';
       el.innerHTML = `<span class="expk-excel-sel-badge">${parts.join(' &nbsp;·&nbsp; ')}</span>`;
     });
   };
@@ -550,7 +554,9 @@ export function attachExcelGridEngine(container, {
 
     input.addEventListener('blur', () => {
       const { lIdx, cIdx, colIdx, field } = getPos();
-      if (editModeKey === makeCellKey(lIdx, cIdx, colIdx)) editModeKey = null;
+      const k = makeCellKey(lIdx, cIdx, colIdx);
+      if (editModeKey === k) editModeKey = null;
+      if (undoCapturedCellKey === k) undoCapturedCellKey = null;
       // Normalize displayed numeric format gently on blur (e.g. "21,5" -> "21.5")
       const lot = getLot(lIdx);
       const ct = lot?.cartons?.[cIdx];
@@ -578,10 +584,17 @@ export function attachExcelGridEngine(container, {
     });
 
     input.addEventListener('input', (e) => {
-      const { lIdx, cIdx, field } = getPos();
+      const { lIdx, cIdx, colIdx, field } = getPos();
       const lot = getLot(lIdx);
       const ct = lot?.cartons?.[cIdx];
       if (!ct) return;
+
+      // Capture Undo snapshot once before first character edit in this cell so Ctrl+Z / Ctrl+Y reverts single-cell edits too!
+      const cellKey = makeCellKey(lIdx, cIdx, colIdx);
+      if (undoCapturedCellKey !== cellKey) {
+        pushUndo();
+        undoCapturedCellKey = cellKey;
+      }
 
       if (field === 'cartonNo') {
         const parsed = Math.max(1, Math.round(parseExcelNumber(e.target.value)));
@@ -642,6 +655,14 @@ export function attachExcelGridEngine(container, {
       // Ctrl + Z -> Undo!
       if (ctrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
         if (performUndo()) {
+          e.preventDefault();
+          return;
+        }
+      }
+
+      // Ctrl + Y or Ctrl + Shift + Z -> Redo!
+      if ((ctrl && (e.key === 'y' || e.key === 'Y')) || (ctrl && e.shiftKey && (e.key === 'z' || e.key === 'Z'))) {
+        if (typeof performRedo === 'function' && performRedo()) {
           e.preventDefault();
           return;
         }
@@ -851,8 +872,6 @@ export function attachExcelGridEngine(container, {
     if (ctrl && (e.key === 'd' || e.key === 'D')) {
       e.preventDefault();
       performFillDown();
-    } else if (ctrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
-      if (performUndo()) e.preventDefault();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       const ns = normSel();
       if (ns && (ns.maxR > ns.minR || ns.maxC > ns.minC)) {
