@@ -42,6 +42,98 @@ public class ExportPacksController : ControllerBase
     private string TemplatePath => Path.Combine(_env.ContentRootPath, "Templates", "ExportTemplate.xlsm");
 
     // -------------------------------------------------------------------------
+    // GET /api/export-packs/customer-specs — Remembered ChineseName / ColorBelt / ColorCone / WeightPerCone
+    // per (Customer + Product) from prior export shipments in PostgreSQL
+    // -------------------------------------------------------------------------
+    [HttpGet("customer-specs")]
+    public async Task<IActionResult> GetCustomerPackingSpecs(
+        [FromQuery] Guid? customerId,
+        [FromQuery] string? buyerName,
+        [FromQuery] Guid? excludeShipmentId = null)
+    {
+        if (!customerId.HasValue && string.IsNullOrWhiteSpace(buyerName))
+            return Ok(ApiResponse<List<CustomerProductSpecSuggestionDto>>.Ok(new List<CustomerProductSpecSuggestionDto>()));
+
+        var normBuyer = buyerName?.Trim();
+        var query = _context.ExportPackingLots
+            .Include(l => l.ExportDocumentPack).ThenInclude(p => p.Shipment)
+            .Include(l => l.Cartons)
+            .Where(l => !l.IsDeleted && !l.ExportDocumentPack.IsDeleted && !l.ExportDocumentPack.Shipment.IsDeleted);
+
+        if (customerId.HasValue && !string.IsNullOrWhiteSpace(normBuyer))
+        {
+            query = query.Where(l =>
+                l.ExportDocumentPack.Shipment.CustomerId == customerId.Value ||
+                (l.ExportDocumentPack.BuyerCompanyName != null &&
+                 l.ExportDocumentPack.BuyerCompanyName.ToLower() == normBuyer.ToLower()));
+        }
+        else if (customerId.HasValue)
+        {
+            query = query.Where(l => l.ExportDocumentPack.Shipment.CustomerId == customerId.Value);
+        }
+        else
+        {
+            query = query.Where(l =>
+                l.ExportDocumentPack.BuyerCompanyName != null &&
+                l.ExportDocumentPack.BuyerCompanyName.ToLower() == normBuyer!.ToLower());
+        }
+
+        var lots = await query
+            .OrderByDescending(l => l.UpdatedAt ?? l.CreatedAt)
+            .ToListAsync();
+
+        // Prioritize entries with filled specs; prefer most recent across all shipments for this customer
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var suggestions = new List<CustomerProductSpecSuggestionDto>();
+
+        var orderedLots = lots
+            .OrderByDescending(l => excludeShipmentId.HasValue && l.ExportDocumentPack.ShipmentId != excludeShipmentId.Value ? 1 : 0)
+            .ThenByDescending(l => l.UpdatedAt ?? l.CreatedAt);
+
+        foreach (var l in orderedLots)
+        {
+            var cn = l.ChineseName?.Trim();
+            var belt = !string.IsNullOrWhiteSpace(l.ColorBelt)
+                ? l.ColorBelt.Trim()
+                : l.Cartons.Select(c => c.ColorBelt).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))?.Trim();
+            var cone = !string.IsNullOrWhiteSpace(l.ColorCone)
+                ? l.ColorCone.Trim()
+                : l.Cartons.Select(c => c.ColorCone).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))?.Trim();
+            var wCone = l.WeightPerCone > 0
+                ? l.WeightPerCone
+                : l.Cartons.Select(c => c.WeightPerCone).FirstOrDefault(w => w > 0);
+
+            if (string.IsNullOrWhiteSpace(cn) && string.IsNullOrWhiteSpace(belt) && string.IsNullOrWhiteSpace(cone) && wCone <= 0)
+                continue;
+
+            var skuKey = !string.IsNullOrWhiteSpace(l.ItemCode) ? $"sku:{l.ItemCode.Trim()}" : "";
+            var nameKey = !string.IsNullOrWhiteSpace(l.GoodsName) ? $"name:{l.GoodsName.Trim()}" : "";
+            var prodKey = l.ProductId.HasValue ? $"pid:{l.ProductId.Value}" : "";
+            var dedupeKey = !string.IsNullOrEmpty(skuKey) ? skuKey : (!string.IsNullOrEmpty(nameKey) ? nameKey : prodKey);
+            if (string.IsNullOrEmpty(dedupeKey) || !seenKeys.Add(dedupeKey))
+                continue;
+
+            suggestions.Add(new CustomerProductSpecSuggestionDto
+            {
+                ProductId = l.ProductId,
+                ItemCode = l.ItemCode?.Trim(),
+                GoodsName = l.GoodsName,
+                ChineseName = cn,
+                ColorBelt = belt,
+                ColorCone = cone,
+                WeightPerCone = wCone,
+                SourceContractNo = string.IsNullOrWhiteSpace(l.ExportDocumentPack.ContractNo)
+                    ? l.ExportDocumentPack.Shipment.ShipmentCode
+                    : l.ExportDocumentPack.ContractNo,
+                SourceShipmentId = l.ExportDocumentPack.ShipmentId,
+                UpdatedAt = l.UpdatedAt ?? l.CreatedAt
+            });
+        }
+
+        return Ok(ApiResponse<List<CustomerProductSpecSuggestionDto>>.Ok(suggestions));
+    }
+
+    // -------------------------------------------------------------------------
     // GET /api/export-packs/{shipmentId} — Load or Auto-Initialize from Shipment
     // -------------------------------------------------------------------------
     [HttpGet("{shipmentId:guid}")]

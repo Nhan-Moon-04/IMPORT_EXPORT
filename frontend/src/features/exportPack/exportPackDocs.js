@@ -33,21 +33,38 @@ export function esc(str) {
 // =============================================================================
 // 1. DETAIL PACKING LIST (INTERACTIVE WEB EXCEL)
 // =============================================================================
-export function renderDetailPackingListTab(pack, state) {
+export function renderDetailPackingListTab(pack, state, findSpecSuggestion = null) {
   const lots = pack.lots || [];
   const collapsed = state.collapsedLots;
+  const dismissedSug = state.dismissedLotSug || new Set();
   const readonlyAttr = state.isCompleted ? 'disabled' : '';
 
   const lotCardsHtml = lots.length === 0 ? `
     <div class="expk-lot-card" style="padding:36px 20px; text-align:center; color:var(--text-muted);">
       <div style="font-size:14px; font-weight:700; color:var(--text-main); margin-bottom:6px;">Chưa có mặt hàng / lô hàng nào trong Detail Packing List</div>
-      <div style="font-size:12.5px; margin-bottom:14px;">Bạn có thể bấm <strong>"+ Thêm dòng hàng"</strong> để nhập trực tiếp trên web, <strong>"Kéo hàng từ Lô XK"</strong>, hoặc <strong>"Tải lên Excel (.xlsm)"</strong>.</div>
+      <div style="font-size:12.5px; margin-bottom:14px;">Bạn có thể bấm <strong>"+ Thêm dòng hàng"</strong> để chọn sản phẩm trong Giá Bán Ra của khách hàng, <strong>"Đồng bộ từ Lô XK"</strong>, hoặc <strong>"Upload Excel"</strong>.</div>
     </div>
   ` : lots.map((lot, lIdx) => {
     const isCollapsed = collapsed.has(lIdx);
     const cartons = lot.cartons || [];
     const rangeTxt = lot.cartonRangeText || '—';
     const nextEndStart = (pack.maxCartonNo || 0) + 1;
+
+    const rawSug = (!state.isCompleted && typeof findSpecSuggestion === 'function' && !dismissedSug.has(lIdx))
+      ? findSpecSuggestion(lot)
+      : null;
+    const hasMissingSpec = rawSug && (
+      (!String(lot.chineseName || '').trim() && String(rawSug.chineseName || '').trim()) ||
+      (!String(lot.colorBelt || '').trim() && String(rawSug.colorBelt || '').trim()) ||
+      (!String(lot.colorCone || '').trim() && String(rawSug.colorCone || '').trim()) ||
+      (!Number(lot.weightPerCone || 0) && Number(rawSug.weightPerCone || 0) > 0)
+    );
+    const sugParts = hasMissingSpec ? [
+      rawSug.chineseName ? `品名: <strong>${esc(rawSug.chineseName)}</strong>` : '',
+      rawSug.colorBelt ? `Belt: <strong>${esc(rawSug.colorBelt)}</strong>` : '',
+      rawSug.colorCone ? `Cone: <strong>${esc(rawSug.colorCone)}</strong>` : '',
+      Number(rawSug.weightPerCone || 0) > 0 ? `W/Cone: <strong>${rawSug.weightPerCone} kg</strong>` : ''
+    ].filter(Boolean) : [];
 
     return `
       <section class="expk-lot-card" data-lot-idx="${lIdx}">
@@ -76,8 +93,11 @@ export function renderDetailPackingListTab(pack, state) {
             <input type="text" class="js-lot-field" data-lot-idx="${lIdx}" data-field="goodsName" value="${esc(lot.goodsName || '')}" ${readonlyAttr}>
           </div>
           <div class="expk-meta-fld">
-            <label>Item Code (SKU)</label>
-            <input type="text" class="js-lot-field is-mono" data-lot-idx="${lIdx}" data-field="itemCode" value="${esc(lot.itemCode || '')}" ${readonlyAttr}>
+            <label style="display:inline-flex; align-items:center; gap:4px;">
+              <span>Item Code (SKU)</span>
+              <i data-lucide="lock" style="width:11px; height:11px; color:#94a3b8;"></i>
+            </label>
+            <input type="text" class="is-mono is-locked" value="${esc(lot.itemCode || '')}" readonly tabindex="-1" title="Mã hàng tham chiếu cố định theo Giá Bán Ra — không thể sửa tay">
           </div>
           <div class="expk-meta-fld">
             <label>品名 (Tên tiếng Hoa)</label>
@@ -104,6 +124,22 @@ export function renderDetailPackingListTab(pack, state) {
           </div>
         </div>
 
+        ${hasMissingSpec ? `
+          <div class="expk-spec-hint-bar">
+            <div class="expk-spec-hint-left">
+              <i data-lucide="sparkles"></i>
+              <span>Đã từng xuất mã này cho <strong>${esc(pack.buyerCompanyName || 'khách hàng này')}</strong>${rawSug.sourceContractNo ? ` (${esc(rawSug.sourceContractNo)})` : ''}: ${sugParts.join(' · ')}</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              <button type="button" class="expk-btn is-sm is-soft js-apply-lot-spec-suggest" data-lot-idx="${lIdx}">
+                <i data-lucide="check"></i>
+                <span>Điền sẵn thông tin này</span>
+              </button>
+              <button type="button" class="expk-btn is-sm is-ghost js-dismiss-lot-spec-suggest" data-lot-idx="${lIdx}">Bỏ qua</button>
+            </div>
+          </div>
+        ` : ''}
+
         <div class="expk-lot-subbar">
           <div class="expk-add-ctns-grp">
             <span style="font-weight:600; color:#475569;">Bổ sung thùng:</span>
@@ -120,8 +156,8 @@ export function renderDetailPackingListTab(pack, state) {
             </button>
           </div>
           <div style="display:flex; align-items:center; gap:10px;">
-            <span class="expk-paste-inline-hint" title="Copy 1 hoặc 2 cột (NW / GW) từ Excel rồi nhấn Ctrl+V vào ô Net Weight">
-              Ctrl+V dán từ Excel · Enter chuyển dòng
+            <span class="expk-paste-inline-hint" title="Hỗ trợ dán 100+ dòng đa cột từ Excel, Ctrl+Shift+↓ chọn hết, Ctrl+D điền xuống, kéo ô vuông xanh góc dưới phải để fill">
+              Excel Mode: Ctrl+V · Ctrl+Shift+↓ · Ctrl+D · Kéo ■ góc ô
             </span>
             <button type="button" class="expk-btn is-sm is-danger js-delete-lot" data-lot-idx="${lIdx}" ${readonlyAttr}>
               <i data-lucide="trash-2"></i>
@@ -154,23 +190,23 @@ export function renderDetailPackingListTab(pack, state) {
                   return `
                     <tr data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-carton-no="${ct.cartonNo}">
                       <td style="color:var(--text-muted); font-family:var(--font-mono); font-size:11.5px;">${cIdx + 1}</td>
-                      <td>
-                        <input type="number" min="1" class="expk-cell-in js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="cartonNo" value="${esc(ct.cartonNo)}" ${readonlyAttr}>
+                      <td class="expk-cell-td" data-lot-idx="${lIdx}" data-row="${cIdx}" data-col="0">
+                        <input type="number" min="1" class="expk-cell-in js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-col="0" data-field="cartonNo" value="${esc(ct.cartonNo)}" ${readonlyAttr}>
                       </td>
-                      <td>
-                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${nwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="netWeight" value="${ct.netWeight ? esc(ct.netWeight) : ''}" placeholder="0.00" ${readonlyAttr}>
+                      <td class="expk-cell-td" data-lot-idx="${lIdx}" data-row="${cIdx}" data-col="1">
+                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${nwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-col="1" data-field="netWeight" value="${ct.netWeight ? esc(ct.netWeight) : ''}" placeholder="0.00" ${readonlyAttr}>
                       </td>
-                      <td>
-                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${gwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="grossWeight" value="${ct.grossWeight ? esc(ct.grossWeight) : ''}" placeholder="0.00" ${readonlyAttr}>
+                      <td class="expk-cell-td" data-lot-idx="${lIdx}" data-row="${cIdx}" data-col="2">
+                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${gwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-col="2" data-field="grossWeight" value="${ct.grossWeight ? esc(ct.grossWeight) : ''}" placeholder="0.00" ${readonlyAttr}>
                       </td>
-                      <td>
-                        <input type="text" class="expk-cell-in is-text js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="colorBelt" value="${esc(ct.colorBelt ?? lot.colorBelt ?? '')}" ${readonlyAttr}>
+                      <td class="expk-cell-td" data-lot-idx="${lIdx}" data-row="${cIdx}" data-col="3">
+                        <input type="text" class="expk-cell-in is-text js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-col="3" data-field="colorBelt" value="${esc(ct.colorBelt ?? lot.colorBelt ?? '')}" ${readonlyAttr}>
                       </td>
-                      <td>
-                        <input type="text" class="expk-cell-in is-text js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="colorCone" value="${esc(ct.colorCone ?? lot.colorCone ?? '')}" ${readonlyAttr}>
+                      <td class="expk-cell-td" data-lot-idx="${lIdx}" data-row="${cIdx}" data-col="4">
+                        <input type="text" class="expk-cell-in is-text js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-col="4" data-field="colorCone" value="${esc(ct.colorCone ?? lot.colorCone ?? '')}" ${readonlyAttr}>
                       </td>
-                      <td>
-                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="weightPerCone" value="${esc(ct.weightPerCone ?? lot.weightPerCone ?? 0)}" ${readonlyAttr}>
+                      <td class="expk-cell-td" data-lot-idx="${lIdx}" data-row="${cIdx}" data-col="5">
+                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-col="5" data-field="weightPerCone" value="${esc(ct.weightPerCone ?? lot.weightPerCone ?? 0)}" ${readonlyAttr}>
                       </td>
                       <td>
                         <button type="button" class="expk-row-del js-del-ctn" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" title="Xóa thùng #${ct.cartonNo}" ${readonlyAttr}>×</button>
@@ -191,6 +227,7 @@ export function renderDetailPackingListTab(pack, state) {
               </tfoot>
             </table>
           </div>
+          <div class="expk-excel-statusbar" data-lot-sel-status="${lIdx}"></div>
         `}
       </section>
     `;
@@ -212,10 +249,11 @@ export function renderDetailPackingListTab(pack, state) {
           <span>${collapsed.size >= lots.length && lots.length > 0 ? 'Mở rộng tất cả' : 'Thu gọn tất cả'}</span>
         </button>
         <span class="expk-toolbar-sep"></span>
-        <div style="display:inline-flex; align-items:center; gap:6px;">
-          <span style="font-size:12px; color:#64748b; font-weight:500;">Vỏ (kg):</span>
-          <input type="number" step="0.1" min="0" value="1.2" id="expkTareDiff" class="expk-inline-input is-mono" style="width:62px; height:29px; text-align:center;" title="Trọng lượng vỏ thùng (kg) để tự tính Gross = Net + Vỏ">
-          <button type="button" class="expk-btn is-sm" id="expkBtnAutoGross" ${readonlyAttr} title="Điền nhanh Gross Weight = Net Weight + trọng lượng vỏ cho các thùng đang trống GW">
+        <div class="expk-tare-locked" title="Chức năng tạm khóa — vui lòng nhập hoặc dán Gross Weight thực tế theo từng thùng">
+          <i data-lucide="lock" style="width:12px; height:12px; color:#94a3b8;"></i>
+          <span style="font-size:12px; color:#94a3b8; font-weight:500;">Vỏ (kg):</span>
+          <input type="number" step="0.1" min="0" value="1.2" id="expkTareDiff" class="expk-inline-input is-mono" style="width:58px; height:29px; text-align:center; background:#f1f5f9; color:#94a3b8; cursor:not-allowed;" disabled tabindex="-1">
+          <button type="button" class="expk-btn is-sm" id="expkBtnAutoGross" disabled title="Chức năng tạm khóa">
             <span>Tự tính GW</span>
           </button>
         </div>

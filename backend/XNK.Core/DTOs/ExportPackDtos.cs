@@ -225,3 +225,21 @@ public class SaveExportDocumentPackDto
 
     public List<ExportPackingLotDto> Lots { get; set; } = new();
 }
+
+/// <summary>
+/// Gợi ý cấu hình đóng gói đã từng xuất cho cùng Khách hàng + Mặt hàng
+/// (Tên tiếng Hoa 品名, Color Belt 打包帶, Color Cone 管色, Weight/Cone)
+/// </summary>
+public class CustomerProductSpecSuggestionDto
+{
+    public Guid? ProductId { get; set; }
+    public string? ItemCode { get; set; }
+    public string GoodsName { get; set; } = string.Empty;
+    public string? ChineseName { get; set; }
+    public string? ColorBelt { get; set; }
+    public string? ColorCone { get; set; }
+    public decimal WeightPerCone { get; set; }
+    public string? SourceContractNo { get; set; }
+    public Guid SourceShipmentId { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}

@@ -862,8 +862,11 @@ async function openProductForm(id) {
             <input type="text" id="pPackaging" class="sdw-input" value="${esc(spec.packagingType || 'Carton (6 bobbins/carton)')}">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label">Trọng lượng mỗi cuộn/cone (kg)</label>
-            <input type="number" step="0.01" id="pWeightUnit" class="sdw-input" value="${spec.weightPerUnit || '5.25'}">
+            <label class="sdw-label" style="display:inline-flex; align-items:center; gap:5px;">
+              <span>Trọng lượng mỗi cuộn/cone (kg)</span>
+              <span style="font-size:10.5px; font-weight:600; color:#64748b; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:999px; padding:1px 7px;">Tạm khóa</span>
+            </label>
+            <input type="number" step="0.01" id="pWeightUnit" class="sdw-input" value="${spec.weightPerUnit ?? ''}" placeholder="Thay đổi linh hoạt theo từng lô/thùng" disabled tabindex="-1" style="background:#f1f5f9; color:#94a3b8; cursor:not-allowed;" title="Tạm khóa vì trọng lượng mỗi cuộn/cone thay đổi linh hoạt theo từng lô/thùng hàng trong Detail Packing List">
           </div>
         </div>
         <div class="sdw-grid-2">
@@ -936,7 +939,7 @@ async function openProductForm(id) {
         color:           document.getElementById("pColor").value.trim()       || null,
         tpm:             document.getElementById("pTpm").value.trim()         || null,
         packagingType:   document.getElementById("pPackaging").value.trim()   || null,
-        weightPerUnit:   parseFloat(document.getElementById("pWeightUnit").value) || null,
+        weightPerUnit:   spec.weightPerUnit ?? null,
         qualityStandard: document.getElementById("pQuality").value.trim()     || null,
         certifications:  document.getElementById("pCerts").value.trim()       || null,
       }

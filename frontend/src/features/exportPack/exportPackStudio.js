@@ -8,6 +8,7 @@
  */
 import { api, showToast, openModal, closeModal, showConfirm, API_BASE, getToken } from '../../core/api.js';
 import { recomputePack, fmtNum, fmtDateIsoInput } from './exportPackCalc.js';
+import { attachExcelGridEngine } from './exportPackExcelGrid.js';
 import {
   esc,
   renderDetailPackingListTab,
@@ -84,12 +85,116 @@ export async function renderExportPackStudio(container, shipmentId) {
   let companyProfiles = [];
   let catalogProducts = [];
   let salePrices = [];
+  let customerSpecs = []; // Remembered { itemCode, productId, goodsName, chineseName, colorBelt, colorCone, weightPerCone, sourceContractNo }
+  let excelGridCleanup = null;
+  const undoStack = [];
+
+  const SPEC_CACHE_KEY = 'xnk_expk_customer_specs_v1';
+  const getCustomerKey = () => {
+    const cid = String(pack?.customerId || '').trim().toLowerCase();
+    const bname = String(pack?.buyerCompanyName || '').trim().toLowerCase();
+    return cid || bname || 'default';
+  };
+  const readLocalSpecs = () => {
+    try {
+      const raw = localStorage.getItem(SPEC_CACHE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch { return {}; }
+  };
+  const rememberLocalSpec = ({ itemCode, productId, goodsName, chineseName, colorBelt, colorCone, weightPerCone }) => {
+    const cn = String(chineseName || '').trim();
+    const belt = String(colorBelt || '').trim();
+    const cone = String(colorCone || '').trim();
+    const wCone = Number(weightPerCone || 0);
+    if (!cn && !belt && !cone && wCone <= 0) return;
+    const cKey = getCustomerKey();
+    const skuKey = String(itemCode || '').trim().toUpperCase();
+    const nameKey = String(goodsName || '').trim().toUpperCase();
+    const pKey = skuKey || nameKey || String(productId || '').trim().toLowerCase();
+    if (!pKey) return;
+    try {
+      const all = readLocalSpecs();
+      if (!all[cKey]) all[cKey] = {};
+      const prev = all[cKey][pKey] || {};
+      all[cKey][pKey] = {
+        itemCode: itemCode || prev.itemCode || '',
+        productId: productId || prev.productId || null,
+        goodsName: goodsName || prev.goodsName || '',
+        chineseName: cn || prev.chineseName || '',
+        colorBelt: belt || prev.colorBelt || '',
+        colorCone: cone || prev.colorCone || '',
+        weightPerCone: wCone > 0 ? wCone : (prev.weightPerCone || 0),
+        sourceContractNo: pack?.contractNo || pack?.shipmentCode || prev.sourceContractNo || 'Lô trước',
+        updatedAt: new Date().toISOString()
+      };
+      localStorage.setItem(SPEC_CACHE_KEY, JSON.stringify(all));
+    } catch { /* ignore quota */ }
+  };
+  const findSpecSuggestion = (target) => {
+    if (!target) return null;
+    const sku = String(target.itemCode || target.outputSku || '').trim().toLowerCase();
+    const pid = String(target.productId || '').trim().toLowerCase();
+    const gname = String(target.goodsName || target.outputProductName || '').trim().toLowerCase();
+
+    // 1. Check PostgreSQL history for this customer first
+    const dbMatch = (customerSpecs || []).find(s =>
+      (sku && s.itemCode && s.itemCode.trim().toLowerCase() === sku) ||
+      (pid && s.productId && String(s.productId).toLowerCase() === pid) ||
+      (gname && s.goodsName && s.goodsName.trim().toLowerCase() === gname)
+    );
+    if (dbMatch) return dbMatch;
+
+    // 2. Fallback to browser draft memory for this customer
+    const allLocal = readLocalSpecs();
+    const bucket = allLocal[getCustomerKey()] || {};
+    const entries = Object.values(bucket);
+    const localMatch = entries.find(s =>
+      (sku && s.itemCode && s.itemCode.trim().toLowerCase() === sku) ||
+      (pid && s.productId && String(s.productId).toLowerCase() === pid) ||
+      (gname && s.goodsName && s.goodsName.trim().toLowerCase() === gname)
+    );
+    return localMatch || null;
+  };
+
+  const pushUndo = () => {
+    try {
+      undoStack.push(JSON.stringify(pack.lots || []));
+      if (undoStack.length > 25) undoStack.shift();
+    } catch { /* ignore */ }
+  };
+  const performUndo = () => {
+    if (state.isCompleted || undoStack.length === 0) return false;
+    try {
+      const prev = JSON.parse(undoStack.pop());
+      pack.lots = prev;
+      recomputePack(pack);
+      state.dirty = true;
+      render();
+      showToast('Đã hoàn tác thao tác trước (Ctrl+Z)', 'info');
+      return true;
+    } catch { return false; }
+  };
 
   const state = {
     activeTab: 'detail', // 'detail' | 'packing' | 'invoice' | 'contract' | 'taiwan' | 'delivery' | 'input'
     dirty: false,
     isCompleted: false,
-    collapsedLots: new Set()
+    collapsedLots: new Set(),
+    dismissedLotSug: new Set()
+  };
+
+  const loadCustomerSpecs = async () => {
+    if (!pack?.customerId && !pack?.buyerCompanyName) {
+      customerSpecs = [];
+      return;
+    }
+    const qs = new URLSearchParams();
+    if (pack.customerId) qs.set('customerId', pack.customerId);
+    if (pack.buyerCompanyName) qs.set('buyerName', pack.buyerCompanyName);
+    if (shipmentId) qs.set('excludeShipmentId', shipmentId);
+    const res = await api.get(`/api/export-packs/customer-specs?${qs.toString()}`).catch(() => ({ data: [] }));
+    customerSpecs = res?.data || [];
   };
 
   const loadAll = async () => {
@@ -105,6 +210,7 @@ export async function renderExportPackStudio(container, shipmentId) {
     salePrices = saleRes?.data?.items || saleRes?.data || [];
     state.isCompleted = String(pack?.shipmentStatus || '') === 'Completed';
     state.dirty = false;
+    await loadCustomerSpecs();
   };
 
   const getSeller = () => {
@@ -252,6 +358,8 @@ export async function renderExportPackStudio(container, shipmentId) {
       }
       const res = await api.put(`/api/export-packs/${shipmentId}`, payload);
       pack = recomputePack(res?.data || pack);
+      (pack.lots || []).forEach(l => rememberLocalSpec(l));
+      await loadCustomerSpecs();
       state.dirty = false;
       showToast(
         saveTermsToCustomer
@@ -270,33 +378,103 @@ export async function renderExportPackStudio(container, shipmentId) {
   };
 
   const openAddLotModal = () => {
-    // Prefer Customer's Sale Prices + full Products catalog
-    const customerSales = salePrices.filter(sp =>
-      pack.customerId && String(sp.customerId || '').toLowerCase() === String(pack.customerId).toLowerCase()
-    );
+    // STRICTLY filter Sale Prices belonging ONLY to the current Export Customer!
+    const normBuyer = String(pack.buyerCompanyName || '').trim().toLowerCase();
+    const customerSales = salePrices.filter(sp => {
+      if (sp.isActive === false) return false;
+      if (pack.customerId && sp.customerId && String(sp.customerId).toLowerCase() === String(pack.customerId).toLowerCase()) return true;
+      if (normBuyer && sp.customerName && String(sp.customerName).trim().toLowerCase() === normBuyer) return true;
+      return false;
+    });
+
+    const buyerDisplay = pack.buyerCompanyName || 'Khách hàng đang xuất';
+
+    const buildPickerRows = (keyword = '') => {
+      const q = String(keyword || '').trim().toLowerCase();
+      if (customerSales.length === 0) {
+        return `
+          <div class="expk-picker-empty">
+            Chưa có sản phẩm nào trong <strong>Bảng Giá Bán Ra</strong> cho khách hàng <strong>${esc(buyerDisplay)}</strong>.<br>
+            Vui lòng khai báo tại <strong>Hàng hóa → Giá Bán Ra</strong> trước khi thêm dòng hàng.
+          </div>
+        `;
+      }
+      const list = customerSales
+        .map((sp, origIdx) => ({ sp, origIdx }))
+        .filter(({ sp }) => {
+          if (!q) return true;
+          const hay = [sp.outputSku, sp.outputProductName, sp.inputProductSku, sp.destinationCountry, sp.notes].filter(Boolean).join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+
+      if (list.length === 0) {
+        return `<div class="expk-picker-empty">Không tìm thấy sản phẩm khớp với "<strong>${esc(keyword)}</strong>" trong Giá Bán Ra của ${esc(buyerDisplay)}.</div>`;
+      }
+
+      return list.map(({ sp, origIdx }) => {
+        const matchedProd = catalogProducts.find(p =>
+          (sp.outputSku && p.sku && p.sku.toUpperCase() === sp.outputSku.toUpperCase()) ||
+          (sp.inputProductSku && p.sku && p.sku.toUpperCase() === sp.inputProductSku.toUpperCase())
+        );
+        const sug = findSpecSuggestion({
+          itemCode: sp.outputSku,
+          productId: matchedProd?.id,
+          goodsName: sp.outputProductName || sp.outputSku
+        });
+        const currLbl = String(sp.currency || 'USD').toUpperCase() === 'VND'
+          ? `${Number(sp.unitPrice || 0).toLocaleString('vi-VN')} ₫`
+          : `$${Number(sp.unitPrice || 0).toFixed(2)}`;
+        return `
+          <div class="expk-picker-opt" data-sale-idx="${origIdx}">
+            <div class="expk-picker-opt-main">
+              <div class="expk-picker-opt-top">
+                <span class="expk-picker-sku">${esc(sp.outputSku || '—')}</span>
+                <span class="expk-picker-name">${esc(sp.outputProductName || sp.outputSku || '—')}</span>
+              </div>
+              <div class="expk-picker-opt-sub">
+                ${sp.inputProductSku ? `Đầu vào: ${esc(sp.inputProductSku)}` : ''}
+                ${sug ? `<span class="expk-picker-sug-pill">★ Đã lưu sẵn 品名 / Belt / Cone</span>` : ''}
+              </div>
+            </div>
+            <div class="expk-picker-price">${currLbl}/kg</div>
+          </div>
+        `;
+      }).join('');
+    };
+
     const bodyHtml = `
       <div style="display:flex; flex-direction:column; gap:12px;">
         <div class="cmp-field">
-          <label class="cmp-label">Chọn nhanh từ Danh mục sản phẩm / Bảng giá bán (tùy chọn)</label>
-          <select id="expkPickProdSel" class="cmp-input">
-            <option value="">-- Nhập thủ công mặt hàng mới --</option>
-            ${customerSales.length ? `<optgroup label="Bảng giá bán riêng của khách hàng này">
-              ${customerSales.map((sp, i) => `<option value="sale:${i}">${esc(sp.outputSku)} — ${esc(sp.outputProductName || sp.outputSku)} ($${Number(sp.unitPrice || 0).toFixed(2)})</option>`).join('')}
-            </optgroup>` : ''}
-            <optgroup label="Danh mục sản phẩm hệ thống">
-              ${catalogProducts.map((p, i) => `<option value="prod:${i}">${esc(p.sku)} — ${esc(p.nameEn || p.name)}</option>`).join('')}
-            </optgroup>
-          </select>
+          <label class="cmp-label is-req">Chọn sản phẩm trong Bảng Giá Bán Ra của: <strong>${esc(buyerDisplay)}</strong></label>
+          <div class="expk-picker-wrap">
+            <div class="expk-picker-search-box">
+              <i data-lucide="search" style="width:14px;height:14px;color:#64748b;flex-shrink:0;"></i>
+              <input type="text" id="expkLotPickerSearch" placeholder="Tìm theo Mã hàng (SKU) hoặc Tên hàng hóa..." autocomplete="off">
+              <span class="expk-picker-count" id="expkLotPickerCount">${customerSales.length} SP</span>
+            </div>
+            <div class="expk-picker-list" id="expkLotPickerList">
+              ${buildPickerRows('')}
+            </div>
+          </div>
         </div>
+
+        <!-- Inline Smart Suggestion Banner (appears if this Customer + Product was exported before) -->
+        <div id="expkSpecSuggestBox" style="display:none;"></div>
 
         <div class="cmp-grid-2">
           <div class="cmp-field">
-            <label class="cmp-label is-req">Tên hàng hóa (Name of Goods)</label>
-            <input type="text" id="expkNewLotName" class="cmp-input" required>
+            <label class="cmp-label is-req" style="display:inline-flex;align-items:center;gap:4px;">
+              <span>Tên hàng hóa (Name of Goods)</span>
+              <i data-lucide="lock" style="width:11px;height:11px;color:#94a3b8;"></i>
+            </label>
+            <input type="text" id="expkNewLotName" class="cmp-input" readonly tabindex="-1" placeholder="Tự động điền khi chọn sản phẩm ở trên" style="background:#f1f5f9; color:#475569; cursor:not-allowed;" title="Tham chiếu cố định từ Bảng Giá Bán Ra — không thể sửa tay">
           </div>
           <div class="cmp-field">
-            <label class="cmp-label">Mã hàng (Item Code / SKU)</label>
-            <input type="text" id="expkNewLotCode" class="cmp-input is-mono">
+            <label class="cmp-label" style="display:inline-flex;align-items:center;gap:4px;">
+              <span>Mã hàng (Item Code / SKU)</span>
+              <i data-lucide="lock" style="width:11px;height:11px;color:#94a3b8;"></i>
+            </label>
+            <input type="text" id="expkNewLotCode" class="cmp-input is-mono" readonly tabindex="-1" placeholder="Tự động điền" style="background:#f1f5f9; color:#475569; cursor:not-allowed;" title="Tham chiếu cố định từ Bảng Giá Bán Ra — không thể sửa tay">
           </div>
         </div>
 
@@ -306,7 +484,10 @@ export async function renderExportPackStudio(container, shipmentId) {
             <input type="text" id="expkNewLotCn" class="cmp-input">
           </div>
           <div class="cmp-field">
-            <label class="cmp-label">Đơn giá (USD/kg) — Khóa theo Giá Bán Ra</label>
+            <label class="cmp-label" style="display:inline-flex;align-items:center;gap:4px;">
+              <span>Đơn giá (USD/kg)</span>
+              <i data-lucide="lock" style="width:11px;height:11px;color:#94a3b8;"></i>
+            </label>
             <input type="number" step="0.01" id="expkNewLotPrice" class="cmp-input is-mono" value="0" readonly tabindex="-1" style="background:#f1f5f9; color:#475569; cursor:not-allowed;" title="Đơn giá cố định theo Bảng Giá Bán Ra — không thể sửa tay">
           </div>
           <div class="cmp-field">
@@ -334,55 +515,139 @@ export async function renderExportPackStudio(container, shipmentId) {
     const footerHtml = `
       <div style="display:flex; justify-content:flex-end; gap:8px; width:100%;">
         <button type="button" class="expk-btn" id="expkAddLotCancel">Hủy</button>
-        <button type="button" class="expk-btn is-primary" id="expkAddLotConfirm">Thêm dòng hàng &amp; tạo thùng</button>
+        <button type="button" class="expk-btn is-primary" id="expkAddLotConfirm" disabled>Thêm dòng hàng &amp; tạo thùng</button>
       </div>
     `;
-    openModal('Thêm dòng hàng (Lot) vào Detail Packing List', bodyHtml, footerHtml, { width: '680px', staticBackdrop: true });
+    openModal('Thêm dòng hàng (Lot) vào Detail Packing List', bodyHtml, footerHtml, { width: '720px', staticBackdrop: true });
+    refreshIcons();
 
     let chosenProdId = null;
-    document.getElementById('expkPickProdSel')?.addEventListener('change', (e) => {
-      const val = e.target.value;
-      chosenProdId = null;
-      if (!val) return;
-      const [kind, idxStr] = val.split(':');
-      const idx = Number(idxStr);
-      if (kind === 'sale' && customerSales[idx]) {
-        const sp = customerSales[idx];
-        const matchedProd = catalogProducts.find(p => p.sku === sp.outputSku || p.sku === sp.inputProductSku);
-        chosenProdId = matchedProd?.id || null;
-        document.getElementById('expkNewLotName').value = sp.outputProductName || sp.outputSku || '';
-        document.getElementById('expkNewLotCode').value = sp.outputSku || '';
-        document.getElementById('expkNewLotPrice').value = Number(sp.unitPrice || 0);
-        document.getElementById('expkNewLotCn').value = matchedProd?.nameVi || '';
-      } else if (kind === 'prod' && catalogProducts[idx]) {
-        const p = catalogProducts[idx];
-        chosenProdId = p.id;
-        document.getElementById('expkNewLotName').value = p.nameEn || p.name || '';
-        document.getElementById('expkNewLotCode').value = p.sku || '';
-        document.getElementById('expkNewLotCn').value = p.nameVi || '';
-        document.getElementById('expkNewLotCone').value = p.specification?.color || '';
-        document.getElementById('expkNewLotWCone').value = p.specification?.weightPerUnit || 0;
-        const matchedSp = customerSales.find(sp =>
-          (sp.outputSku && p.sku && sp.outputSku.toUpperCase() === p.sku.toUpperCase()) ||
-          (sp.inputProductSku && p.sku && sp.inputProductSku.toUpperCase() === p.sku.toUpperCase())
-        ) || salePrices.find(sp =>
-          (sp.outputSku && p.sku && sp.outputSku.toUpperCase() === p.sku.toUpperCase()) ||
-          (sp.inputProductSku && p.sku && sp.inputProductSku.toUpperCase() === p.sku.toUpperCase())
-        );
-        document.getElementById('expkNewLotPrice').value = matchedSp ? Number(matchedSp.unitPrice || 0) : 0;
+    let chosenSale = null;
+
+    const showSpecSuggestionBanner = (sug) => {
+      const box = document.getElementById('expkSpecSuggestBox');
+      if (!box) return;
+      if (!sug) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+      const tags = [
+        sug.chineseName ? `品名: <strong>${esc(sug.chineseName)}</strong>` : '',
+        sug.colorBelt ? `Belt: <strong>${esc(sug.colorBelt)}</strong>` : '',
+        sug.colorCone ? `Cone: <strong>${esc(sug.colorCone)}</strong>` : '',
+        Number(sug.weightPerCone || 0) > 0 ? `W/Cone: <strong>${sug.weightPerCone} kg</strong>` : ''
+      ].filter(Boolean);
+      if (tags.length === 0) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div class="expk-spec-suggest">
+          <div class="expk-spec-suggest-info">
+            <div class="expk-spec-suggest-title">
+              <i data-lucide="sparkles" style="width:14px;height:14px;color:#2563eb;"></i>
+              <span>Đã có thông tin từng xuất cho <strong>${esc(buyerDisplay)}</strong>${sug.sourceContractNo ? ` (${esc(sug.sourceContractNo)})` : ''}</span>
+            </div>
+            <div class="expk-spec-suggest-vals">${tags.join(' &nbsp;·&nbsp; ')}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <button type="button" class="expk-btn is-sm is-primary" id="expkApplySugBtn">Điền sẵn thông tin</button>
+            <button type="button" class="expk-btn is-sm is-ghost" id="expkIgnoreSugBtn">Bỏ qua</button>
+          </div>
+        </div>
+      `;
+      refreshIcons();
+      document.getElementById('expkApplySugBtn')?.addEventListener('click', () => {
+        if (sug.chineseName) document.getElementById('expkNewLotCn').value = sug.chineseName;
+        if (sug.colorBelt) document.getElementById('expkNewLotBelt').value = sug.colorBelt;
+        if (sug.colorCone) document.getElementById('expkNewLotCone').value = sug.colorCone;
+        if (Number(sug.weightPerCone || 0) > 0) document.getElementById('expkNewLotWCone').value = sug.weightPerCone;
+        box.style.display = 'none';
+        showToast('Đã tự điền sẵn Tên tiếng Hoa, Color Belt, Color Cone!', 'success');
+      });
+      document.getElementById('expkIgnoreSugBtn')?.addEventListener('click', () => {
+        box.style.display = 'none';
+      });
+    };
+
+    const selectSaleOption = (origIdx) => {
+      const sp = customerSales[origIdx];
+      if (!sp) return;
+      chosenSale = sp;
+      const matchedProd = catalogProducts.find(p =>
+        (sp.outputSku && p.sku && p.sku.toUpperCase() === sp.outputSku.toUpperCase()) ||
+        (sp.inputProductSku && p.sku && p.sku.toUpperCase() === sp.inputProductSku.toUpperCase())
+      );
+      chosenProdId = matchedProd?.id || null;
+      document.getElementById('expkNewLotName').value = sp.outputProductName || sp.outputSku || '';
+      document.getElementById('expkNewLotCode').value = sp.outputSku || '';
+      document.getElementById('expkNewLotPrice').value = Number(sp.unitPrice || 0);
+      document.getElementById('expkNewLotCn').value = '';
+      document.getElementById('expkNewLotBelt').value = '';
+      document.getElementById('expkNewLotCone').value = '';
+      document.getElementById('expkNewLotWCone').value = 0;
+
+      // Highlight active option
+      document.querySelectorAll('#expkLotPickerList .expk-picker-opt').forEach(el => {
+        el.classList.toggle('is-selected', Number(el.getAttribute('data-sale-idx')) === origIdx);
+      });
+      const confirmBtn = document.getElementById('expkAddLotConfirm');
+      if (confirmBtn) confirmBtn.disabled = false;
+
+      // Check remembered packing spec for (Customer + Product)!
+      const sug = findSpecSuggestion({
+        itemCode: sp.outputSku,
+        productId: chosenProdId,
+        goodsName: sp.outputProductName || sp.outputSku
+      });
+      showSpecSuggestionBanner(sug);
+    };
+
+    const bindPickerRows = () => {
+      document.querySelectorAll('#expkLotPickerList .expk-picker-opt').forEach(el => {
+        el.addEventListener('click', () => {
+          selectSaleOption(Number(el.getAttribute('data-sale-idx')));
+        });
+      });
+    };
+    bindPickerRows();
+
+    const searchInp = document.getElementById('expkLotPickerSearch');
+    searchInp?.addEventListener('input', () => {
+      const listEl = document.getElementById('expkLotPickerList');
+      if (listEl) {
+        listEl.innerHTML = buildPickerRows(searchInp.value);
+        bindPickerRows();
+        if (chosenSale) {
+          const curIdx = customerSales.indexOf(chosenSale);
+          if (curIdx >= 0) {
+            listEl.querySelector(`.expk-picker-opt[data-sale-idx="${curIdx}"]`)?.classList.add('is-selected');
+          }
+        }
       }
     });
+    setTimeout(() => searchInp?.focus(), 60);
 
     document.getElementById('expkAddLotCancel')?.addEventListener('click', () => closeModal());
     document.getElementById('expkAddLotConfirm')?.addEventListener('click', () => {
-      const goodsName = (document.getElementById('expkNewLotName')?.value || '').trim();
-      const ctnCount = Math.max(1, Math.min(1000, parseInt(document.getElementById('expkNewLotCtns')?.value || '1', 10)));
-      if (!goodsName) {
-        showToast('Vui lòng nhập Tên hàng hóa (Name of Goods)', 'warning');
+      if (!chosenSale) {
+        showToast('Vui lòng chọn sản phẩm từ Bảng Giá Bán Ra của khách hàng này', 'warning');
         return;
       }
+      const goodsName = (document.getElementById('expkNewLotName')?.value || '').trim();
+      const itemCode = (document.getElementById('expkNewLotCode')?.value || '').trim();
+      const ctnCount = Math.max(1, Math.min(1000, parseInt(document.getElementById('expkNewLotCtns')?.value || '1', 10)));
+      if (!goodsName) {
+        showToast('Vui lòng chọn sản phẩm hợp lệ', 'warning');
+        return;
+      }
+      pushUndo();
       recomputePack(pack);
       let nextNo = pack.maxCartonNo || 0;
+      const cnName = (document.getElementById('expkNewLotCn')?.value || '').trim();
       const belt = (document.getElementById('expkNewLotBelt')?.value || '').trim();
       const cone = (document.getElementById('expkNewLotCone')?.value || '').trim();
       const wCone = Number(document.getElementById('expkNewLotWCone')?.value || 0);
@@ -400,23 +665,25 @@ export async function renderExportPackStudio(container, shipmentId) {
           weightPerCone: wCone
         });
       }
-      pack.lots.push({
+      const newLot = {
         productId: chosenProdId,
         lotOrder: pack.lots.length + 1,
         goodsName,
-        itemCode: (document.getElementById('expkNewLotCode')?.value || '').trim(),
-        chineseName: (document.getElementById('expkNewLotCn')?.value || '').trim(),
+        itemCode,
+        chineseName: cnName,
         unitPrice: Number(document.getElementById('expkNewLotPrice')?.value || 0),
         colorBelt: belt,
         colorCone: cone,
         weightPerCone: wCone,
         cartons
-      });
+      };
+      pack.lots.push(newLot);
+      rememberLocalSpec(newLot);
       recomputePack(pack);
       state.dirty = true;
       closeModal();
       render();
-      showToast(`Đã thêm dòng hàng '${goodsName}' (${ctnCount} thùng). Nhấn "Lưu & Đồng bộ Lô hàng" để ghi vào CSDL!`, 'info');
+      showToast(`Đã thêm dòng hàng '${goodsName}' (${ctnCount} thùng). Nhấn "Lưu & Đồng bộ" để ghi vào CSDL!`, 'info');
     });
   };
 
@@ -518,14 +785,14 @@ export async function renderExportPackStudio(container, shipmentId) {
 
   const renderActiveSheetContent = (seller) => {
     switch (state.activeTab) {
-      case 'detail':   return renderDetailPackingListTab(pack, state);
+      case 'detail':   return renderDetailPackingListTab(pack, state, findSpecSuggestion);
       case 'packing':  return renderPackingListTab(pack, seller, state);
       case 'invoice':  return renderInvoiceTab(pack, seller, state);
       case 'contract': return renderSalesContractTab(pack, seller, state);
       case 'taiwan':   return renderTaiwanSheetTab(pack, seller);
       case 'delivery': return renderDeliveryNoteTab(pack, seller, state);
       case 'input':    return renderInputConfigTab(pack, companyProfiles, state);
-      default:         return renderDetailPackingListTab(pack, state);
+      default:         return renderDetailPackingListTab(pack, state, findSpecSuggestion);
     }
   };
 
@@ -763,14 +1030,50 @@ export async function renderExportPackStudio(container, shipmentId) {
         const field = el.getAttribute('data-field');
         const lot = pack.lots[lIdx];
         if (!lot) return;
-        if (field === 'unitPrice') return; // Locked to official Sale Price (Giá Bán Ra)
+        if (field === 'unitPrice' || field === 'itemCode') return; // Locked to official Sale Price & SKU reference
         if (field === 'weightPerCone') {
           lot[field] = Number(e.target.value || 0);
         } else {
           lot[field] = e.target.value;
         }
+        if (field === 'chineseName' || field === 'colorBelt' || field === 'colorCone' || field === 'weightPerCone') {
+          rememberLocalSpec(lot);
+        }
         markDirty();
         updateLiveTotalsDom(lIdx);
+      });
+    });
+
+    // Apply / Dismiss per-(Customer + Product) Spec Suggestion inside Lot Card
+    container.querySelectorAll('.js-apply-lot-spec-suggest').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const lIdx = Number(btn.getAttribute('data-lot-idx'));
+        const lot = pack.lots[lIdx];
+        if (!lot) return;
+        const sug = findSpecSuggestion(lot);
+        if (!sug) return;
+        pushUndo();
+        if (!String(lot.chineseName || '').trim() && sug.chineseName) lot.chineseName = sug.chineseName;
+        if (!String(lot.colorBelt || '').trim() && sug.colorBelt) lot.colorBelt = sug.colorBelt;
+        if (!String(lot.colorCone || '').trim() && sug.colorCone) lot.colorCone = sug.colorCone;
+        if (!Number(lot.weightPerCone || 0) && Number(sug.weightPerCone || 0) > 0) lot.weightPerCone = Number(sug.weightPerCone);
+        (lot.cartons || []).forEach(c => {
+          if (!String(c.colorBelt || '').trim() && lot.colorBelt) c.colorBelt = lot.colorBelt;
+          if (!String(c.colorCone || '').trim() && lot.colorCone) c.colorCone = lot.colorCone;
+          if (!Number(c.weightPerCone || 0) && Number(lot.weightPerCone || 0) > 0) c.weightPerCone = Number(lot.weightPerCone);
+        });
+        rememberLocalSpec(lot);
+        state.dismissedLotSug.add(lIdx);
+        state.dirty = true;
+        render();
+        showToast(`Đã điền sẵn Tên tiếng Hoa, Color Belt, Color Cone vào Lô ${lIdx + 1}!`, 'success');
+      });
+    });
+    container.querySelectorAll('.js-dismiss-lot-spec-suggest').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const lIdx = Number(btn.getAttribute('data-lot-idx'));
+        state.dismissedLotSug.add(lIdx);
+        render();
       });
     });
 
@@ -797,26 +1100,7 @@ export async function renderExportPackStudio(container, shipmentId) {
       render();
     });
 
-    document.getElementById('expkBtnAutoGross')?.addEventListener('click', () => {
-      const tare = Number(document.getElementById('expkTareDiff')?.value || 0);
-      let filled = 0;
-      (pack.lots || []).forEach(lot => {
-        (lot.cartons || []).forEach(c => {
-          if (Number(c.netWeight || 0) > 0 && !Number(c.grossWeight || 0)) {
-            c.grossWeight = Number((Number(c.netWeight) + tare).toFixed(2));
-            filled++;
-          }
-        });
-      });
-      if (filled > 0) {
-        recomputePack(pack);
-        state.dirty = true;
-        render();
-        showToast(`Đã tự tính Gross Weight (+${tare} kg vỏ) cho ${filled} thùng!`, 'success');
-      } else {
-        showToast('Không có thùng nào có Net Weight mà đang trống Gross Weight.', 'info');
-      }
-    });
+    // Vỏ (kg) / Tự tính GW is temporarily locked per business rule (weights vary per carton)
 
     // Jump directly to a specific Carton No. (e.g. #275)
     const doJumpCarton = () => {
@@ -981,90 +1265,24 @@ export async function renderExportPackStudio(container, shipmentId) {
       });
     });
 
-    // Per-carton cell edits + Excel Keyboard Navigation (Enter / Up / Down) + Multi-row Clipboard Paste (Ctrl+V)!
-    container.querySelectorAll('.js-ctn-in').forEach(input => {
-      input.addEventListener('input', (e) => {
-        const lIdx = Number(input.getAttribute('data-lot-idx'));
-        const cIdx = Number(input.getAttribute('data-ctn-idx'));
-        const field = input.getAttribute('data-field');
-        const ct = pack.lots[lIdx]?.cartons?.[cIdx];
-        if (!ct) return;
-
-        if (field === 'cartonNo') {
-          ct.cartonNo = Math.max(1, parseInt(e.target.value || '1', 10));
-        } else if (field === 'netWeight' || field === 'grossWeight' || field === 'weightPerCone') {
-          const val = Number(e.target.value || 0);
-          ct[field] = Number.isFinite(val) ? val : 0;
-          if (field === 'netWeight' || field === 'grossWeight') {
-            input.classList.toggle('is-empty-weight', !ct[field]);
-          }
-        } else {
-          ct[field] = e.target.value;
-        }
-        markDirty();
-        updateLiveTotalsDom(lIdx);
+    // Attach full Excel-grade Spreadsheet Engine (multi-col/100+ row Paste, Ctrl+Shift+↓, Ctrl+D, Drag Fill-Handle, Ctrl+C, Ctrl+Z)
+    if (excelGridCleanup) {
+      excelGridCleanup();
+      excelGridCleanup = null;
+    }
+    if (state.activeTab === 'detail') {
+      excelGridCleanup = attachExcelGridEngine(container, {
+        pack,
+        isReadOnly: state.isCompleted,
+        pushUndo,
+        performUndo,
+        recomputePack,
+        markDirty,
+        updateLiveTotalsDom,
+        onFullRerender: () => render(),
+        showToast
       });
-
-      // Excel-like Enter / ArrowUp / ArrowDown row jumping
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          const lIdx = Number(input.getAttribute('data-lot-idx'));
-          const cIdx = Number(input.getAttribute('data-ctn-idx'));
-          const field = input.getAttribute('data-field');
-          const nextIdx = e.key === 'ArrowUp' ? cIdx - 1 : cIdx + 1;
-          const nextEl = container.querySelector(`.js-ctn-in[data-lot-idx="${lIdx}"][data-ctn-idx="${nextIdx}"][data-field="${field}"]`);
-          if (nextEl) {
-            e.preventDefault();
-            nextEl.focus();
-            nextEl.select?.();
-          }
-        }
-      });
-
-      // Multi-row / Multi-column Paste directly from Excel into Net Weight / Gross Weight!
-      input.addEventListener('paste', (e) => {
-        const field = input.getAttribute('data-field');
-        if (field !== 'netWeight' && field !== 'grossWeight') return;
-        const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
-        const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim() !== '');
-        if (lines.length <= 1 && !lines[0]?.includes('\t')) return; // normal single cell paste
-
-        e.preventDefault();
-        const lIdx = Number(input.getAttribute('data-lot-idx'));
-        const startCIdx = Number(input.getAttribute('data-ctn-idx'));
-        const lot = pack.lots[lIdx];
-        if (!lot) return;
-
-        const parseFlexNum = (s) => {
-          const cleaned = String(s || '').trim().replace(/,/g, '.');
-          const n = Number(cleaned);
-          return Number.isFinite(n) ? n : 0;
-        };
-
-        let pastedCount = 0;
-        lines.forEach((line, offset) => {
-          const targetIdx = startCIdx + offset;
-          if (targetIdx >= lot.cartons.length) return;
-          const cols = line.split('\t');
-          if (field === 'netWeight') {
-            lot.cartons[targetIdx].netWeight = parseFlexNum(cols[0]);
-            if (cols.length >= 2 && cols[1].trim() !== '') {
-              lot.cartons[targetIdx].grossWeight = parseFlexNum(cols[1]);
-            }
-          } else {
-            lot.cartons[targetIdx].grossWeight = parseFlexNum(cols[0]);
-          }
-          pastedCount++;
-        });
-
-        if (pastedCount > 0) {
-          recomputePack(pack);
-          state.dirty = true;
-          render();
-          showToast(`Đã dán nhanh dữ liệu cân cho ${pastedCount} thùng từ Excel!`, 'success');
-        }
-      });
-    });
+    }
   };
 
   try {
