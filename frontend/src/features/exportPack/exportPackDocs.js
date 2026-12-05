@@ -53,26 +53,25 @@ export function renderDetailPackingListTab(pack, state) {
       <section class="expk-lot-card" data-lot-idx="${lIdx}">
         <div class="expk-lot-head">
           <div class="expk-lot-title-wrap">
-            <button type="button" class="expk-btn is-sm js-toggle-lot" data-lot-idx="${lIdx}" title="Thu gọn / Mở rộng danh sách thùng">
+            <button type="button" class="expk-btn is-ghost is-sm js-toggle-lot" data-lot-idx="${lIdx}" title="Thu gọn / Mở rộng danh sách thùng" style="padding:0 7px;">
               <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}"></i>
-              <span>${isCollapsed ? 'Mở' : 'Thu'}</span>
             </button>
-            <span class="expk-lot-num">LÔ ${lIdx + 1}</span>
-            <strong style="font-size:13.5px;" data-lot-title-display="${lIdx}">${esc(lot.goodsName || `Mặt hàng ${lIdx + 1}`)}</strong>
+            <span class="expk-lot-num">Lô ${lIdx + 1}</span>
+            <span class="expk-lot-title-text" data-lot-title-display="${lIdx}">${esc(lot.goodsName || `Mặt hàng ${lIdx + 1}`)}</span>
           </div>
 
           <div class="expk-lot-summary-pills">
-            <span class="expk-formula-pill">CTNS NO.: <strong data-lot-range="${lIdx}">${esc(rangeTxt)}</strong></span>
-            <span class="expk-formula-pill">Thùng (=COUNTA): <strong data-lot-cnt="${lIdx}">${lot.cartonCount || 0}</strong></span>
-            <span class="expk-formula-pill">NW (=SUM): <strong data-lot-nw="${lIdx}">${fmtNum(lot.totalNetWeight, 2)} kg</strong></span>
-            <span class="expk-formula-pill">GW (=SUM): <strong data-lot-gw="${lIdx}">${fmtNum(lot.totalGrossWeight, 2)} kg</strong></span>
-            <span class="expk-formula-pill is-blue">Thành tiền (=NW×Giá): <strong data-lot-amt="${lIdx}">$${fmtNum(lot.totalAmount, 2)}</strong></span>
+            <span class="expk-formula-pill">CTNS: <strong data-lot-range="${lIdx}">${esc(rangeTxt)}</strong></span>
+            <span class="expk-formula-pill">Số kiện: <strong data-lot-cnt="${lIdx}">${lot.cartonCount || 0}</strong></span>
+            <span class="expk-formula-pill">NW: <strong data-lot-nw="${lIdx}">${fmtNum(lot.totalNetWeight, 2)} kg</strong></span>
+            <span class="expk-formula-pill">GW: <strong data-lot-gw="${lIdx}">${fmtNum(lot.totalGrossWeight, 2)} kg</strong></span>
+            <span class="expk-formula-pill is-blue">Thành tiền: <strong data-lot-amt="${lIdx}">$${fmtNum(lot.totalAmount, 2)}</strong></span>
           </div>
         </div>
 
-        <!-- Inline Editable Lot Metadata — Every change syncs immediately to PL / Invoice / SC / 首頁 / Shipment -->
+        <!-- Inline Editable Lot Metadata — Spacious 2-Row Grid (syncs live to all 6 sheets) -->
         <div class="expk-lot-meta-grid">
-          <div class="expk-meta-fld">
+          <div class="expk-meta-fld is-span-2">
             <label>Name of Goods (Liên kết tất cả chứng từ)</label>
             <input type="text" class="js-lot-field" data-lot-idx="${lIdx}" data-field="goodsName" value="${esc(lot.goodsName || '')}" ${readonlyAttr}>
           </div>
@@ -85,8 +84,11 @@ export function renderDetailPackingListTab(pack, state) {
             <input type="text" class="js-lot-field" data-lot-idx="${lIdx}" data-field="chineseName" value="${esc(lot.chineseName || '')}" ${readonlyAttr}>
           </div>
           <div class="expk-meta-fld">
-            <label>Unit Price (USD/kg)</label>
-            <input type="number" step="0.01" class="js-lot-field is-mono" data-lot-idx="${lIdx}" data-field="unitPrice" value="${esc(lot.unitPrice ?? 0)}" ${readonlyAttr}>
+            <label style="display:inline-flex; align-items:center; gap:4px;">
+              <span>Đơn giá (USD/kg)</span>
+              <i data-lucide="lock" style="width:11px; height:11px; color:#94a3b8;"></i>
+            </label>
+            <input type="number" step="0.01" class="is-mono is-locked" value="${esc(lot.unitPrice ?? 0)}" readonly tabindex="-1" title="Đơn giá cố định theo Bảng Giá Bán Ra — chỉ thay đổi tại mục Hàng hóa → Giá Bán Ra">
           </div>
           <div class="expk-meta-fld">
             <label>Color Belt (打包帶)</label>
@@ -104,20 +106,23 @@ export function renderDetailPackingListTab(pack, state) {
 
         <div class="expk-lot-subbar">
           <div class="expk-add-ctns-grp">
-            <span style="font-weight:600; color:var(--text-secondary);">Bổ sung thùng cho mặt hàng này:</span>
-            <input type="number" min="1" max="500" value="10" class="expk-inline-input is-mono js-add-ctns-count" data-lot-idx="${lIdx}" style="width:68px; height:28px; text-align:center;" ${readonlyAttr}>
-            <button type="button" class="expk-btn is-sm is-primary js-append-ctns-end" data-lot-idx="${lIdx}" title="Thêm thùng đánh số nối tiếp sau thùng cuối cùng của toàn lô (VD: #${nextEndStart} trở đi) và tự cộng số kiện vào hàng hóa của lô" ${readonlyAttr}>
+            <span style="font-weight:600; color:#475569;">Bổ sung thùng:</span>
+            <input type="number" min="1" max="500" value="10" class="expk-inline-input is-mono js-add-ctns-count" data-lot-idx="${lIdx}" style="width:64px; height:29px; text-align:center;" ${readonlyAttr}>
+            <button type="button" class="expk-btn is-sm is-soft js-append-ctns-end" data-lot-idx="${lIdx}" title="Thêm thùng đánh số nối tiếp từ #${nextEndStart} trở đi và tự cộng số kiện về lô hàng" ${readonlyAttr}>
               <i data-lucide="plus"></i>
               <span>Nối cuối lô (từ #${nextEndStart})</span>
             </button>
-            <button type="button" class="expk-btn is-sm js-append-ctns-renum" data-lot-idx="${lIdx}" title="Thêm thùng vào lô này và tự đánh lại số thứ tự thùng liên tục toàn bộ từ 1 đến hết" ${readonlyAttr}>
-              <span>Thêm &amp; đánh lại số thùng</span>
+            <button type="button" class="expk-btn is-sm js-append-ctns-renum" data-lot-idx="${lIdx}" title="Thêm thùng vào lô này và tự đánh lại số thứ tự thùng liên tục từ 1 đến hết" ${readonlyAttr}>
+              <span>Thêm &amp; đánh lại số</span>
             </button>
             <button type="button" class="expk-btn is-sm js-apply-lot-attrs" data-lot-idx="${lIdx}" title="Áp dụng Color Belt, Color Cone, Weight/Cone ở trên xuống toàn bộ các thùng trong lô này" ${readonlyAttr}>
               <span>Áp màu/ống cho cả lô</span>
             </button>
           </div>
-          <div style="display:flex; align-items:center; gap:6px;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="expk-paste-inline-hint" title="Copy 1 hoặc 2 cột (NW / GW) từ Excel rồi nhấn Ctrl+V vào ô Net Weight">
+              Ctrl+V dán từ Excel · Enter chuyển dòng
+            </span>
             <button type="button" class="expk-btn is-sm is-danger js-delete-lot" data-lot-idx="${lIdx}" ${readonlyAttr}>
               <i data-lucide="trash-2"></i>
               <span>Xóa lô</span>
@@ -153,10 +158,10 @@ export function renderDetailPackingListTab(pack, state) {
                         <input type="number" min="1" class="expk-cell-in js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="cartonNo" value="${esc(ct.cartonNo)}" ${readonlyAttr}>
                       </td>
                       <td>
-                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${nwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="netWeight" value="${ct.netWeight ? esc(ct.netWeight) : ''}" ${readonlyAttr}>
+                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${nwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="netWeight" value="${ct.netWeight ? esc(ct.netWeight) : ''}" placeholder="0.00" ${readonlyAttr}>
                       </td>
                       <td>
-                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${gwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="grossWeight" value="${ct.grossWeight ? esc(ct.grossWeight) : ''}" ${readonlyAttr}>
+                        <input type="number" step="0.01" class="expk-cell-in js-ctn-in ${gwEmpty ? 'is-empty-weight' : ''}" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="grossWeight" value="${ct.grossWeight ? esc(ct.grossWeight) : ''}" placeholder="0.00" ${readonlyAttr}>
                       </td>
                       <td>
                         <input type="text" class="expk-cell-in is-text js-ctn-in" data-lot-idx="${lIdx}" data-ctn-idx="${cIdx}" data-field="colorBelt" value="${esc(ct.colorBelt ?? lot.colorBelt ?? '')}" ${readonlyAttr}>
@@ -176,12 +181,12 @@ export function renderDetailPackingListTab(pack, state) {
               </tbody>
               <tfoot>
                 <tr>
-                  <td>TOTAL</td>
+                  <td>TỔNG</td>
                   <td data-lot-foot-cnt="${lIdx}">${lot.cartonCount || 0} thùng</td>
                   <td data-lot-foot-nw="${lIdx}">${fmtNum(lot.totalNetWeight, 2)}</td>
                   <td data-lot-foot-gw="${lIdx}">${fmtNum(lot.totalGrossWeight, 2)}</td>
                   <td colspan="2">Đơn giá: $${fmtNum(lot.unitPrice, 2)} / kg</td>
-                  <td colspan="2" data-lot-foot-amt="${lIdx}">$${fmtNum(lot.totalAmount, 2)}</td>
+                  <td colspan="2" class="is-foot-amt" data-lot-foot-amt="${lIdx}">$${fmtNum(lot.totalAmount, 2)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -194,38 +199,35 @@ export function renderDetailPackingListTab(pack, state) {
   return `
     <div class="expk-dpl-toolbar">
       <div class="expk-dpl-tools-left">
-        <button type="button" class="expk-btn is-primary" id="expkBtnAddLot" ${readonlyAttr}>
-          <i data-lucide="plus-circle"></i>
-          <span>Thêm dòng hàng (Lot)</span>
+        <button type="button" class="expk-btn is-primary is-sm" id="expkBtnAddLot" ${readonlyAttr}>
+          <i data-lucide="plus"></i>
+          <span>Thêm dòng hàng</span>
         </button>
-        <button type="button" class="expk-btn" id="expkBtnSyncItems" ${readonlyAttr} title="Kéo các mặt hàng mới thêm ở mục Hàng hóa của Lô XK sang bộ chứng từ">
+        <button type="button" class="expk-btn is-sm" id="expkBtnSyncItems" ${readonlyAttr} title="Đồng bộ danh sách sản phẩm & số kiện từ mục Hàng hóa của Lô xuất khẩu">
           <i data-lucide="refresh-cw"></i>
-          <span>Kéo hàng từ Lô XK</span>
+          <span>Đồng bộ từ Lô XK</span>
         </button>
-        <button type="button" class="expk-btn" id="expkBtnToggleAll">
+        <button type="button" class="expk-btn is-sm" id="expkBtnToggleAll">
           <i data-lucide="chevrons-up-down"></i>
           <span>${collapsed.size >= lots.length && lots.length > 0 ? 'Mở rộng tất cả' : 'Thu gọn tất cả'}</span>
         </button>
-        <div style="display:inline-flex; align-items:center; gap:5px; margin-left:4px;">
-          <input type="number" step="0.1" min="0" value="1.2" id="expkTareDiff" class="expk-inline-input is-mono" style="width:68px; text-align:center;" title="Trọng lượng vỏ thùng (kg) để tự tính Gross = Net + Vỏ">
-          <button type="button" class="expk-btn" id="expkBtnAutoGross" ${readonlyAttr} title="Điền nhanh Gross Weight = Net Weight + trọng lượng vỏ cho các thùng đang trống GW">
-            <span>Tự tính GW (+vỏ)</span>
+        <span class="expk-toolbar-sep"></span>
+        <div style="display:inline-flex; align-items:center; gap:6px;">
+          <span style="font-size:12px; color:#64748b; font-weight:500;">Vỏ (kg):</span>
+          <input type="number" step="0.1" min="0" value="1.2" id="expkTareDiff" class="expk-inline-input is-mono" style="width:62px; height:29px; text-align:center;" title="Trọng lượng vỏ thùng (kg) để tự tính Gross = Net + Vỏ">
+          <button type="button" class="expk-btn is-sm" id="expkBtnAutoGross" ${readonlyAttr} title="Điền nhanh Gross Weight = Net Weight + trọng lượng vỏ cho các thùng đang trống GW">
+            <span>Tự tính GW</span>
           </button>
         </div>
       </div>
 
       <div class="expk-dpl-tools-right">
-        <input type="number" min="1" id="expkJumpCartonInput" class="expk-inline-input is-mono" style="width:140px;" placeholder="Tìm thùng số...">
-        <button type="button" class="expk-btn" id="expkBtnJumpCarton">
+        <input type="number" min="1" id="expkJumpCartonInput" class="expk-inline-input is-mono" style="width:128px; height:29px;" placeholder="Tìm thùng số...">
+        <button type="button" class="expk-btn is-sm" id="expkBtnJumpCarton">
           <i data-lucide="search"></i>
-          <span>Đi tới thùng</span>
+          <span>Đi tới</span>
         </button>
       </div>
-    </div>
-
-    <div class="expk-paste-tip">
-      <span><strong>Mẹo nhập nhanh như Excel:</strong> Bạn có thể copy 1 hoặc 2 cột (Net Weight + Gross Weight) từ Excel rồi bấm <strong>Ctrl + V</strong> trực tiếp vào bất kỳ ô Net Weight nào — hệ thống tự dán lần lượt xuống các thùng bên dưới &amp; tính <code>=SUM</code>, <code>=COUNTA</code>, <code>=NW × Đơn giá</code> tức thì.</span>
-      <span style="font-family:var(--font-mono); font-weight:700; color:var(--text-main);">Enter / ↑ / ↓ chuyển dòng</span>
     </div>
 
     ${lotCardsHtml}
@@ -417,9 +419,7 @@ export function renderInvoiceTab(pack, seller, state) {
                   <input type="text" class="expk-doc-inline-edit js-lot-field" data-lot-idx="${i}" data-field="goodsName" value="${esc(lot.goodsName || '')}" style="width:100%;" ${dis}>
                 </td>
                 <td class="is-num">${fmtNum(lot.totalNetWeight, 2)}</td>
-                <td class="is-center">
-                  <input type="number" step="0.01" class="expk-doc-inline-edit js-lot-field" data-lot-idx="${i}" data-field="unitPrice" value="${esc(lot.unitPrice ?? 0)}" style="width:76px; text-align:right; font-family:var(--font-mono);" ${dis}>
-                </td>
+                <td class="is-num" title="Đơn giá cố định theo Bảng Giá Bán Ra">${fmtNum(lot.unitPrice, 2)}</td>
                 <td class="is-num" data-doc-lot-amt="${i}">${fmtNum(lot.totalAmount, 3)}</td>
               </tr>
             `).join('')}
@@ -531,9 +531,7 @@ export function renderSalesContractTab(pack, seller, state) {
                 </td>
                 <td class="is-num">${fmtNum(lot.totalNetWeight, 2)}</td>
                 <td class="is-center">KGS</td>
-                <td class="is-center">
-                  <input type="number" step="0.01" class="expk-doc-inline-edit js-lot-field" data-lot-idx="${i}" data-field="unitPrice" value="${esc(lot.unitPrice ?? 0)}" style="width:70px; text-align:right; font-family:var(--font-mono);" ${dis}>
-                </td>
+                <td class="is-num" title="Đơn giá cố định theo Bảng Giá Bán Ra">${fmtNum(lot.unitPrice, 2)}</td>
                 <td class="is-num" data-doc-lot-amt="${i}">${fmtNum(lot.totalAmount, 2)}</td>
               </tr>
             `).join('')}

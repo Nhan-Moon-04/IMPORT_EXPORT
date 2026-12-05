@@ -222,18 +222,31 @@ public class AppDbContext : DbContext
 
         // ========== Global query filter for soft delete ==========
         modelBuilder.Entity<Product>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<ProductSpecification>().HasQueryFilter(e => !e.IsDeleted && !e.Product.IsDeleted);
+        modelBuilder.Entity<ProductPurchasePrice>().HasQueryFilter(e => !e.IsDeleted && !e.Product.IsDeleted);
+        modelBuilder.Entity<ProductSalePrice>().HasQueryFilter(e => !e.IsDeleted && !e.PurchasePrice.IsDeleted && !e.PurchasePrice.Product.IsDeleted);
         modelBuilder.Entity<Supplier>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Customer>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<PurchaseOrder>().HasQueryFilter(e => !e.IsDeleted && !e.Supplier.IsDeleted);
+        modelBuilder.Entity<PurchaseOrderItem>().HasQueryFilter(e => !e.IsDeleted && !e.PurchaseOrder.IsDeleted && !e.PurchaseOrder.Supplier.IsDeleted && !e.Product.IsDeleted);
+        modelBuilder.Entity<SalesOrder>().HasQueryFilter(e => !e.IsDeleted && !e.Customer.IsDeleted);
+        modelBuilder.Entity<SalesOrderItem>().HasQueryFilter(e => !e.IsDeleted && !e.SalesOrder.IsDeleted && !e.SalesOrder.Customer.IsDeleted && !e.Product.IsDeleted);
         modelBuilder.Entity<Shipment>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<ShipmentItem>().HasQueryFilter(e => !e.IsDeleted && !e.Shipment.IsDeleted && !e.Product.IsDeleted);
         modelBuilder.Entity<Invoice>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<InvoiceItem>().HasQueryFilter(e => !e.IsDeleted && !e.Invoice.IsDeleted);
         modelBuilder.Entity<PackingList>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<PackingListItem>().HasQueryFilter(e => !e.IsDeleted && !e.PackingList.IsDeleted);
         modelBuilder.Entity<Document>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<User>().HasQueryFilter(e => !e.IsDeleted);
-        modelBuilder.Entity<Booking>().HasQueryFilter(e => !e.IsDeleted);
-        modelBuilder.Entity<Container>().HasQueryFilter(e => !e.IsDeleted);
-        modelBuilder.Entity<CustomsDeclaration>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<Booking>().HasQueryFilter(e => !e.IsDeleted && !e.Shipment.IsDeleted);
+        modelBuilder.Entity<Container>().HasQueryFilter(e => !e.IsDeleted && !e.Shipment.IsDeleted);
+        modelBuilder.Entity<CustomsDeclaration>().HasQueryFilter(e => !e.IsDeleted && !e.Shipment.IsDeleted);
         modelBuilder.Entity<CompanyProfile>().HasQueryFilter(e => !e.IsDeleted);
-        modelBuilder.Entity<ExportDocumentPack>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<ExportDocumentPack>().HasQueryFilter(e => !e.IsDeleted && !e.Shipment.IsDeleted);
+        modelBuilder.Entity<ExportPackingLot>().HasQueryFilter(e => !e.IsDeleted && !e.ExportDocumentPack.IsDeleted && !e.ExportDocumentPack.Shipment.IsDeleted);
+        modelBuilder.Entity<ExportPackingCarton>().HasQueryFilter(e => !e.IsDeleted && !e.ExportPackingLot.IsDeleted && !e.ExportPackingLot.ExportDocumentPack.IsDeleted && !e.ExportPackingLot.ExportDocumentPack.Shipment.IsDeleted);
+        modelBuilder.Entity<ExportPackUploadHistory>().HasQueryFilter(e => !e.IsDeleted && !e.ExportDocumentPack.IsDeleted && !e.ExportDocumentPack.Shipment.IsDeleted);
 
         // ========== User ==========
         modelBuilder.Entity<User>(entity =>

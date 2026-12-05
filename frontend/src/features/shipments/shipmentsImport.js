@@ -1683,6 +1683,7 @@ function bindEvents() {
     sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({
       shipmentId: null,
       type: defaultType,
+      lockedType: defaultType,
       currency: 'USD',
       formItems: []
     }));

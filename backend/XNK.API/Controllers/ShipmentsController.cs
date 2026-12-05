@@ -16,10 +16,12 @@ public class ShipmentsController : ControllerBase
 {
     private readonly IUnitOfWork _uow;
     private readonly AppDbContext _context;
-    public ShipmentsController(IUnitOfWork uow, AppDbContext context)
+    private readonly IExportPackExcelService _exportPackExcel;
+    public ShipmentsController(IUnitOfWork uow, AppDbContext context, IExportPackExcelService exportPackExcel)
     {
         _uow = uow;
         _context = context;
+        _exportPackExcel = exportPackExcel;
     }
 
     [HttpGet]
@@ -92,7 +94,7 @@ public class ShipmentsController : ControllerBase
             return BadRequest(ApiResponse<object>.Error("Mã lô hàng đã tồn tại"));
 
         entity.ShipmentCode = dto.ShipmentCode;
-        entity.Type = Enum.TryParse<ShipmentType>(dto.Type, true, out var st2) ? st2 : entity.Type;
+        // Lock shipment flow type (Import / Export cannot be switched after creation)
         entity.ExpectedDate = ToUtcDate(dto.ExpectedDate); entity.PortOfLoading = dto.PortOfLoading;
         entity.PortOfDischarge = dto.PortOfDischarge;
         entity.DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt2) ? dt2 : null;
@@ -301,8 +303,31 @@ public class ShipmentsController : ControllerBase
         entity.TotalGrossWeight = newItems.Sum(i => i.GrossWeight ?? i.Quantity ?? 0);
         entity.TotalValue = newItems.Sum(i => i.TotalValue ?? 0);
         entity.UpdatedBy = User.Identity?.Name;
+        entity.UpdatedAt = DateTime.UtcNow;
 
         await _uow.SaveChangesAsync();
+
+        // Automatically sync updated Packages / UnitPrice / Items into ExportDocumentPack (if initialized)
+        if (entity.Type == ShipmentType.Export)
+        {
+            var pack = await _context.ExportDocumentPacks
+                .Include(p => p.Lots.OrderBy(l => l.LotOrder))
+                    .ThenInclude(l => l.Cartons.OrderBy(c => c.SortOrder).ThenBy(c => c.CartonNo))
+                .FirstOrDefaultAsync(p => p.ShipmentId == id);
+            if (pack != null)
+            {
+                var reloadedShipment = await _context.Shipments
+                    .Include(s => s.Items).ThenInclude(i => i.Product).ThenInclude(p => p.Specification)
+                    .FirstOrDefaultAsync(s => s.Id == id);
+                if (reloadedShipment != null)
+                {
+                    var (changed, _, _) = await ExportPacksController.ReconcilePackFromShipmentItemsAsync(
+                        _context, _exportPackExcel, pack, reloadedShipment, User.Identity?.Name ?? "admin", forceSyncAll: true);
+                    if (changed) await _context.SaveChangesAsync();
+                }
+            }
+        }
+
         var updated = await _uow.Shipments.GetWithDetailsAsync(id);
         return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(updated!), "Cập nhật danh sách sản phẩm thành công"));
     }

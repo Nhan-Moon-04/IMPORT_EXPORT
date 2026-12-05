@@ -1101,32 +1101,38 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
             <!-- ═══ TAB 1: HÀNG HÓA ═══ -->
             <div class="sd-pane ${currentPane === 'items' ? 'active' : ''}" id="sd-pane-items">
               ${String(shipment.type || '').toLowerCase() === 'export' ? `
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 16px; margin-bottom:12px; border-radius:11px; background:linear-gradient(135deg, #091326 0%, #0f2444 100%); border:1px solid rgba(148,163,184,0.22); color:#f8fafc;">
-                  <div style="display:flex; flex-direction:column; gap:2px;">
-                    <div style="font-size:13.5px; font-weight:700; color:#ffffff; display:flex; align-items:center; gap:8px;">
-                      <span>Bộ Chứng Từ Xuất Khẩu Liên Kết (Sales Contract · Invoice · Packing List · Detail PL · 首頁)</span>
+                <div class="expk-sd-strip">
+                  <div class="expk-sd-strip-left">
+                    <div class="expk-sd-strip-icon">
+                      <i data-lucide="file-spreadsheet"></i>
                     </div>
-                    <div style="font-size:12px; color:#94a3b8;">
-                      Tải form Excel <code>.xlsm</code> theo danh sách hàng &amp; số kiện bên dưới để điền cân nặng từng thùng rồi tải lên lại (lưu lịch sử 3 lần gần nhất), hoặc nhập &amp; sửa trực tiếp trên Web Studio.
+                    <div style="min-width:0;">
+                      <div class="expk-sd-strip-title">
+                        <span>Bộ Chứng Từ Xuất Khẩu Liên Kết</span>
+                        <span class="expk-sd-strip-tags">SC · Invoice · Packing List · Detail PL · 首頁</span>
+                      </div>
+                      <div class="expk-sd-strip-sub">
+                        Tải form <code>.xlsm</code> theo danh sách hàng &amp; số kiện bên dưới để điền từng thùng rồi tải lên lại (lưu 3 bản gần nhất), hoặc sửa trực tiếp trên Web Studio.
+                      </div>
                     </div>
                   </div>
-                  <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                  <div class="expk-sd-strip-acts">
                     <input type="file" id="sd-expk-upload-input" accept=".xlsm,.xlsx" style="display:none;">
-                    <button type="button" class="expk-btn is-primary is-sm" id="sd-btn-open-export-studio">
-                      <i data-lucide="table-2"></i>
-                      <span>Mở Web Studio</span>
-                    </button>
-                    <a href="/export-docs?id=${encodeURIComponent(shipmentId)}" target="_blank" rel="noopener" class="expk-btn is-glass is-sm" style="text-decoration:none;" title="Mở bộ chứng từ xuất khẩu sang một tab trình duyệt mới">
-                      <i data-lucide="external-link"></i>
-                      <span>Mở tab mới</span>
-                    </a>
-                    <button type="button" class="expk-btn is-glass is-sm" id="sd-btn-download-xlsm">
+                    <button type="button" class="expk-btn is-sm" id="sd-btn-download-xlsm">
                       <i data-lucide="file-spreadsheet"></i>
                       <span>Tải Form .xlsm</span>
                     </button>
-                    <button type="button" class="expk-btn is-glass is-sm" id="sd-btn-upload-xlsm" ${isCompleted ? 'disabled' : ''}>
+                    <button type="button" class="expk-btn is-sm" id="sd-btn-upload-xlsm" ${isCompleted ? 'disabled' : ''}>
                       <i data-lucide="upload"></i>
-                      <span>Upload Excel (.xlsm)</span>
+                      <span>Upload Excel</span>
+                    </button>
+                    <a href="/export-docs?id=${encodeURIComponent(shipmentId)}" target="_blank" rel="noopener" class="expk-btn is-sm" title="Mở bộ chứng từ xuất khẩu sang một tab trình duyệt mới">
+                      <i data-lucide="external-link"></i>
+                      <span>Mở tab mới</span>
+                    </a>
+                    <button type="button" class="expk-btn is-primary is-sm" id="sd-btn-open-export-studio">
+                      <i data-lucide="table-2"></i>
+                      <span>Mở Web Studio</span>
                     </button>
                   </div>
                 </div>
@@ -1991,12 +1997,12 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
               </div>
               <div>
                 <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">
-                  Loại hình chứng từ
+                  Loại hình chứng từ (Cố định)
                 </label>
-                <select id="misaEditType" class="sd-form-select" style="width:100%; height:34px;">
-                  <option value="Import" ${shipment.type === 'Import' ? 'selected' : ''}>Nhập khẩu (Import)</option>
-                  <option value="Export" ${shipment.type === 'Export' ? 'selected' : ''}>Xuất khẩu (Export)</option>
-                </select>
+                <input type="hidden" id="misaEditType" value="${escapeHtml(shipment.type || 'Import')}" />
+                <input type="text" class="sd-form-input" readonly tabindex="-1"
+                  value="${shipment.type === 'Export' ? 'Xuất khẩu (Export)' : 'Nhập khẩu (Import)'}"
+                  style="background:#f1f5f9; color:#475569; font-weight:600; cursor:not-allowed;" />
               </div>
             </div>
 
@@ -3020,7 +3026,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         <td class="erp-td-center sdx-draft-unit">${escapeHtml(model.unit || 'kg')}</td>
         <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-qty" value="${model.quantity !== '' && model.quantity !== null && model.quantity !== undefined ? model.quantity : ''}" placeholder="0"></td>
         <td><input type="number" step="1" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-pkgs" value="${model.packages !== '' && model.packages !== null && model.packages !== undefined ? model.packages : ''}" placeholder="0"></td>
-        <td><input type="number" step="any" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-price" value="${model.unitPrice !== '' && model.unitPrice !== null && model.unitPrice !== undefined ? model.unitPrice : ''}" placeholder="0" ${lockPrice ? 'readonly tabindex="-1" title="Đơn giá lấy từ Giá mua vào, không được chỉnh sửa" style="background:#f1f5f9; color:#64748b; cursor:not-allowed;"' : ''}></td>
+        <td><input type="number" step="any" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-price" value="${model.unitPrice !== '' && model.unitPrice !== null && model.unitPrice !== undefined ? model.unitPrice : ''}" placeholder="0" ${lockPrice ? `readonly tabindex="-1" title="${isExportShipment ? 'Đơn giá cố định theo Bảng Giá Bán Ra — không được chỉnh sửa' : 'Đơn giá cố định theo Bảng Giá Mua Vào — không được chỉnh sửa'}" style="background:#f1f5f9; color:#475569; cursor:not-allowed;"` : ''}></td>
         <td class="erp-td-num erp-td-money sdx-draft-total">${initTot > 0 ? formatSdMoney(initTot, currency) : '0'}</td>
         <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-nw" value="${model.netWeight !== '' && model.netWeight !== null && model.netWeight !== undefined ? model.netWeight : ''}" placeholder="0"></td>
         <td><input type="number" step="0.01" min="0" class="sdx-cell-input sdx-cell-num sdx-draft-gw" value="${model.grossWeight !== '' && model.grossWeight !== null && model.grossWeight !== undefined ? model.grossWeight : ''}" placeholder="0"></td>
@@ -3083,6 +3089,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         updateFooterTotalsPreview();
       });
       priceInp?.addEventListener('input', () => {
+        if (priceInp.readOnly) return;
         model.unitPrice = priceInp.value === '' ? '' : parseFloat(priceInp.value);
         syncRowTotal();
       });
@@ -3228,7 +3235,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       const tr = document.createElement('tr');
       tr.className = 'sdx-inline-row';
       tr.setAttribute('data-draft-id', draftId);
-      tr.innerHTML = buildInlineCellsHtml(draft, `<span class="sdx-draft-badge">Mới</span>`);
+      tr.innerHTML = buildInlineCellsHtml(draft, `<span class="sdx-draft-badge">Mới</span>`, true);
       itemsTbody?.appendChild(tr);
 
       bindInlineRowEvents(tr, draft, {
@@ -3716,6 +3723,8 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     window.deleteBLFromShipment = (blId, blNumber) => {
       deleteBL(blId, blNumber, () => renderShipmentDetail(container, shipmentId, 'logistics'));
     };
+
+    window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
 
   } catch (err) {
     container.innerHTML = `

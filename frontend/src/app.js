@@ -93,8 +93,8 @@ const ROUTE_TITLES = {
 
 // Command Palette Catalog (Ctrl + K)
 const CMDK_COMMANDS = [
-  { id: 'act-new-imp', section: 'Thao tác nhanh', title: 'Tạo lô hàng Nhập khẩu mới', sub: 'Khởi tạo hồ sơ lô nhập khẩu sợi quốc tế', badge: 'Tạo mới', action: () => { sessionStorage.removeItem('xnk_shipment_clone'); sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({ shipmentId: null, type: 'Import', currency: 'USD', formItems: [] })); navigateTo('shipment-form', true); } },
-  { id: 'act-new-exp', section: 'Thao tác nhanh', title: 'Tạo lô hàng Xuất khẩu mới', sub: 'Khởi tạo hồ sơ lô xuất khẩu sợi', badge: 'Tạo mới', action: () => { sessionStorage.removeItem('xnk_shipment_clone'); sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({ shipmentId: null, type: 'Export', currency: 'USD', formItems: [] })); navigateTo('shipment-form', true); } },
+  { id: 'act-new-imp', section: 'Thao tác nhanh', title: 'Tạo lô hàng Nhập khẩu mới', sub: 'Khởi tạo hồ sơ lô nhập khẩu sợi quốc tế', badge: 'Tạo mới', action: () => { sessionStorage.removeItem('xnk_shipment_clone'); sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({ shipmentId: null, type: 'Import', lockedType: 'Import', currency: 'USD', formItems: [] })); navigateTo('shipment-form', true); } },
+  { id: 'act-new-exp', section: 'Thao tác nhanh', title: 'Tạo lô hàng Xuất khẩu mới', sub: 'Khởi tạo hồ sơ lô xuất khẩu sợi', badge: 'Tạo mới', action: () => { sessionStorage.removeItem('xnk_shipment_clone'); sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({ shipmentId: null, type: 'Export', lockedType: 'Export', currency: 'USD', formItems: [] })); navigateTo('shipment-form', true); } },
   { id: 'act-theme', section: 'Thao tác nhanh', title: 'Chuyển đổi giao diện Sáng / Tối', sub: 'Đổi chế độ hiển thị Light / Dark Mode', badge: 'Giao diện', action: () => document.getElementById('btn-theme-toggle')?.click() },
   { id: 'nav-dashboard', section: 'Điều hướng phân hệ', title: 'Dashboard điều hành XNK', sub: 'Kim ngạch, biểu đồ ECharts, tiến độ & cảnh báo ETA', badge: 'Tổng quan', tab: 'dashboard' },
   { id: 'nav-shp-imp', section: 'Điều hướng phân hệ', title: 'Lô hàng Nhập khẩu', sub: 'Danh sách lô nhập khẩu, lọc ngày & xuất Excel', badge: 'XNK', tab: 'shipments-import' },
@@ -990,6 +990,9 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   }
   if (tab === 'shipment-detail' && currentTab && currentTab !== 'shipment-detail' && currentTab !== 'shipment-form') {
     sessionStorage.setItem('xnk_shipment_return_tab', currentTab);
+  }
+  if (tab === 'shipment-form' && currentTab && currentTab !== 'shipment-form') {
+    sessionStorage.setItem('xnk_shipment_form_origin', currentTab);
   }
   currentTab = tab;
   currentParam = param;

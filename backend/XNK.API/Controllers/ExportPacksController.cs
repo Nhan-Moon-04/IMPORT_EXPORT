@@ -59,6 +59,37 @@ public class ExportPacksController : ControllerBase
             await _context.SaveChangesAsync();
             pack = await LoadPackFullAsync(shipmentId);
         }
+        else if (shipment.Status != ShipmentStatus.Completed)
+        {
+            var (reconciled, _, _) = await ReconcilePackFromShipmentItemsAsync(
+                _context, _excelService, pack, shipment, User.Identity?.Name ?? "admin", forceSyncAll: false);
+            if (reconciled)
+            {
+                await _context.SaveChangesAsync();
+                pack = await LoadPackFullAsync(shipmentId);
+            }
+        }
+
+        // Refresh unit prices from latest active Giá Bán Ra (if any changed in SalePrices master data)
+        if (shipment.Status != ShipmentStatus.Completed)
+        {
+            var officialPrices = await LoadCustomerSalePricesAsync(shipment);
+            bool priceSynced = false;
+            foreach (var lot in pack!.Lots)
+            {
+                var fixedPrice = ResolveOfficialSalePrice(officialPrices, lot.ProductId, lot.ItemCode, lot.GoodsName, shipment.Currency);
+                if (fixedPrice.HasValue && lot.UnitPrice != fixedPrice.Value)
+                {
+                    lot.UnitPrice = fixedPrice.Value;
+                    lot.TotalAmount = Math.Round(lot.TotalNetWeight * lot.UnitPrice, 4);
+                    priceSynced = true;
+                }
+            }
+            if (priceSynced)
+            {
+                await _context.SaveChangesAsync();
+            }
+        }
 
         var seller = await ResolveSellerAsync(pack!.CompanyProfileId);
         return Ok(ApiResponse<ExportDocumentPackDto>.Ok(MapPackToDto(pack, shipment, seller)));
@@ -133,8 +164,27 @@ public class ExportPacksController : ControllerBase
         pack.UpdatedBy = userName;
         pack.UpdatedAt = DateTime.UtcNow;
 
-        // 2. Replace Lots + Cartons cleanly with recalculated totals
-        ReplacePackLots(pack, dto.Lots ?? new List<ExportPackingLotDto>(), userName);
+        // 2. Replace Lots + Cartons cleanly with recalculated totals (enforce fixed UnitPrice from Giá Bán Ra!)
+        var officialSalePrices = await LoadCustomerSalePricesAsync(shipment);
+        var incomingLots = dto.Lots ?? new List<ExportPackingLotDto>();
+        foreach (var lDto in incomingLots)
+        {
+            var matchedPrice = ResolveOfficialSalePrice(officialSalePrices, lDto.ProductId, lDto.ItemCode, lDto.GoodsName, shipment.Currency);
+            if (matchedPrice.HasValue)
+            {
+                lDto.UnitPrice = matchedPrice.Value;
+            }
+            else
+            {
+                // Keep previously persisted lot price if existing lot (prevent manual price tampering)
+                var prevLot = pack.Lots.FirstOrDefault(pl =>
+                    (lDto.Id != Guid.Empty && pl.Id == lDto.Id) ||
+                    (lDto.ShipmentItemId.HasValue && pl.ShipmentItemId == lDto.ShipmentItemId));
+                if (prevLot != null && prevLot.UnitPrice > 0)
+                    lDto.UnitPrice = prevLot.UnitPrice;
+            }
+        }
+        ReplacePackLots(pack, incomingLots, userName);
 
         // 3. Optionally persist Party B bank & contract articles back to Customer master data
         if (dto.SaveTermsToCustomer && shipment.Customer != null)
@@ -188,6 +238,16 @@ public class ExportPacksController : ControllerBase
             await _context.ExportDocumentPacks.AddAsync(pack);
             await _context.SaveChangesAsync();
             pack = await LoadPackFullAsync(shipmentId);
+        }
+        else if (shipment.Status != ShipmentStatus.Completed)
+        {
+            var (reconciled, _, _) = await ReconcilePackFromShipmentItemsAsync(
+                _context, _excelService, pack, shipment, User.Identity?.Name ?? "admin", forceSyncAll: false);
+            if (reconciled)
+            {
+                await _context.SaveChangesAsync();
+                pack = await LoadPackFullAsync(shipmentId);
+            }
         }
 
         var seller = await ResolveSellerAsync(pack!.CompanyProfileId);
@@ -493,21 +553,157 @@ public class ExportPacksController : ControllerBase
         }
 
         var userName = User.Identity?.Name ?? "admin";
+        var (changed, addedCount, updatedCount) = await ReconcilePackFromShipmentItemsAsync(
+            _context, _excelService, pack, shipment, userName, forceSyncAll: true);
+
+        if (changed)
+            await _context.SaveChangesAsync();
+
+        var reloaded = await LoadPackFullAsync(shipmentId);
+        var seller = await ResolveSellerAsync(reloaded!.CompanyProfileId);
+        var msg = (addedCount, updatedCount) switch
+        {
+            ( > 0, > 0) => $"Đã bổ sung {addedCount} mặt hàng mới và cập nhật số kiện/đơn giá cho {updatedCount} mặt hàng từ Lô XK!",
+            ( > 0, 0) => $"Đã bổ sung {addedCount} mặt hàng mới từ Lô hàng vào Detail Packing List!",
+            (0, > 0) => $"Đã đồng bộ lại số kiện / đơn giá cho {updatedCount} mặt hàng từ Lô hàng xuất khẩu!",
+            _ => "Toàn bộ sản phẩm & số kiện đã khớp 100% với Lô hàng xuất khẩu."
+        };
+        return Ok(ApiResponse<ExportDocumentPackDto>.Ok(MapPackToDto(reloaded, shipment, seller), msg));
+    }
+
+    // -------------------------------------------------------------------------
+    // SHARED RECONCILER — Keeps ExportDocumentPack in sync when ShipmentItems change (e.g. Packages 1 -> 12)
+    // -------------------------------------------------------------------------
+    internal static async Task<(bool Changed, int AddedCount, int UpdatedCount)> ReconcilePackFromShipmentItemsAsync(
+        AppDbContext context,
+        IExportPackExcelService excelService,
+        ExportDocumentPack pack,
+        Shipment shipment,
+        string userName,
+        bool forceSyncAll)
+    {
+        bool changed = false;
+        int addedCount = 0;
+        int updatedCount = 0;
+
+        var packLastTouched = pack.UpdatedAt ?? pack.CreatedAt;
+        var shipmentLastTouched = shipment.UpdatedAt ?? shipment.CreatedAt;
+        bool shipmentNewer = shipmentLastTouched > packLastTouched.AddSeconds(1);
+
         int maxCarton = pack.Lots.SelectMany(l => l.Cartons).Select(c => c.CartonNo).DefaultIfEmpty(0).Max();
         int nextOrder = pack.Lots.Select(l => l.LotOrder).DefaultIfEmpty(0).Max();
-        int addedCount = 0;
+        var usedLotIds = new HashSet<Guid>();
 
-        foreach (var item in shipment.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt))
+        var orderedItems = shipment.Items
+            .Where(i => !i.IsDeleted)
+            .OrderBy(i => i.SortOrder)
+            .ThenBy(i => i.CreatedAt)
+            .ToList();
+
+        foreach (var item in orderedItems)
         {
             var sku = item.Product?.SKU ?? "";
-            var exists = pack.Lots.Any(l =>
-                (l.ShipmentItemId.HasValue && l.ShipmentItemId == item.Id) ||
-                (l.ProductId.HasValue && l.ProductId == item.ProductId) ||
-                (!string.IsNullOrWhiteSpace(sku) && string.Equals(l.ItemCode, sku, StringComparison.OrdinalIgnoreCase)));
-            if (exists) continue;
+            var matchedLot = pack.Lots.FirstOrDefault(l =>
+                !usedLotIds.Contains(l.Id) &&
+                ((l.ShipmentItemId.HasValue && l.ShipmentItemId == item.Id) ||
+                 (l.ProductId.HasValue && l.ProductId == item.ProductId) ||
+                 (!string.IsNullOrWhiteSpace(sku) && string.Equals(l.ItemCode, sku, StringComparison.OrdinalIgnoreCase))));
 
-            int pkgCount = ResolvePackagesCount(item);
-            if (pkgCount <= 0) pkgCount = 1;
+            int targetPkgs = ResolvePackagesCount(item);
+
+            if (matchedLot != null)
+            {
+                usedLotIds.Add(matchedLot.Id);
+                if (matchedLot.ShipmentItemId != item.Id)
+                {
+                    matchedLot.ShipmentItemId = item.Id;
+                }
+
+                bool lotAllEmpty = matchedLot.Cartons.Count == 0 ||
+                                   matchedLot.Cartons.All(c => c.NetWeight == 0m && c.GrossWeight == 0m);
+                bool shouldSyncLot = forceSyncAll || shipmentNewer || lotAllEmpty;
+
+                if (shouldSyncLot)
+                {
+                    bool lotChanged = false;
+
+                    if (item.UnitPrice.HasValue && item.UnitPrice.Value > 0 && matchedLot.UnitPrice != item.UnitPrice.Value)
+                    {
+                        matchedLot.UnitPrice = item.UnitPrice.Value;
+                        matchedLot.TotalAmount = Math.Round(matchedLot.TotalNetWeight * matchedLot.UnitPrice, 4);
+                        lotChanged = true;
+                    }
+
+                    if (targetPkgs > 0 && targetPkgs != matchedLot.Cartons.Count)
+                    {
+                        if (targetPkgs > matchedLot.Cartons.Count)
+                        {
+                            int toAdd = targetPkgs - matchedLot.Cartons.Count;
+                            int nextSort = matchedLot.Cartons.Select(c => c.SortOrder).DefaultIfEmpty(0).Max();
+                            for (int i = 0; i < toAdd; i++)
+                            {
+                                maxCarton++;
+                                nextSort++;
+                                var ct = new ExportPackingCarton
+                                {
+                                    Id = Guid.NewGuid(),
+                                    ExportPackingLotId = matchedLot.Id,
+                                    CartonNo = maxCarton,
+                                    SortOrder = nextSort,
+                                    NetWeight = 0m,
+                                    GrossWeight = 0m,
+                                    ColorBelt = matchedLot.ColorBelt,
+                                    ColorCone = matchedLot.ColorCone,
+                                    WeightPerCone = matchedLot.WeightPerCone,
+                                    CreatedBy = userName,
+                                    CreatedAt = DateTime.UtcNow
+                                };
+                                matchedLot.Cartons.Add(ct);
+                                await context.ExportPackingCartons.AddAsync(ct);
+                            }
+                            lotChanged = true;
+                        }
+                        else if (forceSyncAll || lotAllEmpty)
+                        {
+                            int toRemoveCount = matchedLot.Cartons.Count - targetPkgs;
+                            var candidates = matchedLot.Cartons
+                                .OrderByDescending(c => c.NetWeight == 0m && c.GrossWeight == 0m)
+                                .ThenByDescending(c => c.SortOrder)
+                                .ThenByDescending(c => c.CartonNo)
+                                .Take(toRemoveCount)
+                                .ToList();
+
+                            foreach (var rm in candidates)
+                            {
+                                matchedLot.Cartons.Remove(rm);
+                                context.ExportPackingCartons.Remove(rm);
+                            }
+                            lotChanged = true;
+                        }
+
+                        if (lotChanged)
+                        {
+                            var sortedCartons = matchedLot.Cartons.OrderBy(c => c.SortOrder).ThenBy(c => c.CartonNo).ToList();
+                            matchedLot.CartonCount = sortedCartons.Count;
+                            matchedLot.CartonRangeText = excelService.FormatCartonRanges(sortedCartons.Select(c => c.CartonNo));
+                            matchedLot.TotalNetWeight = Math.Round(sortedCartons.Sum(c => c.NetWeight), 4);
+                            matchedLot.TotalGrossWeight = Math.Round(sortedCartons.Sum(c => c.GrossWeight), 4);
+                            matchedLot.TotalAmount = Math.Round(matchedLot.TotalNetWeight * matchedLot.UnitPrice, 4);
+                        }
+                    }
+
+                    if (lotChanged)
+                    {
+                        matchedLot.UpdatedBy = userName;
+                        matchedLot.UpdatedAt = DateTime.UtcNow;
+                        changed = true;
+                        updatedCount++;
+                    }
+                }
+                continue;
+            }
+
+            int pkgCount = targetPkgs > 0 ? targetPkgs : 1;
             var newLot = new ExportPackingLot
             {
                 Id = Guid.NewGuid(),
@@ -519,6 +715,8 @@ public class ExportPacksController : ControllerBase
                 ItemCode = item.Product?.SKU,
                 ChineseName = item.Product?.NameVi,
                 UnitPrice = item.UnitPrice ?? 0m,
+                ColorBelt = "",
+                ColorCone = item.Product?.Specification?.Color ?? "",
                 WeightPerCone = item.Product?.Specification?.WeightPerUnit ?? 0m,
                 CartonCount = pkgCount,
                 CreatedBy = userName,
@@ -535,24 +733,63 @@ public class ExportPacksController : ControllerBase
                     ExportPackingLotId = newLot.Id,
                     CartonNo = maxCarton,
                     SortOrder = c,
-                    NetWeight = 0,
-                    GrossWeight = 0,
+                    NetWeight = 0m,
+                    GrossWeight = 0m,
+                    ColorBelt = newLot.ColorBelt,
+                    ColorCone = newLot.ColorCone,
                     WeightPerCone = newLot.WeightPerCone,
                     CreatedBy = userName,
                     CreatedAt = DateTime.UtcNow
                 });
             }
-            newLot.CartonRangeText = _excelService.FormatCartonRanges(cartonNos);
-            await _context.ExportPackingLots.AddAsync(newLot);
+            newLot.CartonRangeText = excelService.FormatCartonRanges(cartonNos);
+            pack.Lots.Add(newLot);
+            await context.ExportPackingLots.AddAsync(newLot);
+            usedLotIds.Add(newLot.Id);
             addedCount++;
+            changed = true;
         }
 
-        await _context.SaveChangesAsync();
-        var reloaded = await LoadPackFullAsync(shipmentId);
-        var seller = await ResolveSellerAsync(reloaded!.CompanyProfileId);
-        return Ok(ApiResponse<ExportDocumentPackDto>.Ok(
-            MapPackToDto(reloaded, shipment, seller),
-            addedCount > 0 ? $"Đã bổ sung {addedCount} mặt hàng mới từ Lô hàng vào Detail Packing List!" : "Toàn bộ sản phẩm trong Lô hàng đã có sẵn trong bộ chứng từ."));
+        if (forceSyncAll)
+        {
+            var removedLots = pack.Lots.Where(l => !usedLotIds.Contains(l.Id)).ToList();
+            foreach (var rl in removedLots)
+            {
+                if (rl.Cartons.Count > 0) context.ExportPackingCartons.RemoveRange(rl.Cartons);
+                pack.Lots.Remove(rl);
+                context.ExportPackingLots.Remove(rl);
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            bool allDraft = pack.Lots.SelectMany(l => l.Cartons).All(c => c.NetWeight == 0m && c.GrossWeight == 0m);
+            if (allDraft)
+            {
+                int seq = 0;
+                int lotOrd = 0;
+                foreach (var lot in pack.Lots.OrderBy(l => l.LotOrder))
+                {
+                    lot.LotOrder = ++lotOrd;
+                    int s = 0;
+                    var nos = new List<int>();
+                    foreach (var ct in lot.Cartons.OrderBy(c => c.SortOrder).ThenBy(c => c.CartonNo))
+                    {
+                        ct.CartonNo = ++seq;
+                        ct.SortOrder = ++s;
+                        nos.Add(ct.CartonNo);
+                    }
+                    lot.CartonCount = nos.Count;
+                    lot.CartonRangeText = excelService.FormatCartonRanges(nos);
+                }
+            }
+
+            pack.UpdatedBy = userName;
+            pack.UpdatedAt = DateTime.UtcNow;
+        }
+
+        return (changed, addedCount, updatedCount);
     }
 
     // =========================================================================
@@ -828,7 +1065,6 @@ public class ExportPacksController : ControllerBase
         var allProducts = await _context.Products.IgnoreQueryFilters().ToListAsync();
         var activeProducts = allProducts.Where(p => !p.IsDeleted).ToList();
         var oldItemsById = shipment.Items.ToDictionary(i => i.Id);
-        var oldItemsByProductId = shipment.Items.GroupBy(i => i.ProductId).ToDictionary(g => g.Key, g => g.First());
 
         // Rebuild ShipmentItems cleanly in sync with ExportPackingLots (preserving Order, Packages, NW, GW, Price, Value)
         _context.ShipmentItems.RemoveRange(shipment.Items);
@@ -900,14 +1136,14 @@ public class ExportPacksController : ControllerBase
 
             lot.ProductId = prod.Id;
 
+            // Only match prevItem by exact ShipmentItemId (NEVER copy Lot 1's weights onto a brand-new Lot 2!)
             ShipmentItem? prevItem = null;
             if (lot.ShipmentItemId.HasValue && oldItemsById.TryGetValue(lot.ShipmentItemId.Value, out var foundById))
                 prevItem = foundById;
-            else if (oldItemsByProductId.TryGetValue(prod.Id, out var foundByProd))
-                prevItem = foundByProd;
 
-            decimal effQty = lot.TotalNetWeight > 0 ? lot.TotalNetWeight : (prevItem?.Quantity ?? 0m);
-            decimal effGw = lot.TotalGrossWeight > 0 ? lot.TotalGrossWeight : (prevItem?.GrossWeight ?? effQty);
+            // Detail Packing List cartons are the exact source of truth for NW / GW (0 kg if cartons are not filled yet!)
+            decimal effQty = Math.Round(lot.TotalNetWeight, 4);
+            decimal effGw = Math.Round(lot.TotalGrossWeight, 4);
             decimal effPrice = lot.UnitPrice > 0 ? lot.UnitPrice : (prevItem?.UnitPrice ?? 0m);
             decimal effVal = Math.Round(effQty * effPrice, 4);
 
@@ -1006,6 +1242,60 @@ public class ExportPacksController : ControllerBase
                 pl.UpdatedAt = DateTime.UtcNow;
             }
         }
+    }
+
+    private async Task<List<ProductSalePrice>> LoadCustomerSalePricesAsync(Shipment shipment)
+    {
+        var query = _context.ProductSalePrices
+            .Include(sp => sp.PurchasePrice)
+            .Where(sp => sp.IsActive && !sp.IsDeleted);
+
+        var all = await query.OrderByDescending(sp => sp.EffectiveDate).ThenByDescending(sp => sp.CreatedAt).ToListAsync();
+        if (shipment.CustomerId.HasValue)
+        {
+            var cusName = shipment.Customer?.CompanyName?.Trim();
+            var filtered = all.Where(sp =>
+                sp.CustomerId == shipment.CustomerId.Value ||
+                (!string.IsNullOrWhiteSpace(cusName) && string.Equals(sp.CustomerName?.Trim(), cusName, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+            if (filtered.Count > 0) return filtered;
+        }
+        return all;
+    }
+
+    private static decimal? ResolveOfficialSalePrice(
+        List<ProductSalePrice> salePrices,
+        Guid? productId,
+        string? itemCode,
+        string? goodsName,
+        string? targetCurrency)
+    {
+        if (salePrices == null || salePrices.Count == 0) return null;
+
+        ProductSalePrice? match = null;
+        if (!string.IsNullOrWhiteSpace(itemCode))
+        {
+            var sku = itemCode.Trim();
+            match = salePrices.FirstOrDefault(sp => string.Equals(sp.OutputSku?.Trim(), sku, StringComparison.OrdinalIgnoreCase));
+        }
+        if (match == null && productId.HasValue)
+        {
+            match = salePrices.FirstOrDefault(sp => sp.PurchasePrice != null && sp.PurchasePrice.ProductId == productId.Value);
+        }
+        if (match == null && !string.IsNullOrWhiteSpace(goodsName))
+        {
+            var name = goodsName.Trim();
+            match = salePrices.FirstOrDefault(sp => string.Equals(sp.OutputProductName?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        }
+        if (match == null || match.UnitPrice <= 0) return null;
+
+        var dst = string.IsNullOrWhiteSpace(targetCurrency) ? "USD" : targetCurrency.Trim().ToUpperInvariant();
+        var src = string.IsNullOrWhiteSpace(match.Currency) ? "USD" : match.Currency.Trim().ToUpperInvariant();
+        var exRate = match.ExchangeRate.HasValue && match.ExchangeRate.Value > 0 ? match.ExchangeRate.Value : 25450m;
+        if (dst == src) return match.UnitPrice;
+        if (dst == "VND" && src == "USD") return Math.Round(match.UnitPrice * exRate, 0);
+        if (dst == "USD" && src == "VND") return Math.Round(match.UnitPrice / exRate, 4);
+        return match.UnitPrice;
     }
 
     private static int ResolvePackagesCount(ShipmentItem item)

@@ -212,6 +212,7 @@ export async function renderExportPackStudio(container, shipmentId) {
       notes: pack.notes || null,
       saveTermsToCustomer,
       lots: (pack.lots || []).map((l, idx) => ({
+        id: l.id || undefined,
         shipmentItemId: l.shipmentItemId || null,
         productId: l.productId || null,
         lotOrder: idx + 1,
@@ -305,8 +306,8 @@ export async function renderExportPackStudio(container, shipmentId) {
             <input type="text" id="expkNewLotCn" class="cmp-input">
           </div>
           <div class="cmp-field">
-            <label class="cmp-label">Đơn giá (USD/kg)</label>
-            <input type="number" step="0.01" id="expkNewLotPrice" class="cmp-input is-mono" value="0">
+            <label class="cmp-label">Đơn giá (USD/kg) — Khóa theo Giá Bán Ra</label>
+            <input type="number" step="0.01" id="expkNewLotPrice" class="cmp-input is-mono" value="0" readonly tabindex="-1" style="background:#f1f5f9; color:#475569; cursor:not-allowed;" title="Đơn giá cố định theo Bảng Giá Bán Ra — không thể sửa tay">
           </div>
           <div class="cmp-field">
             <label class="cmp-label is-req">Số lượng thùng khởi tạo</label>
@@ -361,6 +362,14 @@ export async function renderExportPackStudio(container, shipmentId) {
         document.getElementById('expkNewLotCn').value = p.nameVi || '';
         document.getElementById('expkNewLotCone').value = p.specification?.color || '';
         document.getElementById('expkNewLotWCone').value = p.specification?.weightPerUnit || 0;
+        const matchedSp = customerSales.find(sp =>
+          (sp.outputSku && p.sku && sp.outputSku.toUpperCase() === p.sku.toUpperCase()) ||
+          (sp.inputProductSku && p.sku && sp.inputProductSku.toUpperCase() === p.sku.toUpperCase())
+        ) || salePrices.find(sp =>
+          (sp.outputSku && p.sku && sp.outputSku.toUpperCase() === p.sku.toUpperCase()) ||
+          (sp.inputProductSku && p.sku && sp.inputProductSku.toUpperCase() === p.sku.toUpperCase())
+        );
+        document.getElementById('expkNewLotPrice').value = matchedSp ? Number(matchedSp.unitPrice || 0) : 0;
       }
     });
 
@@ -528,99 +537,101 @@ export async function renderExportPackStudio(container, shipmentId) {
 
     container.innerHTML = `
       <div class="expk-page">
-        <!-- STICKY MIDNIGHT MARITIME COMMAND HEADER -->
-        <header class="expk-topbar">
-          <div class="expk-tb-row1">
-            <div class="expk-title-group">
-              <button type="button" class="expk-btn is-glass is-sm" id="expkBtnBack">
-                <i data-lucide="arrow-left"></i>
-                <span>Lô ${esc(pack.shipmentCode)}</span>
-              </button>
-              <h1 class="expk-title">Bộ Chứng Từ Xuất Khẩu Liên Kết</h1>
-              <span class="expk-sub-badge">${esc(pack.buyerCompanyName || 'Chưa gắn khách hàng')}</span>
-              <span id="expkDirtyBadge" class="expk-dirty-badge ${state.dirty ? '' : 'is-clean'}">
-                ${state.dirty ? '● Có thay đổi chưa lưu' : '✓ Đã đồng bộ CSDL'}
-              </span>
+        <!-- UNIFIED LIGHT ENTERPRISE HEADER + INTEGRATED SHEET TABS -->
+        <section class="expk-shell-header">
+          <header class="expk-topbar">
+            <div class="expk-tb-row1">
+              <div class="expk-title-group">
+                <button type="button" class="expk-btn is-ghost is-sm" id="expkBtnBack">
+                  <i data-lucide="arrow-left"></i>
+                  <span>Lô ${esc(pack.shipmentCode)}</span>
+                </button>
+                <h1 class="expk-title">Bộ Chứng Từ Xuất Khẩu</h1>
+                <span class="expk-sub-badge">${esc(pack.buyerCompanyName || 'Chưa gắn khách hàng')}</span>
+                <span id="expkDirtyBadge" class="expk-dirty-badge ${state.dirty ? '' : 'is-clean'}">
+                  ${state.dirty ? '● Chưa lưu thay đổi' : '✓ Đã đồng bộ'}
+                </span>
+              </div>
+
+              <div class="expk-actions">
+                <input type="file" id="expkHiddenFileInput" accept=".xlsm,.xlsx" style="display:none;">
+                <button type="button" class="expk-btn" id="expkBtnUploadExcel" ${dis}>
+                  <i data-lucide="upload"></i>
+                  <span>Upload Excel</span>
+                </button>
+                <button type="button" class="expk-btn" id="expkBtnDownloadXlsm">
+                  <i data-lucide="file-spreadsheet"></i>
+                  <span>Tải .xlsm</span>
+                </button>
+                <button type="button" class="expk-btn" id="expkBtnHistory">
+                  <i data-lucide="history"></i>
+                  <span>Lịch sử (${histCount}/3)</span>
+                </button>
+                <button type="button" class="expk-btn" id="expkBtnPrint" title="In trang chứng từ đang xem để ký & đóng mộc">
+                  <i data-lucide="printer"></i>
+                  <span>In</span>
+                </button>
+                <button type="button" class="expk-btn is-primary" id="expkBtnSave" ${dis}>
+                  <i data-lucide="save"></i>
+                  <span>Lưu &amp; Đồng bộ</span>
+                </button>
+              </div>
             </div>
 
-            <div class="expk-actions">
-              <input type="file" id="expkHiddenFileInput" accept=".xlsm,.xlsx" style="display:none;">
-              <button type="button" class="expk-btn is-glass" id="expkBtnUploadExcel" ${dis}>
-                <i data-lucide="upload"></i>
-                <span>Upload Excel</span>
-              </button>
-              <button type="button" class="expk-btn is-glass" id="expkBtnDownloadXlsm">
-                <i data-lucide="file-spreadsheet"></i>
-                <span>Tải .xlsm</span>
-              </button>
-              <button type="button" class="expk-btn is-glass" id="expkBtnHistory">
-                <i data-lucide="history"></i>
-                <span>Lịch sử (${histCount}/3)</span>
-              </button>
-              <button type="button" class="expk-btn is-glass" id="expkBtnPrint" title="In trang chứng từ đang xem để ký & đóng mộc">
-                <i data-lucide="printer"></i>
-                <span>In trang này</span>
-              </button>
-              <button type="button" class="expk-btn is-primary" id="expkBtnSave" ${dis}>
-                <i data-lucide="save"></i>
-                <span>Lưu &amp; Đồng bộ Lô hàng</span>
-              </button>
+            <div class="expk-tb-row2">
+              <div class="expk-shared-fields">
+                <div class="expk-mini-fld" title="Mã dùng chung cho Sales Contract, Invoice, Packing List & Detail PL">
+                  <label>Mã HĐ / INV / PL</label>
+                  <input type="text" id="expkTopContractNo" class="js-pack-field" data-field="contractNo" value="${esc(pack.contractNo || '')}" style="width:158px;" ${dis}>
+                </div>
+                <div class="expk-mini-fld">
+                  <label>Ngày CT</label>
+                  <input type="date" id="expkTopDocDate" class="js-pack-date" data-field="documentDate" value="${esc(fmtDateIsoInput(pack.documentDate))}" ${dis}>
+                </div>
+                <div class="expk-mini-fld">
+                  <label>Cont</label>
+                  <input type="text" class="js-pack-field" data-field="containerNo" value="${esc(pack.containerNo || '')}" style="width:112px;" ${dis}>
+                </div>
+                <div class="expk-mini-fld">
+                  <label>Seal</label>
+                  <input type="text" class="js-pack-field" data-field="sealNo" value="${esc(pack.sealNo || '')}" style="width:104px;" ${dis}>
+                </div>
+              </div>
+
+              <div class="expk-kpi-strip">
+                <span class="expk-kpi-pill">Lô: <strong>${(pack.lots || []).length}</strong></span>
+                <span class="expk-kpi-pill">Số kiện: <strong id="expkKpiCartons">${Number(pack.totalCartons || 0).toLocaleString('en-US')} thùng</strong></span>
+                <span class="expk-kpi-pill">NW: <strong id="expkKpiNw">${fmtNum(pack.totalNetWeight, 2)} kg</strong></span>
+                <span class="expk-kpi-pill">GW: <strong id="expkKpiGw">${fmtNum(pack.totalGrossWeight, 2)} kg</strong></span>
+                <span class="expk-kpi-pill is-amt">Trị giá: <strong id="expkKpiAmt">$${fmtNum(pack.totalAmount, 2)}</strong></span>
+              </div>
             </div>
+          </header>
+
+          <!-- INTEGRATED UNDERLINE DOCUMENT TABS -->
+          <div class="expk-tabs-bar">
+            <div class="expk-tabs" role="tablist">
+              ${[
+                ['detail',   'table-2',            'Detail Packing List'],
+                ['packing',  'package-check',      'Packing List'],
+                ['invoice',  'receipt',            'Commercial Invoice'],
+                ['contract', 'file-signature',     'Sales Contract'],
+                ['taiwan',   'languages',          '首頁 (Đài Loan)'],
+                ['delivery', 'truck',              'Phiếu Xuất Kho'],
+                ['input',    'sliders-horizontal', 'Thông số & Bên A/B']
+              ].map(([key, ic, lbl]) => `
+                <button type="button" class="expk-tab ${state.activeTab === key ? 'active' : ''}" data-expk-tab="${key}">
+                  <i data-lucide="${ic}"></i>
+                  <span>${lbl}</span>
+                </button>
+              `).join('')}
+            </div>
+            <span class="expk-tab-hint">
+              <i data-lucide="link-2" style="width:13px;height:13px;color:#2563eb;"></i>
+              <span>Liên kết trực tiếp 6 chứng từ</span>
+            </span>
           </div>
-
-          <div class="expk-tb-row2">
-            <div class="expk-shared-fields">
-              <div class="expk-mini-fld" title="Mã dùng chung cho Sales Contract, Invoice, Packing List & Detail PL">
-                <label>MÃ HĐ / INV / PL:</label>
-                <input type="text" id="expkTopContractNo" class="js-pack-field" data-field="contractNo" value="${esc(pack.contractNo || '')}" style="width:165px;" ${dis}>
-              </div>
-              <div class="expk-mini-fld">
-                <label>NGÀY CT:</label>
-                <input type="date" id="expkTopDocDate" class="js-pack-date" data-field="documentDate" value="${esc(fmtDateIsoInput(pack.documentDate))}" ${dis}>
-              </div>
-              <div class="expk-mini-fld">
-                <label>CONT:</label>
-                <input type="text" class="js-pack-field" data-field="containerNo" value="${esc(pack.containerNo || '')}" style="width:120px;" ${dis}>
-              </div>
-              <div class="expk-mini-fld">
-                <label>SEAL:</label>
-                <input type="text" class="js-pack-field" data-field="sealNo" value="${esc(pack.sealNo || '')}" style="width:110px;" ${dis}>
-              </div>
-            </div>
-
-            <div class="expk-kpi-strip">
-              <span class="expk-kpi-pill">Lô hàng: <strong>${(pack.lots || []).length}</strong></span>
-              <span class="expk-kpi-pill">Số kiện: <strong id="expkKpiCartons">${Number(pack.totalCartons || 0).toLocaleString('en-US')} thùng</strong></span>
-              <span class="expk-kpi-pill">Net W: <strong id="expkKpiNw">${fmtNum(pack.totalNetWeight, 2)} kg</strong></span>
-              <span class="expk-kpi-pill">Gross W: <strong id="expkKpiGw">${fmtNum(pack.totalGrossWeight, 2)} kg</strong></span>
-              <span class="expk-kpi-pill is-amt">Trị giá: <strong id="expkKpiAmt">$${fmtNum(pack.totalAmount, 2)}</strong></span>
-            </div>
-          </div>
-        </header>
-
-        <!-- SHEET TABS BAR (SINGLE SOURCE OF TRUTH ACROSS ALL 7 VIEWS) -->
-        <div class="expk-tabs-bar">
-          <div class="expk-tabs" role="tablist">
-            ${[
-              ['detail',   'table-2',        'Detail Packing List'],
-              ['packing',  'package-check',  'Packing List'],
-              ['invoice',  'receipt',        'Commercial Invoice'],
-              ['contract', 'file-signature', 'Sales Contract'],
-              ['taiwan',   'languages',      '首頁 (Đài Loan)'],
-              ['delivery', 'truck',          'Phiếu Xuất Kho'],
-              ['input',    'sliders-horizontal', 'Thông số & Bên A/B']
-            ].map(([key, ic, lbl]) => `
-              <button type="button" class="expk-tab ${state.activeTab === key ? 'active' : ''}" data-expk-tab="${key}">
-                <i data-lucide="${ic}"></i>
-                <span>${lbl}</span>
-              </button>
-            `).join('')}
-          </div>
-          <span class="expk-tab-hint">
-            <i data-lucide="link-2" style="width:13px;height:13px;color:#1d4ed8;"></i>
-            <span>Tất cả 6 chứng từ liên kết live cùng 1 nguồn dữ liệu</span>
-          </span>
-        </div>
+        </section>
 
         <!-- ACTIVE SHEET WORKSPACE -->
         <div id="expkSheetBody" style="display:flex; flex-direction:column; gap:14px;">
@@ -752,7 +763,8 @@ export async function renderExportPackStudio(container, shipmentId) {
         const field = el.getAttribute('data-field');
         const lot = pack.lots[lIdx];
         if (!lot) return;
-        if (field === 'unitPrice' || field === 'weightPerCone') {
+        if (field === 'unitPrice') return; // Locked to official Sale Price (Giá Bán Ra)
+        if (field === 'weightPerCone') {
           lot[field] = Number(e.target.value || 0);
         } else {
           lot[field] = e.target.value;

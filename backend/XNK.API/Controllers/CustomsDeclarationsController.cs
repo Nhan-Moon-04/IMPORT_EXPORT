@@ -205,7 +205,7 @@ public class CustomsDeclarationsController : ControllerBase
             return BadRequest(ApiResponse<object>.Error($"Không thể cập nhật tờ khai: {detail}"));
         }
 
-        return Ok(ApiResponse<object>.Ok(null, "Cập nhật tờ khai thành công"));
+        return Ok(ApiResponse<object>.Ok(null!, "Cập nhật tờ khai thành công"));
     }
 
     [HttpDelete("{id}")]
@@ -221,6 +221,6 @@ public class CustomsDeclarationsController : ControllerBase
         await _uow.CustomsDeclarations.DeleteAsync(id);
         await _uow.SaveChangesAsync();
 
-        return Ok(ApiResponse<object>.Ok(null, "Xóa tờ khai thành công"));
+        return Ok(ApiResponse<object>.Ok(null!, "Xóa tờ khai thành công"));
     }
 }

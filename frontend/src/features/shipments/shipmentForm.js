@@ -186,8 +186,13 @@ export async function renderShipmentForm(container, id = null) {
     } catch { /* ignore */ }
   }
 
+  const originTab = sessionStorage.getItem('xnk_shipment_form_origin') || '';
   const autoGenCode = s?.shipmentCode || generateUniqueShipmentCode();
-  const currentType = draft?.type || s?.type || 'Import';
+  const inferredOriginType = originTab === 'shipments-export' ? 'Export' : (originTab === 'shipments-import' ? 'Import' : null);
+  const lockedType = isEdit
+    ? (s?.type || 'Import')
+    : (draft?.lockedType || inferredOriginType || null);
+  const currentType = lockedType || draft?.type || s?.type || 'Import';
   const currentCurrency = (draft?.currency || s?.currency || 'USD').toUpperCase() === 'VND' ? 'VND' : 'USD';
   const activeSupplierId = draft ? (draft.supplierId || '') : (s?.supplierId || '');
   const activeCustomerId = draft ? (draft.customerId || '') : (s?.customerId || '');
@@ -475,7 +480,7 @@ export async function renderShipmentForm(container, id = null) {
                     <input type="number" step="1" min="0" class="sfm-cell-input item-packages" data-idx="${idx}" data-col="pkg" value="${item.packages !== '' && item.packages !== null && item.packages !== undefined ? item.packages : ''}" autocomplete="off">
                   </td>
                   <td class="is-right">
-                    <input type="number" step="${isVnd ? '100' : '0.0001'}" min="0" class="sfm-cell-input item-price" data-idx="${idx}" data-col="price" value="${item.unitPrice !== '' && item.unitPrice !== null && item.unitPrice !== undefined ? item.unitPrice : ''}" autocomplete="off">
+                    <input type="number" step="${isVnd ? '100' : '0.0001'}" min="0" class="sfm-cell-input item-price" data-idx="${idx}" data-col="price" value="${item.unitPrice !== '' && item.unitPrice !== null && item.unitPrice !== undefined ? item.unitPrice : ''}" readonly tabindex="-1" title="Đơn giá cố định theo Bảng giá đối tác — chỉ thay đổi tại mục Giá Mua Vào / Giá Bán Ra" style="background:#f1f5f9; color:#475569; cursor:not-allowed; border-color:#e2e8f0;" autocomplete="off">
                   </td>
                   <td class="is-right">
                     <span class="sfm-row-val" id="item-total-${idx}">${rowVal > 0 ? formatMoney(rowVal, activeCurr) : '—'}</span>
@@ -536,10 +541,18 @@ export async function renderShipmentForm(container, id = null) {
             <h1 class="sfm-title">${escapeHtml(pageTitle)}</h1>
           </div>
 
-          <!-- Flow Switcher synced with hidden #sType -->
+          <!-- Flow Switcher synced with hidden #sType (locked when editing or created from Import/Export page) -->
           <div class="sfm-seg" role="group" aria-label="Loại hình XNK">
-            <button type="button" class="sfm-seg-btn ${currentType === 'Import' ? 'active' : ''}" data-set-type="Import">Nhập khẩu</button>
-            <button type="button" class="sfm-seg-btn is-export ${currentType === 'Export' ? 'active' : ''}" data-set-type="Export">Xuất khẩu</button>
+            ${(!lockedType || lockedType === 'Import') ? `
+              <button type="button" class="sfm-seg-btn ${currentType === 'Import' ? 'active' : ''}" data-set-type="Import" ${lockedType ? 'disabled style="cursor:default; opacity:1;" title="Loại hình cố định theo trang Nhập khẩu / lô hàng hiện tại"' : ''}>
+                ${lockedType ? '<i data-lucide="lock" style="width:12px;height:12px;margin-right:4px;vertical-align:-1px;"></i>' : ''}Nhập khẩu
+              </button>
+            ` : ''}
+            ${(!lockedType || lockedType === 'Export') ? `
+              <button type="button" class="sfm-seg-btn is-export ${currentType === 'Export' ? 'active' : ''}" data-set-type="Export" ${lockedType ? 'disabled style="cursor:default; opacity:1;" title="Loại hình cố định theo trang Xuất khẩu / lô hàng hiện tại"' : ''}>
+                ${lockedType ? '<i data-lucide="lock" style="width:12px;height:12px;margin-right:4px;vertical-align:-1px;"></i>' : ''}Xuất khẩu
+              </button>
+            ` : ''}
           </div>
           <select id="sType" style="display:none;">
             <option value="Import" ${currentType === 'Import' ? 'selected' : ''}>Nhập khẩu</option>
@@ -944,6 +957,7 @@ export async function renderShipmentForm(container, id = null) {
       shipmentId: currentSavedId || null,
       shipmentCode: document.getElementById('sCode')?.value.trim() || '',
       type: sTypeVal,
+      lockedType: lockedType || null,
       currency: document.getElementById('sCurrency')?.value || 'USD',
       supplierId: document.getElementById('sSupplierId')?.value || '',
       customerId: document.getElementById('sCustomerId')?.value || '',
@@ -1191,6 +1205,8 @@ export async function renderShipmentForm(container, id = null) {
   const goBack = () => {
     if (pickerCleanup) pickerCleanup();
     if (isEdit && currentSavedId) window.appNavigateTo?.('shipment-detail', currentSavedId);
+    else if (currentType === 'Export') window.appNavigateTo?.('shipments-export');
+    else if (currentType === 'Import' && originTab === 'shipments-import') window.appNavigateTo?.('shipments-import');
     else window.appNavigateTo?.('shipments');
   };
   document.getElementById('form-back-link')?.addEventListener('click', (e) => { e.preventDefault(); goBack(); });
@@ -1215,8 +1231,9 @@ export async function renderShipmentForm(container, id = null) {
     });
   });
 
-  // Flow Switcher (Import / Export)
+  // Flow Switcher (Import / Export) — locked when editing or scoped by origin page
   const applyFlowType = (type) => {
+    if (lockedType && type !== lockedType) return;
     const sel = document.getElementById('sType');
     if (sel) sel.value = type;
     container.querySelectorAll('[data-set-type]').forEach(btn => {
@@ -1360,11 +1377,9 @@ export async function renderShipmentForm(container, id = null) {
       formItems[idx].netWeight = val;
     }
     if (inp.classList.contains('item-packages')) {
-      formItems[idx].packages = inp.value.trim() === '' ? '' : parseInt(inp.value, 10);
+      formItems[idx].packages = inp.value === '' ? '' : parseInt(inp.value, 10);
     }
-    if (inp.classList.contains('item-price')) {
-      formItems[idx].unitPrice = inp.value.trim() === '' ? '' : parseFloat(inp.value);
-    }
+    // item-price is locked to partner price list (Giá Mua Vào / Giá Bán Ra)
     if (inp.classList.contains('item-gw')) {
       formItems[idx].grossWeight = inp.value.trim() === '' ? '' : parseFloat(inp.value);
     }

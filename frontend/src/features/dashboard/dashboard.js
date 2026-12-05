@@ -233,6 +233,7 @@ export async function renderDashboard(container) {
       sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({
         shipmentId: null,
         type,
+        lockedType: type,
         currency: 'USD',
         formItems: []
       }));
