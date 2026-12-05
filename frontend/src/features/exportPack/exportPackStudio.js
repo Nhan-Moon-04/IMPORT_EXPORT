@@ -11,6 +11,7 @@ import { recomputePack, fmtNum, fmtDateIsoInput } from './exportPackCalc.js';
 import { attachExcelGridEngine } from './exportPackExcelGrid.js';
 import {
   esc,
+  renderSingleCartonRowHtml,
   renderDetailPackingListTab,
   renderPackingListTab,
   renderInvoiceTab,
@@ -170,7 +171,7 @@ export async function renderExportPackStudio(container, shipmentId) {
       pack.lots = prev;
       recomputePack(pack);
       state.dirty = true;
-      render();
+      renderSheetOnly();
       showToast('Đã hoàn tác thao tác trước (Ctrl+Z)', 'info');
       return true;
     } catch { return false; }
@@ -239,6 +240,12 @@ export async function renderExportPackStudio(container, shipmentId) {
     setEl('expkKpiNw', `${fmtNum(pack.totalNetWeight, 2)} kg`);
     setEl('expkKpiGw', `${fmtNum(pack.totalGrossWeight, 2)} kg`);
     setEl('expkKpiAmt', `$${fmtNum(pack.totalAmount, 2)}`);
+
+    // Keep all "+ Thêm thùng (#N+)" labels live
+    const nextNo = (pack.maxCartonNo || 0) + 1;
+    container.querySelectorAll('[data-lot-next-lbl]').forEach(lbl => {
+      lbl.textContent = `Thêm thùng (#${nextNo}+)`;
+    });
 
     if (affectedLotIdx !== null && pack.lots[affectedLotIdx]) {
       const lot = pack.lots[affectedLotIdx];
@@ -724,9 +731,9 @@ export async function renderExportPackStudio(container, shipmentId) {
       pack.lots.push(newLot);
       rememberLocalSpec(newLot);
       recomputePack(pack);
-      state.dirty = true;
+      markDirty();
       closeModal();
-      render();
+      renderSheetOnly();
       showToast(`Đã thêm dòng hàng '${goodsName}' (${ctnCount} thùng). Nhấn "Lưu & Đồng bộ" để ghi vào CSDL!`, 'info');
     });
   };
@@ -955,7 +962,8 @@ export async function renderExportPackStudio(container, shipmentId) {
     `;
 
     refreshIcons();
-    bindAllEvents();
+    bindHeaderEvents();
+    bindSheetEvents();
 
     // Restore scroll positions cleanly
     if (prevLotScrolls.size > 0) {
@@ -969,8 +977,50 @@ export async function renderExportPackStudio(container, shipmentId) {
     if (prevWinY > 0) window.scrollTo(0, prevWinY);
   };
 
-  const bindAllEvents = () => {
-    // Topbar navigation & actions
+  // Smooth flicker-free sheet swap: ONLY updates #expkSheetBody (keeps header/topbar 100% untouched!)
+  const renderSheetOnly = () => {
+    const sheetBody = document.getElementById('expkSheetBody');
+    if (!sheetBody) {
+      render();
+      return;
+    }
+    const prevLotScrolls = new Map();
+    sheetBody.querySelectorAll('.expk-lot-block[data-lot-idx]').forEach(sec => {
+      const idx = sec.getAttribute('data-lot-idx');
+      const sc = sec.querySelector('.expk-grid-scroll');
+      if (idx !== null && sc) prevLotScrolls.set(idx, sc.scrollTop);
+    });
+
+    recomputePack(pack);
+    const seller = getSeller();
+    sheetBody.innerHTML = renderActiveSheetContent(seller);
+
+    // Update active tab pill & live header KPIs in-place
+    container.querySelectorAll('[data-expk-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-expk-tab') === state.activeTab);
+    });
+    const badge = document.getElementById('expkDirtyBadge');
+    if (badge) {
+      badge.className = `expk-dirty-badge ${state.dirty ? '' : 'is-clean'}`;
+      badge.textContent = state.dirty ? '● Chưa lưu' : '✓ Đã đồng bộ';
+    }
+    updateLiveTotalsDom();
+    if (window.lucide) {
+      window.lucide.createIcons({ attrs: { 'stroke-width': 1.85 } });
+    }
+    bindSheetEvents();
+
+    if (prevLotScrolls.size > 0) {
+      sheetBody.querySelectorAll('.expk-lot-block[data-lot-idx]').forEach(sec => {
+        const idx = sec.getAttribute('data-lot-idx');
+        const sc = sec.querySelector('.expk-grid-scroll');
+        if (sc && prevLotScrolls.has(idx)) sc.scrollTop = prevLotScrolls.get(idx);
+      });
+    }
+  };
+
+  const bindHeaderEvents = () => {
+    // Topbar navigation & actions (bound ONCE per full mount -> never flashes!)
     document.getElementById('expkBtnBack')?.addEventListener('click', () => {
       window.appNavigateTo?.('shipment-detail', shipmentId);
     });
@@ -1011,21 +1061,66 @@ export async function renderExportPackStudio(container, shipmentId) {
       window.print();
     });
 
-    // Switch Sheet Tabs
+    // Switch Sheet Tabs (smooth in-place swap — header never flickers!)
     container.querySelectorAll('[data-expk-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
-        state.activeTab = btn.getAttribute('data-expk-tab');
-        render();
+        const targetTab = btn.getAttribute('data-expk-tab');
+        if (targetTab === state.activeTab) return;
+        state.activeTab = targetTab;
+        renderSheetOnly();
       });
     });
 
-    // Shared pack text fields (ContractNo, Ports, Term, Articles, Party B...) — synced across header & active doc!
-    container.querySelectorAll('.js-pack-field').forEach(el => {
+    // Header shared fields
+    const headerEl = container.querySelector('.expk-shell-header');
+    headerEl?.querySelectorAll('.js-pack-field').forEach(el => {
       el.addEventListener('input', (e) => {
         const field = el.getAttribute('data-field');
         pack[field] = e.target.value;
         markDirty();
-        // Keep duplicate ContractNo inputs in topbar and paper doc visually in sync
+        if (field === 'contractNo') {
+          container.querySelectorAll('.js-pack-field[data-field="contractNo"]').forEach(other => {
+            if (other !== el) other.value = e.target.value;
+          });
+        }
+      });
+    });
+    headerEl?.querySelectorAll('.js-pack-date').forEach(el => {
+      el.addEventListener('change', (e) => {
+        const field = el.getAttribute('data-field');
+        pack[field] = e.target.value ? `${e.target.value}T00:00:00Z` : null;
+        markDirty();
+        if (state.activeTab !== 'detail' && state.activeTab !== 'input') renderSheetOnly();
+      });
+    });
+
+    // Ctrl+S silent save shortcut inside Web Studio
+    if (window._expkCtrlSHandler) {
+      document.removeEventListener('keydown', window._expkCtrlSHandler);
+    }
+    window._expkCtrlSHandler = (ev) => {
+      if (!document.getElementById('expkBtnSave')) {
+        document.removeEventListener('keydown', window._expkCtrlSHandler);
+        return;
+      }
+      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) {
+        ev.preventDefault();
+        savePackToDb(false);
+      }
+    };
+    document.addEventListener('keydown', window._expkCtrlSHandler);
+  };
+
+  const bindSheetEvents = () => {
+    const sheetBody = document.getElementById('expkSheetBody');
+    if (!sheetBody) return;
+
+    // Shared pack text fields inside active sheet (Ports, Term, Articles, Party B...)
+    sheetBody.querySelectorAll('.js-pack-field').forEach(el => {
+      el.addEventListener('input', (e) => {
+        const field = el.getAttribute('data-field');
+        pack[field] = e.target.value;
+        markDirty();
         if (field === 'contractNo') {
           container.querySelectorAll('.js-pack-field[data-field="contractNo"]').forEach(other => {
             if (other !== el) other.value = e.target.value;
@@ -1034,16 +1129,16 @@ export async function renderExportPackStudio(container, shipmentId) {
       });
     });
 
-    container.querySelectorAll('.js-pack-date').forEach(el => {
+    sheetBody.querySelectorAll('.js-pack-date').forEach(el => {
       el.addEventListener('change', (e) => {
         const field = el.getAttribute('data-field');
         pack[field] = e.target.value ? `${e.target.value}T00:00:00Z` : null;
         markDirty();
-        if (state.activeTab !== 'detail' && state.activeTab !== 'input') render();
+        if (state.activeTab !== 'detail' && state.activeTab !== 'input') renderSheetOnly();
       });
     });
 
-    container.querySelectorAll('.js-pack-bool').forEach(el => {
+    sheetBody.querySelectorAll('.js-pack-bool').forEach(el => {
       el.addEventListener('change', (e) => {
         const field = el.getAttribute('data-field');
         pack[field] = Boolean(e.target.checked);
@@ -1081,14 +1176,14 @@ export async function renderExportPackStudio(container, shipmentId) {
       savePackToDb(true);
     });
 
-    // Lot-level fields (GoodsName, ItemCode, ChineseName, UnitPrice, ColorBelt, ColorCone, WeightPerCone)
-    container.querySelectorAll('.js-lot-field').forEach(el => {
+    // Lot-level fields (ChineseName, ColorBelt, ColorCone, WeightPerCone — GoodsName/ItemCode/UnitPrice are locked!)
+    sheetBody.querySelectorAll('.js-lot-field').forEach(el => {
       el.addEventListener('input', (e) => {
         const lIdx = Number(el.getAttribute('data-lot-idx'));
         const field = el.getAttribute('data-field');
         const lot = pack.lots[lIdx];
         if (!lot) return;
-        if (field === 'unitPrice' || field === 'itemCode') return; // Locked to official Sale Price & SKU reference
+        if (field === 'unitPrice' || field === 'itemCode' || field === 'goodsName') return; // Locked to official Sale Price & Product reference
         if (field === 'weightPerCone') {
           lot[field] = Number(e.target.value || 0);
         } else {
@@ -1131,16 +1226,16 @@ export async function renderExportPackStudio(container, shipmentId) {
         });
         rememberLocalSpec(lot);
         state.dismissedLotSug.add(lIdx);
-        state.dirty = true;
-        render();
+        markDirty();
+        renderSheetOnly();
         showToast(`Đã điền sẵn Tên tiếng Hoa, Color Belt, Color Cone vào Lô ${lIdx + 1}!`, 'success');
       });
     });
-    container.querySelectorAll('.js-dismiss-lot-spec-suggest').forEach(btn => {
+    sheetBody.querySelectorAll('.js-dismiss-lot-spec-suggest').forEach(btn => {
       btn.addEventListener('click', () => {
         const lIdx = Number(btn.getAttribute('data-lot-idx'));
         state.dismissedLotSug.add(lIdx);
-        render();
+        btn.closest('.expk-spec-hint-bar')?.remove();
       });
     });
 
@@ -1151,7 +1246,7 @@ export async function renderExportPackStudio(container, shipmentId) {
         const res = await api.post(`/api/export-packs/${shipmentId}/sync-items-from-shipment`, {});
         pack = recomputePack(res?.data || pack);
         showToast(res?.message || 'Đã đồng bộ sản phẩm từ lô hàng!', 'success');
-        render();
+        renderSheetOnly();
       } catch (err) {
         showToast(`Lỗi kéo hàng: ${err?.message || ''}`, 'error');
       }
@@ -1164,7 +1259,7 @@ export async function renderExportPackStudio(container, shipmentId) {
       } else {
         lots.forEach((_, i) => state.collapsedLots.add(i));
       }
-      render();
+      renderSheetOnly();
     });
 
     // Vỏ (kg) / Tự tính GW is temporarily locked per business rule (weights vary per carton)
@@ -1180,7 +1275,7 @@ export async function renderExportPackStudio(container, shipmentId) {
       }
       if (state.collapsedLots.has(foundLotIdx)) {
         state.collapsedLots.delete(foundLotIdx);
-        render();
+        renderSheetOnly();
       }
       requestAnimationFrame(() => {
         const row = container.querySelector(`tr[data-carton-no="${targetNo}"]`);
@@ -1199,31 +1294,55 @@ export async function renderExportPackStudio(container, shipmentId) {
       if (e.key === 'Enter') { e.preventDefault(); doJumpCarton(); }
     });
 
-    // Lot collapse toggle
-    container.querySelectorAll('.js-toggle-lot').forEach(btn => {
+    // Lot collapse toggle (smooth sheet-only update)
+    sheetBody.querySelectorAll('.js-toggle-lot').forEach(btn => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-lot-idx'));
         if (state.collapsedLots.has(idx)) state.collapsedLots.delete(idx);
         else state.collapsedLots.add(idx);
-        render();
+        renderSheetOnly();
       });
     });
 
-    // Append +N cartons at the very end of the entire shipment (e.g., 425 -> add 10 -> 426..435)
-    container.querySelectorAll('.js-append-ctns-end').forEach(btn => {
+    // Helper: re-attach Excel grid engine cleanly without rebuilding DOM
+    const reattachExcelGrid = () => {
+      if (excelGridCleanup) {
+        excelGridCleanup();
+        excelGridCleanup = null;
+      }
+      if (state.activeTab === 'detail') {
+        excelGridCleanup = attachExcelGridEngine(sheetBody, {
+          pack,
+          isReadOnly: state.isCompleted,
+          pushUndo,
+          performUndo,
+          recomputePack,
+          markDirty,
+          updateLiveTotalsDom,
+          onFullRerender: () => renderSheetOnly(),
+          showToast
+        });
+      }
+    };
+
+    // Append +N cartons IN-PLACE (zero page flash, zero header redraw!)
+    sheetBody.querySelectorAll('.js-append-ctns-end').forEach(btn => {
       btn.addEventListener('click', () => {
         const lIdx = Number(btn.getAttribute('data-lot-idx'));
-        const cntInput = container.querySelector(`.js-add-ctns-count[data-lot-idx="${lIdx}"]`);
+        const cntInput = sheetBody.querySelector(`.js-add-ctns-count[data-lot-idx="${lIdx}"]`);
         const addCount = Math.max(1, Math.min(500, parseInt(cntInput?.value || '10', 10)));
         const lot = pack.lots[lIdx];
         if (!lot) return;
 
+        pushUndo();
         recomputePack(pack);
         let nextNo = pack.maxCartonNo || 0;
         const firstAdded = nextNo + 1;
+        const startIdx = lot.cartons.length;
+        const addedItems = [];
         for (let i = 0; i < addCount; i++) {
           nextNo++;
-          lot.cartons.push({
+          const newCt = {
             cartonNo: nextNo,
             sortOrder: lot.cartons.length + 1,
             netWeight: 0,
@@ -1231,30 +1350,47 @@ export async function renderExportPackStudio(container, shipmentId) {
             colorBelt: lot.colorBelt || '',
             colorCone: lot.colorCone || '',
             weightPerCone: Number(lot.weightPerCone || 0)
-          });
+          };
+          lot.cartons.push(newCt);
+          addedItems.push(newCt);
         }
+
+        const wasCollapsed = state.collapsedLots.has(lIdx);
         state.collapsedLots.delete(lIdx);
         recomputePack(pack);
-        state.dirty = true;
-        render();
-        showToast(`Đã bổ sung +${addCount} thùng (#${firstAdded}–#${nextNo}) vào Lô ${lIdx + 1} (tổng ${lot.cartonCount} thùng). Bấm "Lưu & Đồng bộ Lô hàng" để cập nhật số kiện vào mục Hàng hóa!`, 'success');
+        markDirty();
+
+        const tbody = sheetBody.querySelector(`tbody[data-lot-tbody="${lIdx}"]`);
+        if (!wasCollapsed && tbody) {
+          tbody.querySelector('.expk-empty-ctn-row')?.remove();
+          const disAttr = state.isCompleted ? 'disabled' : '';
+          const rowsHtml = addedItems.map((ct, i) => renderSingleCartonRowHtml(lot, lIdx, ct, startIdx + i, disAttr)).join('');
+          tbody.insertAdjacentHTML('beforeend', rowsHtml);
+          updateLiveTotalsDom(lIdx);
+          reattachExcelGrid();
+        } else {
+          renderSheetOnly();
+        }
+
+        showToast(`Đã bổ sung +${addCount} thùng (#${firstAdded}–#${nextNo}) vào Lô ${lIdx + 1} (tổng ${lot.cartonCount} thùng).`, 'success');
         requestAnimationFrame(() => {
-          const row = container.querySelector(`tr[data-carton-no="${firstAdded}"]`);
-          row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const row = sheetBody.querySelector(`tr[data-carton-no="${firstAdded}"]`);
+          row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           row?.querySelector('input[data-field="netWeight"]')?.focus();
         });
       });
     });
 
     // Append +N cartons & renumber sequentially across all lots (1..Total)
-    container.querySelectorAll('.js-append-ctns-renum').forEach(btn => {
+    sheetBody.querySelectorAll('.js-append-ctns-renum').forEach(btn => {
       btn.addEventListener('click', () => {
         const lIdx = Number(btn.getAttribute('data-lot-idx'));
-        const cntInput = container.querySelector(`.js-add-ctns-count[data-lot-idx="${lIdx}"]`);
+        const cntInput = sheetBody.querySelector(`.js-add-ctns-count[data-lot-idx="${lIdx}"]`);
         const addCount = Math.max(1, Math.min(500, parseInt(cntInput?.value || '10', 10)));
         const lot = pack.lots[lIdx];
         if (!lot) return;
 
+        pushUndo();
         for (let i = 0; i < addCount; i++) {
           lot.cartons.push({
             cartonNo: 0,
@@ -1274,31 +1410,14 @@ export async function renderExportPackStudio(container, shipmentId) {
         });
         state.collapsedLots.delete(lIdx);
         recomputePack(pack);
-        state.dirty = true;
-        render();
+        markDirty();
+        renderSheetOnly();
         showToast(`Đã thêm +${addCount} thùng vào Lô ${lIdx + 1} và đánh lại số thứ tự thùng liên tục 1–${seq}!`, 'success');
       });
     });
 
-    // Apply lot Color Belt / Color Cone / Weight per Cone down to all cartons in lot
-    container.querySelectorAll('.js-apply-lot-attrs').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const lIdx = Number(btn.getAttribute('data-lot-idx'));
-        const lot = pack.lots[lIdx];
-        if (!lot) return;
-        (lot.cartons || []).forEach(c => {
-          c.colorBelt = lot.colorBelt || '';
-          c.colorCone = lot.colorCone || '';
-          c.weightPerCone = Number(lot.weightPerCone || 0);
-        });
-        state.dirty = true;
-        render();
-        showToast(`Đã áp dụng màu đai / màu ống / trọng lượng ống cho toàn bộ ${lot.cartons.length} thùng của Lô ${lIdx + 1}!`, 'info');
-      });
-    });
-
-    // Delete lot
-    container.querySelectorAll('.js-delete-lot').forEach(btn => {
+    // Delete lot (sheet-only refresh)
+    sheetBody.querySelectorAll('.js-delete-lot').forEach(btn => {
       btn.addEventListener('click', async () => {
         const lIdx = Number(btn.getAttribute('data-lot-idx'));
         const lot = pack.lots[lIdx];
@@ -1310,62 +1429,55 @@ export async function renderExportPackStudio(container, shipmentId) {
           confirmText: 'Xóa lô'
         });
         if (!ok) return;
+        pushUndo();
         pack.lots.splice(lIdx, 1);
         state.collapsedLots.clear();
         recomputePack(pack);
-        state.dirty = true;
-        render();
+        markDirty();
+        renderSheetOnly();
       });
     });
 
-    // Delete single carton row
-    container.querySelectorAll('.js-del-ctn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const lIdx = Number(btn.getAttribute('data-lot-idx'));
-        const cIdx = Number(btn.getAttribute('data-ctn-idx'));
-        const lot = pack.lots[lIdx];
-        if (!lot || !lot.cartons[cIdx]) return;
-        lot.cartons.splice(cIdx, 1);
-        recomputePack(pack);
-        state.dirty = true;
-        render();
-      });
-    });
+    // ZERO-FLICKER IN-PLACE Delete single carton row (assigned via onclick so tab switches never stack duplicate listeners!)
+    sheetBody.onclick = (e) => {
+      const delBtn = e.target.closest('.js-del-ctn');
+      if (!delBtn || state.isCompleted) return;
+      const tr = delBtn.closest('tr');
+      const lIdx = Number(delBtn.getAttribute('data-lot-idx'));
+      const cIdx = Number(delBtn.getAttribute('data-ctn-idx'));
+      const lot = pack.lots[lIdx];
+      if (!lot || !lot.cartons[cIdx]) return;
 
-    // Attach full Excel-grade Spreadsheet Engine (multi-col/100+ row Paste, Ctrl+Shift+↓, Ctrl+D, Drag Fill-Handle, Ctrl+C, Ctrl+Z)
-    if (excelGridCleanup) {
-      excelGridCleanup();
-      excelGridCleanup = null;
-    }
-    if (state.activeTab === 'detail') {
-      excelGridCleanup = attachExcelGridEngine(container, {
-        pack,
-        isReadOnly: state.isCompleted,
-        pushUndo,
-        performUndo,
-        recomputePack,
-        markDirty,
-        updateLiveTotalsDom,
-        onFullRerender: () => render(),
-        showToast
-      });
-    }
+      pushUndo();
+      lot.cartons.splice(cIdx, 1);
 
-    // Ctrl+S silent save shortcut inside Web Studio
-    if (window._expkCtrlSHandler) {
-      document.removeEventListener('keydown', window._expkCtrlSHandler);
-    }
-    window._expkCtrlSHandler = (ev) => {
-      if (!document.getElementById('expkBtnSave')) {
-        document.removeEventListener('keydown', window._expkCtrlSHandler);
-        return;
+      const tbody = tr?.parentElement;
+      tr?.remove();
+
+      // Re-index remaining DOM rows in-place (instantaneous — ZERO redraw / ZERO flash!)
+      if (tbody) {
+        const remainingRows = tbody.querySelectorAll('tr[data-ctn-idx]');
+        if (remainingRows.length === 0) {
+          tbody.innerHTML = `<tr class="expk-empty-ctn-row"><td colspan="8" style="padding:18px; color:var(--text-muted);">Chưa có thùng hàng nào — bấm <strong>Thêm thùng</strong> ở góc trên bên phải.</td></tr>`;
+        } else {
+          remainingRows.forEach((rowEl, newIdx) => {
+            rowEl.setAttribute('data-ctn-idx', String(newIdx));
+            const numCell = rowEl.querySelector('.expk-row-idx');
+            if (numCell) numCell.textContent = String(newIdx + 1);
+            rowEl.querySelectorAll('td.expk-cell-td').forEach(td => td.setAttribute('data-row', String(newIdx)));
+            rowEl.querySelectorAll('.js-ctn-in').forEach(inp => inp.setAttribute('data-ctn-idx', String(newIdx)));
+            const rowDel = rowEl.querySelector('.js-del-ctn');
+            if (rowDel) rowDel.setAttribute('data-ctn-idx', String(newIdx));
+          });
+        }
       }
-      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) {
-        ev.preventDefault();
-        savePackToDb(false);
-      }
+
+      recomputePack(pack);
+      markDirty();
+      updateLiveTotalsDom(lIdx);
     };
-    document.addEventListener('keydown', window._expkCtrlSHandler);
+
+    reattachExcelGrid();
   };
 
   try {

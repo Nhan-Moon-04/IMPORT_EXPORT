@@ -424,31 +424,29 @@
   flex-shrink: 0;
 }
 
-.expk-lot-name-inline {
+.expk-lot-name-locked {
   flex: 1;
   min-width: 180px;
-  height: 28px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
   font-size: 13px;
   font-weight: 700;
   color: #0f172a;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+  cursor: default;
 }
 
-.expk-lot-name-inline:hover {
-  border-color: #dbe2ea;
-  background: #f8fafc;
+/* Strip ugly browser number spin arrows everywhere in Web Studio */
+.expk-page input[type="number"]::-webkit-outer-spin-button,
+.expk-page input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
-.expk-lot-name-inline:focus {
-  border-color: #2563eb;
-  background: #ffffff;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+.expk-page input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 .expk-price-pill {
@@ -568,7 +566,7 @@
 }
 
 [data-theme="dark"] .expk-buyer-name,
-[data-theme="dark"] .expk-lot-name-inline,
+[data-theme="dark"] .expk-lot-name-locked,
 [data-theme="dark"] .expk-spec-fld input,
 [data-theme="dark"] .expk-inline-totals strong,
 [data-theme="dark"] .expk-range-pill strong {

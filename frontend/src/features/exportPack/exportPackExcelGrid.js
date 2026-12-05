@@ -79,6 +79,23 @@ export function attachExcelGridEngine(container, {
   let fillSource = null; // { lotIdx, minR, maxR, minC, maxC }
   let fillTargetRow = null;
 
+  // Excel Ready/Navigation mode vs Explicit Edit mode (F2 or double-click)
+  let editModeKey = null; // e.g. "0:2:1" when user explicitly double-clicked or pressed F2
+
+  const makeCellKey = (l, r, c) => `${l}:${r}:${c}`;
+
+  const moveFocusToCell = (lIdx, r, c, { selectText = true } = {}) => {
+    editModeKey = null;
+    sel = { lotIdx: lIdx, r1: r, c1: c, r2: r, c2: c };
+    const nextEl = getCellInput(lIdx, r, c);
+    if (nextEl) {
+      nextEl.focus();
+      if (selectText) nextEl.select?.();
+      nextEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    renderSelectionVisuals();
+  };
+
   const normSel = (s = sel) => {
     if (!s) return null;
     return {
@@ -518,12 +535,37 @@ export function attachExcelGridEngine(container, {
 
   // ── Bind cell inputs & table events ───────────────────────────────────────
   container.querySelectorAll('.js-ctn-in').forEach(input => {
-    const lIdx = Number(input.getAttribute('data-lot-idx'));
-    const cIdx = Number(input.getAttribute('data-ctn-idx'));
-    const colIdx = Number(input.getAttribute('data-col'));
-    const field = input.getAttribute('data-field');
+    // Bind dynamically using live attributes so in-place row deletion/re-indexing works seamlessly!
+    const getPos = () => ({
+      lIdx: Number(input.getAttribute('data-lot-idx')),
+      cIdx: Number(input.getAttribute('data-ctn-idx')),
+      colIdx: Number(input.getAttribute('data-col')),
+      field: input.getAttribute('data-field')
+    });
+
+    input.addEventListener('dblclick', () => {
+      const { lIdx, cIdx, colIdx } = getPos();
+      editModeKey = makeCellKey(lIdx, cIdx, colIdx);
+    });
+
+    input.addEventListener('blur', () => {
+      const { lIdx, cIdx, colIdx, field } = getPos();
+      if (editModeKey === makeCellKey(lIdx, cIdx, colIdx)) editModeKey = null;
+      // Normalize displayed numeric format gently on blur (e.g. "21,5" -> "21.5")
+      const lot = getLot(lIdx);
+      const ct = lot?.cartons?.[cIdx];
+      if (!ct) return;
+      if (field === 'netWeight' || field === 'grossWeight') {
+        input.value = Number(ct[field]) ? String(ct[field]) : '';
+      } else if (field === 'cartonNo') {
+        input.value = String(ct.cartonNo || 1);
+      } else if (field === 'weightPerCone') {
+        input.value = String(ct.weightPerCone ?? 0);
+      }
+    });
 
     input.addEventListener('focus', () => {
+      const { lIdx, cIdx, colIdx } = getPos();
       if (!isDraggingSelect && !isDraggingFill) {
         const ns = normSel();
         const insideCurrent = ns && ns.lotIdx === lIdx &&
@@ -536,16 +578,18 @@ export function attachExcelGridEngine(container, {
     });
 
     input.addEventListener('input', (e) => {
+      const { lIdx, cIdx, field } = getPos();
       const lot = getLot(lIdx);
       const ct = lot?.cartons?.[cIdx];
       if (!ct) return;
 
       if (field === 'cartonNo') {
-        ct.cartonNo = Math.max(1, parseInt(e.target.value || '1', 10));
+        const parsed = Math.max(1, Math.round(parseExcelNumber(e.target.value)));
+        ct.cartonNo = parsed || 1;
         input.closest('tr')?.setAttribute('data-carton-no', String(ct.cartonNo));
       } else if (field === 'netWeight' || field === 'grossWeight' || field === 'weightPerCone') {
-        const val = Number(e.target.value || 0);
-        ct[field] = Number.isFinite(val) ? val : 0;
+        const val = parseExcelNumber(e.target.value);
+        ct[field] = val > 0 ? Math.round(val * 10000) / 10000 : 0;
         if (field === 'netWeight' || field === 'grossWeight') {
           input.classList.toggle('is-empty-weight', !ct[field]);
         }
@@ -560,10 +604,30 @@ export function attachExcelGridEngine(container, {
     input.addEventListener('paste', (e) => handleExcelPaste(e, input));
 
     input.addEventListener('keydown', (e) => {
+      const { lIdx, cIdx, colIdx } = getPos();
       const lot = getLot(lIdx);
       if (!lot) return;
       const totalRows = lot.cartons.length;
       const ctrl = e.ctrlKey || e.metaKey;
+      const inEditMode = editModeKey === makeCellKey(lIdx, cIdx, colIdx);
+
+      // F2 -> Enter explicit Edit Mode (just like Excel F2!)
+      if (e.key === 'F2') {
+        e.preventDefault();
+        editModeKey = makeCellKey(lIdx, cIdx, colIdx);
+        const len = input.value.length;
+        input.setSelectionRange?.(len, len);
+        return;
+      }
+
+      // Escape -> Exit Edit Mode & collapse multi-selection to current cell
+      if (e.key === 'Escape') {
+        editModeKey = null;
+        sel = { lotIdx: lIdx, r1: cIdx, c1: colIdx, r2: cIdx, c2: colIdx };
+        input.select?.();
+        renderSelectionVisuals();
+        return;
+      }
 
       // Ctrl + D -> Fill Down!
       if (ctrl && (e.key === 'd' || e.key === 'D')) {
@@ -585,9 +649,7 @@ export function attachExcelGridEngine(container, {
 
       // Ctrl + A -> Select entire lot grid!
       if (ctrl && (e.key === 'a' || e.key === 'A')) {
-        // If user already has text selected or wants grid selection: select whole column/lot when pressing Ctrl+A twice or when empty
-        const hasText = input.value && input.selectionStart !== 0 || (input.value && input.selectionEnd !== input.value.length);
-        if (!hasText || (sel && sel.r1 === sel.r2 && sel.c1 === sel.c2 && !input.value)) {
+        if (!inEditMode) {
           e.preventDefault();
           sel = { lotIdx: lIdx, r1: 0, c1: 1, r2: Math.max(0, totalRows - 1), c2: EXCEL_COLS.length - 1 };
           renderSelectionVisuals();
@@ -619,14 +681,19 @@ export function attachExcelGridEngine(container, {
         return;
       }
 
+      // Ctrl + Arrow (no Shift) -> Jump straight to first/last row or first/last column (just like Excel Ctrl+Arrow!)
+      if (ctrl && !e.shiftKey && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === 'ArrowDown') moveFocusToCell(lIdx, Math.max(0, totalRows - 1), colIdx);
+        else if (e.key === 'ArrowUp') moveFocusToCell(lIdx, 0, colIdx);
+        else if (e.key === 'ArrowRight') moveFocusToCell(lIdx, cIdx, EXCEL_COLS.length - 1);
+        else if (e.key === 'ArrowLeft') moveFocusToCell(lIdx, cIdx, 0);
+        return;
+      }
+
       // Shift + Arrow -> Extend selection by 1 cell
       if (!ctrl && e.shiftKey && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-        // For text columns, allow Shift+Left/Right text highlight unless already selecting multiple cells
-        const ns = normSel();
-        const alreadyMulti = ns && (ns.maxR > ns.minR || ns.maxC > ns.minC);
-        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && EXCEL_COLS[colIdx].type === 'text' && !alreadyMulti) {
-          return;
-        }
+        if (inEditMode && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
         e.preventDefault();
         if (!sel || sel.lotIdx !== lIdx) sel = { lotIdx: lIdx, r1: cIdx, c1: colIdx, r2: cIdx, c2: colIdx };
         if (e.key === 'ArrowDown') sel.r2 = Math.min(totalRows - 1, sel.r2 + 1);
@@ -638,24 +705,37 @@ export function attachExcelGridEngine(container, {
         return;
       }
 
-      // Enter / Shift+Enter / ArrowUp / ArrowDown -> Move row
+      // Plain ArrowLeft / ArrowRight -> Move left/right between columns JUST LIKE EXCEL!
+      if (!ctrl && !e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        // In explicit Edit Mode (F2 / double-click), let user move caret inside text until hitting boundary
+        if (inEditMode) {
+          const valLen = input.value.length;
+          const sStart = input.selectionStart ?? 0;
+          const sEnd = input.selectionEnd ?? valLen;
+          if (e.key === 'ArrowRight' && sEnd < valLen) return;
+          if (e.key === 'ArrowLeft' && sStart > 0) return;
+        }
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        const nextC = colIdx + delta;
+        if (nextC >= 0 && nextC < EXCEL_COLS.length) {
+          e.preventDefault();
+          moveFocusToCell(lIdx, cIdx, nextC);
+        }
+        return;
+      }
+
+      // Enter / Shift+Enter / ArrowUp / ArrowDown -> Move row up/down
       if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const delta = (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey)) ? -1 : 1;
         const nextR = cIdx + delta;
         if (nextR >= 0 && nextR < totalRows) {
           e.preventDefault();
-          sel = { lotIdx: lIdx, r1: nextR, c1: colIdx, r2: nextR, c2: colIdx };
-          const nextEl = getCellInput(lIdx, nextR, colIdx);
-          if (nextEl) {
-            nextEl.focus();
-            nextEl.select?.();
-          }
-          renderSelectionVisuals();
+          moveFocusToCell(lIdx, nextR, colIdx);
         }
         return;
       }
 
-      // Tab / Shift+Tab -> Move column cleanly across row
+      // Tab / Shift+Tab -> Move column cleanly across row (wrapping smoothly)
       if (e.key === 'Tab') {
         const delta = e.shiftKey ? -1 : 1;
         let nextC = colIdx + delta;
@@ -664,36 +744,35 @@ export function attachExcelGridEngine(container, {
         if (nextC < 0) { nextC = EXCEL_COLS.length - 1; nextR--; }
         if (nextR >= 0 && nextR < totalRows) {
           e.preventDefault();
-          sel = { lotIdx: lIdx, r1: nextR, c1: nextC, r2: nextR, c2: nextC };
-          const nextEl = getCellInput(lIdx, nextR, nextC);
-          if (nextEl) {
-            nextEl.focus();
-            nextEl.select?.();
-          }
-          renderSelectionVisuals();
+          moveFocusToCell(lIdx, nextR, nextC);
         }
       }
     });
   });
 
-  // ── Mouse drag-selection & Shift+Click on table cells ─────────────────────
+  // ── Mouse drag-selection & Shift+Click on table cells (reads live data-row/col for in-place deletion!) ──
   container.querySelectorAll('td.expk-cell-td').forEach(td => {
-    const lIdx = Number(td.getAttribute('data-lot-idx'));
-    const r = Number(td.getAttribute('data-row'));
-    const c = Number(td.getAttribute('data-col'));
+    const getTdPos = () => ({
+      lIdx: Number(td.getAttribute('data-lot-idx')),
+      r: Number(td.getAttribute('data-row')),
+      c: Number(td.getAttribute('data-col'))
+    });
 
     td.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       if (e.target.classList.contains('expk-fill-handle')) return;
+      const { lIdx, r, c } = getTdPos();
 
       if (e.shiftKey && sel && sel.lotIdx === lIdx) {
         e.preventDefault();
+        editModeKey = null;
         sel.r2 = r;
         sel.c2 = c;
         renderSelectionVisuals();
         return;
       }
 
+      if (editModeKey !== makeCellKey(lIdx, r, c)) editModeKey = null;
       isDraggingSelect = true;
       dragStartCell = { lotIdx: lIdx, r, c };
       sel = { lotIdx: lIdx, r1: r, c1: c, r2: r, c2: c };
@@ -701,9 +780,11 @@ export function attachExcelGridEngine(container, {
     });
 
     td.addEventListener('mouseenter', () => {
+      const { lIdx, r, c } = getTdPos();
       if (isDraggingSelect && dragStartCell && dragStartCell.lotIdx === lIdx) {
         if (r !== sel.r2 || c !== sel.c2) {
           window.getSelection?.()?.removeAllRanges?.();
+          editModeKey = null;
           sel.r2 = r;
           sel.c2 = c;
           renderSelectionVisuals();
