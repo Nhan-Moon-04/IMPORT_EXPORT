@@ -32,7 +32,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   background: var(--amis-bg);
-  padding: 22px 20px 20px 20px;
+  padding: 15px 20px 17px 20px;
 }
 
 @media (max-width: 768px) {

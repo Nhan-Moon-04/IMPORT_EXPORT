@@ -127,7 +127,7 @@
   --amis-text-secondary: #cbd5e1;
   --amis-text-muted: #94a3b8;
   --amis-row-hover: #182336;
-  --amis-row-selected: rgba(59, 130, 246, 0.14);
+  --amis-row-selected: #1a2b49;
 
   --bg-app: var(--amis-bg);
   --bg-canvas: var(--amis-bg);

@@ -3,10 +3,9 @@
  * Built on Canonical Master Data Workspace (.uwx-*) & Dedicated pricing-summary.css (.psm-*).
  * Features:
  * - 3 Synchronized Views: Matrix (Mua -> Bán), By Supplier, By Customer
- * - FX Stress-Test Engine (10,000–40,000 VND/USD validation + live cross-currency simulation override)
- * - Automated Pricing Risk & Anomaly Detection (Negative margin, Thin margin <3%, Unmapped SKU, Missing FX)
+ * - Native Currency Pricing (USD stays USD, VND stays VND — zero FX conversion)
  * - Slide-Over Portfolio Analytics Drawer powered by Apache ECharts 5
- * - Slide-Over Landed Cost & Net Profit Simulator per SKU pair (Freight + Import/CBPG Tax + Container Qty)
+ * - Slide-Over Landed Cost & Net Profit Simulator per SKU pair (Native Currency + Container Qty)
  * - 3-Sheet Excel (.xlsx) Export & Clean A4 Landscape Print
  */
 import { api, toast, openModal, closeModal } from '../../core/api.js';
@@ -148,9 +147,6 @@ export async function renderPricingSummary(container) {
     customerType: 'ALL',
     currencyFlow: 'ALL',
     mappingScope: 'ALL',       // 'ALL' | 'MAPPED' | 'UNMAPPED' | 'RISK'
-    onlyWarnings: false,
-    refExchangeRate: 25450,
-    forceSimRate: false,       // Stress-test FX rate across all cross-currency rows
     activeTab: 'matrix',       // 'matrix' | 'by-supplier' | 'by-customer'
     sortCol: 'marginPct',
     sortDir: 'asc',
@@ -201,56 +197,30 @@ export async function renderPricingSummary(container) {
 
   await loadData();
 
-  const getSafeFxRate = () => {
-    const r = Number(state.refExchangeRate);
-    if (!Number.isFinite(r) || r < 10000) return 10000;
-    if (r > 40000) return 40000;
-    return r;
-  };
-
-  const computeMargin = (buyVal, buyCurr, sellVal, sellCurr, rowExRate) => {
+  const computeMargin = (buyVal, buyCurr, sellVal, sellCurr) => {
     const bCurr = String(buyCurr || 'USD').toUpperCase();
     const sCurr = String(sellCurr || 'USD').toUpperCase();
     const bNum = Number(buyVal || 0);
     const sNum = Number(sellVal || 0);
-    const fallbackFx = getSafeFxRate();
-    const effectiveFx = (state.forceSimRate || !rowExRate || Number(rowExRate) <= 0)
-      ? fallbackFx
-      : Number(rowExRate);
 
     if (bCurr === sCurr) {
       const diff = sNum - bNum;
       const pct = bNum > 0 ? (diff / bNum) * 100 : null;
       const sign = diff >= 0 ? '+' : '-';
       const diffDisplay = `${sign}${fmtPrice(Math.abs(diff), sCurr, 2)}`;
-      const buyUsd = bCurr === 'USD' ? bNum : (effectiveFx > 0 ? bNum / effectiveFx : 0);
-      const sellUsd = sCurr === 'USD' ? sNum : (effectiveFx > 0 ? sNum / effectiveFx : 0);
       return {
         diffDisplay,
         diffNum: diff,
         pct,
-        sameCurrency: true,
-        effectiveFx,
-        buyUsd,
-        sellUsd,
-        missingSavedFx: false
+        sameCurrency: true
       };
     }
 
-    const buyUsd = bCurr === 'USD' ? bNum : (effectiveFx > 0 ? bNum / effectiveFx : 0);
-    const sellUsd = sCurr === 'USD' ? sNum : (effectiveFx > 0 ? sNum / effectiveFx : 0);
-    const diffUsd = sellUsd - buyUsd;
-    const pct = buyUsd > 0 ? (diffUsd / buyUsd) * 100 : null;
-    const sign = diffUsd >= 0 ? '+' : '-';
     return {
-      diffDisplay: `${sign}${fmtPrice(Math.abs(diffUsd), 'USD', 2)}`,
-      diffNum: diffUsd,
-      pct,
-      sameCurrency: false,
-      effectiveFx,
-      buyUsd,
-      sellUsd,
-      missingSavedFx: !rowExRate || Number(rowExRate) <= 0
+      diffDisplay: 'Khác tiền tệ',
+      diffNum: null,
+      pct: null,
+      sameCurrency: false
     };
   };
 
@@ -258,7 +228,7 @@ export async function renderPricingSummary(container) {
     const mappedPurchaseIds = new Set(salePrices.map(s => String(s.purchasePriceId || '').toLowerCase()));
 
     const allRows = salePrices.map((s, idx) => {
-      const m = computeMargin(s.inputUnitPrice, s.inputCurrency, s.unitPrice, s.currency, s.exchangeRate);
+      const m = computeMargin(s.inputUnitPrice, s.inputCurrency, s.unitPrice, s.currency);
       const inSku = s.inputProductSku || '---';
       const prodMeta = productsMapBySku.get(String(inSku).trim().toUpperCase()) || null;
       const isLoss = m.pct !== null && m.pct < 0;
@@ -277,7 +247,6 @@ export async function renderPricingSummary(container) {
         hsCode: prodMeta?.hsCode || '',
         buyPrice: Number(s.inputUnitPrice || 0),
         buyCurrency: String(s.inputCurrency || 'USD').toUpperCase(),
-        buyUsd: m.buyUsd,
         customerName: s.customerName || 'Khách lẻ / Chung',
         customerType: s.customerType || '',
         destinationCountry: formatCountryText(s.destinationCountry),
@@ -285,9 +254,6 @@ export async function renderPricingSummary(container) {
         outputName: s.outputProductName || s.outputSku || '---',
         sellPrice: Number(s.unitPrice || 0),
         sellCurrency: String(s.currency || 'USD').toUpperCase(),
-        sellUsd: m.sellUsd,
-        savedExchangeRate: s.exchangeRate,
-        effectiveFx: m.effectiveFx,
         sameCurrency: m.sameCurrency,
         marginDisplay: m.diffDisplay,
         marginPct: m.pct,
@@ -295,9 +261,7 @@ export async function renderPricingSummary(container) {
         notes: s.notes || '',
         isLoss,
         isThin,
-        isUnmapped: false,
-        missingSavedFx: m.missingSavedFx,
-        hasWarning: isLoss || isThin
+        isUnmapped: false
       };
     });
 
@@ -305,7 +269,6 @@ export async function renderPricingSummary(container) {
       if (!mappedPurchaseIds.has(String(p.id).toLowerCase())) {
         const bCurr = String(p.currency || 'USD').toUpperCase();
         const bVal = Number(p.unitPrice || 0);
-        const fx = getSafeFxRate();
         const prodMeta = productsMapBySku.get(String(p.productSku || '').trim().toUpperCase()) || null;
         allRows.push({
           _key: `unmap_${p.id || idx}`,
@@ -320,7 +283,6 @@ export async function renderPricingSummary(container) {
           hsCode: prodMeta?.hsCode || '',
           buyPrice: bVal,
           buyCurrency: bCurr,
-          buyUsd: bCurr === 'USD' ? bVal : (bVal / fx),
           customerName: '',
           customerType: '',
           destinationCountry: '—',
@@ -328,9 +290,6 @@ export async function renderPricingSummary(container) {
           outputName: '',
           sellPrice: null,
           sellCurrency: '',
-          sellUsd: null,
-          savedExchangeRate: null,
-          effectiveFx: fx,
           sameCurrency: true,
           marginDisplay: '—',
           marginPct: null,
@@ -338,9 +297,7 @@ export async function renderPricingSummary(container) {
           notes: p.notes || '',
           isLoss: false,
           isThin: false,
-          isUnmapped: true,
-          missingSavedFx: false,
-          hasWarning: true
+          isUnmapped: true
         });
       }
     });
@@ -376,27 +333,30 @@ export async function renderPricingSummary(container) {
       return true;
     });
 
-    const totalWarningsInScope = scoped.filter(r => r.hasWarning).length;
-
-    // Mapping scope & warning chip filters
+    // Mapping scope filter
     let rows = scoped.filter(r => {
       if (state.mappingScope === 'MAPPED' && r.kind !== 'mapped') return false;
       if (state.mappingScope === 'UNMAPPED' && r.kind !== 'unmapped') return false;
       if (state.mappingScope === 'RISK' && !(r.isLoss || r.isThin)) return false;
-      if (state.onlyWarnings && !r.hasWarning) return false;
       return true;
     });
 
-    // Sort matrix rows
+    // Sort matrix rows (native currency, zero FX conversion)
     if (state.sortCol) {
       rows.sort((a, b) => {
         const col = state.sortCol;
         if (col === 'buyPrice') {
-          return state.sortDir === 'asc' ? a.buyUsd - b.buyUsd : b.buyUsd - a.buyUsd;
+          const currCmp = a.buyCurrency.localeCompare(b.buyCurrency);
+          if (currCmp !== 0) return state.sortDir === 'asc' ? currCmp : -currCmp;
+          return state.sortDir === 'asc' ? a.buyPrice - b.buyPrice : b.buyPrice - a.buyPrice;
         }
         if (col === 'sellPrice') {
-          const sa = a.sellUsd ?? -Infinity;
-          const sb = b.sellUsd ?? -Infinity;
+          const sa = a.sellPrice ?? -Infinity;
+          const sb = b.sellPrice ?? -Infinity;
+          if (a.sellPrice !== null && b.sellPrice !== null && a.sellCurrency !== b.sellCurrency) {
+            const currCmp = a.sellCurrency.localeCompare(b.sellCurrency);
+            return state.sortDir === 'asc' ? currCmp : -currCmp;
+          }
           return state.sortDir === 'asc' ? sa - sb : sb - sa;
         }
         if (col === 'marginPct') {
@@ -468,7 +428,7 @@ export async function renderPricingSummary(container) {
     });
     const cusGroups = Array.from(cusMap.values()).sort((a, b) => a.customerName.localeCompare(b.customerName, 'vi'));
 
-    return { allRows, rows, supGroups, cusGroups, totalWarningsInScope };
+    return { allRows, rows, supGroups, cusGroups };
   };
 
   const renderShell = () => {
@@ -553,7 +513,7 @@ export async function renderPricingSummary(container) {
           </div>
         </div>
 
-        <!-- 2. SECONDARY FILTER & FX STRESS-TEST SUBBAR -->
+        <!-- 2. SECONDARY FILTER SUBBAR -->
         <div class="uwx-subbar">
           <div class="uwx-subbar-left">
             <select id="psSupplierSelect" class="uwx-select psm-sub-select" aria-label="Lọc theo Nhà cung cấp">
@@ -590,23 +550,6 @@ export async function renderPricingSummary(container) {
           </div>
 
           <div class="uwx-subbar-right">
-            <div class="psm-fx-group" id="psFxGroup" title="Tỷ giá USD/VNĐ tham chiếu hợp lệ từ 10.000 đến 40.000">
-              <i data-lucide="arrow-left-right"></i>
-              <span>Tỷ giá</span>
-              <input type="number" id="psExRateInput" class="psm-fx-input" value="${state.refExchangeRate}" min="10000" max="40000" step="50">
-              <span class="psm-fx-unit">₫/$</span>
-            </div>
-
-            <label class="uwx-check-toggle" title="Ghi đè tỷ giá giả lập lên toàn bộ dòng chéo tiền tệ để kiểm thử biến động tỷ giá">
-              <input type="checkbox" id="psForceFxChk" ${state.forceSimRate ? 'checked' : ''}>
-              <span>Giả lập TG</span>
-            </label>
-
-            <button type="button" id="psWarnChip" class="psm-warn-chip ${state.onlyWarnings ? 'active' : ''}" title="Chỉ hiển thị các dòng chưa ánh xạ, bán lỗ (<0%) hoặc biên mỏng (<3%)">
-              <i data-lucide="alert-triangle"></i>
-              <span id="psWarnText">Cảnh báo (0)</span>
-            </button>
-
             <button type="button" id="psResetBtn" class="uwx-btn uwx-btn-xs" style="display:none;" title="Đặt lại toàn bộ bộ lọc">
               <i data-lucide="rotate-ccw"></i>
               <span>Đặt lại</span>
@@ -633,29 +576,31 @@ export async function renderPricingSummary(container) {
   };
 
   const renderMarginHtml = (r) => {
-    if (r.kind === 'unmapped' || r.marginPct === null || !Number.isFinite(r.marginPct)) {
+    if (r.kind === 'unmapped') {
+      return `<span class="uwx-muted-dash">—</span>`;
+    }
+    if (!r.sameCurrency) {
+      return `<span class="uwx-muted-dash" title="Giá mua (${esc(r.buyCurrency)}) và giá bán (${esc(r.sellCurrency)}) khác tiền tệ — tính theo nguyên tệ">${esc(r.buyCurrency)} / ${esc(r.sellCurrency)}</span>`;
+    }
+    if (r.marginPct === null || !Number.isFinite(r.marginPct)) {
       return `<span class="uwx-muted-dash">—</span>`;
     }
     const cls = r.isLoss ? 'is-loss' : r.isThin ? 'is-thin' : 'is-good';
     const pctTxt = `${r.marginPct >= 0 ? '+' : ''}${r.marginPct.toFixed(1)}%`;
-    const subParts = [r.marginDisplay];
-    if (!r.sameCurrency) {
-      subParts.push(`TG ${Math.round(r.effectiveFx).toLocaleString('vi-VN')}${state.forceSimRate ? '*' : ''}`);
-    }
     return `
       <div class="psm-margin-box">
-        <span class="psm-margin-pill ${cls}" title="${r.isLoss ? 'Cảnh báo: Giá bán thấp hơn giá mua quy đổi!' : r.isThin ? 'Biên lợi nhuận gộp mỏng (< 3%)' : 'Biên lợi nhuận gộp an toàn'}">
+        <span class="psm-margin-pill ${cls}" title="${r.isLoss ? 'Giá bán thấp hơn giá mua!' : r.isThin ? 'Biên lợi nhuận gộp mỏng (< 3%)' : 'Biên lợi nhuận gộp an toàn'}">
           ${pctTxt}
         </span>
-        <span class="psm-margin-sub">${esc(subParts.join(' · '))}</span>
+        <span class="psm-margin-sub">${esc(r.marginDisplay)}</span>
       </div>
     `;
   };
 
   const renderWorkspaceContent = () => {
-    const { allRows, rows, supGroups, cusGroups, totalWarningsInScope } = getFilteredDataset();
+    const { allRows, rows, supGroups, cusGroups } = getFilteredDataset();
 
-    // Update counts & warning chip
+    // Update counts
     const countMat = document.getElementById('psCountMatrix');
     const countSup = document.getElementById('psCountSuppliers');
     const countCus = document.getElementById('psCountCustomers');
@@ -663,23 +608,13 @@ export async function renderPricingSummary(container) {
     if (countSup) countSup.textContent = supGroups.length;
     if (countCus) countCus.textContent = cusGroups.length;
 
-    const warnChip = document.getElementById('psWarnChip');
-    const warnTxt = document.getElementById('psWarnText');
-    if (warnChip && warnTxt) {
-      warnTxt.textContent = `Cảnh báo (${totalWarningsInScope})`;
-      warnChip.classList.toggle('has-issues', totalWarningsInScope > 0 && !state.onlyWarnings);
-      warnChip.classList.toggle('active', state.onlyWarnings);
-    }
-
     const hasActiveFilter = Boolean(
       state.keyword ||
       state.supplierFilter ||
       state.customerFilter ||
       state.customerType !== 'ALL' ||
       state.currencyFlow !== 'ALL' ||
-      state.mappingScope !== 'ALL' ||
-      state.onlyWarnings ||
-      state.forceSimRate
+      state.mappingScope !== 'ALL'
     );
     const resetBtn = document.getElementById('psResetBtn');
     if (resetBtn) resetBtn.style.display = hasActiveFilter ? 'inline-flex' : 'none';
@@ -1003,9 +938,9 @@ export async function renderPricingSummary(container) {
                                           </div>
                                           <div style="display:inline-flex; align-items:center; gap:8px;">
                                             <span class="psm-money is-sale">${fmtPrice(sp.sellPrice, sp.sellCurrency, 2)}</span>
-                                            <span class="psm-margin-pill ${sp.isLoss ? 'is-loss' : sp.isThin ? 'is-thin' : 'is-good'}">
-                                              ${sp.marginPct !== null ? `${sp.marginPct >= 0 ? '+' : ''}${sp.marginPct.toFixed(1)}%` : '—'}
-                                            </span>
+                                            ${sp.marginPct !== null
+                                              ? `<span class="psm-margin-pill ${sp.isLoss ? 'is-loss' : sp.isThin ? 'is-thin' : 'is-good'}">${sp.marginPct >= 0 ? '+' : ''}${sp.marginPct.toFixed(1)}%</span>`
+                                              : `<span class="uwx-muted-dash">${!sp.sameCurrency ? `${esc(sp.buyCurrency)}/${esc(sp.sellCurrency)}` : '—'}</span>`}
                                             <button type="button" class="uwx-icon-btn" style="width:24px;height:24px;" data-upd-sell="${esc(sp.salePriceId)}" title="Điều chỉnh giá bán">
                                               <i data-lucide="square-pen"></i>
                                             </button>
@@ -1272,7 +1207,7 @@ export async function renderPricingSummary(container) {
               <i data-lucide="bar-chart-2"></i>
               <span>Biên lợi nhuận gộp (%) theo cặp Mã Mua → Mã Bán</span>
             </span>
-            <span style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);">Tỷ giá: ${getSafeFxRate().toLocaleString('vi-VN')} ₫/$</span>
+            <span style="font-size:11px; color:var(--text-muted);">Tính trực tiếp theo nguyên tệ (USD / VND)</span>
           </div>
           <div id="psmChartMarginPairs" class="psm-chart-canvas"></div>
         </div>
@@ -1460,17 +1395,21 @@ export async function renderPricingSummary(container) {
     }, 60);
   };
 
-  // ─── Drawer B: Landed Cost & Net Profit Simulator per SKU Row ───────────────
+  // ─── Drawer B: Landed Cost & Net Profit Simulator per SKU Row (Native Currency) ─
   const openRowSimulatorDrawer = (row) => {
-    const fxInit = Math.round(row.effectiveFx || getSafeFxRate());
-    const simSellInit = row.sellPrice !== null
-      ? (row.sellCurrency === 'USD' ? row.sellPrice : Number((row.sellPrice / fxInit).toFixed(3)))
-      : Number((row.buyUsd * 1.08).toFixed(3));
+    const simCurr = String(row.buyCurrency || 'USD').toUpperCase();
+    const isVnd = simCurr === 'VND' || simCurr === 'VNĐ';
+    const unitTag = isVnd ? '₫/kg' : '$/kg';
+    const stepPrice = isVnd ? '100' : '0.01';
+    const defaultFreight = isVnd ? 2000 : 0.08;
+    const simSellInit = (row.sellPrice !== null && row.sameCurrency)
+      ? row.sellPrice
+      : (isVnd ? Math.round(row.buyPrice * 1.08) : Number((row.buyPrice * 1.08).toFixed(3)));
 
     const titleHtml = `
       <span class="psm-drw-head">
         <span class="psm-drw-badge">${esc(row.inputSku)}${row.outputSku ? ` → ${esc(row.outputSku)}` : ''}</span>
-        <span class="psm-drw-title">Mô phỏng Landed Cost &amp; Lãi ròng thực tế</span>
+        <span class="psm-drw-title">Mô phỏng Landed Cost &amp; Lãi ròng (${esc(simCurr)})</span>
       </span>
     `;
 
@@ -1507,18 +1446,24 @@ export async function renderPricingSummary(container) {
           <div class="psm-card-title">
             <span class="psm-card-title-left">
               <i data-lucide="calculator"></i>
-              <span>Tham số giả lập Giá vốn tại kho (Landed Cost) &amp; Sản lượng</span>
+              <span>Tham số giả lập Giá vốn tại kho (Landed Cost) &amp; Sản lượng (${esc(simCurr)})</span>
             </span>
           </div>
 
+          ${row.kind === 'mapped' && !row.sameCurrency ? `
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+              Giá mua (${esc(row.buyCurrency)}) và giá bán (${esc(row.sellCurrency)}) khác đơn vị tiền tệ — đang mô phỏng theo nguyên tệ <strong>${esc(simCurr)}</strong>.
+            </div>
+          ` : ''}
+
           <div class="psm-sim-grid">
             <div class="psm-sim-field">
-              <label>Giá bán dự kiến (USD/kg)</label>
-              <input type="number" id="psmSimSellUsd" class="psm-sim-input" step="0.01" min="0" value="${simSellInit}">
+              <label>Giá bán dự kiến (${esc(simCurr)}/kg)</label>
+              <input type="number" id="psmSimSellVal" class="psm-sim-input" step="${stepPrice}" min="0" value="${simSellInit}">
             </div>
             <div class="psm-sim-field">
-              <label>Cước &amp; phí HQ ($/kg)</label>
-              <input type="number" id="psmSimFreight" class="psm-sim-input" step="0.01" min="0" value="0.08">
+              <label>Cước &amp; phí HQ (${unitTag})</label>
+              <input type="number" id="psmSimFreight" class="psm-sim-input" step="${stepPrice}" min="0" value="${defaultFreight}">
             </div>
             <div class="psm-sim-field">
               <label>Thuế NK + CBPG (%)</label>
@@ -1533,18 +1478,18 @@ export async function renderPricingSummary(container) {
           <div class="psm-sim-results">
             <div class="psm-sim-res-box">
               <span class="psm-sim-res-lbl">Giá vốn Landed Cost / kg</span>
-              <span class="psm-sim-res-val" id="psmResLanded">$0.00</span>
-              <span class="psm-sim-res-sub" id="psmResLandedVnd">0 ₫/kg</span>
+              <span class="psm-sim-res-val" id="psmResLanded">—</span>
+              <span class="psm-sim-res-sub" id="psmResLandedBase"></span>
             </div>
             <div class="psm-sim-res-box">
               <span class="psm-sim-res-lbl">Biên lãi ròng thực tế</span>
               <span class="psm-sim-res-val" id="psmResNetPct">0.0%</span>
-              <span class="psm-sim-res-sub" id="psmResNetPerKg">$0.00 / kg</span>
+              <span class="psm-sim-res-sub" id="psmResNetPerKg">—</span>
             </div>
             <div class="psm-sim-res-box">
               <span class="psm-sim-res-lbl">Tổng lãi ròng cả lô</span>
-              <span class="psm-sim-res-val" id="psmResTotalProfit">$0.00</span>
-              <span class="psm-sim-res-sub" id="psmResTotalVnd">0 ₫</span>
+              <span class="psm-sim-res-val" id="psmResTotalProfit">—</span>
+              <span class="psm-sim-res-sub" id="psmResTotalQty"></span>
             </div>
           </div>
         </div>
@@ -1578,42 +1523,46 @@ export async function renderPricingSummary(container) {
     refreshIcons();
 
     const recalcSim = () => {
-      const sellUsd = Math.max(0, parseFloat(document.getElementById('psmSimSellUsd')?.value) || 0);
+      const sellVal = Math.max(0, parseFloat(document.getElementById('psmSimSellVal')?.value) || 0);
       const freight = Math.max(0, parseFloat(document.getElementById('psmSimFreight')?.value) || 0);
       const dutyPct = Math.max(0, parseFloat(document.getElementById('psmSimDutyPct')?.value) || 0);
       const qtyKg = Math.max(1, parseFloat(document.getElementById('psmSimQtyKg')?.value) || 20000);
 
-      const baseBuyUsd = Number(row.buyUsd || 0);
-      const dutyUsd = baseBuyUsd * (dutyPct / 100);
-      const landedUsd = baseBuyUsd + dutyUsd + freight;
-      const netPerKg = sellUsd - landedUsd;
-      const netPct = landedUsd > 0 ? (netPerKg / landedUsd) * 100 : 0;
-      const totalProfitUsd = netPerKg * qtyKg;
+      const baseBuy = Number(row.buyPrice || 0);
+      const dutyAmt = baseBuy * (dutyPct / 100);
+      const landed = baseBuy + dutyAmt + freight;
+      const netPerKg = sellVal - landed;
+      const netPct = landed > 0 ? (netPerKg / landed) * 100 : 0;
+      const totalProfit = netPerKg * qtyKg;
 
       const landedEl = document.getElementById('psmResLanded');
-      const landedVndEl = document.getElementById('psmResLandedVnd');
+      const landedBaseEl = document.getElementById('psmResLandedBase');
       const netPctEl = document.getElementById('psmResNetPct');
       const netKgEl = document.getElementById('psmResNetPerKg');
-      const totUsdEl = document.getElementById('psmResTotalProfit');
-      const totVndEl = document.getElementById('psmResTotalVnd');
+      const totEl = document.getElementById('psmResTotalProfit');
+      const totQtyEl = document.getElementById('psmResTotalQty');
 
-      if (landedEl) landedEl.textContent = `$${landedUsd.toFixed(3)}`;
-      if (landedVndEl) landedVndEl.textContent = `${Math.round(landedUsd * fxInit).toLocaleString('vi-VN')} ₫/kg`;
+      const fmtMoney = (v, dec = 3) => isVnd
+        ? `${Math.round(v).toLocaleString('vi-VN')} ₫`
+        : `$${v.toLocaleString('en-US', { minimumFractionDigits: Math.min(2, dec), maximumFractionDigits: dec })}`;
+
+      if (landedEl) landedEl.textContent = fmtMoney(landed, 3);
+      if (landedBaseEl) landedBaseEl.textContent = `Giá mua: ${fmtMoney(baseBuy, 3)} / kg`;
       if (netPctEl) {
         netPctEl.textContent = `${netPct >= 0 ? '+' : ''}${netPct.toFixed(2)}%`;
         netPctEl.style.color = netPct < 0 ? 'var(--amis-red)' : netPct < 3 ? 'var(--amis-orange)' : 'var(--amis-green)';
       }
-      if (netKgEl) netKgEl.textContent = `${netPerKg >= 0 ? '+' : '-'}$${Math.abs(netPerKg).toFixed(3)} / kg`;
-      if (totUsdEl) {
-        totUsdEl.textContent = `${totalProfitUsd >= 0 ? '+' : '-'}$${Math.abs(totalProfitUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        totUsdEl.style.color = totalProfitUsd < 0 ? 'var(--amis-red)' : 'var(--amis-green)';
+      if (netKgEl) netKgEl.textContent = `${netPerKg >= 0 ? '+' : '-'}${fmtMoney(Math.abs(netPerKg), 3)} / kg`;
+      if (totEl) {
+        totEl.textContent = `${totalProfit >= 0 ? '+' : '-'}${fmtMoney(Math.abs(totalProfit), 2)}`;
+        totEl.style.color = totalProfit < 0 ? 'var(--amis-red)' : 'var(--amis-green)';
       }
-      if (totVndEl) {
-        totVndEl.textContent = `${totalProfitUsd >= 0 ? '+' : '-'}${Math.round(Math.abs(totalProfitUsd * fxInit)).toLocaleString('vi-VN')} ₫ (${qtyKg.toLocaleString('vi-VN')} kg)`;
+      if (totQtyEl) {
+        totQtyEl.textContent = `Sản lượng: ${qtyKg.toLocaleString('vi-VN')} kg (${simCurr})`;
       }
     };
 
-    ['psmSimSellUsd', 'psmSimFreight', 'psmSimDutyPct', 'psmSimQtyKg'].forEach(id => {
+    ['psmSimSellVal', 'psmSimFreight', 'psmSimDutyPct', 'psmSimQtyKg'].forEach(id => {
       document.getElementById(id)?.addEventListener('input', recalcSim);
     });
     recalcSim();
@@ -1668,7 +1617,7 @@ export async function renderPricingSummary(container) {
       <body>
         <h1>IMEX N — Báo Cáo Tổng Hợp &amp; Đối Soát Bảng Giá Mua / Bán</h1>
         <div class="meta">
-          <span>Tổng số dòng: <strong>${rows.length}</strong> · Tỷ giá tham chiếu: <strong>${getSafeFxRate().toLocaleString('vi-VN')} ₫/USD</strong></span>
+          <span>Tổng số dòng: <strong>${rows.length}</strong> · Tính trực tiếp theo nguyên tệ (USD / VND)</span>
           <span>Ngày in: ${esc(nowStr)}</span>
         </div>
         <table>
@@ -1699,7 +1648,7 @@ export async function renderPricingSummary(container) {
                 <td>${esc(r.kind === 'mapped' ? `${CUST_TYPE_LABELS[r.customerType] || r.customerType} · ${r.destinationCountry}` : '—')}</td>
                 <td>${esc(r.outputSku || '—')}</td>
                 <td class="num">${r.sellPrice !== null ? fmtPrice(r.sellPrice, r.sellCurrency, 2) : '—'}</td>
-                <td class="num ${r.isLoss ? 'loss' : 'pos'}">${r.marginPct !== null ? `${r.marginPct >= 0 ? '+' : ''}${r.marginPct.toFixed(1)}%` : '—'}</td>
+                <td class="num ${r.marginPct === null ? '' : r.isLoss ? 'loss' : 'pos'}">${r.marginPct !== null ? `${r.marginPct >= 0 ? '+' : ''}${r.marginPct.toFixed(1)}%` : (!r.sameCurrency ? `${esc(r.buyCurrency)}/${esc(r.sellCurrency)}` : '—')}</td>
                 <td>${fmtDate(r.effectiveDate)}</td>
               </tr>
             `).join('')}
@@ -1761,29 +1710,6 @@ export async function renderPricingSummary(container) {
     bindSel('psFlowSelect', 'currencyFlow');
     bindSel('psScopeSelect', 'mappingScope');
 
-    const fxInp = document.getElementById('psExRateInput');
-    const fxGrp = document.getElementById('psFxGroup');
-    fxInp?.addEventListener('input', (e) => {
-      const num = Number(e.target.value);
-      const invalid = !Number.isFinite(num) || num < 10000 || num > 40000;
-      fxGrp?.classList.toggle('is-invalid', invalid);
-      if (!invalid) {
-        state.refExchangeRate = num;
-        renderWorkspaceContent();
-      }
-    });
-
-    document.getElementById('psForceFxChk')?.addEventListener('change', (e) => {
-      state.forceSimRate = e.target.checked;
-      renderWorkspaceContent();
-    });
-
-    document.getElementById('psWarnChip')?.addEventListener('click', () => {
-      state.onlyWarnings = !state.onlyWarnings;
-      state.page = 1;
-      renderWorkspaceContent();
-    });
-
     document.getElementById('psToggleExpandBtn')?.addEventListener('click', () => {
       state.expandAllGroups = !state.expandAllGroups;
       if (!state.expandAllGroups) {
@@ -1801,9 +1727,6 @@ export async function renderPricingSummary(container) {
         customerType: 'ALL',
         currencyFlow: 'ALL',
         mappingScope: 'ALL',
-        onlyWarnings: false,
-        refExchangeRate: 25450,
-        forceSimRate: false,
         page: 1
       });
       renderShell();
@@ -1891,9 +1814,9 @@ export async function renderPricingSummary(container) {
 
       const wb = window.XLSX.utils.book_new();
 
-      // Sheet 1: Matrix
+      // Sheet 1: Matrix (Native Currency — No FX Conversion)
       const s1 = [
-        ['STT', 'Nhà Cung Cấp', 'Xuất Xứ', 'Mã SP Mua', 'Tên SP Mua', 'Giá Mua Vào', 'Tiền Mua', 'Khách Hàng', 'Phân Loại KH', 'Thị Trường', 'Mã SP Bán', 'Tên SP Bán', 'Giá Bán Ra', 'Tiền Bán', 'Tỷ Giá Quy Đổi', 'Chênh Lệch', 'Biên Gộp (%)', 'Cảnh Báo', 'Ngày Hiệu Lực'],
+        ['STT', 'Nhà Cung Cấp', 'Xuất Xứ', 'Mã SP Mua', 'Tên SP Mua', 'Giá Mua Vào', 'Tiền Mua', 'Khách Hàng', 'Phân Loại KH', 'Thị Trường', 'Mã SP Bán', 'Tên SP Bán', 'Giá Bán Ra', 'Tiền Bán', 'Chênh Lệch', 'Biên Gộp (%)', 'Trạng Thái', 'Ngày Hiệu Lực'],
         ...rows.map((r, i) => [
           i + 1,
           r.supplierName,
@@ -1909,10 +1832,9 @@ export async function renderPricingSummary(container) {
           r.outputName || '',
           r.sellPrice ?? '',
           r.sellCurrency || '',
-          !r.sameCurrency ? r.effectiveFx : '',
           r.marginDisplay,
           r.marginPct !== null ? Number(r.marginPct.toFixed(2)) : '',
-          r.isLoss ? 'Bán lỗ (<0%)' : r.isThin ? 'Biên mỏng (<3%)' : r.isUnmapped ? 'Chưa có giá bán' : 'Bình thường',
+          r.isUnmapped ? 'Chưa có giá bán' : !r.sameCurrency ? 'Khác tiền tệ' : r.isLoss ? 'Bán lỗ (<0%)' : r.isThin ? 'Biên mỏng (<3%)' : 'Bình thường',
           fmtDate(r.effectiveDate)
         ])
       ];
@@ -1920,7 +1842,7 @@ export async function renderPricingSummary(container) {
       ws1['!cols'] = [
         { wch: 6 }, { wch: 26 }, { wch: 14 }, { wch: 14 }, { wch: 28 }, { wch: 14 }, { wch: 10 },
         { wch: 26 }, { wch: 15 }, { wch: 14 }, { wch: 14 }, { wch: 26 }, { wch: 14 }, { wch: 10 },
-        { wch: 14 }, { wch: 15 }, { wch: 13 }, { wch: 18 }, { wch: 14 }
+        { wch: 15 }, { wch: 13 }, { wch: 18 }, { wch: 14 }
       ];
       window.XLSX.utils.book_append_sheet(wb, ws1, 'Ma_Tran_Mua_Ban');
 

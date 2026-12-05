@@ -105,7 +105,7 @@
   font-weight: 600;
 }
 
-/* ── 2. Import Shipments Table & Sticky Freeze Columns (.shi-table) ───────── */
+/* ── 2. Shipments Table & Sticky Freeze Columns (.shi-table) ─────────────── */
 .shi-table {
   min-width: 1320px;
 }
@@ -116,35 +116,74 @@
   width: 40px;
   min-width: 40px;
   max-width: 40px;
+  box-sizing: border-box;
   text-align: center !important;
   padding: 0 !important;
-  z-index: 7;
+  z-index: 8;
+  background-clip: padding-box;
 }
 
 .uwx-table thead th.shi-col-check {
-  z-index: 24;
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 26;
+  background: var(--bg-subtle);
 }
 
 .shi-col-code {
   position: sticky;
   left: 40px;
-  width: 162px;
-  min-width: 162px;
-  z-index: 7;
+  width: 186px;
+  min-width: 186px;
+  max-width: 210px;
+  box-sizing: border-box;
+  z-index: 8;
   border-right: 1px solid var(--border-color);
+  box-shadow: 4px 0 8px -4px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  background-clip: padding-box;
 }
 
 .uwx-table thead th.shi-col-code {
-  z-index: 24;
+  position: sticky;
+  top: 0;
+  left: 40px;
+  z-index: 26;
+  background: var(--bg-subtle);
 }
 
 .shi-col-actions {
-  width: 132px !important;
-  min-width: 132px !important;
+  position: sticky;
+  right: 0;
+  width: 120px !important;
+  min-width: 120px !important;
+  max-width: 120px !important;
+  box-sizing: border-box;
+  z-index: 8;
+  border-left: 1px solid var(--border-color);
+  box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.08);
+  background-clip: padding-box;
 }
 
-/* Row States */
-.uwx-table tbody tr.shi-row-cancelled td {
+.uwx-table thead th.shi-col-actions {
+  position: sticky;
+  top: 0;
+  right: 0;
+  z-index: 26;
+  background: var(--bg-subtle);
+}
+
+[data-theme="dark"] .shi-col-code {
+  box-shadow: 4px 0 10px -4px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .shi-col-actions {
+  box-shadow: -4px 0 10px -4px rgba(0, 0, 0, 0.4);
+}
+
+/* Row States — dim cell contents only so sticky td backgrounds stay 100% opaque */
+.uwx-table tbody tr.shi-row-cancelled > td > * {
   opacity: 0.56;
 }
 
@@ -157,6 +196,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .shi-expand-btn {
@@ -203,6 +244,9 @@
   color: var(--brand-primary);
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
   letter-spacing: 0.01em;
 }
 
@@ -578,14 +622,18 @@
   box-shadow: 0 0 0 3px var(--brand-primary-ring);
 }
 
-/* ── 5. Incomplete Shipment Row Highlight (Warm Amber Text) ────────────────── */
-.shi-main-row.shi-row-incomplete > td {
-  background: rgba(245, 158, 11, 0.045);
+/* ── 5. Incomplete Shipment Row Highlight (100% Opaque Solid Surfaces for Sticky Safety) ── */
+.uwx-table tbody tr.shi-main-row.shi-row-incomplete > td {
+  background: #fffbf2;
   color: #b45309;
 }
 
-.shi-main-row.shi-row-incomplete:hover > td {
-  background: rgba(245, 158, 11, 0.10);
+.uwx-table tbody tr.shi-main-row.shi-row-incomplete:hover > td {
+  background: #fef5e0;
+}
+
+.uwx-table tbody tr.shi-main-row.shi-row-incomplete.is-selected > td {
+  background: var(--amis-row-selected);
 }
 
 .shi-main-row.shi-row-incomplete > td:first-child {
@@ -606,13 +654,17 @@
   color: #92400e;
 }
 
-[data-theme="dark"] .shi-main-row.shi-row-incomplete > td {
-  background: rgba(245, 158, 11, 0.09);
+[data-theme="dark"] .uwx-table tbody tr.shi-main-row.shi-row-incomplete > td {
+  background: #221d13;
   color: #fbbf24;
 }
 
-[data-theme="dark"] .shi-main-row.shi-row-incomplete:hover > td {
-  background: rgba(245, 158, 11, 0.16);
+[data-theme="dark"] .uwx-table tbody tr.shi-main-row.shi-row-incomplete:hover > td {
+  background: #2d2515;
+}
+
+[data-theme="dark"] .uwx-table tbody tr.shi-main-row.shi-row-incomplete.is-selected > td {
+  background: var(--amis-row-selected);
 }
 
 [data-theme="dark"] .shi-main-row.shi-row-incomplete .shi-code-link,
