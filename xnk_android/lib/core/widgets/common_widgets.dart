@@ -28,7 +28,7 @@ void showXnkSnack(
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(color: Colors.white, fontSize: 13.5),
+              style: const TextStyle(color: Colors.white, fontSize: 13),
             ),
           ),
         ],
@@ -57,8 +57,9 @@ Future<bool> showXnkConfirm(
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-      content: Text(message, style: const TextStyle(fontSize: 14, height: 1.45)),
+      title: Text(title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      content: Text(message, style: const TextStyle(fontSize: 13.5, height: 1.45)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       actions: [
         TextButton(
@@ -98,6 +99,7 @@ class XnkCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = color ?? AppColors.surface(context);
     final border = AppColors.border(context);
     Widget inner = Padding(padding: padding, child: child);
@@ -105,7 +107,7 @@ class XnkCard extends StatelessWidget {
     if (accentStripColor != null) {
       inner = Container(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: accentStripColor!, width: 3.5)),
+          border: Border(left: BorderSide(color: accentStripColor!, width: 3)),
         ),
         child: inner,
       );
@@ -116,7 +118,16 @@ class XnkCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
+        border: Border.all(color: border, width: 0.9),
+        boxShadow: isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x070F172A),
+                  blurRadius: 10,
+                  offset: Offset(0, 2),
+                ),
+              ],
       ),
       clipBehavior: Clip.antiAlias,
       child: onTap != null
@@ -129,6 +140,7 @@ class XnkCard extends StatelessWidget {
   }
 }
 
+/// Quiet, modern borderless tinted badge — zero pill-border clutter!
 class StatusPill extends StatelessWidget {
   final String label;
   final Color color;
@@ -147,33 +159,36 @@ class StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.18 : 0.11),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.28)),
+        color: color.withValues(alpha: isDark ? 0.20 : 0.10),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (dot) ...[
             Container(
-              width: 6,
-              height: 6,
+              width: 5.5,
+              height: 5.5,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 5),
           ] else if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
+            Icon(icon, size: 11.5, color: color),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: color,
-              height: 1.15,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
+                height: 1.15,
+              ),
             ),
           ),
         ],
@@ -182,6 +197,7 @@ class StatusPill extends StatelessWidget {
   }
 }
 
+/// Crisp, soft borderless monospace tag that gracefully shrinks to prevent horizontal overflow!
 class MonoTag extends StatelessWidget {
   final String text;
   final Color? color;
@@ -198,11 +214,146 @@ class MonoTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: c.withValues(alpha: 0.22)),
       ),
       child: Text(
         text,
         style: AppTheme.mono(size: 11.5, weight: FontWeight.w700, color: c),
+      ),
+    );
+  }
+}
+
+/// Sleek horizontal underline tab strip — replaces chunky stacked tab buttons!
+class UnderlineTabStrip extends StatelessWidget {
+  final List<String> labels;
+  final List<int?>? badges;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  const UnderlineTabStrip({
+    super.key,
+    required this.labels,
+    this.badges,
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = AppColors.primary(context);
+    final muted = AppColors.muted(context);
+
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: labels.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 18),
+        itemBuilder: (_, i) {
+          final active = selectedIndex == i;
+          final badge = (badges != null && i < badges!.length) ? badges![i] : null;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(i),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      labels[i],
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: active ? primary : muted,
+                      ),
+                    ),
+                    if (badge != null && badge > 0) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: active ? primary : AppColors.crimson,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$badge',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 2.5,
+                  width: active ? 28 : 0,
+                  decoration: BoxDecoration(
+                    color: primary,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Compact pill Floating Action Button (clean proportion, never bulky)
+class CompactFab extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+
+  const CompactFab({
+    super.key,
+    required this.onPressed,
+    this.icon = Icons.add_rounded,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onPressed == null;
+    final bg = disabled
+        ? AppColors.muted(context).withValues(alpha: 0.45)
+        : AppColors.primary(context);
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(999),
+      elevation: disabled ? 0 : 4,
+      shadowColor: bg.withValues(alpha: 0.35),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: Colors.white),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -228,7 +379,7 @@ class SectionHeader extends StatelessWidget {
         Text(
           title,
           style: TextStyle(
-            fontSize: 15,
+            fontSize: 14.5,
             fontWeight: FontWeight.w700,
             color: AppColors.text(context),
           ),
@@ -237,14 +388,14 @@ class SectionHeader extends StatelessWidget {
           TextButton(
             onPressed: onAction,
             style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: Text(
               actionLabel!,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: AppColors.primary(context),
               ),
@@ -274,23 +425,35 @@ class SearchFilterBar extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: TextField(
-            controller: controller,
-            onChanged: onChanged,
-            style: const TextStyle(fontSize: 13.5),
-            decoration: InputDecoration(
-              hintText: hint,
-              prefixIcon: Icon(Icons.search_rounded, size: 19, color: AppColors.muted(context)),
-              suffixIcon: controller.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        controller.clear();
-                        onChanged('');
-                      },
-                    )
-                  : null,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: SizedBox(
+            height: 40,
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              style: const TextStyle(fontSize: 13),
+              decoration: InputDecoration(
+                hintText: hint,
+                prefixIcon: Icon(Icons.search_rounded, size: 18, color: AppColors.muted(context)),
+                prefixIconConstraints: const BoxConstraints(minWidth: 38),
+                suffixIcon: controller.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        onPressed: () {
+                          controller.clear();
+                          onChanged('');
+                        },
+                      )
+                    : null,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide.none,
+                ),
+              ),
             ),
           ),
         ),
@@ -328,35 +491,34 @@ class EmptyPlaceholder extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: 52,
+              height: 52,
               decoration: BoxDecoration(
                 color: AppColors.subtle(context),
                 shape: BoxShape.circle,
-                border: Border.all(color: AppColors.border(context)),
               ),
-              child: Icon(icon, size: 26, color: AppColors.muted(context)),
+              child: Icon(icon, size: 24, color: AppColors.muted(context)),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Text(
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 15,
+                fontSize: 14.5,
                 fontWeight: FontWeight.w700,
                 color: AppColors.text(context),
               ),
             ),
             if (subtitle != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               Text(
                 subtitle!,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: AppColors.muted(context), height: 1.4),
+                style: TextStyle(fontSize: 12.5, color: AppColors.muted(context), height: 1.4),
               ),
             ],
             if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               FilledButton(onPressed: onAction, child: Text(actionLabel!)),
             ],
           ],
@@ -410,7 +572,7 @@ class KeyValueRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 126,
+            width: 118,
             child: Text(
               label,
               style: TextStyle(fontSize: 12.5, color: AppColors.muted(context)),
@@ -465,13 +627,13 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Cấu hình máy chủ API (Local / VPS)',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    'Máy chủ API (Local / VPS)',
+                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
-                    'Chọn cấu hình Local để kiểm thử ngay hoặc nhập domain VPS khi triển khai.',
-                    style: TextStyle(fontSize: 13, color: AppColors.muted(ctx)),
+                    'Chuyển nhanh giữa Local khi chạy thử và domain VPS khi vận hành.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.muted(ctx)),
                   ),
                   const SizedBox(height: 14),
                   ...kServerPresets.map((p) {
@@ -494,7 +656,7 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                             border: Border.all(
                               color: selected
                                   ? AppColors.primary(ctx)
-                                  : AppColors.border(ctx),
+                                  : Colors.transparent,
                             ),
                           ),
                           child: Row(
@@ -503,7 +665,7 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                                 selected
                                     ? Icons.radio_button_checked_rounded
                                     : Icons.radio_button_off_rounded,
-                                size: 19,
+                                size: 18,
                                 color: selected
                                     ? AppColors.primary(ctx)
                                     : AppColors.muted(ctx),
@@ -516,12 +678,14 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                                     Text(
                                       p.label,
                                       style: const TextStyle(
-                                          fontSize: 13.5, fontWeight: FontWeight.w700),
+                                          fontSize: 13, fontWeight: FontWeight.w700),
                                     ),
                                     Text(
-                                      '${p.url} — ${p.subtitle}',
-                                      style: TextStyle(
-                                          fontSize: 11.5, color: AppColors.muted(ctx)),
+                                      p.url,
+                                      style: AppTheme.mono(
+                                          size: 11.5,
+                                          weight: FontWeight.w500,
+                                          color: AppColors.muted(ctx)),
                                     ),
                                   ],
                                 ),
@@ -532,15 +696,15 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                       ),
                     );
                   }),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   TextField(
                     controller: ctrl,
                     keyboardType: TextInputType.url,
                     style: AppTheme.mono(size: 13),
                     decoration: const InputDecoration(
-                      labelText: 'Địa chỉ API Backend',
-                      hintText: 'http://127.0.0.1:5000 hoặc https://api.domain.com',
-                      prefixIcon: Icon(Icons.dns_outlined, size: 19),
+                      labelText: 'URL máy chủ tùy chỉnh',
+                      hintText: 'http://127.0.0.1:5000',
+                      prefixIcon: Icon(Icons.dns_outlined, size: 18),
                     ),
                     onChanged: (_) => setModal(() => ping = null),
                   ),
@@ -560,7 +724,7 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                             ping!.reachable
                                 ? Icons.check_circle_rounded
                                 : Icons.error_rounded,
-                            size: 18,
+                            size: 17,
                             color: ping!.reachable
                                 ? AppColors.emerald
                                 : AppColors.crimson,
@@ -570,7 +734,7 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                             child: Text(
                               ping!.message,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: ping!.reachable
                                     ? AppColors.emerald
@@ -604,13 +768,13 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                                   height: 14,
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 )
-                              : const Icon(Icons.network_check_rounded, size: 18),
+                              : const Icon(Icons.network_check_rounded, size: 17),
                           label: const Text('Kiểm tra'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: FilledButton.icon(
+                        child: FilledButton(
                           onPressed: () async {
                             await ref
                                 .read(serverConfigProvider.notifier)
@@ -619,13 +783,12 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                             if (context.mounted) {
                               showXnkSnack(
                                 context,
-                                'Đã lưu máy chủ: ${ref.read(serverConfigProvider)}',
+                                'Đã lưu: ${ref.read(serverConfigProvider)}',
                                 isSuccess: true,
                               );
                             }
                           },
-                          icon: const Icon(Icons.save_rounded, size: 18),
-                          label: const Text('Lưu cấu hình'),
+                          child: const Text('Lưu'),
                         ),
                       ),
                     ],

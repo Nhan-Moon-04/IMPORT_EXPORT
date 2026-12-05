@@ -4,36 +4,39 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AppColors {
-  // Light — "Harbor Slate & Signal Cobalt"
-  static const ink = Color(0xFF0D1B2A);
-  static const cobalt = Color(0xFF1B56FD);
-  static const cobaltSoft = Color(0xFFEAF0FF);
-  static const emerald = Color(0xFF059669);
-  static const emeraldSoft = Color(0xFFECFDF5);
+  // Brand & Semantic Palette — "Refined Maritime Minimalism"
+  static const ink = Color(0xFF0F172A);
+  static const inkDeep = Color(0xFF132238);
+  static const cobalt = Color(0xFF2454FF);
+  static const cobaltDark = Color(0xFF1A43D8);
+  static const cobaltSoft = Color(0xFFEEF3FF);
+  static const emerald = Color(0xFF0D9488);
+  static const emeraldSoft = Color(0xFFF0FDFA);
   static const amber = Color(0xFFD97706);
   static const amberSoft = Color(0xFFFFFBEB);
-  static const amberRow = Color(0xFFFFFBF2);
+  static const amberRow = Color(0xFFFFFCF5);
   static const crimson = Color(0xFFDC2626);
   static const crimsonSoft = Color(0xFFFEF2F2);
 
-  static const lightCanvas = Color(0xFFF2F5FA);
+  // Light Surfaces
+  static const lightCanvas = Color(0xFFF5F7FA);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightSubtle = Color(0xFFF7F9FC);
-  static const lightBorder = Color(0xFFE3E9F2);
+  static const lightSubtle = Color(0xFFF1F5F9);
+  static const lightBorder = Color(0xFFE6ECF4);
   static const lightText = Color(0xFF0F172A);
   static const lightTextSub = Color(0xFF475569);
   static const lightMuted = Color(0xFF64748B);
 
-  // Dark — "Deep Hull"
-  static const darkCanvas = Color(0xFF0B1220);
-  static const darkSurface = Color(0xFF131D31);
-  static const darkSubtle = Color(0xFF1A263D);
-  static const darkBorder = Color(0xFF23324D);
+  // Dark Surfaces — "Obsidian Slate"
+  static const darkCanvas = Color(0xFF0A0F1A);
+  static const darkSurface = Color(0xFF121A2B);
+  static const darkSubtle = Color(0xFF1A2438);
+  static const darkBorder = Color(0xFF22304A);
   static const darkText = Color(0xFFF8FAFC);
   static const darkTextSub = Color(0xFFCBD5E1);
   static const darkMuted = Color(0xFF94A3B8);
-  static const darkCobalt = Color(0xFF4F82FF);
-  static const darkAmberRow = Color(0xFF221D13);
+  static const darkCobalt = Color(0xFF567CFF);
+  static const darkAmberRow = Color(0xFF1E1A12);
 
   static Color canvas(BuildContext ctx) =>
       Theme.of(ctx).brightness == Brightness.dark ? darkCanvas : lightCanvas;
@@ -53,19 +56,19 @@ class AppColors {
       Theme.of(ctx).brightness == Brightness.dark ? darkCobalt : cobalt;
   static Color primarySoft(BuildContext ctx) =>
       Theme.of(ctx).brightness == Brightness.dark
-          ? const Color(0xFF1A2D54)
+          ? const Color(0xFF1A294D)
           : cobaltSoft;
   static Color emeraldBg(BuildContext ctx) =>
       Theme.of(ctx).brightness == Brightness.dark
-          ? const Color(0xFF0E2F26)
+          ? const Color(0xFF0F2D2B)
           : emeraldSoft;
   static Color amberBg(BuildContext ctx) =>
       Theme.of(ctx).brightness == Brightness.dark
-          ? const Color(0xFF33260F)
+          ? const Color(0xFF2F2410)
           : amberSoft;
   static Color crimsonBg(BuildContext ctx) =>
       Theme.of(ctx).brightness == Brightness.dark
-          ? const Color(0xFF3A181A)
+          ? const Color(0xFF35171A)
           : crimsonSoft;
   static Color pendingRowBg(BuildContext ctx) =>
       Theme.of(ctx).brightness == Brightness.dark ? darkAmberRow : amberRow;
@@ -111,7 +114,7 @@ class AppTheme {
         seedColor: AppColors.darkCobalt,
         brightness: Brightness.dark,
         primary: AppColors.darkCobalt,
-        secondary: const Color(0xFF10B981),
+        secondary: const Color(0xFF14B8A6),
         error: const Color(0xFFEF4444),
         surface: AppColors.darkSurface,
       ),
@@ -140,15 +143,16 @@ class AppTheme {
         backgroundColor: surfaceColor,
         foregroundColor: textColor,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         centerTitle: false,
         titleTextStyle: GoogleFonts.beVietnamPro(
-          fontSize: 17,
+          fontSize: 18,
           fontWeight: FontWeight.w700,
           color: textColor,
-          letterSpacing: -0.2,
+          letterSpacing: -0.3,
         ),
-        shape: Border(bottom: BorderSide(color: borderColor, width: 1)),
+        shape: Border(bottom: BorderSide(color: borderColor, width: 0.8)),
       ),
       cardTheme: CardThemeData(
         color: surfaceColor,
@@ -156,30 +160,30 @@ class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: borderColor, width: 1),
+          side: BorderSide(color: borderColor, width: 0.9),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? AppColors.darkSubtle : AppColors.lightSubtle,
+        fillColor: isDark ? AppColors.darkSubtle : const Color(0xFFF6F8FB),
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        hintStyle: TextStyle(color: mutedColor, fontSize: 13.5),
-        labelStyle: TextStyle(color: subColor, fontSize: 13),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        hintStyle: TextStyle(color: mutedColor, fontSize: 13.5, fontWeight: FontWeight.w400),
+        labelStyle: TextStyle(color: subColor, fontSize: 13, fontWeight: FontWeight.w500),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(11),
           borderSide: BorderSide(color: borderColor),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(11),
           borderSide: BorderSide(color: borderColor),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(11),
           borderSide: BorderSide(color: primaryColor, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(11),
           borderSide: const BorderSide(color: AppColors.crimson),
         ),
       ),
@@ -187,9 +191,10 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: primaryColor,
           foregroundColor: Colors.white,
+          elevation: 0,
           minimumSize: const Size(0, 46),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
           textStyle: GoogleFonts.beVietnamPro(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -199,12 +204,12 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: textColor,
-          minimumSize: const Size(0, 44),
+          minimumSize: const Size(0, 42),
           side: BorderSide(color: borderColor),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
           textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 13.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -213,40 +218,35 @@ class AppTheme {
         backgroundColor: surfaceColor,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
       ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surfaceColor,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: isDark ? const Color(0xFF1A2D54) : AppColors.cobaltSoft,
-        elevation: 0,
-        height: 66,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final active = states.contains(WidgetState.selected);
-          return GoogleFonts.beVietnamPro(
-            fontSize: 11,
-            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? primaryColor : mutedColor,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          final active = states.contains(WidgetState.selected);
-          return IconThemeData(
-            size: 22,
-            color: active ? primaryColor : mutedColor,
-          );
-        }),
-      ),
       chipTheme: ChipThemeData(
-        backgroundColor: isDark ? AppColors.darkSubtle : AppColors.lightSubtle,
-        selectedColor: isDark ? const Color(0xFF1A2D54) : AppColors.cobaltSoft,
-        side: BorderSide(color: borderColor),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: isDark ? AppColors.darkSubtle : const Color(0xFFF1F5F9),
+        selectedColor: isDark ? const Color(0xFF1A294D) : AppColors.cobaltSoft,
+        showCheckmark: false,
+        side: BorderSide.none,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         labelStyle: GoogleFonts.beVietnamPro(
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: textColor,
+          color: subColor,
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: primaryColor,
+        unselectedLabelColor: mutedColor,
+        indicatorColor: primaryColor,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: borderColor,
+        labelStyle: GoogleFonts.beVietnamPro(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: GoogleFonts.beVietnamPro(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );

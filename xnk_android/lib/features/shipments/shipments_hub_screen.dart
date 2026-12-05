@@ -347,7 +347,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.canvas(context),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: CompactFab(
         onPressed: () async {
           if (_segment == 3) {
             await _openCreateOrderSheet();
@@ -367,68 +367,65 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
           );
           if (created == true) _load();
         },
-        backgroundColor: AppColors.primary(context),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: Text(
-          _segment == 0
-              ? 'Thêm lô nhập'
-              : _segment == 1
-                  ? 'Thêm lô xuất'
-                  : _segment == 3
-                      ? 'Tạo PO / SO'
-                      : 'Thêm lô hàng',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
+        icon: Icons.add_rounded,
+        label: _segment == 0
+            ? 'Lô nhập'
+            : _segment == 1
+                ? 'Lô xuất'
+                : _segment == 3
+                    ? 'Tạo PO/SO'
+                    : 'Thêm lô',
       ),
       body: Column(
         children: [
-          // Top Mode Switcher Strip
           Container(
             color: AppColors.surface(context),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Column(
               children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+                UnderlineTabStrip(
+                  labels: [
+                    'Nhập khẩu',
+                    'Xuất khẩu',
+                    'Tất cả (${_shipments.length})',
+                    'PO / SO (${_purchaseOrders.length + _salesOrders.length})',
+                  ],
+                  badges: [impPending, expPending, null, null],
+                  selectedIndex: _segment,
+                  onChanged: (i) => setState(() => _segment = i),
+                ),
+                Divider(height: 1, color: AppColors.border(context)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: Column(
                     children: [
-                      _modeTab(0, 'Nhập khẩu', badge: impPending),
-                      const SizedBox(width: 8),
-                      _modeTab(1, 'Xuất khẩu', badge: expPending),
-                      const SizedBox(width: 8),
-                      _modeTab(2, 'Tất cả (${_shipments.length})'),
-                      const SizedBox(width: 8),
-                      _modeTab(
-                          3, 'PO / SO (${_purchaseOrders.length + _salesOrders.length})'),
+                      SearchFilterBar(
+                        controller: _searchCtrl,
+                        hint: _segment == 3
+                            ? 'Tìm số PO/SO, đối tác...'
+                            : 'Tìm mã lô, đối tác, sợi, Invoice, B/L...',
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      if (_segment != 3) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 30,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              _filterPill('ALL', 'Tất cả'),
+                              const SizedBox(width: 6),
+                              _filterPill('OPEN', 'Đang mở'),
+                              const SizedBox(width: 6),
+                              _filterPill('ETA', 'Cảnh báo ETA'),
+                              const SizedBox(width: 6),
+                              _filterPill('DONE', 'Đã chốt sổ'),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                SearchFilterBar(
-                  controller: _searchCtrl,
-                  hint: _segment == 3
-                      ? 'Tìm số PO/SO, đối tác...'
-                      : 'Tìm mã lô, NCC/KH, mặt hàng, Invoice, B/L...',
-                  onChanged: (_) => setState(() {}),
-                ),
-                if (_segment != 3) ...[
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _filterPill('ALL', 'Tất cả'),
-                        const SizedBox(width: 6),
-                        _filterPill('OPEN', 'Đang xử lý'),
-                        const SizedBox(width: 6),
-                        _filterPill('ETA', 'Cảnh báo ETA'),
-                        const SizedBox(width: 6),
-                        _filterPill('DONE', 'Đã chốt sổ'),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -447,62 +444,26 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
     );
   }
 
-  Widget _modeTab(int idx, String label, {int badge = 0}) {
-    final active = _segment == idx;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => setState(() => _segment = idx),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? AppColors.primary(context) : AppColors.subtle(context),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: active ? AppColors.primary(context) : AppColors.border(context),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: active ? Colors.white : AppColors.text(context),
-              ),
-            ),
-            if (badge > 0) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: active ? Colors.white.withValues(alpha: 0.24) : AppColors.crimson,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '$badge',
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _filterPill(String key, String label) {
     final active = _statusFilter == key;
-    return ChoiceChip(
-      label: Text(label),
-      selected: active,
-      visualDensity: VisualDensity.compact,
-      onSelected: (_) => setState(() => _statusFilter = key),
+    return GestureDetector(
+      onTap: () => setState(() => _statusFilter = key),
+      child: Container(
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(
+          color: active ? AppColors.primarySoft(context) : AppColors.subtle(context),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? AppColors.primary(context) : AppColors.textSub(context),
+          ),
+        ),
+      ),
     );
   }
 
@@ -637,13 +598,20 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                 ],
                 const SizedBox(height: 8),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    StatusPill(label: st.label, color: st.color, dot: true),
-                    if (eta != null) ...[
-                      const SizedBox(width: 6),
-                      StatusPill(label: eta.label, color: eta.color),
-                    ],
-                    const Spacer(),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          StatusPill(label: st.label, color: st.color, dot: true),
+                          if (eta != null) StatusPill(label: eta.label, color: eta.color),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Text(
                       fmtQty(s['totalQuantity']),
                       style: AppTheme.mono(
@@ -735,20 +703,29 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MonoTag(
-                      num,
-                      color: isPo ? AppColors.cobalt : AppColors.emerald,
-                      bgColor: isPo
-                          ? AppColors.primarySoft(context)
-                          : AppColors.emeraldBg(context),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          MonoTag(
+                            num,
+                            color: isPo ? AppColors.cobalt : AppColors.emerald,
+                            bgColor: isPo
+                                ? AppColors.primarySoft(context)
+                                : AppColors.emeraldBg(context),
+                          ),
+                          StatusPill(
+                            label: isPo ? 'Đơn mua PO' : 'Đơn bán SO',
+                            color: isPo ? AppColors.cobalt : AppColors.emerald,
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    StatusPill(
-                      label: isPo ? 'Đơn mua PO' : 'Đơn bán SO',
-                      color: isPo ? AppColors.cobalt : AppColors.emerald,
-                    ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Text(
                       fmtMoney(o['totalValue'], curr),
                       style: AppTheme.mono(size: 13.5, weight: FontWeight.w700),
@@ -757,6 +734,8 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                       icon: const Icon(Icons.delete_outline_rounded,
                           size: 18, color: AppColors.crimson),
                       visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
                       onPressed: () async {
                         final ok = await showXnkConfirm(
                           context,

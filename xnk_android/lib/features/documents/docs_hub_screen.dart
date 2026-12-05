@@ -72,6 +72,16 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
     }
   }
 
+  String _docTypeLabel(dynamic raw) {
+    final s = safeStr(raw).toLowerCase();
+    if (s.contains('contract')) return 'Hợp đồng (SC)';
+    if (s.contains('proforma')) return 'Proforma Invoice';
+    if (s.contains('debit')) return 'Debit Note';
+    if (s.contains('packing')) return 'Packing List';
+    if (s.contains('commercial') || s.contains('invoice')) return 'Commercial Invoice';
+    return safeStr(raw, 'Chứng từ');
+  }
+
   Future<void> _openInvoiceDetail(Map<String, dynamic> summary) async {
     try {
       final res = await ref.read(apiClientProvider).get('/api/invoices/${summary['id']}');
@@ -98,15 +108,22 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
             children: [
               Row(
                 children: [
-                  MonoTag(safeStr(inv['invoiceNumber'])),
-                  const SizedBox(width: 8),
-                  StatusPill(
-                    label: safeStr(inv['type'], 'Invoice'),
-                    color: AppColors.cobalt,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        MonoTag(safeStr(inv['invoiceNumber'])),
+                        StatusPill(
+                          label: _docTypeLabel(inv['type']),
+                          color: AppColors.cobalt,
+                        ),
+                      ],
+                    ),
                   ),
-                  const Spacer(),
                   if (inv['shipmentId'] != null)
-                    TextButton(
+                    TextButton.icon(
                       onPressed: () {
                         Navigator.pop(ctx);
                         Navigator.push(
@@ -117,11 +134,12 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                           ),
                         );
                       },
-                      child: Text(safeStr(inv['shipmentCode'], 'Mở lô')),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                      label: Text(safeStr(inv['shipmentCode'], 'Mở lô')),
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               XnkCard(
                 color: AppColors.subtle(ctx),
                 child: Column(
@@ -138,52 +156,77 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Text('Danh sách mặt hàng (${items.length})',
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               if (items.isEmpty)
                 const Text('Không có chi tiết mặt hàng')
               else
-                ...items.asMap().entries.map((e) {
-                  final it = e.value;
-                  final qty = safeNum(it['quantity']);
-                  final price = safeNum(it['unitPrice']);
-                  final amt = safeNum(it['amount'], qty * price);
-                  return XnkCard(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            MonoTag(safeStr(it['productCode'], '#${e.key + 1}')),
-                            const Spacer(),
-                            Text(
-                              fmtMoney(amt, curr),
-                              style: AppTheme.mono(
-                                size: 13.5,
-                                weight: FontWeight.w700,
-                                color: AppColors.emerald,
-                              ),
+                XnkCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: items.asMap().entries.map((e) {
+                      final it = e.value;
+                      final qty = safeNum(it['quantity']);
+                      final price = safeNum(it['unitPrice']);
+                      final amt = safeNum(it['amount'], qty * price);
+                      return Column(
+                        children: [
+                          if (e.key > 0) Divider(height: 1, color: AppColors.border(ctx)),
+                          Padding(
+                            padding: const EdgeInsets.all(13),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 6,
+                                        children: [
+                                          MonoTag(safeStr(it['productCode'], '#${e.key + 1}')),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      fmtMoney(amt, curr),
+                                      style: AppTheme.mono(
+                                        size: 13.5,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.emerald,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  safeStr(it['productName'], safeStr(it['description'], '—')),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.text(ctx),
+                                    height: 1.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  '${fmtQty(qty, unit: safeStr(it['unit'], 'kg'))} × ${fmtMoney(price, curr, 4)}',
+                                  style: AppTheme.mono(
+                                      size: 11.5,
+                                      weight: FontWeight.w500,
+                                      color: AppColors.muted(ctx)),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          safeStr(it['productName'], safeStr(it['description'], '—')),
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600, height: 1.38),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'SL: ${fmtQty(qty, unit: safeStr(it['unit'], 'kg'))} · Đơn giá: ${fmtMoney(price, curr, 4)}',
-                          style: AppTheme.mono(size: 11.5, color: AppColors.muted(ctx)),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
             ],
           ),
         ),
@@ -441,49 +484,39 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
     return Scaffold(
       backgroundColor: AppColors.canvas(context),
       floatingActionButton: (_tab == 5 || _tab == 6)
-          ? FloatingActionButton.extended(
+          ? CompactFab(
               onPressed: _tab == 5 ? () => _openCreateDeclarationSheet() : _uploadNewDoc,
-              backgroundColor: AppColors.primary(context),
-              foregroundColor: Colors.white,
-              icon: Icon(_tab == 5 ? Icons.add_rounded : Icons.upload_file_rounded),
-              label: Text(
-                _tab == 5 ? 'Thêm tờ khai' : 'Upload tài liệu',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
+              icon: _tab == 5 ? Icons.add_rounded : Icons.upload_file_rounded,
+              label: _tab == 5 ? 'Tờ khai' : 'Upload',
             )
           : null,
       body: Column(
         children: [
           Container(
             color: AppColors.surface(context),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Column(
               children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _subTab(0, 'Hợp đồng (${contracts.length})'),
-                      const SizedBox(width: 7),
-                      _subTab(1, 'Invoice (${commercialInvs.length})'),
-                      const SizedBox(width: 7),
-                      _subTab(2, 'Packing List (${_packingLists.length})'),
-                      const SizedBox(width: 7),
-                      _subTab(3, 'Vận đơn B/L'),
-                      const SizedBox(width: 7),
-                      _subTab(4, 'Chứng nhận C/O'),
-                      const SizedBox(width: 7),
-                      _subTab(5, 'Tờ khai HQ (${_declarations.length})'),
-                      const SizedBox(width: 7),
-                      _subTab(6, 'Kho tệp (${_documents.length})'),
-                    ],
-                  ),
+                UnderlineTabStrip(
+                  labels: [
+                    'Hợp đồng (${contracts.length})',
+                    'Invoice (${commercialInvs.length})',
+                    'Packing List (${_packingLists.length})',
+                    'Vận đơn B/L',
+                    'C/O',
+                    'Tờ khai HQ (${_declarations.length})',
+                    'Kho tệp (${_documents.length})',
+                  ],
+                  selectedIndex: _tab,
+                  onChanged: (i) => setState(() => _tab = i),
                 ),
-                const SizedBox(height: 10),
-                SearchFilterBar(
-                  controller: _searchCtrl,
-                  hint: 'Tìm số hợp đồng, hóa đơn, tờ khai, vận đơn, tệp...',
-                  onChanged: (_) => setState(() {}),
+                Divider(height: 1, color: AppColors.border(context)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: SearchFilterBar(
+                    controller: _searchCtrl,
+                    hint: 'Tìm số hợp đồng, hóa đơn, tờ khai, vận đơn...',
+                    onChanged: (_) => setState(() {}),
+                  ),
                 ),
               ],
             ),
@@ -497,32 +530,6 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                     : _buildTabBody(contracts, commercialInvs),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _subTab(int idx, String label) {
-    final active = _tab == idx;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => setState(() => _tab = idx),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? AppColors.primary(context) : AppColors.subtle(context),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: active ? AppColors.primary(context) : AppColors.border(context),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: active ? Colors.white : AppColors.text(context),
-          ),
-        ),
       ),
     );
   }
@@ -564,15 +571,24 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MonoTag(safeStr(inv['invoiceNumber'])),
-                      const SizedBox(width: 6),
-                      if (safeStr(inv['shipmentCode']).isNotEmpty)
-                        StatusPill(
-                          label: safeStr(inv['shipmentCode']),
-                          color: isExp ? AppColors.emerald : AppColors.cobalt,
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            MonoTag(safeStr(inv['invoiceNumber'])),
+                            if (safeStr(inv['shipmentCode']).isNotEmpty)
+                              StatusPill(
+                                label: safeStr(inv['shipmentCode']),
+                                color: isExp ? AppColors.emerald : AppColors.cobalt,
+                              ),
+                          ],
                         ),
-                      const Spacer(),
+                      ),
+                      const SizedBox(width: 8),
                       Text(
                         fmtMoney(inv['totalValue'], curr),
                         style: AppTheme.mono(size: 14, weight: FontWeight.w700),
@@ -623,14 +639,28 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MonoTag(safeStr(p['packingListNumber'])),
-                      const SizedBox(width: 6),
-                      if (safeStr(p['shipmentCode']).isNotEmpty)
-                        StatusPill(label: safeStr(p['shipmentCode']), color: AppColors.cobalt),
-                      const Spacer(),
-                      Text(fmtDate(p['date']),
-                          style: AppTheme.mono(size: 11.5, color: AppColors.muted(context))),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            MonoTag(safeStr(p['packingListNumber'])),
+                            if (safeStr(p['shipmentCode']).isNotEmpty)
+                              StatusPill(
+                                label: safeStr(p['shipmentCode']),
+                                color: AppColors.cobalt,
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        fmtDate(p['date']),
+                        style: AppTheme.mono(size: 11.5, color: AppColors.muted(context)),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -673,9 +703,19 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MonoTag(safeStr(s['blNumber'], 'Chưa cập nhật B/L')),
-                      const Spacer(),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            MonoTag(safeStr(s['blNumber'], 'Chưa cập nhật B/L')),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       StatusPill(
                         label: safeStr(s['shipmentCode']),
                         color: isExp ? AppColors.emerald : AppColors.cobalt,
@@ -785,15 +825,25 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MonoTag(safeStr(d['declarationNumber'])),
-                      const SizedBox(width: 6),
-                      StatusPill(label: ch.label, color: ch.color, dot: true),
-                      const Spacer(),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            MonoTag(safeStr(d['declarationNumber'])),
+                            StatusPill(label: ch.label, color: ch.color, dot: true),
+                          ],
+                        ),
+                      ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline_rounded,
                             size: 18, color: AppColors.crimson),
                         visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
                         onPressed: () async {
                           final ok = await showXnkConfirm(
                             context,

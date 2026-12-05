@@ -345,23 +345,32 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen>
                       child: Column(
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              StatusPill(
-                                label: _isExport ? 'Xuất khẩu' : 'Nhập khẩu',
-                                color: _isExport ? AppColors.emerald : AppColors.cobalt,
-                              ),
-                              const SizedBox(width: 6),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(999),
-                                onTap: _openStatusPicker,
-                                child: StatusPill(
-                                  label: st.label,
-                                  color: st.color,
-                                  icon: _isCompleted ? Icons.lock_rounded : null,
-                                  dot: !_isCompleted,
+                              Expanded(
+                                child: Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    StatusPill(
+                                      label: _isExport ? 'Xuất khẩu' : 'Nhập khẩu',
+                                      color: _isExport ? AppColors.emerald : AppColors.cobalt,
+                                    ),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: _openStatusPicker,
+                                      child: StatusPill(
+                                        label: st.label,
+                                        color: st.color,
+                                        icon: _isCompleted ? Icons.lock_rounded : null,
+                                        dot: !_isCompleted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: 8),
                               Text(
                                 fmtMoney(_shipment['totalValue'], curr),
                                 style: AppTheme.mono(
@@ -539,14 +548,27 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen>
                   ...containers.map((c) => Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            MonoTag(safeStr(c['containerNumber'], '—')),
+                            Expanded(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  MonoTag(safeStr(c['containerNumber'], '—')),
+                                  Text(
+                                    'Seal: ${safeStr(c['sealNumber'], '—')}',
+                                    style: AppTheme.mono(size: 12),
+                                  ),
+                                ],
+                              ),
+                            ),
                             const SizedBox(width: 8),
-                            Text('Seal: ${safeStr(c['sealNumber'], '—')}',
-                                style: AppTheme.mono(size: 12)),
-                            const Spacer(),
-                            Text(safeStr(c['containerType'], '40HC'),
-                                style: TextStyle(fontSize: 12, color: AppColors.muted(context))),
+                            Text(
+                              safeStr(c['containerType'], '40HC'),
+                              style: TextStyle(fontSize: 12, color: AppColors.muted(context)),
+                            ),
                           ],
                         ),
                       )),
@@ -583,17 +605,25 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  MonoTag(safeStr(it['sku'], 'SP #${i + 1}')),
-                  if (safeStr(it['hsCode']).isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    MonoTag(
-                      'HS ${safeStr(it['hsCode'])}',
-                      color: AppColors.muted(context),
-                      bgColor: AppColors.subtle(context),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        MonoTag(safeStr(it['sku'], 'SP #${i + 1}')),
+                        if (safeStr(it['hsCode']).isNotEmpty)
+                          MonoTag(
+                            'HS ${safeStr(it['hsCode'])}',
+                            color: AppColors.muted(context),
+                            bgColor: AppColors.subtle(context),
+                          ),
+                      ],
                     ),
-                  ],
-                  const Spacer(),
+                  ),
+                  const SizedBox(width: 8),
                   Text(
                     fmtMoney(it['totalValue'], curr),
                     style: AppTheme.mono(
@@ -631,6 +661,16 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen>
     );
   }
 
+  String _friendlyInvoiceType(dynamic raw) {
+    final s = safeStr(raw).toLowerCase();
+    if (s.contains('contract') || s == 'sc') return 'Hợp đồng (SC)';
+    if (s.contains('proforma') || s == 'pi') return 'Proforma Invoice';
+    if (s.contains('commercial') || s == 'invoice' || s == 'ci') {
+      return 'Commercial Invoice';
+    }
+    return safeStr(raw, 'Chứng từ');
+  }
+
   Widget _buildInvoicesTab() {
     if (_invoices.isEmpty) {
       return const EmptyPlaceholder(
@@ -650,14 +690,23 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  MonoTag(safeStr(inv['invoiceNumber'])),
-                  const SizedBox(width: 6),
-                  StatusPill(
-                    label: safeStr(inv['type'], 'Invoice'),
-                    color: AppColors.cobalt,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        MonoTag(safeStr(inv['invoiceNumber'])),
+                        StatusPill(
+                          label: _friendlyInvoiceType(inv['type']),
+                          color: AppColors.cobalt,
+                        ),
+                      ],
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     fmtMoney(inv['totalValue'], curr),
                     style: AppTheme.mono(size: 13.5, weight: FontWeight.w700),
@@ -696,9 +745,16 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  MonoTag(safeStr(d['declarationNumber'])),
-                  const Spacer(),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [MonoTag(safeStr(d['declarationNumber']))],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   StatusPill(label: ch.label, color: ch.color, dot: true),
                 ],
               ),

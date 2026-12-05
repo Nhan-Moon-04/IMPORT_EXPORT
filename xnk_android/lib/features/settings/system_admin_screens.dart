@@ -454,12 +454,10 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Người dùng & Phân quyền')),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: CompactFab(
         onPressed: _openCreateUser,
-        backgroundColor: AppColors.primary(context),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.person_add_outlined),
-        label: const Text('Thêm nhân sự', style: TextStyle(fontWeight: FontWeight.w700)),
+        icon: Icons.person_add_outlined,
+        label: 'Thêm nhân sự',
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -625,16 +623,33 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
+                                    crossAxisAlignment: CrossAxisAlignment.center,
                                     children: [
-                                      MonoTag(safeStr(l['action'])),
-                                      const SizedBox(width: 6),
-                                      Text(safeStr(l['userName'], 'system'),
-                                          style: const TextStyle(
-                                              fontSize: 12.5, fontWeight: FontWeight.w700)),
-                                      const Spacer(),
-                                      Text(fmtDateTime(l['timestamp']),
-                                          style: AppTheme.mono(
-                                              size: 11, color: AppColors.muted(context))),
+                                      Expanded(
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          children: [
+                                            MonoTag(safeStr(l['action'])),
+                                            Text(
+                                              safeStr(l['userName'], 'system'),
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        fmtDateTime(l['timestamp']),
+                                        style: AppTheme.mono(
+                                          size: 11,
+                                          color: AppColors.muted(context),
+                                        ),
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 5),
@@ -718,13 +733,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Sao lưu PostgreSQL')),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: CompactFab(
         onPressed: _creating ? null : _createBackup,
-        backgroundColor: AppColors.primary(context),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.backup_outlined),
-        label: Text(_creating ? 'Đang sao lưu...' : 'Tạo bản sao lưu',
-            style: const TextStyle(fontWeight: FontWeight.w700)),
+        icon: Icons.backup_outlined,
+        label: _creating ? 'Đang sao lưu...' : 'Tạo bản sao lưu',
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -880,11 +892,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                MonoTag(safeStr(s['shipmentCode'])),
-                                const SizedBox(width: 6),
-                                if (eta != null) StatusPill(label: eta.label, color: eta.color),
-                                const Spacer(),
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      MonoTag(safeStr(s['shipmentCode'])),
+                                      if (eta != null)
+                                        StatusPill(label: eta.label, color: eta.color),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 StatusPill(label: st.label, color: st.color, dot: true),
                               ],
                             ),

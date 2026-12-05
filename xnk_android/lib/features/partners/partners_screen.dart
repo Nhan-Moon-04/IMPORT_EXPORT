@@ -445,51 +445,43 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Đối tác & Hồ sơ Công ty')),
       floatingActionButton: _tab != 3
-          ? FloatingActionButton.extended(
+          ? CompactFab(
+              label: _tab == 0
+                  ? 'Thêm Bên A'
+                  : _tab == 1
+                      ? 'Thêm NCC'
+                      : 'Thêm Khách hàng',
               onPressed: () {
                 if (_tab == 0) _openCompanyProfileForm();
                 if (_tab == 1) _openPartnerForm(isSupplier: true);
                 if (_tab == 2) _openPartnerForm(isSupplier: false);
               },
-              backgroundColor: AppColors.primary(context),
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(
-                _tab == 0
-                    ? 'Thêm Bên A'
-                    : _tab == 1
-                        ? 'Thêm NCC'
-                        : 'Thêm Khách hàng',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
             )
           : null,
       body: Column(
         children: [
           Container(
             color: AppColors.surface(context),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Column(
               children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _chip(0, 'Bên A (${_companyProfiles.length})'),
-                      const SizedBox(width: 7),
-                      _chip(1, 'Nhà cung cấp (${_suppliers.length})'),
-                      const SizedBox(width: 7),
-                      _chip(2, 'Khách hàng (${_customers.length})'),
-                      const SizedBox(width: 7),
-                      _chip(3, 'Hãng tàu (${_forwarders.length})'),
-                    ],
-                  ),
+                UnderlineTabStrip(
+                  selectedIndex: _tab,
+                  onChanged: (i) => setState(() => _tab = i),
+                  labels: [
+                    'Bên A (${_companyProfiles.length})',
+                    'Nhà cung cấp (${_suppliers.length})',
+                    'Khách hàng (${_customers.length})',
+                    'Hãng tàu (${_forwarders.length})',
+                  ],
                 ),
-                const SizedBox(height: 10),
-                SearchFilterBar(
-                  controller: _searchCtrl,
-                  hint: 'Tìm tên công ty, quốc gia, cảng đích, MST...',
-                  onChanged: (_) => setState(() {}),
+                Divider(height: 1, color: AppColors.border(context)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: SearchFilterBar(
+                    controller: _searchCtrl,
+                    hint: 'Tìm tên công ty, quốc gia, cảng đích, MST...',
+                    onChanged: (_) => setState(() {}),
+                  ),
                 ),
               ],
             ),
@@ -504,15 +496,6 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _chip(int idx, String label) {
-    final active = _tab == idx;
-    return ChoiceChip(
-      label: Text(label),
-      selected: active,
-      onSelected: (_) => setState(() => _tab = idx),
     );
   }
 
@@ -600,19 +583,29 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      StatusPill(
-                        label: fmtCountry(p['country']?.toString()),
-                        color: isSup ? AppColors.cobalt : AppColors.emerald,
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            StatusPill(
+                              label: fmtCountry(p['country']?.toString()),
+                              color: isSup ? AppColors.cobalt : AppColors.emerald,
+                            ),
+                            if (safeInt(p['shipmentCount']) > 0)
+                              MonoTag('${safeInt(p['shipmentCount'])} lô'),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 6),
-                      if (safeInt(p['shipmentCount']) > 0)
-                        MonoTag('${safeInt(p['shipmentCount'])} lô'),
-                      const Spacer(),
                       IconButton(
                         icon: const Icon(Icons.delete_outline_rounded,
                             size: 18, color: AppColors.crimson),
                         visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
                         onPressed: () async {
                           final ok = await showXnkConfirm(
                             context,

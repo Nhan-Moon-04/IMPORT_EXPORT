@@ -631,9 +631,18 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
               ),
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    MonoTag('Lô ${lotIdx + 1} · ${safeStr(lot['itemCode'])}'),
-                    const Spacer(),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          MonoTag('Lô ${lotIdx + 1} · ${safeStr(lot['itemCode'])}'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Text(
                       '${fmtMoney(lot['unitPrice'], 'USD', 2)}/kg',
                       style: AppTheme.mono(size: 13, color: AppColors.emerald),
@@ -1093,11 +1102,20 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MonoTag('Lô ${idx + 1} · ${safeStr(l['itemCode'])}'),
-                      const SizedBox(width: 6),
-                      StatusPill(label: '${ctns.length} thùng', color: AppColors.cobalt),
-                      const Spacer(),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            MonoTag('Lô ${idx + 1} · ${safeStr(l['itemCode'])}'),
+                            StatusPill(label: '${ctns.length} thùng', color: AppColors.cobalt),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Text(
                         fmtMoney(amt, 'USD'),
                         style: AppTheme.mono(
@@ -1111,6 +1129,8 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
                           icon: const Icon(Icons.delete_outline_rounded,
                               size: 18, color: AppColors.crimson),
                           visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          padding: EdgeInsets.zero,
                           onPressed: () {
                             setState(() {
                               _lots.removeAt(idx);
@@ -1141,11 +1161,13 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      Text(
-                        'NW: ${fmtQty(nw)} · GW: ${fmtQty(gw)} · Giá: ${fmtMoney(l['unitPrice'], 'USD', 2)}/kg',
-                        style: AppTheme.mono(size: 11.5, color: AppColors.muted(context)),
+                      Expanded(
+                        child: Text(
+                          'NW: ${fmtQty(nw)} · GW: ${fmtQty(gw)} · Giá: ${fmtMoney(l['unitPrice'], 'USD', 2)}/kg',
+                          style: AppTheme.mono(size: 11.5, color: AppColors.muted(context)),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         'Sửa thùng ›',
                         style: TextStyle(

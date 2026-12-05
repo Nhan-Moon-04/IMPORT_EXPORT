@@ -15,11 +15,39 @@ class AppShell extends ConsumerWidget {
   const AppShell({super.key});
 
   static const _titles = [
-    'IMEX N · Trang chủ',
-    'Lô hàng XNK',
-    'Hàng hóa & Bảng giá',
-    'Chứng từ & Hải quan',
-    'Danh mục & Cài đặt',
+    'IMEX N',
+    'Lô hàng',
+    'Hàng & Giá',
+    'Chứng từ',
+    'Cài đặt',
+  ];
+
+  static const _navItems = <({IconData icon, IconData activeIcon, String label})>[
+    (
+      icon: Icons.grid_view_outlined,
+      activeIcon: Icons.grid_view_rounded,
+      label: 'Tổng quan',
+    ),
+    (
+      icon: Icons.directions_boat_outlined,
+      activeIcon: Icons.directions_boat_filled_rounded,
+      label: 'Lô hàng',
+    ),
+    (
+      icon: Icons.inventory_2_outlined,
+      activeIcon: Icons.inventory_2_rounded,
+      label: 'Hàng & Giá',
+    ),
+    (
+      icon: Icons.description_outlined,
+      activeIcon: Icons.description_rounded,
+      label: 'Chứng từ',
+    ),
+    (
+      icon: Icons.tune_outlined,
+      activeIcon: Icons.tune_rounded,
+      label: 'Cài đặt',
+    ),
   ];
 
   @override
@@ -34,54 +62,62 @@ class AppShell extends ConsumerWidget {
           children: [
             if (tab == 0) ...[
               Container(
-                width: 30,
-                height: 30,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
-                  color: AppColors.cobalt,
+                  gradient: const LinearGradient(
+                    colors: [AppColors.cobalt, Color(0xFF4F79FF)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
                   Icons.directions_boat_filled_rounded,
-                  size: 17,
+                  size: 16,
                   color: Colors.white,
                 ),
               ),
               const SizedBox(width: 9),
             ],
-            Expanded(
-              child: Text(
-                _titles[tab],
-                overflow: TextOverflow.ellipsis,
+            Text(
+              _titles[tab],
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
               ),
             ),
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Tìm kiếm nhanh',
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => Navigator.push(
+          _headerAction(
+            context,
+            icon: Icons.search_rounded,
+            tooltip: 'Tìm kiếm',
+            onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
             ),
           ),
-          IconButton(
+          const SizedBox(width: 6),
+          _headerAction(
+            context,
+            icon: Icons.notifications_none_rounded,
             tooltip: 'Thông báo ETA',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => Navigator.push(
+            onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const NotificationsScreen()),
             ),
           ),
-          IconButton(
-            tooltip: isDark ? 'Giao diện sáng' : 'Giao diện tối',
-            icon: Icon(
-              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-              size: 21,
-            ),
-            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+          const SizedBox(width: 6),
+          _headerAction(
+            context,
+            icon: isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            tooltip: isDark ? 'Chế độ sáng' : 'Chế độ tối',
+            onTap: () => ref.read(themeModeProvider.notifier).toggle(),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 12),
         ],
       ),
       body: IndexedStack(
@@ -96,41 +132,86 @@ class AppShell extends ConsumerWidget {
           const MoreHubScreen(),
         ],
       ),
+      // Sleek Custom Bottom Navigation Bar (no chunky M3 oval indicator)
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.border(context), width: 1)),
+          color: AppColors.surface(context),
+          border: Border(
+            top: BorderSide(color: AppColors.border(context), width: 0.8),
+          ),
         ),
-        child: NavigationBar(
-          selectedIndex: tab,
-          onDestinationSelected: (i) =>
-              ref.read(activeTabProvider.notifier).state = i,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.space_dashboard_outlined),
-              selectedIcon: Icon(Icons.space_dashboard_rounded),
-              label: 'Trang chủ',
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 60,
+            child: Row(
+              children: List.generate(_navItems.length, (i) {
+                final item = _navItems[i];
+                final active = tab == i;
+                final activeColor = AppColors.primary(context);
+                final idleColor = AppColors.muted(context);
+
+                return Expanded(
+                  child: InkWell(
+                    onTap: () => ref.read(activeTabProvider.notifier).state = i,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          height: 2.5,
+                          width: active ? 22 : 0,
+                          margin: const EdgeInsets.only(bottom: 5),
+                          decoration: BoxDecoration(
+                            color: activeColor,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        Icon(
+                          active ? item.activeIcon : item.icon,
+                          size: 22,
+                          color: active ? activeColor : idleColor,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.label,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                            color: active ? activeColor : idleColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.directions_boat_outlined),
-              selectedIcon: Icon(Icons.directions_boat_filled_rounded),
-              label: 'Lô hàng',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2_rounded),
-              label: 'Hàng & Giá',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.description_outlined),
-              selectedIcon: Icon(Icons.description_rounded),
-              label: 'Chứng từ',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(Icons.grid_view_rounded),
-              label: 'Thêm',
-            ),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _headerAction(
+    BuildContext context, {
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: AppColors.subtle(context),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 19, color: AppColors.textSub(context)),
         ),
       ),
     );

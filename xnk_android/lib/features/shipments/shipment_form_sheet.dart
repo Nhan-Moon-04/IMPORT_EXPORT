@@ -754,9 +754,18 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                MonoTag(it.sku.isEmpty ? 'SP #${i + 1}' : it.sku),
-                                const Spacer(),
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      MonoTag(it.sku.isEmpty ? 'SP #${i + 1}' : it.sku),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 Text(
                                   fmtMoney(it.total, _currency),
                                   style: AppTheme.mono(
@@ -769,6 +778,9 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
                                   icon: const Icon(Icons.delete_outline_rounded,
                                       size: 19, color: AppColors.crimson),
                                   visualDensity: VisualDensity.compact,
+                                  constraints:
+                                      const BoxConstraints(minWidth: 32, minHeight: 32),
+                                  padding: EdgeInsets.zero,
                                   onPressed: () => setState(() => _items.removeAt(i)),
                                 ),
                               ],

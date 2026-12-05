@@ -86,30 +86,14 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         children: [
           Container(
             color: AppColors.surface(context),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  ChoiceChip(
-                    label: const Text('Giá trị lô nhập'),
-                    selected: _tab == 0,
-                    onSelected: (_) => setState(() => _tab = 0),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Thanh toán & Dòng tiền'),
-                    selected: _tab == 1,
-                    onSelected: (_) => setState(() => _tab = 1),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Phân bổ giá vốn'),
-                    selected: _tab == 2,
-                    onSelected: (_) => setState(() => _tab = 2),
-                  ),
-                ],
-              ),
+            child: UnderlineTabStrip(
+              selectedIndex: _tab,
+              onChanged: (i) => setState(() => _tab = i),
+              labels: const [
+                'Giá trị lô nhập',
+                'Thanh toán & Dòng tiền',
+                'Phân bổ giá vốn',
+              ],
             ),
           ),
           Divider(height: 1, color: AppColors.border(context)),
@@ -196,11 +180,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MonoTag(safeStr(s['shipmentCode'])),
-                      const SizedBox(width: 6),
-                      StatusPill(label: st.label, color: st.color, dot: true),
-                      const Spacer(),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            MonoTag(safeStr(s['shipmentCode'])),
+                            StatusPill(label: st.label, color: st.color, dot: true),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Text(
                         fmtMoney(s['totalValue'], curr),
                         style: AppTheme.mono(

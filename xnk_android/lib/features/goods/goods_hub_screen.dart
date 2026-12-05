@@ -704,102 +704,90 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     return Scaffold(
       backgroundColor: AppColors.canvas(context),
       floatingActionButton: showFab
-          ? FloatingActionButton.extended(
+          ? CompactFab(
               onPressed: () {
                 if (_tab == 0) _openProductForm();
                 if (_tab == 1) _openPurchasePriceForm();
                 if (_tab == 2) _openSalePriceForm();
               },
-              backgroundColor: AppColors.primary(context),
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(
-                _tab == 0
-                    ? 'Thêm sợi'
-                    : _tab == 1
-                        ? 'Thêm giá mua'
-                        : 'Thêm giá bán',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
+              icon: Icons.add_rounded,
+              label: _tab == 0
+                  ? 'Thêm sợi'
+                  : _tab == 1
+                      ? 'Giá mua'
+                      : 'Giá bán',
             )
           : null,
       body: Column(
         children: [
           Container(
             color: AppColors.surface(context),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Column(
               children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _subTab(0, 'Sản phẩm (${_products.length})'),
-                      const SizedBox(width: 7),
-                      _subTab(1, 'Giá Mua (${_purchasePrices.length})'),
-                      const SizedBox(width: 7),
-                      _subTab(2, 'Giá Bán (${_salePrices.length})'),
-                      const SizedBox(width: 7),
-                      _subTab(3, 'Tổng hợp Mua/Bán'),
-                      const SizedBox(width: 7),
-                      _subTab(4, 'Lịch sử XNK'),
-                      const SizedBox(width: 7),
-                      _subTab(5, 'HS Code'),
-                    ],
-                  ),
+                UnderlineTabStrip(
+                  labels: [
+                    'Sản phẩm (${_products.length})',
+                    'Giá Mua (${_purchasePrices.length})',
+                    'Giá Bán (${_salePrices.length})',
+                    'Tổng hợp',
+                    'Lịch sử XNK',
+                    'HS Code',
+                  ],
+                  selectedIndex: _tab,
+                  onChanged: (i) => setState(() => _tab = i),
                 ),
-                const SizedBox(height: 10),
-                SearchFilterBar(
-                  controller: _searchCtrl,
-                  hint: 'Tìm mã SKU, tên sợi, NCC, khách hàng, mã HS...',
-                  onChanged: (_) => setState(() {}),
-                ),
-                if (_tab == 3) ...[
-                  const SizedBox(height: 8),
-                  Row(
+                Divider(height: 1, color: AppColors.border(context)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: Column(
                     children: [
-                      ChoiceChip(
-                        label: const Text('Ma trận'),
-                        selected: _summaryMode == 0,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() => _summaryMode = 0),
+                      SearchFilterBar(
+                        controller: _searchCtrl,
+                        hint: 'Tìm mã SKU, tên sợi, đối tác, HS Code...',
+                        onChanged: (_) => setState(() {}),
                       ),
-                      const SizedBox(width: 6),
-                      ChoiceChip(
-                        label: const Text('Theo NCC'),
-                        selected: _summaryMode == 1,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() => _summaryMode = 1),
-                      ),
-                      const SizedBox(width: 6),
-                      ChoiceChip(
-                        label: const Text('Theo KH'),
-                        selected: _summaryMode == 2,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() => _summaryMode = 2),
-                      ),
-                    ],
-                  ),
-                ],
-                if (_tab == 5) ...[
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: ['ALL', 'DTY', 'POY', 'FDY', 'OTHER'].map((g) {
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text(g == 'ALL' ? 'Tất cả' : g == 'OTHER' ? 'Khác' : g),
-                            selected: _hsGroup == g,
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) => setState(() => _hsGroup = g),
+                      if (_tab == 3) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 30,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              _miniFilter(0, 'Ma trận', _summaryMode == 0,
+                                  () => setState(() => _summaryMode = 0)),
+                              const SizedBox(width: 6),
+                              _miniFilter(1, 'Theo NCC', _summaryMode == 1,
+                                  () => setState(() => _summaryMode = 1)),
+                              const SizedBox(width: 6),
+                              _miniFilter(2, 'Theo KH', _summaryMode == 2,
+                                  () => setState(() => _summaryMode = 2)),
+                            ],
                           ),
-                        );
-                      }).toList(),
-                    ),
+                        ),
+                      ],
+                      if (_tab == 5) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 30,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: ['ALL', 'DTY', 'POY', 'FDY', 'OTHER'].map((g) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: _miniFilter(
+                                  0,
+                                  g == 'ALL' ? 'Tất cả' : g == 'OTHER' ? 'Khác' : g,
+                                  _hsGroup == g,
+                                  () => setState(() => _hsGroup = g),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
           ),
@@ -816,26 +804,22 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     );
   }
 
-  Widget _subTab(int idx, String label) {
-    final active = _tab == idx;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => setState(() => _tab = idx),
+  Widget _miniFilter(int _, String label, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
         decoration: BoxDecoration(
-          color: active ? AppColors.primary(context) : AppColors.subtle(context),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: active ? AppColors.primary(context) : AppColors.border(context),
-          ),
+          color: active ? AppColors.primarySoft(context) : AppColors.subtle(context),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: active ? Colors.white : AppColors.text(context),
+            fontSize: 12,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? AppColors.primary(context) : AppColors.textSub(context),
           ),
         ),
       ),
@@ -882,6 +866,15 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
         itemBuilder: (_, i) {
           final p = list[i];
           final spec = p['specification'] is Map ? p['specification'] as Map : {};
+          final metaParts = <String>[
+            if (safeStr(p['countryOfOrigin']).isNotEmpty)
+              fmtCountry(p['countryOfOrigin']?.toString()),
+            if (safeStr(spec['yarnType']).isNotEmpty) safeStr(spec['yarnType']),
+            if (safeStr(spec['denierCount']).isNotEmpty)
+              '${safeStr(spec['denierCount'])}${spec['filamentCount'] != null ? '/${spec['filamentCount']}F' : ''}',
+            if (safeStr(spec['color']).isNotEmpty) safeStr(spec['color']),
+            if (safeStr(p['hsCode']).isNotEmpty) 'HS ${safeStr(p['hsCode'])}',
+          ];
           return XnkCard(
             margin: const EdgeInsets.only(bottom: 10),
             onTap: () => _openProductForm(existing: p),
@@ -889,22 +882,22 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MonoTag(safeStr(p['sku'])),
-                    if (safeStr(p['hsCode']).isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      MonoTag(
-                        'HS ${safeStr(p['hsCode'])}',
-                        color: AppColors.muted(context),
-                        bgColor: AppColors.subtle(context),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          MonoTag(safeStr(p['sku'])),
+                        ],
                       ),
-                    ],
-                    const Spacer(),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded,
-                          size: 18, color: AppColors.crimson),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () async {
+                    ),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () async {
                         final ok = await showXnkConfirm(
                           context,
                           title: 'Xóa sản phẩm ${safeStr(p['sku'])}',
@@ -919,41 +912,35 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                           if (mounted) showXnkSnack(context, e.toString(), isError: true);
                         }
                       },
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(Icons.delete_outline_rounded,
+                            size: 18, color: AppColors.muted(context)),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                // Full unwrapped product name!
+                const SizedBox(height: 7),
                 Text(
                   safeStr(p['name']),
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.35),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.text(context),
+                    height: 1.4,
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    if (safeStr(p['countryOfOrigin']).isNotEmpty)
-                      StatusPill(
-                        label: fmtCountry(p['countryOfOrigin']?.toString()),
-                        color: AppColors.cobalt,
-                      ),
-                    if (safeStr(spec['yarnType']).isNotEmpty)
-                      StatusPill(label: safeStr(spec['yarnType']), color: AppColors.emerald),
-                    if (safeStr(spec['denierCount']).isNotEmpty)
-                      MonoTag(
-                        '${safeStr(spec['denierCount'])}${spec['filamentCount'] != null ? '/${spec['filamentCount']}F' : ''}',
-                        color: AppColors.textSub(context),
-                        bgColor: AppColors.subtle(context),
-                      ),
-                    if (safeStr(spec['color']).isNotEmpty)
-                      MonoTag(
-                        safeStr(spec['color']),
-                        color: AppColors.textSub(context),
-                        bgColor: AppColors.subtle(context),
-                      ),
-                  ],
-                ),
+                if (metaParts.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    metaParts.join(' · '),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.muted(context),
+                    ),
+                  ),
+                ],
               ],
             ),
           );
@@ -992,44 +979,52 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MonoTag(safeStr(p['productSku'])),
-                    const SizedBox(width: 6),
-                    StatusPill(
-                      label: fmtCountry(p['countryOfOrigin']?.toString()),
-                      color: AppColors.cobalt,
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          MonoTag(safeStr(p['productSku'])),
+                        ],
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Text(
                       '${fmtMoney(p['unitPrice'], curr, 2)}/kg',
                       style: AppTheme.mono(
-                        size: 14.5,
+                        size: 14,
                         weight: FontWeight.w700,
                         color: AppColors.primary(context),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
                 Text(
                   safeStr(p['productName']),
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.35),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.text(context),
+                    height: 1.4,
+                  ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 6),
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        safeStr(p['supplierName'], 'Chưa gán NCC'),
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSub(context)),
+                        '${safeStr(p['supplierName'], 'Chưa gán NCC')} · ${fmtCountry(p['countryOfOrigin']?.toString())}',
+                        style: TextStyle(fontSize: 12, color: AppColors.muted(context)),
                       ),
                     ),
+                    const SizedBox(width: 6),
                     Text(
                       fmtDate(p['effectiveDate']),
-                      style: AppTheme.mono(size: 11.5, color: AppColors.muted(context)),
+                      style: AppTheme.mono(size: 11, color: AppColors.muted(context)),
                     ),
                   ],
                 ),
@@ -1074,30 +1069,46 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MonoTag(
-                      safeStr(s['outputSku']),
-                      color: AppColors.emerald,
-                      bgColor: AppColors.emeraldBg(context),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          MonoTag(
+                            safeStr(s['outputSku']),
+                            color: AppColors.emerald,
+                            bgColor: AppColors.emeraldBg(context),
+                          ),
+                          Text(
+                            '← ${safeStr(s['inputProductSku'])}',
+                            style: AppTheme.mono(size: 11, color: AppColors.muted(context)),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    Text('← ${safeStr(s['inputProductSku'])}',
-                        style: AppTheme.mono(size: 11.5, color: AppColors.muted(context))),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Text(
                       '${fmtMoney(s['unitPrice'], sCurr, 2)}/kg',
                       style: AppTheme.mono(
-                        size: 14.5,
+                        size: 14,
                         weight: FontWeight.w700,
                         color: AppColors.emerald,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
                 Text(
                   safeStr(s['outputProductName'], safeStr(s['inputProductName'])),
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.35),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.text(context),
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 5),
                 Row(
@@ -1257,20 +1268,28 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              MonoTag(safeStr(r['inputSku'])),
-              if (mapped) ...[
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 5),
-                  child: Icon(Icons.arrow_forward_rounded, size: 14),
+              Expanded(
+                child: Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    MonoTag(safeStr(r['inputSku'])),
+                    if (mapped) ...[
+                      Icon(Icons.arrow_forward_rounded,
+                          size: 13, color: AppColors.muted(context)),
+                      MonoTag(
+                        safeStr(r['outputSku']),
+                        color: AppColors.emerald,
+                        bgColor: AppColors.emeraldBg(context),
+                      ),
+                    ],
+                  ],
                 ),
-                MonoTag(
-                  safeStr(r['outputSku']),
-                  color: AppColors.emerald,
-                  bgColor: AppColors.emeraldBg(context),
-                ),
-              ],
-              const Spacer(),
+              ),
+              const SizedBox(width: 6),
               if (!mapped)
                 const StatusPill(label: 'Chưa có giá bán', color: AppColors.amber)
               else if (!sameCurr)
@@ -1420,14 +1439,23 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        MonoTag(safeStr(it['shipmentCode'])),
-                        const SizedBox(width: 6),
-                        StatusPill(
-                          label: isExp ? 'Xuất' : 'Nhập',
-                          color: isExp ? AppColors.emerald : AppColors.cobalt,
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              MonoTag(safeStr(it['shipmentCode'])),
+                              StatusPill(
+                                label: isExp ? 'Xuất' : 'Nhập',
+                                color: isExp ? AppColors.emerald : AppColors.cobalt,
+                              ),
+                            ],
+                          ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         Text(
                           fmtDate(it['date']),
                           style: AppTheme.mono(size: 11.5, color: AppColors.muted(context)),
@@ -1483,11 +1511,20 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  MonoTag(h.code),
-                  const SizedBox(width: 6),
-                  StatusPill(label: h.group, color: AppColors.cobalt),
-                  const Spacer(),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        MonoTag(h.code),
+                        StatusPill(label: h.group, color: AppColors.cobalt),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   if (h.cbpg)
                     StatusPill(label: 'CBPG ${h.cbpgRange}', color: AppColors.crimson)
                   else
@@ -1502,11 +1539,13 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Text(
-                    'MFN: ${h.mfnTax.toStringAsFixed(0)}% · C/O: ${h.prefTax.toStringAsFixed(0)}% · VAT: ${h.vat.toStringAsFixed(0)}%',
-                    style: AppTheme.mono(size: 11.5, color: AppColors.textSub(context)),
+                  Expanded(
+                    child: Text(
+                      'MFN: ${h.mfnTax.toStringAsFixed(0)}% · C/O: ${h.prefTax.toStringAsFixed(0)}% · VAT: ${h.vat.toStringAsFixed(0)}%',
+                      style: AppTheme.mono(size: 11.5, color: AppColors.textSub(context)),
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     'Tính thuế ›',
                     style: TextStyle(
