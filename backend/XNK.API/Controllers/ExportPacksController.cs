@@ -162,6 +162,17 @@ public class ExportPacksController : ControllerBase
             }
         }
 
+        // Auto-replace legacy placeholder "Tokyo Port" with Customer's configured DefaultPortOfDestination
+        if (shipment.Status != ShipmentStatus.Completed && shipment.Customer != null &&
+            !string.IsNullOrWhiteSpace(shipment.Customer.DefaultPortOfDestination) &&
+            IsEmptyOrLegacyTokyoPort(pack!.PortOfDestination))
+        {
+            pack.PortOfDestination = shipment.Customer.DefaultPortOfDestination.Trim();
+            if (IsEmptyOrLegacyTokyoPort(shipment.PortOfDischarge))
+                shipment.PortOfDischarge = pack.PortOfDestination;
+            await _context.SaveChangesAsync();
+        }
+
         // Refresh unit prices from latest active Giá Bán Ra (if any changed in SalePrices master data)
         if (shipment.Status != ShipmentStatus.Completed)
         {
@@ -340,6 +351,16 @@ public class ExportPacksController : ControllerBase
                 await _context.SaveChangesAsync();
                 pack = await LoadPackFullAsync(shipmentId);
             }
+        }
+
+        if (shipment.Status != ShipmentStatus.Completed && shipment.Customer != null &&
+            !string.IsNullOrWhiteSpace(shipment.Customer.DefaultPortOfDestination) &&
+            IsEmptyOrLegacyTokyoPort(pack!.PortOfDestination))
+        {
+            pack.PortOfDestination = shipment.Customer.DefaultPortOfDestination.Trim();
+            if (IsEmptyOrLegacyTokyoPort(shipment.PortOfDischarge))
+                shipment.PortOfDischarge = pack.PortOfDestination;
+            await _context.SaveChangesAsync();
         }
 
         var seller = await ResolveSellerAsync(pack!.CompanyProfileId);
@@ -614,7 +635,9 @@ public class ExportPacksController : ControllerBase
         var pack = await LoadPackFullAsync(shipmentId);
         if (pack == null) return NotFound(ApiResponse<object>.Error("Chưa khởi tạo bộ chứng từ."));
 
-        ApplyCustomerToPack(pack, shipment.Customer);
+        ApplyCustomerToPack(pack, shipment.Customer, overwritePortAndTerm: true);
+        if (!string.IsNullOrWhiteSpace(pack.PortOfDestination))
+            shipment.PortOfDischarge = pack.PortOfDestination;
         pack.UpdatedBy = User.Identity?.Name ?? "admin";
         pack.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
@@ -972,7 +995,9 @@ public class ExportPacksController : ControllerBase
             PackingDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
             SailingDate = primaryBooking?.ETD ?? shipment.ExpectedDate,
             PortOfLoading = !string.IsNullOrWhiteSpace(shipment.PortOfLoading) ? shipment.PortOfLoading : (seller.DefaultPortOfLoading ?? "HO CHI MINH CITY, VIETNAM"),
-            PortOfDestination = !string.IsNullOrWhiteSpace(shipment.PortOfDischarge) ? shipment.PortOfDischarge : shipment.Customer?.DefaultPortOfDestination,
+            PortOfDestination = !IsEmptyOrLegacyTokyoPort(shipment.PortOfDischarge)
+                ? shipment.PortOfDischarge
+                : shipment.Customer?.DefaultPortOfDestination,
             ShippingTerm = defaultTerm,
             ContainerNo = primaryContainer?.ContainerNumber,
             SealNo = primaryContainer?.SealNumber,
@@ -1059,7 +1084,15 @@ public class ExportPacksController : ControllerBase
         return pack;
     }
 
-    private static void ApplyCustomerToPack(ExportDocumentPack pack, Customer cus)
+    private static bool IsEmptyOrLegacyTokyoPort(string? port)
+    {
+        if (string.IsNullOrWhiteSpace(port)) return true;
+        var p = port.Trim();
+        return string.Equals(p, "Tokyo Port", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(p, "Tokyo Port, Japan", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ApplyCustomerToPack(ExportDocumentPack pack, Customer cus, bool overwritePortAndTerm = false)
     {
         pack.BuyerCompanyName = cus.CompanyName;
         pack.BuyerAddress = cus.Address;
@@ -1069,10 +1102,10 @@ public class ExportPacksController : ControllerBase
         pack.BuyerBankName = cus.BankName;
         pack.BuyerBankAddress = cus.BankAddress;
         pack.BuyerRepresentative = !string.IsNullOrWhiteSpace(cus.Representative) ? cus.Representative : cus.ContactPerson;
-        if (string.IsNullOrWhiteSpace(pack.PortOfDestination) && !string.IsNullOrWhiteSpace(cus.DefaultPortOfDestination))
-            pack.PortOfDestination = cus.DefaultPortOfDestination;
-        if (string.IsNullOrWhiteSpace(pack.ShippingTerm) && !string.IsNullOrWhiteSpace(cus.DefaultShippingTerm))
-            pack.ShippingTerm = cus.DefaultShippingTerm;
+        if ((overwritePortAndTerm || IsEmptyOrLegacyTokyoPort(pack.PortOfDestination)) && !string.IsNullOrWhiteSpace(cus.DefaultPortOfDestination))
+            pack.PortOfDestination = cus.DefaultPortOfDestination.Trim();
+        if ((overwritePortAndTerm || string.IsNullOrWhiteSpace(pack.ShippingTerm)) && !string.IsNullOrWhiteSpace(cus.DefaultShippingTerm))
+            pack.ShippingTerm = cus.DefaultShippingTerm.Trim();
 
         pack.Art2Title = string.IsNullOrWhiteSpace(cus.ContractArt2Title) ? "Payment term" : cus.ContractArt2Title;
         pack.Art2Body = cus.ContractArt2Body;

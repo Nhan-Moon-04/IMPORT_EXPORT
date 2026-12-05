@@ -105,6 +105,22 @@ public class ShipmentsController : ControllerBase
         entity.UpdatedBy = User.Identity?.Name;
 
         await _uow.Shipments.UpdateAsync(entity);
+
+        // Keep ExportDocumentPack ports & customer synced when user edits Shipment Form
+        if (entity.Type == ShipmentType.Export)
+        {
+            var pack = await _context.ExportDocumentPacks.FirstOrDefaultAsync(p => p.ShipmentId == id);
+            if (pack != null)
+            {
+                if (!string.IsNullOrWhiteSpace(entity.PortOfLoading))
+                    pack.PortOfLoading = entity.PortOfLoading.Trim();
+                if (!string.IsNullOrWhiteSpace(entity.PortOfDischarge))
+                    pack.PortOfDestination = entity.PortOfDischarge.Trim();
+                pack.UpdatedBy = User.Identity?.Name;
+                pack.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
         await _uow.SaveChangesAsync();
         return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(entity), "Cập nhật lô hàng thành công"));
     }

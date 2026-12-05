@@ -349,7 +349,11 @@ export async function renderExportPackStudio(container, shipmentId) {
       return false;
     }
     const saveBtn = document.getElementById('expkBtnSave');
-    if (saveBtn) saveBtn.disabled = true;
+    const origSaveHtml = saveBtn?.innerHTML;
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = `<i data-lucide="loader-2" class="spin"></i><span>Đang lưu...</span>`;
+    }
     try {
       const payload = buildSavePayload(saveTermsToCustomer);
       if (!payload.contractNo) {
@@ -357,20 +361,60 @@ export async function renderExportPackStudio(container, shipmentId) {
         return false;
       }
       const res = await api.put(`/api/export-packs/${shipmentId}`, payload);
-      pack = recomputePack(res?.data || pack);
+      // Merge server response quietly in memory WITHOUT rebuilding DOM (zero scroll jump / zero flicker!)
+      if (res?.data) {
+        const srv = recomputePack(res.data);
+        pack.id = srv.id;
+        pack.updatedAt = srv.updatedAt;
+        pack.uploadHistories = srv.uploadHistories || pack.uploadHistories;
+        pack.portOfDestination = srv.portOfDestination ?? pack.portOfDestination;
+        pack.portOfLoading = srv.portOfLoading ?? pack.portOfLoading;
+        if (Array.isArray(srv.lots) && srv.lots.length === (pack.lots || []).length) {
+          srv.lots.forEach((sLot, idx) => {
+            pack.lots[idx].id = sLot.id;
+            pack.lots[idx].shipmentItemId = sLot.shipmentItemId;
+            pack.lots[idx].productId = sLot.productId;
+            pack.lots[idx].unitPrice = sLot.unitPrice;
+          });
+        }
+      }
       (pack.lots || []).forEach(l => rememberLocalSpec(l));
-      await loadCustomerSpecs();
       state.dirty = false;
+
+      // Update status badge & totals cleanly in-place!
+      const badge = document.getElementById('expkDirtyBadge');
+      if (badge) {
+        badge.className = 'expk-dirty-badge is-clean';
+        badge.textContent = '✓ Đã đồng bộ';
+      }
+      updateLiveTotalsDom();
+      loadCustomerSpecs().catch(() => {});
+
       showToast(
         saveTermsToCustomer
           ? 'Đã lưu bộ chứng từ, đồng bộ lô hàng và cập nhật điều khoản mặc định cho khách hàng!'
           : (res?.message || 'Đã lưu bộ chứng từ và đồng bộ số lượng / số kiện về lô hàng!'),
         'success'
       );
-      render();
+
+      if (saveBtn) {
+        saveBtn.innerHTML = `<i data-lucide="check"></i><span>Đã lưu</span>`;
+        refreshIcons();
+        setTimeout(() => {
+          const curBtn = document.getElementById('expkBtnSave');
+          if (curBtn && origSaveHtml) {
+            curBtn.innerHTML = origSaveHtml;
+            refreshIcons();
+          }
+        }, 1400);
+      }
       return true;
     } catch (err) {
       showToast(`Lỗi lưu dữ liệu: ${err?.message || ''}`, 'error');
+      if (saveBtn && origSaveHtml) {
+        saveBtn.innerHTML = origSaveHtml;
+        refreshIcons();
+      }
       return false;
     } finally {
       if (saveBtn) saveBtn.disabled = false;
@@ -797,6 +841,17 @@ export async function renderExportPackStudio(container, shipmentId) {
   };
 
   const render = () => {
+    // Capture scroll positions so structural updates never jump the page!
+    const prevWinY = window.scrollY;
+    const mainEl = document.getElementById('main-content');
+    const prevMainScroll = mainEl ? mainEl.scrollTop : 0;
+    const prevLotScrolls = new Map();
+    container.querySelectorAll('.expk-lot-block[data-lot-idx], .expk-lot-card[data-lot-idx]').forEach(sec => {
+      const idx = sec.getAttribute('data-lot-idx');
+      const sc = sec.querySelector('.expk-grid-scroll');
+      if (idx !== null && sc) prevLotScrolls.set(idx, sc.scrollTop);
+    });
+
     recomputePack(pack);
     const seller = getSeller();
     const histCount = (pack.uploadHistories || []).length;
@@ -804,78 +859,64 @@ export async function renderExportPackStudio(container, shipmentId) {
 
     container.innerHTML = `
       <div class="expk-page">
-        <!-- UNIFIED LIGHT ENTERPRISE HEADER + INTEGRATED SHEET TABS -->
+        <!-- SLIM UNIFIED STUDIO BAR (Single Calm Header + Sheet Tabs) -->
         <section class="expk-shell-header">
-          <header class="expk-topbar">
-            <div class="expk-tb-row1">
-              <div class="expk-title-group">
-                <button type="button" class="expk-btn is-ghost is-sm" id="expkBtnBack">
-                  <i data-lucide="arrow-left"></i>
-                  <span>Lô ${esc(pack.shipmentCode)}</span>
-                </button>
-                <h1 class="expk-title">Bộ Chứng Từ Xuất Khẩu</h1>
-                <span class="expk-sub-badge">${esc(pack.buyerCompanyName || 'Chưa gắn khách hàng')}</span>
-                <span id="expkDirtyBadge" class="expk-dirty-badge ${state.dirty ? '' : 'is-clean'}">
-                  ${state.dirty ? '● Chưa lưu thay đổi' : '✓ Đã đồng bộ'}
-                </span>
-              </div>
-
-              <div class="expk-actions">
-                <input type="file" id="expkHiddenFileInput" accept=".xlsm,.xlsx" style="display:none;">
-                <button type="button" class="expk-btn" id="expkBtnUploadExcel" ${dis}>
-                  <i data-lucide="upload"></i>
-                  <span>Upload Excel</span>
-                </button>
-                <button type="button" class="expk-btn" id="expkBtnDownloadXlsm">
-                  <i data-lucide="file-spreadsheet"></i>
-                  <span>Tải .xlsm</span>
-                </button>
-                <button type="button" class="expk-btn" id="expkBtnHistory">
-                  <i data-lucide="history"></i>
-                  <span>Lịch sử (${histCount}/3)</span>
-                </button>
-                <button type="button" class="expk-btn" id="expkBtnPrint" title="In trang chứng từ đang xem để ký & đóng mộc">
-                  <i data-lucide="printer"></i>
-                  <span>In</span>
-                </button>
-                <button type="button" class="expk-btn is-primary" id="expkBtnSave" ${dis}>
-                  <i data-lucide="save"></i>
-                  <span>Lưu &amp; Đồng bộ</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="expk-tb-row2">
+          <div class="expk-tb-compact">
+            <div class="expk-tb-left">
+              <button type="button" class="expk-btn is-ghost is-sm" id="expkBtnBack" title="Quay lại Chi tiết lô hàng">
+                <i data-lucide="arrow-left"></i>
+                <span>${esc(pack.shipmentCode)}</span>
+              </button>
+              <span class="expk-buyer-name" title="${esc(pack.buyerCompanyName || '')}">${esc(pack.buyerCompanyName || 'Chưa gắn khách hàng')}</span>
+              <span class="expk-v-sep"></span>
               <div class="expk-shared-fields">
                 <div class="expk-mini-fld" title="Mã dùng chung cho Sales Contract, Invoice, Packing List & Detail PL">
-                  <label>Mã HĐ / INV / PL</label>
-                  <input type="text" id="expkTopContractNo" class="js-pack-field" data-field="contractNo" value="${esc(pack.contractNo || '')}" style="width:158px;" ${dis}>
+                  <label>HĐ/INV</label>
+                  <input type="text" id="expkTopContractNo" class="js-pack-field" data-field="contractNo" value="${esc(pack.contractNo || '')}" style="width:132px;" ${dis}>
                 </div>
                 <div class="expk-mini-fld">
-                  <label>Ngày CT</label>
+                  <label>Ngày</label>
                   <input type="date" id="expkTopDocDate" class="js-pack-date" data-field="documentDate" value="${esc(fmtDateIsoInput(pack.documentDate))}" ${dis}>
                 </div>
                 <div class="expk-mini-fld">
                   <label>Cont</label>
-                  <input type="text" class="js-pack-field" data-field="containerNo" value="${esc(pack.containerNo || '')}" style="width:112px;" ${dis}>
+                  <input type="text" class="js-pack-field" data-field="containerNo" value="${esc(pack.containerNo || '')}" style="width:94px;" ${dis}>
                 </div>
                 <div class="expk-mini-fld">
                   <label>Seal</label>
-                  <input type="text" class="js-pack-field" data-field="sealNo" value="${esc(pack.sealNo || '')}" style="width:104px;" ${dis}>
+                  <input type="text" class="js-pack-field" data-field="sealNo" value="${esc(pack.sealNo || '')}" style="width:86px;" ${dis}>
                 </div>
               </div>
-
-              <div class="expk-kpi-strip">
-                <span class="expk-kpi-pill">Lô: <strong>${(pack.lots || []).length}</strong></span>
-                <span class="expk-kpi-pill">Số kiện: <strong id="expkKpiCartons">${Number(pack.totalCartons || 0).toLocaleString('en-US')} thùng</strong></span>
-                <span class="expk-kpi-pill">NW: <strong id="expkKpiNw">${fmtNum(pack.totalNetWeight, 2)} kg</strong></span>
-                <span class="expk-kpi-pill">GW: <strong id="expkKpiGw">${fmtNum(pack.totalGrossWeight, 2)} kg</strong></span>
-                <span class="expk-kpi-pill is-amt">Trị giá: <strong id="expkKpiAmt">$${fmtNum(pack.totalAmount, 2)}</strong></span>
-              </div>
+              <span id="expkDirtyBadge" class="expk-dirty-badge ${state.dirty ? '' : 'is-clean'}">
+                ${state.dirty ? '● Chưa lưu' : '✓ Đã đồng bộ'}
+              </span>
             </div>
-          </header>
 
-          <!-- INTEGRATED UNDERLINE DOCUMENT TABS -->
+            <div class="expk-actions">
+              <input type="file" id="expkHiddenFileInput" accept=".xlsm,.xlsx" style="display:none;">
+              <button type="button" class="expk-btn is-sm" id="expkBtnUploadExcel" title="Upload tệp Excel (.xlsm/.xlsx)" ${dis}>
+                <i data-lucide="upload"></i>
+                <span>Upload</span>
+              </button>
+              <button type="button" class="expk-btn is-sm" id="expkBtnDownloadXlsm" title="Tải tệp Excel (.xlsm) đầy đủ công thức & 7 sheet">
+                <i data-lucide="file-spreadsheet"></i>
+                <span>.xlsm</span>
+              </button>
+              <button type="button" class="expk-btn is-sm" id="expkBtnHistory" title="Lịch sử 3 lần upload gần nhất">
+                <i data-lucide="history"></i>
+                <span>(${histCount}/3)</span>
+              </button>
+              <button type="button" class="expk-btn is-sm" id="expkBtnPrint" title="In trang chứng từ đang xem">
+                <i data-lucide="printer"></i>
+              </button>
+              <button type="button" class="expk-btn is-sm is-primary" id="expkBtnSave" title="Lưu & Đồng bộ về Lô hàng (Ctrl+S)" ${dis}>
+                <i data-lucide="save"></i>
+                <span>Lưu &amp; Đồng bộ</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- INTEGRATED SHEET TABS + COMPACT INLINE TOTALS -->
           <div class="expk-tabs-bar">
             <div class="expk-tabs" role="tablist">
               ${[
@@ -893,15 +934,21 @@ export async function renderExportPackStudio(container, shipmentId) {
                 </button>
               `).join('')}
             </div>
-            <span class="expk-tab-hint">
-              <i data-lucide="link-2" style="width:13px;height:13px;color:#2563eb;"></i>
-              <span>Liên kết trực tiếp 6 chứng từ</span>
-            </span>
+
+            <div class="expk-inline-totals">
+              <strong id="expkKpiCartons">${Number(pack.totalCartons || 0).toLocaleString('en-US')} thùng</strong>
+              <span>·</span>
+              <span>NW <strong id="expkKpiNw">${fmtNum(pack.totalNetWeight, 2)} kg</strong></span>
+              <span>·</span>
+              <span>GW <strong id="expkKpiGw">${fmtNum(pack.totalGrossWeight, 2)} kg</strong></span>
+              <span>·</span>
+              <strong class="is-money" id="expkKpiAmt">$${fmtNum(pack.totalAmount, 2)}</strong>
+            </div>
           </div>
         </section>
 
         <!-- ACTIVE SHEET WORKSPACE -->
-        <div id="expkSheetBody" style="display:flex; flex-direction:column; gap:14px;">
+        <div id="expkSheetBody">
           ${renderActiveSheetContent(seller)}
         </div>
       </div>
@@ -909,6 +956,17 @@ export async function renderExportPackStudio(container, shipmentId) {
 
     refreshIcons();
     bindAllEvents();
+
+    // Restore scroll positions cleanly
+    if (prevLotScrolls.size > 0) {
+      container.querySelectorAll('.expk-lot-block[data-lot-idx]').forEach(sec => {
+        const idx = sec.getAttribute('data-lot-idx');
+        const sc = sec.querySelector('.expk-grid-scroll');
+        if (sc && prevLotScrolls.has(idx)) sc.scrollTop = prevLotScrolls.get(idx);
+      });
+    }
+    if (mainEl && prevMainScroll > 0) mainEl.scrollTop = prevMainScroll;
+    if (prevWinY > 0) window.scrollTo(0, prevWinY);
   };
 
   const bindAllEvents = () => {
@@ -1035,6 +1093,15 @@ export async function renderExportPackStudio(container, shipmentId) {
           lot[field] = Number(e.target.value || 0);
         } else {
           lot[field] = e.target.value;
+        }
+        // LIVE SYNC: typing Color Belt, Color Cone, or Weight/Cone on the Lot bar immediately updates ALL cartons in that lot!
+        if (field === 'colorBelt' || field === 'colorCone' || field === 'weightPerCone') {
+          const syncedVal = field === 'weightPerCone' ? Number(e.target.value || 0) : e.target.value;
+          (lot.cartons || []).forEach((ct, cIdx) => {
+            ct[field] = syncedVal;
+            const cellInp = container.querySelector(`.js-ctn-in[data-lot-idx="${lIdx}"][data-ctn-idx="${cIdx}"][data-field="${field}"]`);
+            if (cellInp) cellInp.value = field === 'weightPerCone' ? String(syncedVal) : String(syncedVal ?? '');
+          });
         }
         if (field === 'chineseName' || field === 'colorBelt' || field === 'colorCone' || field === 'weightPerCone') {
           rememberLocalSpec(lot);
@@ -1283,6 +1350,22 @@ export async function renderExportPackStudio(container, shipmentId) {
         showToast
       });
     }
+
+    // Ctrl+S silent save shortcut inside Web Studio
+    if (window._expkCtrlSHandler) {
+      document.removeEventListener('keydown', window._expkCtrlSHandler);
+    }
+    window._expkCtrlSHandler = (ev) => {
+      if (!document.getElementById('expkBtnSave')) {
+        document.removeEventListener('keydown', window._expkCtrlSHandler);
+        return;
+      }
+      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 's' || ev.key === 'S')) {
+        ev.preventDefault();
+        savePackToDb(false);
+      }
+    };
+    document.addEventListener('keydown', window._expkCtrlSHandler);
   };
 
   try {

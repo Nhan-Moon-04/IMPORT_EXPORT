@@ -731,7 +731,7 @@ export function attachExcelGridEngine(container, {
   // Auto-scroll container gently while dragging Fill-Handle near top/bottom edge
   const onDocMouseMove = (e) => {
     if (!isDraggingFill || !fillSource) return;
-    const lotSection = container.querySelector(`section.expk-lot-card[data-lot-idx="${fillSource.lotIdx}"] .expk-grid-scroll`);
+    const lotSection = container.querySelector(`.expk-lot-block[data-lot-idx="${fillSource.lotIdx}"] .expk-grid-scroll, .expk-lot-card[data-lot-idx="${fillSource.lotIdx}"] .expk-grid-scroll`);
     if (!lotSection) return;
     const rect = lotSection.getBoundingClientRect();
     if (e.clientY > rect.bottom - 28) lotSection.scrollTop += 16;

@@ -59,18 +59,22 @@ export async function renderShipmentForm(container, id = null) {
   let isEdit = !!s;
 
   // Nạp dữ liệu danh mục song song
-  const [supRes, cusRes, prodRes, purRes, saleRes, invRes, shpListRes] = await Promise.all([
+  const [supRes, cusRes, prodRes, purRes, saleRes, invRes, shpListRes, compRes] = await Promise.all([
     api.get('/api/suppliers?pageSize=1000').catch(() => ({ data: [] })),
     api.get('/api/customers?pageSize=1000').catch(() => ({ data: [] })),
     api.get('/api/products?pageSize=1000').catch(() => ({ data: [] })),
     api.get('/api/purchase-prices').catch(() => ({ data: [] })),
     api.get('/api/sale-prices').catch(() => ({ data: [] })),
     isEdit ? api.get(`/api/invoices?shipmentId=${id}`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-    api.get('/api/shipments?pageSize=200').catch(() => ({ data: [] }))
+    api.get('/api/shipments?pageSize=200').catch(() => ({ data: [] })),
+    api.get('/api/company-profiles').catch(() => ({ data: [] }))
   ]);
 
   const suppliers = supRes.data?.items || supRes.data || [];
   const customers = cusRes.data?.items || cusRes.data || [];
+  const companyProfiles = compRes.data?.items || compRes.data || [];
+  const defaultSellerProfile = companyProfiles.find(c => c.isDefault) || companyProfiles[0] || null;
+  const defaultExportPol = defaultSellerProfile?.defaultPortOfLoading || 'HO CHI MINH CITY, VIETNAM';
   allProducts = prodRes.data?.items || prodRes.data || [];
   purchasePrices = purRes.data?.items || purRes.data || [];
   salePrices = saleRes.data?.items || saleRes.data || [];
@@ -624,7 +628,9 @@ export async function renderShipmentForm(container, id = null) {
                   ${customers.map(c => {
                     const code = c.code || c.tradeName || c.taxCode || (c.id ? 'KH-' + c.id.substring(0, 5).toUpperCase() : '');
                     const contactParts = [c.contactPerson || c.contactName, c.phone, c.email].filter(Boolean);
-                    return `<option value="${c.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(c.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" ${String(activeCustomerId).toLowerCase() === String(c.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`;
+                    const defPod = c.defaultPortOfDestination || '';
+                    const defTerm = c.defaultShippingTerm || c.deliveryTerm || '';
+                    return `<option value="${c.id}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(c.companyName)}" data-contact="${escapeHtml(contactParts[0] || '')}" data-pod="${escapeHtml(defPod)}" data-term="${escapeHtml(defTerm)}" ${String(activeCustomerId).toLowerCase() === String(c.id).toLowerCase() ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`;
                   }).join('')}
                 </select>
               </div>
@@ -675,12 +681,21 @@ export async function renderShipmentForm(container, id = null) {
             <div class="sfm-grid-6">
               <div class="sfm-field sfm-col-3">
                 <label class="sfm-label" for="sPol">Cảng xếp hàng (POL)</label>
-                <input type="text" id="sPol" class="sfm-input" autocomplete="off" value="${escapeHtml(draft?.portOfLoading ?? (s?.portOfLoading || (currentType === 'Export' ? 'Cat Lai Port, Ho Chi Minh City' : 'Shanghai Port, China')))}">
+                <input type="text" id="sPol" class="sfm-input" autocomplete="off" value="${escapeHtml(draft?.portOfLoading ?? (s?.portOfLoading || (currentType === 'Export' ? defaultExportPol : 'Shanghai Port, China')))}">
               </div>
 
               <div class="sfm-field sfm-col-3">
-                <label class="sfm-label" for="sPod">Cảng dỡ hàng (POD)</label>
-                <input type="text" id="sPod" class="sfm-input" autocomplete="off" value="${escapeHtml(draft?.portOfDischarge ?? (s?.portOfDischarge || (currentType === 'Export' ? 'Tokyo Port, Japan' : 'Cat Lai Port, Ho Chi Minh City')))}">
+                <label class="sfm-label" for="sPod">Cảng dỡ hàng (POD)${currentType === 'Export' ? ' <span style="font-weight:500;color:#64748b;font-size:11px;">(theo Khách hàng)</span>' : ''}</label>
+                <input type="text" id="sPod" class="sfm-input" autocomplete="off" placeholder="${currentType === 'Export' ? 'Tự lấy theo Cảng đích của Khách hàng' : ''}" value="${escapeHtml((() => {
+                  if (draft?.portOfDischarge) return draft.portOfDischarge;
+                  if (currentType === 'Export') {
+                    const savedPod = String(s?.portOfDischarge || '').trim();
+                    const cusPod = String(activeCusObj?.defaultPortOfDestination || '').trim();
+                    const isLegacyPlaceholder = !savedPod || /^tokyo port(,?\s*japan)?$/i.test(savedPod);
+                    return (isLegacyPlaceholder && cusPod) ? cusPod : (savedPod || cusPod);
+                  }
+                  return s?.portOfDischarge || 'Cat Lai Port, Ho Chi Minh City';
+                })())}">
               </div>
 
               <div class="sfm-field sfm-col-2">
@@ -1267,8 +1282,8 @@ export async function renderShipmentForm(container, id = null) {
       if (!isEdit) {
         const pol = document.getElementById('sPol');
         const pod = document.getElementById('sPod');
-        if (pol) pol.value = 'Cat Lai Port, Ho Chi Minh City';
-        if (pod) pod.value = 'Tokyo Port, Japan';
+        if (pol) pol.value = defaultExportPol;
+        if (pod) pod.value = '';
       }
       document.getElementById('sCustomerId')?.dispatchEvent(new Event('change'));
     }
@@ -1298,6 +1313,21 @@ export async function renderShipmentForm(container, id = null) {
       if (dispCodeInp) dispCodeInp.value = opt.getAttribute('data-code') || '---';
       const contactInp = document.getElementById('sContactPerson');
       if (contactInp && !contactInp.value) contactInp.value = opt.getAttribute('data-contact') || '';
+
+      // Automatically populate POD & Incoterm from Customer master profile when selecting Export customer!
+      if (sel.id === 'sCustomerId') {
+        const cusPod = (opt.getAttribute('data-pod') || '').trim();
+        const podInp = document.getElementById('sPod');
+        if (podInp && cusPod) {
+          podInp.value = cusPod;
+        }
+        const cusTermRaw = (opt.getAttribute('data-term') || '').trim().toUpperCase();
+        const termSel = document.getElementById('sTerm');
+        if (termSel && cusTermRaw) {
+          const matchedTerm = ['CIF', 'FOB', 'CFR', 'EXW', 'DDP', 'DAP', 'FCA'].find(t => cusTermRaw.startsWith(t));
+          if (matchedTerm) termSel.value = matchedTerm;
+        }
+      }
     } else if (dispCodeInp) {
       dispCodeInp.value = '---';
     }
