@@ -1,9 +1,7 @@
 /**
- * IMEX N — Dashboard GSAP 3.12.7 Choreography & Spotlight Motion Engine
- * Handles:
- *  - Orchestrated Bento entrance reveal (smooth, snappy, respects reduced-motion)
- *  - Rolling live odometer number counters via GSAP
- *  - Interactive cursor-tracking magnetic spotlight glow on Bento KPI cards
+ * IMEX N — Dashboard Motion Controller (Enterprise Calm)
+ * Renders exact tabular KPI values immediately (zero 950ms odometer lag, zero cursor spotlight).
+ * Applies only a restrained fade-in respecting prefers-reduced-motion.
  */
 
 function formatCounterValue(val, fmt) {
@@ -31,117 +29,29 @@ export function mountDashboardMotion(root, shouldAnimate = true) {
   if (!root) return () => {};
   const gsap = window.gsap;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const doAnim = Boolean(shouldAnimate && gsap && !reducedMotion);
-
   const tweens = [];
-  const listeners = [];
 
-  // 1. Orchestrated GSAP Bento Entrance
-  if (doAnim) {
-    const hero = root.querySelector('.db-hero');
-    const kpiCards = root.querySelectorAll('.db-kpi-card');
-    const panels = root.querySelectorAll('.db-panel');
-
-    if (hero) {
-      tweens.push(
-        gsap.fromTo(
-          hero,
-          { opacity: 0, y: 14, scale: 0.992 },
-          { opacity: 1, y: 0, scale: 1, duration: 0.48, ease: 'power3.out', clearProps: 'transform,opacity' }
-        )
-      );
-    }
-
-    if (kpiCards.length) {
-      tweens.push(
-        gsap.fromTo(
-          kpiCards,
-          { opacity: 0, y: 12 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.46,
-            stagger: 0.055,
-            delay: 0.06,
-            ease: 'power3.out',
-            clearProps: 'transform,opacity'
-          }
-        )
-      );
-    }
-
-    if (panels.length) {
-      tweens.push(
-        gsap.fromTo(
-          panels,
-          { opacity: 0, y: 14 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.48,
-            stagger: 0.06,
-            delay: 0.14,
-            ease: 'power3.out',
-            clearProps: 'transform,opacity'
-          }
-        )
-      );
-    }
-  }
-
-  // 2. GSAP Live Rolling Number Counters
-  const counters = root.querySelectorAll('[data-count-val]');
-  counters.forEach((el) => {
+  // Render exact formatted figures immediately — no rolling counter delay
+  root.querySelectorAll('[data-count-val]').forEach((el) => {
     const target = Number(el.getAttribute('data-count-val') || 0);
     const fmt = el.getAttribute('data-count-fmt') || 'int';
-    if (!doAnim || target === 0) {
-      el.textContent = formatCounterValue(target, fmt);
-      return;
-    }
-    const stateObj = { val: 0 };
-    tweens.push(
-      gsap.to(stateObj, {
-        val: target,
-        duration: 0.95,
-        delay: 0.1,
-        ease: 'power3.out',
-        onUpdate: () => {
-          el.textContent = formatCounterValue(stateObj.val, fmt);
-        },
-        onComplete: () => {
-          el.textContent = formatCounterValue(target, fmt);
-        }
-      })
-    );
+    el.textContent = formatCounterValue(target, fmt);
   });
 
-  // 3. Magnetic Mouse-Tracking Spotlight Glow on KPI Bento Cards
-  if (!reducedMotion) {
-    root.querySelectorAll('.db-kpi-card').forEach((card) => {
-      let rafId = null;
-      const onMove = (e) => {
-        if (rafId) return;
-        rafId = requestAnimationFrame(() => {
-          const rect = card.getBoundingClientRect();
-          const x = ((e.clientX - rect.left) / rect.width) * 100;
-          const y = ((e.clientY - rect.top) / rect.height) * 100;
-          card.style.setProperty('--mx', `${x.toFixed(1)}%`);
-          card.style.setProperty('--my', `${y.toFixed(1)}%`);
-          rafId = null;
-        });
-      };
-      card.addEventListener('mousemove', onMove, { passive: true });
-      listeners.push(() => {
-        if (rafId) cancelAnimationFrame(rafId);
-        card.removeEventListener('mousemove', onMove);
-      });
-    });
+  // Subtle single-pass fade on initial mount only
+  if (shouldAnimate && gsap && !reducedMotion) {
+    tweens.push(
+      gsap.fromTo(
+        root,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' }
+      )
+    );
   }
 
   return () => {
     tweens.forEach((t) => {
       try { t.kill(); } catch { /* ignore */ }
     });
-    listeners.forEach((off) => off());
   };
 }

@@ -1,56 +1,62 @@
-/* =========================================================
-   IMEX N — MARITIME TRADE & ACCOUNTING DESIGN TOKENS (2026)
-   Unified Light & Dark Mode Enterprise System
-   ========================================================= */
+/* ==========================================================================
+   IMEX N — PRECISION HARBOR LEDGER DESIGN TOKENS (v2 — Elevated Executive ERP)
+   Signature Deep Maritime Navy Rail · Porcelain Ledger Canvas · Crisp Hairlines
+   Full Light & Dark Parity · Zero Missing Soft/Hover Tokens
+   ========================================================================== */
 
 :root {
-  /* Typography System */
-  --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-family: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
 
-  /* Core Brand & Semantic Trade Palette */
-  --amis-blue: #1d4ed8;           /* Maritime Cobalt — Primary & Import */
-  --amis-blue-hover: #1e40af;
-  --amis-blue-light: #eff6ff;
-  --misa-blue: #1d4ed8;           /* Legacy alias safety */
+  /* Typography System (Full Vietnamese Support) */
+  --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --amis-green: #047857;          /* Port Emerald — Export & Luồng Xanh */
-  --amis-green-hover: #065f46;
-  --amis-green-light: #ecfdf5;
+  /* Core Brand & Semantic Trade Palette (Restrained Maritime Precision) */
+  --amis-blue: #154d86;             /* Maritime Deep Blue — Primary & Import */
+  --amis-blue-hover: #0e3a68;
+  --amis-blue-light: #ebf3fb;
+  --misa-blue: #154d86;             /* Legacy alias safety */
 
-  --amis-orange: #d97706;         /* Signal Amber — ETA Warning & Luồng Vàng */
-  --amis-orange-hover: #b45309;
-  --amis-orange-light: #fffbeb;
+  --amis-green: #0d736b;            /* Port Teal — Export, Positive & Luồng Xanh */
+  --amis-green-hover: #095953;
+  --amis-green-light: #e9f6f4;
 
-  --amis-red: #dc2626;            /* Crimson — Critical & Luồng Đỏ */
-  --amis-red-hover: #b91c1c;
-  --amis-red-light: #fef2f2;
+  --amis-orange: #b45309;           /* Signal Ochre — ETA Warning & Luồng Vàng */
+  --amis-orange-hover: #92400e;
+  --amis-orange-light: #fef6e7;
 
-  --brand-primary: #1d4ed8;
-  --brand-primary-hover: #1e40af;
-  --brand-primary-soft: rgba(29, 78, 216, 0.08);
-  --brand-primary-ring: rgba(29, 78, 216, 0.16);
-  --brand-navy: #0f2942;
-  --brand-navy-hover: #163a5c;
+  --amis-red: #be123c;              /* Precision Crimson — Critical, Loss & Luồng Đỏ */
+  --amis-red-hover: #9f1239;
+  --amis-red-light: #fdf0f3;
 
-  /* Light Workspace Surfaces ("Harbor Porcelain & Ledger Paper") */
-  --amis-bg: #ebeff4;
+  --brand-primary: #154d86;
+  --brand-primary-hover: #0e3a68;
+  --brand-primary-light: #ebf3fb;
+  --brand-primary-soft: rgba(21, 77, 134, 0.08);
+  --brand-primary-ring: rgba(21, 77, 134, 0.18);
+  --brand-navy: #0c1d33;
+  --brand-navy-hover: #132c4c;
+
+  /* Light Workspace Surfaces ("Porcelain Ledger & Crisp Paper") */
+  --amis-bg: #eef2f6;
   --amis-card-bg: #ffffff;
-  --amis-surface-subtle: #f8fafc;
-  --amis-border: #e2e8f0;
-  --amis-border-strong: #cbd5e1;
+  --amis-surface-subtle: #f6f8fb;
+  --amis-border: #dbe2eb;
+  --amis-border-strong: #c1ccd9;
   --amis-text: #0f172a;
   --amis-text-secondary: #334155;
-  --amis-text-muted: #64748b;
-  --amis-row-hover: #f8fafc;
-  --amis-row-selected: #eff6ff;
+  --amis-text-muted: #5a6a7e;
+  --amis-row-hover: #f3f6fa;
+  --amis-row-selected: #e8f1fb;
 
   /* Universal Surface Aliases */
   --bg-app: var(--amis-bg);
   --bg-canvas: var(--amis-bg);
   --bg-surface: var(--amis-card-bg);
+  --bg-card: var(--amis-card-bg);
   --bg-subtle: var(--amis-surface-subtle);
+  --bg-hover: #eef2f7;
   --border-color: var(--amis-border);
   --border-strong: var(--amis-border-strong);
   --text-main: var(--amis-text);
@@ -58,81 +64,90 @@
   --text-secondary: var(--amis-text-secondary);
   --text-muted: var(--amis-text-muted);
 
-  /* Sidebar Tokens (Refined Crisp Navigation) */
-  --amis-sidebar-bg: #ffffff;
-  --amis-sidebar-text: #475569;
-  --amis-sidebar-text-hover: #0f172a;
-  --amis-sidebar-hover: #f1f5f9;
-  --amis-sidebar-active-bg: #eff6ff;
-  --amis-sidebar-active-text: #1d4ed8;
-  --amis-sidebar-border: #e2e8f0;
+  /* Signature IMEX N Deep Maritime Navy Sidebar Rail */
+  --amis-sidebar-bg: #0c1d33;
+  --amis-sidebar-surface: #122844;
+  --amis-sidebar-text: #adc3db;
+  --amis-sidebar-text-hover: #f8fafc;
+  --amis-sidebar-muted: #6c87a6;
+  --amis-sidebar-hover: rgba(255, 255, 255, 0.065);
+  --amis-sidebar-active-bg: rgba(79, 163, 227, 0.17);
+  --amis-sidebar-active-text: #ffffff;
+  --amis-sidebar-active-accent: #5cb5f7;
+  --amis-sidebar-border: rgba(148, 179, 212, 0.14);
 
-  /* Layout Dimensions */
-  --header-height: 56px;
-  --sidebar-width: 248px;
-  --sidebar-collapsed-width: 66px;
+  /* Compact Desktop ERP Dimensions */
+  --header-height: 50px;
+  --sidebar-width: 236px;
+  --sidebar-collapsed-width: 60px;
 
-  /* Consistent Radius Scale */
-  --radius-xs: 6px;
-  --radius-sm: 7px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* Disciplined Radius Scale */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
   --radius-full: 9999px;
 
-  /* Disciplined Elevation System */
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 6px 16px -4px rgba(15, 23, 42, 0.07), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
-  --shadow-dropdown: 0 14px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
-  --shadow-floating: 0 20px 44px -10px rgba(15, 23, 42, 0.18);
+  /* Architectural Elevation (Subtle Depth, Zero Heavy Blur) */
+  --shadow-xs: 0 1px 1px rgba(12, 29, 51, 0.035);
+  --shadow-sm: 0 1px 2px rgba(12, 29, 51, 0.05), 0 4px 10px -6px rgba(12, 29, 51, 0.07);
+  --shadow-md: 0 4px 12px -2px rgba(12, 29, 51, 0.09), 0 1px 3px rgba(12, 29, 51, 0.05);
+  --shadow-dropdown: 0 10px 24px -4px rgba(12, 29, 51, 0.16), 0 2px 6px rgba(12, 29, 51, 0.06);
+  --shadow-floating: 0 18px 36px -8px rgba(12, 29, 51, 0.2), 0 4px 12px rgba(12, 29, 51, 0.08);
 
-  /* Motion Curves */
+  /* Explicit Motion Primitives (No `transition: all`) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-  --transition-slow: all 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-ui: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  --transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
+  --transition-slow: opacity 0.2s ease, transform 0.2s var(--ease-out);
 }
 
 [data-theme="dark"] {
-  --amis-blue: #3b82f6;
-  --amis-blue-hover: #2563eb;
-  --amis-blue-light: rgba(59, 130, 246, 0.15);
-  --misa-blue: #60a5fa;
+  color-scheme: dark;
 
-  --amis-green: #10b981;
-  --amis-green-hover: #059669;
-  --amis-green-light: rgba(16, 185, 129, 0.15);
+  --amis-blue: #58aaf0;
+  --amis-blue-hover: #4296df;
+  --amis-blue-light: rgba(88, 170, 240, 0.15);
+  --misa-blue: #64b3f5;
+
+  --amis-green: #2dd4bf;
+  --amis-green-hover: #14b8a6;
+  --amis-green-light: rgba(45, 212, 191, 0.14);
 
   --amis-orange: #f59e0b;
   --amis-orange-hover: #d97706;
   --amis-orange-light: rgba(245, 158, 11, 0.15);
 
-  --amis-red: #ef4444;
-  --amis-red-hover: #dc2626;
-  --amis-red-light: rgba(239, 68, 68, 0.15);
+  --amis-red: #fb7185;
+  --amis-red-hover: #f43f5e;
+  --amis-red-light: rgba(251, 113, 133, 0.15);
 
-  --brand-primary: #3b82f6;
-  --brand-primary-hover: #2563eb;
-  --brand-primary-soft: rgba(59, 130, 246, 0.16);
-  --brand-primary-ring: rgba(59, 130, 246, 0.28);
-  --brand-navy: #2563eb;
-  --brand-navy-hover: #1d4ed8;
+  --brand-primary: #58aaf0;
+  --brand-primary-hover: #4296df;
+  --brand-primary-light: rgba(88, 170, 240, 0.15);
+  --brand-primary-soft: rgba(88, 170, 240, 0.15);
+  --brand-primary-ring: rgba(88, 170, 240, 0.28);
+  --brand-navy: #1d63a8;
+  --brand-navy-hover: #2574c2;
 
-  /* Dark Workspace Surfaces ("Deep Nautical Abyss") */
-  --amis-bg: #0b1120;
-  --amis-card-bg: #111827;
-  --amis-surface-subtle: #162032;
-  --amis-border: #1e293b;
-  --amis-border-strong: #334155;
-  --amis-text: #f8fafc;
+  /* Dark Workspace Surfaces ("Deep Harbor Slate") */
+  --amis-bg: #0b1220;
+  --amis-card-bg: #111b2e;
+  --amis-surface-subtle: #162338;
+  --amis-border: #22324b;
+  --amis-border-strong: #324766;
+  --amis-text: #f1f5f9;
   --amis-text-secondary: #cbd5e1;
-  --amis-text-muted: #94a3b8;
-  --amis-row-hover: #182336;
-  --amis-row-selected: #1a2b49;
+  --amis-text-muted: #93a6be;
+  --amis-row-hover: #17253b;
+  --amis-row-selected: #182e4c;
 
   --bg-app: var(--amis-bg);
   --bg-canvas: var(--amis-bg);
   --bg-surface: var(--amis-card-bg);
+  --bg-card: var(--amis-card-bg);
   --bg-subtle: var(--amis-surface-subtle);
+  --bg-hover: #1a2a42;
   --border-color: var(--amis-border);
   --border-strong: var(--amis-border-strong);
   --text-main: var(--amis-text);
@@ -140,17 +155,20 @@
   --text-secondary: var(--amis-text-secondary);
   --text-muted: var(--amis-text-muted);
 
-  --amis-sidebar-bg: #0f172a;
-  --amis-sidebar-text: #94a3b8;
+  --amis-sidebar-bg: #08111f;
+  --amis-sidebar-surface: #0f1b30;
+  --amis-sidebar-text: #95abc4;
   --amis-sidebar-text-hover: #f8fafc;
-  --amis-sidebar-hover: #1e293b;
-  --amis-sidebar-active-bg: rgba(59, 130, 246, 0.16);
-  --amis-sidebar-active-text: #60a5fa;
-  --amis-sidebar-border: #1e293b;
+  --amis-sidebar-muted: #607896;
+  --amis-sidebar-hover: rgba(255, 255, 255, 0.055);
+  --amis-sidebar-active-bg: rgba(88, 170, 240, 0.16);
+  --amis-sidebar-active-text: #ffffff;
+  --amis-sidebar-active-accent: #58aaf0;
+  --amis-sidebar-border: #19263b;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 20px -4px rgba(0, 0, 0, 0.45);
-  --shadow-dropdown: 0 16px 36px -6px rgba(0, 0, 0, 0.6);
-  --shadow-floating: 0 24px 48px -10px rgba(0, 0, 0, 0.7);
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 12px -6px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 6px 16px -3px rgba(0, 0, 0, 0.5);
+  --shadow-dropdown: 0 12px 28px -4px rgba(0, 0, 0, 0.65);
+  --shadow-floating: 0 20px 44px -8px rgba(0, 0, 0, 0.76);
 }

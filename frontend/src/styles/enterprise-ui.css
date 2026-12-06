@@ -1,10 +1,10 @@
 /* ==========================================================================
-   IMEX N — GLOBAL HARMONIZATION & COMMAND PALETTE LAYER (enterprise-ui.css)
-   Loaded AFTER module stylesheets to resolve cross-module CSS collisions,
-   standardize buttons/tables/cards, and power the Ctrl+K Command Palette.
+   IMEX N — GLOBAL HARMONIZATION, COMMAND PALETTE & CANONICAL WORKSPACE
+   (enterprise-ui.css)
+   Precision Enterprise ERP · Dense Tabular Craft · Light & Dark Parity
    ========================================================================== */
 
-/* ── 1. Harmonize List Page Shells (undo border-radius:0 overrides) ── */
+/* ── 1. Harmonize List Page Shells ── */
 .amis-list-page,
 .bl-page {
   border-radius: var(--radius-md) !important;
@@ -35,7 +35,7 @@
 .pricing-toolbar-card {
   border: 1px solid var(--border-color) !important;
   border-radius: var(--radius-md) !important;
-  padding: 10px 14px !important;
+  padding: 9px 12px !important;
   box-shadow: var(--shadow-sm) !important;
 }
 
@@ -43,18 +43,18 @@
 .misa-btn,
 .amis-btn,
 .bl-btn {
-  height: 33px !important;
-  border-radius: 7px !important;
+  height: 32px !important;
+  border-radius: var(--radius-sm) !important;
   font-size: 12.5px !important;
   font-weight: 600 !important;
-  padding: 0 12px;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
+  padding: 0 11px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
 }
 
 .misa-btn-icon-only,
 .amis-btn-icon-only,
 .bl-btn-icon {
-  width: 33px !important;
+  width: 32px !important;
   padding: 0 !important;
   justify-content: center;
 }
@@ -65,7 +65,6 @@
   background: var(--brand-primary) !important;
   border-color: var(--brand-primary) !important;
   color: #ffffff !important;
-  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.2) !important;
 }
 
 .misa-btn-primary:hover:not(:disabled),
@@ -73,7 +72,21 @@
 .bl-btn-primary:hover:not(:disabled) {
   background: var(--brand-primary-hover) !important;
   border-color: var(--brand-primary-hover) !important;
-  box-shadow: 0 3px 8px rgba(29, 78, 216, 0.25) !important;
+}
+
+[data-theme="dark"] .misa-btn-primary,
+[data-theme="dark"] .amis-btn-primary,
+[data-theme="dark"] .bl-btn-primary {
+  background: #1d63a8 !important;
+  border-color: #2773bd !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .misa-btn-primary:hover:not(:disabled),
+[data-theme="dark"] .amis-btn-primary:hover:not(:disabled),
+[data-theme="dark"] .bl-btn-primary:hover:not(:disabled) {
+  background: #2572be !important;
+  border-color: #3583cf !important;
 }
 
 .misa-btn-default,
@@ -96,11 +109,11 @@
 .amis-search-box,
 .bl-search-box,
 .misa-search-box {
-  height: 33px !important;
-  border-radius: 7px !important;
+  height: 32px !important;
+  border-radius: var(--radius-sm) !important;
   border: 1px solid var(--border-color) !important;
   background: var(--bg-subtle) !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease !important;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease !important;
 }
 
 .amis-search-box:focus-within,
@@ -108,13 +121,13 @@
 .misa-search-box:focus-within {
   background: var(--bg-surface) !important;
   border-color: var(--brand-primary) !important;
-  box-shadow: 0 0 0 3px var(--brand-primary-ring) !important;
+  box-shadow: 0 0 0 2px var(--brand-primary-ring) !important;
 }
 
 .bl-select,
 .pricing-search-input {
-  height: 33px !important;
-  border-radius: 7px !important;
+  height: 32px !important;
+  border-radius: var(--radius-sm) !important;
   border: 1px solid var(--border-color) !important;
   background: var(--bg-surface) !important;
   color: var(--text-main) !important;
@@ -124,8 +137,8 @@
 .amis-data-table th,
 .bl-table thead th {
   background: var(--bg-subtle) !important;
-  color: var(--text-muted) !important;
-  border-bottom-color: var(--border-color) !important;
+  color: var(--text-secondary) !important;
+  border-bottom-color: var(--border-strong) !important;
   font-weight: 600 !important;
 }
 
@@ -166,14 +179,14 @@
   border-bottom-color: var(--border-color) !important;
 }
 
-/* ── 5. Page View Entrance Choreography (Single Subtle Transition) ── */
+/* ── 5. Subtle Route View Fade (Fast, Zero Jitter) ── */
 @keyframes xnkViewEnter {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 #main-content > * {
-  animation: xnkViewEnter 0.2s var(--ease-out);
+  animation: xnkViewEnter 0.14s ease-out;
 }
 
 /* ── 6. Command Palette Modal (Ctrl+K Spotlight) ── */
@@ -181,43 +194,41 @@
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
   display: none;
   align-items: flex-start;
   justify-content: center;
-  padding: 10vh 16px 24px;
+  padding: 9vh 16px 24px;
   z-index: 3000;
 }
 
 .cmdk-backdrop.open {
   display: flex;
-  animation: confirmOverlayIn 0.14s ease-out;
+  animation: confirmOverlayIn 0.12s ease-out;
 }
 
 .cmdk-dialog {
   width: 100%;
-  max-width: 620px;
+  max-width: 600px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 14px;
-  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-floating);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: cmdkScaleIn 0.18s var(--ease-out);
+  animation: cmdkScaleIn 0.14s var(--ease-out);
 }
 
 @keyframes cmdkScaleIn {
-  from { opacity: 0; transform: scale(0.97) translateY(-8px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .cmdk-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 18px;
+  gap: 10px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -231,7 +242,7 @@
   border: none;
   outline: none;
   background: transparent;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--text-main);
   font-family: inherit;
@@ -244,10 +255,10 @@
 
 .cmdk-esc {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 3px 7px;
-  border-radius: 5px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   color: var(--text-muted);
@@ -255,16 +266,17 @@
 }
 
 .cmdk-body {
-  max-height: 390px;
+  max-height: 380px;
   overflow-y: auto;
-  padding: 8px;
+  overscroll-behavior: contain;
+  padding: 6px;
 }
 
 .cmdk-section-label {
-  padding: 8px 10px 4px;
-  font-size: 11px;
+  padding: 7px 9px 3px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -273,9 +285,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 12px;
-  border-radius: 8px;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--text-main);
   transition: background-color 0.1s ease;
@@ -289,14 +301,14 @@
 .cmdk-item-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
 }
 
 .cmdk-item-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
@@ -337,10 +349,10 @@
 }
 
 .cmdk-item-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   color: var(--text-muted);
@@ -352,10 +364,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 16px;
+  padding: 8px 14px;
   background: var(--bg-subtle);
   border-top: 1px solid var(--border-color);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 
@@ -368,38 +380,36 @@
 .cmdk-hints kbd {
   display: inline-block;
   padding: 1px 5px;
-  font-size: 10.5px;
-  border-radius: 4px;
+  font-size: 10px;
+  border-radius: 3px;
   border: 1px solid var(--border-color);
   background: var(--bg-surface);
   color: var(--text-secondary);
   margin-right: 3px;
 }
 
-
 /* ==========================================================================
    7. IMEX N — CANONICAL MASTER DATA WORKSPACE (.uwx-*)
-   Reference UI Standard for Catalog, Ledger & Operational Data Grid Pages
-   (Zero top KPI clutter · Full-height sheet · Tabular precision · Light/Dark)
+   Full-Height Desktop Data Sheet · Dense Ledger Precision · Zero Bloat
    ========================================================================== */
 
 .uwx-workspace {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--header-height, 56px) - 32px);
+  height: calc(100vh - var(--header-height, 50px) - 26px);
   min-height: 420px;
   width: 100%;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
 @media (max-width: 768px) {
   .uwx-workspace {
-    height: calc(100vh - var(--header-height, 56px) - 24px);
-    border-radius: 10px;
+    height: calc(100vh - var(--header-height, 50px) - 20px);
+    border-radius: var(--radius-sm);
   }
 }
 
@@ -408,8 +418,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
-  padding: 10px 14px;
+  gap: 8px 12px;
+  padding: 8px 12px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-color);
   flex-wrap: wrap;
@@ -420,7 +430,7 @@
 .uwx-tb-right {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -430,7 +440,7 @@
 
 .uwx-divider {
   width: 1px;
-  height: 20px;
+  height: 18px;
   background: var(--border-color);
   margin: 0 2px;
   flex-shrink: 0;
@@ -442,10 +452,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 33px;
-  padding: 0 12px;
-  border-radius: 7px;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: var(--bg-surface);
   color: var(--text-secondary);
@@ -456,7 +466,7 @@
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .uwx-btn svg {
@@ -480,14 +490,23 @@
   background: var(--brand-primary);
   border-color: var(--brand-primary);
   color: #ffffff;
-  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.22);
 }
 
 .uwx-btn-primary:hover:not(:disabled) {
   background: var(--brand-primary-hover);
   border-color: var(--brand-primary-hover);
   color: #ffffff;
-  box-shadow: 0 3px 8px rgba(29, 78, 216, 0.26);
+}
+
+[data-theme="dark"] .uwx-btn-primary {
+  background: #1d63a8;
+  border-color: #2773bd;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .uwx-btn-primary:hover:not(:disabled) {
+  background: #2572be;
+  border-color: #3583cf;
 }
 
 .uwx-btn-danger {
@@ -496,32 +515,32 @@
 
 .uwx-btn-danger:hover:not(:disabled) {
   background: var(--amis-red-light);
-  border-color: rgba(220, 38, 38, 0.35);
+  border-color: rgba(190, 18, 60, 0.34);
   color: var(--amis-red);
 }
 
 .uwx-btn-icon {
-  width: 33px;
+  width: 32px;
   padding: 0;
 }
 
 .uwx-btn-xs {
-  height: 27px;
-  padding: 0 10px;
-  font-size: 12px;
-  border-radius: 6px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  border-radius: var(--radius-xs);
 }
 
 /* Contextual Selection Pill */
 .uwx-sel-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 999px;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
   background: var(--amis-blue-light);
-  border: 1px solid rgba(29, 78, 216, 0.22);
+  border: 1px solid rgba(22, 82, 142, 0.24);
   color: var(--brand-primary);
   font-size: 12px;
   font-weight: 600;
@@ -534,10 +553,11 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  padding: 0 1px;
-  opacity: 0.75;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px;
+  opacity: 0.78;
 }
 
 .uwx-sel-chip button:hover {
@@ -550,10 +570,10 @@
   align-items: center;
   padding: 2px;
   gap: 2px;
-  height: 33px;
+  height: 32px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .uwx-seg-item {
@@ -564,11 +584,14 @@
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  height: 27px;
-  padding: 0 10px;
-  border-radius: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 4px;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
@@ -583,15 +606,16 @@
 }
 
 [data-theme="dark"] .uwx-seg-item.active {
-  background: #1e293b;
-  color: #60a5fa;
+  background: #1d2d44;
+  color: #7cc0f4;
+  box-shadow: none;
 }
 
 /* Toolbar Selects, Date Range & Search */
 .uwx-select {
-  height: 33px;
-  padding: 0 28px 0 10px;
-  border-radius: 7px;
+  height: 32px;
+  padding: 0 26px 0 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background-color: var(--bg-subtle);
   color: var(--text-main);
@@ -602,10 +626,14 @@
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2359697d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 9px center;
+  background-position: right 8px center;
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+[data-theme="dark"] .uwx-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
 }
 
 .uwx-select:hover {
@@ -616,25 +644,37 @@
 .uwx-select:focus {
   border-color: var(--brand-primary);
   background-color: var(--bg-surface);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .uwx-date-range {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 33px;
+  gap: 5px;
+  height: 28px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
-  background: var(--bg-subtle);
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.uwx-date-range svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .uwx-date-range:focus-within {
-  background: var(--bg-surface);
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
+}
+
+.uwx-date-range.is-invalid {
+  border-color: var(--amis-red) !important;
+  background: var(--amis-red-light) !important;
+  box-shadow: 0 0 0 2px rgba(190, 18, 60, 0.16) !important;
 }
 
 .uwx-date-input {
@@ -642,10 +682,10 @@
   outline: none;
   background: transparent;
   color: var(--text-main);
-  font-family: inherit;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   font-weight: 500;
-  height: 27px;
+  height: 24px;
   padding: 0 2px;
   cursor: pointer;
 }
@@ -659,11 +699,11 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  width: 248px;
-  height: 33px;
-  padding: 0 8px 0 10px;
-  border-radius: 7px;
+  gap: 6px;
+  width: 242px;
+  height: 32px;
+  padding: 0 7px 0 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   color: var(--text-muted);
@@ -677,7 +717,7 @@
 .uwx-search:focus-within {
   background: var(--bg-surface);
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
   color: var(--brand-primary);
 }
 
@@ -713,8 +753,6 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
   padding: 0;
 }
 
@@ -734,12 +772,12 @@
 
 .uwx-col-popover {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 5px);
   right: 0;
-  width: 228px;
+  width: 224px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-dropdown);
   z-index: 220;
   overflow: hidden;
@@ -748,31 +786,32 @@
 
 .uwx-col-popover.open {
   display: block;
-  animation: userDropdownFadeIn 0.15s var(--ease-out);
+  animation: userDropdownFadeIn 0.14s var(--ease-out);
 }
 
 .uwx-col-head {
-  padding: 10px 14px 8px;
-  font-size: 11px;
+  padding: 9px 12px 7px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.045em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border-color);
 }
 
 .uwx-col-list {
-  padding: 6px;
+  padding: 5px;
   max-height: 280px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .uwx-col-option {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   font-size: 12.5px;
   color: var(--text-main);
   cursor: pointer;
@@ -794,16 +833,17 @@
   display: flex;
   justify-content: flex-end;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   background: var(--bg-subtle);
   border-top: 1px solid var(--border-color);
 }
 
-/* ── Studio-Grade Scrollable Data Table ── */
+/* ── Enterprise Dense Scrollable Data Table ── */
 .uwx-table-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   background: var(--bg-surface);
   position: relative;
 }
@@ -812,7 +852,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
 }
 
@@ -820,15 +860,16 @@
   position: sticky;
   top: 0;
   z-index: 15;
-  height: 38px;
-  padding: 0 13px;
+  height: 36px;
+  padding: 0 11px;
   background: var(--bg-subtle);
   background-clip: padding-box;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-strong);
   white-space: nowrap;
   user-select: none;
   vertical-align: middle;
@@ -836,7 +877,7 @@
 
 .uwx-table thead th.is-sortable {
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .uwx-table thead th.is-sortable:hover {
@@ -861,12 +902,12 @@
 .uwx-sort-ind {
   display: inline-flex;
   align-items: center;
-  opacity: 0.35;
-  transition: opacity 0.14s ease, color 0.14s ease;
+  opacity: 0.4;
+  transition: opacity 0.12s ease, color 0.12s ease;
 }
 
 .uwx-table thead th.is-sortable:hover .uwx-sort-ind {
-  opacity: 0.7;
+  opacity: 0.8;
 }
 
 .uwx-sort-ind.is-sorted {
@@ -874,9 +915,9 @@
   color: var(--brand-primary);
 }
 
-/* Body Rows & Cells */
+/* Body Rows & Cells — Crisp Ledger Density */
 .uwx-table tbody td {
-  padding: 10px 13px;
+  padding: 8px 11px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-surface);
   color: var(--text-main);
@@ -893,17 +934,22 @@
   background: var(--amis-row-selected);
 }
 
+.uwx-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+
 /* Sticky Checkbox & Sticky Right Action Columns */
 .uwx-col-check {
   position: sticky;
   left: 0;
-  width: 40px;
-  min-width: 40px;
-  max-width: 40px;
+  width: 38px;
+  min-width: 38px;
+  max-width: 38px;
   text-align: center !important;
   padding: 0 !important;
   z-index: 8;
   background-clip: padding-box;
+  border-right: 1px solid transparent;
 }
 
 .uwx-table thead th.uwx-col-check {
@@ -923,10 +969,10 @@
 .uwx-col-actions {
   position: sticky;
   right: 0;
-  width: 104px;
-  min-width: 104px;
+  width: 102px;
+  min-width: 102px;
   text-align: center !important;
-  padding: 0 10px !important;
+  padding: 0 8px !important;
   border-left: 1px solid var(--border-color);
   z-index: 8;
   background-clip: padding-box;
@@ -938,15 +984,15 @@
   background: var(--bg-subtle);
 }
 
-/* Cell Typography Primitives (Clean, Disciplined, Zero Clutter) */
+/* Cell Typography Primitives */
 .uwx-code-btn {
   appearance: none;
   border: none;
   background: transparent;
-  padding: 0;
+  padding: 1px 0;
   font-family: var(--font-mono);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--brand-primary);
   cursor: pointer;
   text-align: left;
@@ -960,23 +1006,43 @@
 .uwx-primary-stack {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
+  gap: 1px;
+  min-width: 155px;
+  max-width: 280px;
 }
 
 .uwx-primary-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-main);
   line-height: 1.35;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uwx-primary-clamp {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-main);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  max-width: 235px;
+  min-width: 155px;
 }
 
 .uwx-primary-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-muted);
   line-height: 1.3;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .uwx-decl-clamp {
@@ -985,23 +1051,23 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   max-width: 300px;
-  min-width: 180px;
-  font-size: 12.5px;
-  line-height: 1.42;
+  min-width: 175px;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--text-secondary);
 }
 
 .uwx-spec-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 6px;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -1030,43 +1096,47 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
+  border: 1px solid transparent;
 }
 
 .uwx-flow-badge::before {
   content: "";
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: currentColor;
 }
 
 .uwx-flow-in {
   background: var(--amis-blue-light);
+  border-color: rgba(22, 82, 142, 0.18);
   color: var(--brand-primary);
 }
 
 .uwx-flow-out {
   background: var(--amis-green-light);
+  border-color: rgba(15, 118, 110, 0.2);
   color: var(--amis-green);
 }
 
-/* Row Action Icon Buttons */
+/* Row Action Icon Buttons (Always Discoverable) */
 .uwx-action-group {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  opacity: 0.72;
-  transition: opacity 0.14s ease;
+  gap: 2px;
+  opacity: 0.8;
+  transition: opacity 0.12s ease;
 }
 
 .uwx-table tbody tr:hover .uwx-action-group,
-.uwx-table tbody tr.is-selected .uwx-action-group {
+.uwx-table tbody tr.is-selected .uwx-action-group,
+.uwx-table tbody tr:focus-within .uwx-action-group {
   opacity: 1;
 }
 
@@ -1075,15 +1145,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 27px;
+  height: 27px;
+  border-radius: var(--radius-xs);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   padding: 0;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
 .uwx-icon-btn svg {
@@ -1103,7 +1173,7 @@
 
 /* Empty & Loading States inside Table */
 .uwx-empty-cell {
-  padding: 56px 24px !important;
+  padding: 48px 20px !important;
   text-align: center;
 }
 
@@ -1112,28 +1182,28 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   color: var(--text-muted);
 }
 
 .uwx-empty-title {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .uwx-empty-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
-/* Quiet Single-Line Bottom Ledger Summary Bar (Replaces Bloated Top KPI Cards) */
+/* Quiet Single-Line Bottom Ledger Summary Bar */
 .uwx-ledger-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 20px;
-  padding: 7px 18px;
+  gap: 10px 18px;
+  padding: 6px 14px;
   background: var(--bg-subtle);
   border-top: 1px solid var(--border-color);
   font-size: 12px;
@@ -1145,7 +1215,7 @@
 .uwx-ledger-metrics {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
   flex-wrap: wrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1153,36 +1223,36 @@
 .uwx-ledger-metric {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .uwx-ledger-metric strong {
   font-family: var(--font-mono);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-main);
 }
 
 .uwx-ledger-metric.is-in strong { color: var(--brand-primary); }
 .uwx-ledger-metric.is-out strong { color: var(--amis-green); }
-
+.uwx-ledger-metric.is-warn strong { color: var(--amis-orange); }
+.uwx-ledger-metric.is-danger strong { color: var(--amis-red); }
 
 /* ==========================================================================
-   8. ENHANCED MASTER DATA CONTROLS: LUCIDE ALIGNMENT, COMBOBOX, VALIDATION & STOCK CARD
+   8. ENHANCED MASTER DATA CONTROLS: LUCIDE, COMBOBOX, SUBBAR & STOCK CARD
    ========================================================================== */
 
-/* Crisp Lucide SVG Rendering inside .uwx-* */
 .uwx-btn svg.lucide,
 .uwx-btn i[data-lucide] {
-  width: 14.5px;
-  height: 14.5px;
+  width: 14px;
+  height: 14px;
   stroke-width: 1.9;
   flex-shrink: 0;
 }
 
 .uwx-icon-btn svg.lucide,
 .uwx-icon-btn i[data-lucide] {
-  width: 15px;
-  height: 15px;
+  width: 14.5px;
+  height: 14.5px;
   stroke-width: 1.85;
   flex-shrink: 0;
 }
@@ -1201,16 +1271,16 @@
 /* Searchable Combobox (.uwx-combo) */
 .uwx-combo {
   position: relative;
-  min-width: 220px;
-  max-width: 268px;
+  min-width: 214px;
+  max-width: 264px;
 }
 
 .uwx-combo-trigger {
   appearance: none;
   width: 100%;
-  height: 33px;
-  padding: 0 10px;
-  border-radius: 7px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   color: var(--text-main);
@@ -1220,7 +1290,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 7px;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
@@ -1233,7 +1303,7 @@
 .uwx-combo.open .uwx-combo-trigger {
   border-color: var(--brand-primary);
   background: var(--bg-surface);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .uwx-combo-text {
@@ -1251,12 +1321,12 @@
 
 .uwx-combo-dropdown {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 5px);
   left: 0;
-  width: 310px;
+  width: 306px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-dropdown);
   z-index: 240;
   display: none;
@@ -1265,22 +1335,22 @@
 
 .uwx-combo.open .uwx-combo-dropdown {
   display: block;
-  animation: userDropdownFadeIn 0.15s var(--ease-out);
+  animation: userDropdownFadeIn 0.14s var(--ease-out);
 }
 
 .uwx-combo-search-box {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 7px;
+  padding: 7px 10px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-subtle);
   color: var(--text-muted);
 }
 
 .uwx-combo-search-box svg {
-  width: 14px;
-  height: 14px;
+  width: 13.5px;
+  height: 13.5px;
   flex-shrink: 0;
 }
 
@@ -1298,7 +1368,8 @@
 .uwx-combo-list {
   max-height: 256px;
   overflow-y: auto;
-  padding: 5px;
+  overscroll-behavior: contain;
+  padding: 4px;
 }
 
 .uwx-combo-item {
@@ -1306,8 +1377,8 @@
   appearance: none;
   border: none;
   background: transparent;
-  padding: 7px 9px;
-  border-radius: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1348,29 +1419,10 @@
 }
 
 .uwx-combo-empty {
-  padding: 16px 12px;
+  padding: 14px 12px;
   text-align: center;
   font-size: 12px;
   color: var(--text-muted);
-}
-
-/* Date Range Validation Error State */
-.uwx-date-range {
-  gap: 5px;
-  padding: 0 9px;
-  color: var(--text-muted);
-}
-
-.uwx-date-range svg {
-  width: 13.5px;
-  height: 13.5px;
-  flex-shrink: 0;
-}
-
-.uwx-date-range.is-invalid {
-  border-color: var(--amis-red) !important;
-  background: var(--amis-red-light) !important;
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14) !important;
 }
 
 /* Anomaly & Data Constraint Indicators */
@@ -1395,7 +1447,7 @@
 }
 
 .uwx-row-cancelled > td > * {
-  opacity: 0.58;
+  opacity: 0.56;
 }
 
 .uwx-row-cancelled .uwx-primary-title,
@@ -1403,13 +1455,13 @@
   text-decoration: line-through;
 }
 
-/* Secondary Filter Sub-Row (Clean collapsible / compact filter strip when needed) */
+/* Secondary Filter Sub-Row */
 .uwx-subbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
-  padding: 7px 14px;
+  gap: 7px 12px;
+  padding: 6px 12px;
   background: var(--bg-subtle);
   border-bottom: 1px solid var(--border-color);
   flex-wrap: wrap;
@@ -1421,8 +1473,14 @@
 .uwx-subbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+}
+
+.uwx-subbar .uwx-select {
+  height: 28px;
+  font-size: 12px;
+  background-color: var(--bg-surface);
 }
 
 .uwx-preset-chip {
@@ -1433,14 +1491,14 @@
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 500;
-  height: 25px;
+  height: 26px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: all 0.13s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .uwx-preset-chip:hover {
@@ -1453,6 +1511,12 @@
   border-color: var(--brand-primary);
   color: #ffffff;
   font-weight: 600;
+}
+
+[data-theme="dark"] .uwx-preset-chip.active {
+  background: #1d63a8;
+  border-color: #2773bd;
+  color: #ffffff;
 }
 
 .uwx-check-toggle {
@@ -1473,7 +1537,7 @@
   cursor: pointer;
 }
 
-/* Drawer Detail Grid & ECharts Box for Stock Card */
+/* Drawer Detail Grid & Stock Card */
 .uwx-detail-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1489,12 +1553,12 @@
 .uwx-kv {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .uwx-kv-label {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 
@@ -1510,16 +1574,16 @@
 .uwx-check-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 
 .uwx-audit-tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 9px;
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 11.5px;
   font-weight: 500;
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
@@ -1528,12 +1592,12 @@
 
 .uwx-audit-tag.is-ok {
   background: var(--amis-green-light);
-  border-color: rgba(4, 120, 87, 0.24);
+  border-color: rgba(15, 118, 110, 0.24);
   color: var(--amis-green);
 }
 
 .uwx-audit-tag.is-missing {
   background: var(--amis-orange-light);
-  border-color: rgba(217, 119, 6, 0.28);
+  border-color: rgba(180, 83, 9, 0.26);
   color: var(--amis-orange);
 }

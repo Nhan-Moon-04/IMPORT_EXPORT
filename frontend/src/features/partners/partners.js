@@ -1766,7 +1766,9 @@ window.openPartnerDetailModal = async (id, typeFilter = 'SUPPLIER') => {
                   const val = Number(s.totalValue || s.totalValueUsd || 0);
                   const valTxt = cur === 'VND'
                     ? `${Math.round(val).toLocaleString('vi-VN')} ₫`
-                    : `${val.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${cur}`;
+                    : (cur === 'USD'
+                      ? `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : `${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`);
                   return `
                     <tr>
                       <td>

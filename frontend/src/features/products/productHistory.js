@@ -97,7 +97,7 @@ function fmtPriceCell(val, currency = 'USD', decimals = 2) {
 function fmtDateVi(val) {
   if (!val) return '—';
   const d = new Date(val);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('vi-VN');
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 function refreshIcons(root = document) {
@@ -356,7 +356,7 @@ export async function renderProductHistory(container, defaultProductId = null) {
             <div class="uwx-combo-dropdown" id="histProdComboMenu">
               <div class="uwx-combo-search-box">
                 <i data-lucide="search"></i>
-                <input type="text" id="histProdComboSearch" placeholder="Tìm nhanh mã SKU hoặc tên sợi..." autocomplete="off">
+                <input type="text" id="histProdComboSearch" placeholder="Tìm nhanh mã SKU hoặc tên sợi…" aria-label="Tìm nhanh mặt hàng sợi" autocomplete="off">
               </div>
               <div class="uwx-combo-list" id="histProdComboList"></div>
             </div>
@@ -375,8 +375,8 @@ export async function renderProductHistory(container, defaultProductId = null) {
           <!-- Instant Search -->
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="histSearchInput" placeholder="Tìm SKU, mã lô, Invoice, tờ khai..." autocomplete="off">
-            <button type="button" id="btnClearHistSearch" class="uwx-search-clear" title="Xóa từ khóa">
+            <input type="text" id="histSearchInput" placeholder="Tìm SKU, mã lô, Invoice, tờ khai…" aria-label="Tìm kiếm lịch sử giao dịch" autocomplete="off">
+            <button type="button" id="btnClearHistSearch" class="uwx-search-clear" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -388,18 +388,18 @@ export async function renderProductHistory(container, defaultProductId = null) {
           </button>
 
           <!-- Print A4 Stock Card / Ledger -->
-          <button type="button" id="btnHistPrint" class="uwx-btn uwx-btn-icon" title="In Sổ chi tiết / Thẻ kho A4">
+          <button type="button" id="btnHistPrint" class="uwx-btn uwx-btn-icon" title="In Sổ chi tiết / Thẻ kho A4" aria-label="In Sổ chi tiết hoặc Thẻ kho A4">
             <i data-lucide="printer"></i>
           </button>
 
           <!-- Refresh -->
-          <button type="button" id="btnHistRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu">
+          <button type="button" id="btnHistRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu" aria-label="Làm mới lịch sử nhập xuất">
             <i data-lucide="refresh-cw"></i>
           </button>
 
           <!-- Column Picker -->
           <div class="uwx-col-wrap" id="colPickerWrapHist">
-            <button type="button" id="btnColPickerHist" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu 3 cột)">
+            <button type="button" id="btnColPickerHist" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu 3 cột)" aria-label="Tùy chỉnh cột hiển thị">
               <i data-lucide="sliders-horizontal"></i>
             </button>
             <div class="uwx-col-popover" id="colDropdownHist">
@@ -437,7 +437,7 @@ export async function renderProductHistory(container, defaultProductId = null) {
 
         <div class="uwx-subbar-right">
           <!-- Accounting Scope Constraint -->
-          <select id="histStatusScope" class="uwx-select" style="height:27px; font-size:12px; padding-top:0; padding-bottom:0;" title="Ràng buộc trạng thái hạch toán lô hàng">
+          <select id="histStatusScope" class="uwx-select" aria-label="Phạm vi trạng thái hạch toán" title="Ràng buộc trạng thái hạch toán lô hàng">
             <option value="valid">Hạch toán chuẩn (Trừ lô Đã hủy)</option>
             <option value="completed">Chỉ lô Đã chốt sổ (Completed)</option>
             <option value="active">Chỉ lô Đang vận hành</option>
@@ -461,7 +461,7 @@ export async function renderProductHistory(container, defaultProductId = null) {
               <td colspan="15" class="uwx-empty-cell">
                 <div class="uwx-empty-box">
                   <div class="spinner"></div>
-                  <span class="uwx-empty-sub">Đang tải sổ lịch sử nhập/xuất...</span>
+                  <span class="uwx-empty-sub">Đang tải sổ lịch sử nhập/xuất…</span>
                 </div>
               </td>
             </tr>
@@ -743,7 +743,7 @@ function renderHeader() {
           </span>
         </th>
       `).join('')}
-      <th class="uwx-col-actions" style="width:108px; min-width:108px;">Thao tác</th>
+      <th class="uwx-col-actions" style="width:94px; min-width:94px;">Thao tác</th>
     </tr>
   `;
 
@@ -829,14 +829,12 @@ function renderTable() {
           return `<td><span class="uwx-flow-badge ${isImport ? 'uwx-flow-in' : 'uwx-flow-out'}">${isImport ? 'Nhập khẩu' : 'Xuất khẩu'}</span></td>`;
 
         case 'sku':
-          return `<td><button type="button" class="uwx-code-btn" data-filter-prod="${esc(row.productId || '')}" title="Nhấn để lọc riêng Thẻ kho của mã ${esc(row.sku || '')}">${esc(row.sku || '—')}</button></td>`;
+          return `<td><button type="button" class="uwx-code-btn hist-sku-btn" data-filter-prod="${esc(row.productId || '')}" title="Nhấn để lọc riêng Thẻ kho của mã ${esc(row.sku || '')}">${esc(row.sku || '—')}</button></td>`;
 
         case 'productName':
           return `
             <td>
-              <div class="uwx-primary-stack" title="${esc(row.productName || '')}">
-                <span class="uwx-primary-title">${esc(row.productName || '—')}</span>
-              </div>
+              <div class="uwx-primary-clamp hist-prod-clamp" title="${esc(row.productName || '')}">${esc(row.productName || '—')}</div>
             </td>
           `;
 
@@ -862,7 +860,7 @@ function renderTable() {
             : `<td><span class="uwx-muted-dash">—</span></td>`;
 
         case 'partnerName':
-          return `<td style="max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(row.partnerName || '')}${row.partnerCountry ? ' (' + esc(row.partnerCountry) + ')' : ''}">${row.partnerName ? esc(row.partnerName) : '<span class="uwx-muted-dash">—</span>'}</td>`;
+          return `<td class="hist-partner-cell" title="${esc(row.partnerName || '')}${row.partnerCountry ? ' (' + esc(row.partnerCountry) + ')' : ''}">${row.partnerName ? esc(row.partnerName) : '<span class="uwx-muted-dash">—</span>'}</td>`;
 
         case 'quantity':
           if (Number(row.quantity || 0) <= 0) {
@@ -902,18 +900,18 @@ function renderTable() {
     return `
       <tr data-row-key="${esc(row._rowKey)}" class="${isSelected ? 'is-selected' : ''} ${isCancelled ? 'uwx-row-cancelled' : ''}">
         <td class="uwx-col-check">
-          <input type="checkbox" class="row-chk" value="${esc(row._rowKey)}" ${isSelected ? 'checked' : ''}>
+          <input type="checkbox" class="row-chk" value="${esc(row._rowKey)}" aria-label="Chọn dòng giao dịch ${esc(row.sku || '')}" ${isSelected ? 'checked' : ''}>
         </td>
         ${cells}
-        <td class="uwx-col-actions" style="width:108px; min-width:108px;">
+        <td class="uwx-col-actions" style="width:94px; min-width:94px;">
           <div class="uwx-action-group">
-            <button type="button" class="uwx-icon-btn" data-inspect-key="${esc(row._rowKey)}" title="Xem chi tiết giao dịch & Thẻ kho ECharts">
+            <button type="button" class="uwx-icon-btn" data-inspect-key="${esc(row._rowKey)}" title="Xem chi tiết giao dịch & Thẻ kho ECharts" aria-label="Xem Thẻ kho ${esc(row.sku || '')}">
               <i data-lucide="eye"></i>
             </button>
-            <button type="button" class="uwx-icon-btn" data-filter-prod="${esc(row.productId || '')}" title="${isFilteredToThisSku ? 'Đang lọc mã này (Nhấn để bỏ lọc)' : 'Lọc riêng Thẻ kho của mã SKU này'}" style="${isFilteredToThisSku ? 'color:var(--brand-primary);background:var(--amis-blue-light);' : ''}">
+            <button type="button" class="uwx-icon-btn" data-filter-prod="${esc(row.productId || '')}" title="${isFilteredToThisSku ? 'Đang lọc mã này (Nhấn để bỏ lọc)' : 'Lọc riêng Thẻ kho của mã SKU này'}" aria-label="Lọc theo mã ${esc(row.sku || '')}" style="${isFilteredToThisSku ? 'color:var(--brand-primary);background:var(--amis-blue-light);' : ''}">
               <i data-lucide="filter"></i>
             </button>
-            <button type="button" class="uwx-icon-btn" data-open-shp="${hasValidShipment ? esc(row.shipmentId) : ''}" ${!hasValidShipment ? 'disabled' : ''} title="${hasValidShipment ? 'Mở hồ sơ lô hàng ' + esc(row.shipmentCode) : 'Hóa đơn độc lập, chưa gắn hồ sơ lô hàng'}">
+            <button type="button" class="uwx-icon-btn" data-open-shp="${hasValidShipment ? esc(row.shipmentId) : ''}" ${!hasValidShipment ? 'disabled' : ''} title="${hasValidShipment ? 'Mở hồ sơ lô hàng ' + esc(row.shipmentCode) : 'Hóa đơn độc lập, chưa gắn hồ sơ lô hàng'}" aria-label="Mở hồ sơ lô hàng ${esc(row.shipmentCode || '')}">
               <i data-lucide="external-link"></i>
             </button>
           </div>
@@ -1016,9 +1014,7 @@ function renderSkuMatrixBody(tbody) {
         <td style="text-align:center; color:var(--text-muted); font-family:var(--font-mono); font-size:12px;">${start + idx + 1}</td>
         <td><button type="button" class="uwx-code-btn" data-drill-pid="${esc(s.productId || '')}">${esc(s.sku)}</button></td>
         <td>
-          <div class="uwx-primary-stack" title="${esc(s.productName)}">
-            <span class="uwx-primary-title">${esc(s.productName)}</span>
-          </div>
+          <div class="uwx-primary-clamp" title="${esc(s.productName)}">${esc(s.productName)}</div>
         </td>
         <td class="uwx-num-cell" style="color:var(--text-secondary);">${s.impCount} nhập · ${s.expCount} xuất</td>
         <td class="uwx-num-cell"><strong style="color:var(--brand-primary);">+${s.impQty.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</strong> <span style="font-size:11.5px;color:var(--text-muted);">${esc(s.unit)}</span></td>
@@ -1338,7 +1334,7 @@ async function openStockCardDrawer(rowKey) {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const chart = window.echarts.init(chartEl);
     chart.setOption({
-      grid: { left: 54, right: 54, top: 26, bottom: 26 },
+      grid: { left: 54, right: 56, top: 54, bottom: 26 },
       tooltip: {
         trigger: 'axis',
         backgroundColor: 'rgba(15, 23, 42, 0.94)',
@@ -1347,7 +1343,9 @@ async function openStockCardDrawer(rowKey) {
       },
       legend: {
         top: 0,
-        right: 0,
+        left: 0,
+        itemWidth: 14,
+        itemHeight: 8,
         textStyle: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 11.5 }
       },
       xAxis: {
@@ -1376,10 +1374,12 @@ async function openStockCardDrawer(rowKey) {
         {
           name: 'Tồn lũy kế (kg)',
           type: 'bar',
-          barMaxWidth: 24,
+          barMaxWidth: 22,
           itemStyle: {
-            borderRadius: [4, 4, 0, 0],
-            color: (p) => p.value < 0 ? '#dc2626' : (isDark ? '#3b82f6' : '#1d4ed8')
+            borderRadius: [3, 3, 0, 0],
+            color: (p) => p.value < 0
+              ? (isDark ? '#fb7185' : '#be123c')
+              : (isDark ? '#4fa3e3' : '#16528e')
           },
           data: chartPoints.map(p => p.balanceAfter)
         },
@@ -1387,10 +1387,10 @@ async function openStockCardDrawer(rowKey) {
           name: 'Đơn giá',
           type: 'line',
           yAxisIndex: 1,
-          smooth: 0.3,
-          symbolSize: 7,
-          lineStyle: { width: 2.2, color: '#059669' },
-          itemStyle: { color: '#059669' },
+          smooth: 0.25,
+          symbolSize: 6,
+          lineStyle: { width: 2, color: isDark ? '#2dd4bf' : '#0f766e' },
+          itemStyle: { color: isDark ? '#2dd4bf' : '#0f766e' },
           data: chartPoints.map(p => p.unitPriceNum)
         }
       ]

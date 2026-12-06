@@ -524,11 +524,16 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     const podDisplay = shipment.portOfDischarge || '---';
     const incotermDisplay = shipment.deliveryTerm || shipment.incoterms || '---';
     const blNumberDisplay = primaryBL?.blNumber || shipment.blNumber || shipment.bLNumber || '---';
-    const etaDisplay = shipment.expectedDate ? new Date(shipment.expectedDate).toLocaleDateString('vi-VN') : '—';
+    const fmtDate2 = (raw) => {
+      if (!raw) return '—';
+      const d = new Date(raw);
+      return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    };
+    const etaDisplay = fmtDate2(shipment.expectedDate);
     const storedEtd = localStorage.getItem(`xnk_shipment_etd_${shipmentId}`);
     const effectiveEtd = storedEtd || shipment.etd || bookings[0]?.etd || null;
-    const etdDisplay = effectiveEtd ? new Date(effectiveEtd).toLocaleDateString('vi-VN') : '—';
-    const createdDisplay = shipment.createdAt ? new Date(shipment.createdAt).toLocaleDateString('vi-VN') : '—';
+    const etdDisplay = fmtDate2(effectiveEtd);
+    const createdDisplay = fmtDate2(shipment.createdAt);
     const supplierCodeLine = `Mã: ${partnerCodeDisplay}`;
 
     const docCounts = {
@@ -598,7 +603,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         <td style="text-align:right;font-weight:600;">${q.toLocaleString()}</td>
         <td style="text-align:right;font-weight:600;color:#0266b3;">${pk ? `${pk.toLocaleString()} kiện` : '---'}</td>
         <td style="text-align:right;">${isVnd ? `${Number(p).toLocaleString('vi-VN')} ₫` : `$${p.toFixed(2)}`}</td>
-        <td style="text-align:right;font-weight:700;color:var(--amis-green);">${isVnd ? `${Number(rowTotal).toLocaleString('vi-VN')} ₫` : `$${rowTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</td>
+        <td style="text-align:right;font-weight:700;color:var(--amis-green);">${formatSdMoney(rowTotal, currency)}</td>
         <td style="text-align:right;">${Number(it.netWeight || 0).toFixed(0)} kg</td>
         <td style="text-align:right;">${Number(it.grossWeight || 0).toFixed(0)} kg</td>
       </tr>
@@ -620,7 +625,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         <td class="erp-td-num erp-td-strong">${q.toLocaleString('vi-VN')}</td>
         <td class="erp-td-num">${pk ? `${pk.toLocaleString('vi-VN')}` : '–'}</td>
         <td class="erp-td-num">${isVnd ? `${Number(p).toLocaleString('vi-VN')} ₫` : `$${p.toFixed(2)}`}</td>
-        <td class="erp-td-num erp-td-money">${isVnd ? `${Number(rowTotal).toLocaleString('vi-VN')} ₫` : `$${rowTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</td>
+        <td class="erp-td-num erp-td-money">${formatSdMoney(rowTotal, currency)}</td>
         <td class="erp-td-num">${Number(it.netWeight || 0).toLocaleString('vi-VN')}</td>
         <td class="erp-td-num">${Number(it.grossWeight || 0).toLocaleString('vi-VN')}</td>
         <td class="erp-td-center">
@@ -1137,7 +1142,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     Thêm dòng hàng
                   </button>
-                  <button type="button" class="sdx-btn sdx-btn-primary sdx-btn-sm" id="sd-btn-save-drafts" style="display:none; background:#059669; border-color:#059669;">
+                  <button type="button" class="sdx-btn sdx-btn-success sdx-btn-sm" id="sd-btn-save-drafts" style="display:none;">
                     ✓ Lưu dòng mới
                   </button>
                   <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" id="sd-btn-export-items">
@@ -1741,7 +1746,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                     <thead>
                       <tr>
                         <th style="width:36px; text-align:center;">
-                          <input type="checkbox" id="sd-doc-check-all" title="Chọn / bỏ chọn tất cả" style="cursor:pointer; accent-color:#2563eb;" ${combinedDocs.length ? '' : 'disabled'}>
+                          <input type="checkbox" id="sd-doc-check-all" title="Chọn / bỏ chọn tất cả" style="cursor:pointer; accent-color:var(--brand-primary);" ${combinedDocs.length ? '' : 'disabled'}>
                         </th>
                         <th style="width:38px; text-align:center;">#</th>
                         <th>Tên tệp chứng từ</th>
@@ -2149,23 +2154,29 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     const handleCrossCheck = () => {
       const invQty = items.reduce((s, i) => s + (i.quantity || 0), 0);
       const invVal = totalVal;
+      const gwOk = Number(totalGrossWeight || 0) <= 0 || Number(totalNetWeight || 0) <= Number(totalGrossWeight || 0);
+      const isCompleteReady = readyDocsCount === totalRequiredDocs && blReleased;
+      const coNotRequiredMsg = shipment.type === 'Export'
+        ? 'Lô xuất khẩu không yêu cầu chứng nhận xuất xứ C/O'
+        : 'Lô hàng không yêu cầu chứng nhận xuất xứ C/O';
+
       const modalHtml = `
-        <div style="padding: 10px 0; max-height: 75vh; overflow-y: auto;">
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; background:#f8fafc; border:1px solid #e2e8f0; padding:12px 16px; border-radius:8px;">
+        <div class="sdx-cc-wrap">
+          <div class="sdx-cc-head">
             <div>
-              <strong style="color:#0f172a; font-size:14px;">
+              <strong class="sdx-cc-title">
                 Kiểm tra &amp; đối chiếu chéo hồ sơ (Cross-Check)
               </strong>
-              <div style="font-size:12px; color:#64748b; margin-top:3px;">
+              <div class="sdx-cc-sub">
                 Rà soát tính nhất quán số liệu và tình trạng các chứng từ xuất nhập khẩu bắt buộc.
               </div>
             </div>
-            <div style="font-size:13.5px; font-weight:700; color:${readyDocsCount === totalRequiredDocs ? '#15803d' : '#0266b3'}; background:${readyDocsCount === totalRequiredDocs ? '#dcfce7' : '#eff6ff'}; padding:4px 10px; border-radius:6px;">
+            <div class="sdx-cc-badge ${readyDocsCount === totalRequiredDocs ? 'is-ok' : 'is-pending'}">
               ${readyDocsCount}/${totalRequiredDocs} chứng từ
             </div>
           </div>
 
-          <h4 style="font-size:13px; font-weight:700; color:#0f172a; margin:12px 0 6px 0;">1. Đối chiếu chỉ số hàng hóa &amp; trọng lượng</h4>
+          <h4 class="sdx-cc-h4">1. Đối chiếu chỉ số hàng hóa &amp; trọng lượng</h4>
           <table class="validation-table">
             <thead>
               <tr>
@@ -2178,27 +2189,27 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
             <tbody>
               <tr>
                 <td><strong>Tổng số lượng</strong></td>
-                <td>${Number(invQty).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(invQty).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${Number(invQty).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${Number(invQty).toLocaleString('vi-VN')} kg</td>
                 <td><span class="val-match">Khớp</span></td>
               </tr>
               <tr>
                 <td><strong>Net Weight (NW)</strong></td>
-                <td>${Number(totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(packingLists[0]?.netWeight || totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${Number(totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${Number(packingLists[0]?.netWeight || totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
                 <td><span class="val-match">Khớp</span></td>
               </tr>
               <tr>
                 <td><strong>Gross Weight (GW)</strong></td>
-                <td>${Number(totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
-                <td>${Number(primaryBL?.grossWeight || packingLists[0]?.grossWeight || totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
-                <td><span class="val-match">${Number(totalNetWeight) <= Number(totalGrossWeight || totalNetWeight) ? 'NW ≤ GW' : 'Kiểm tra lại'}</span></td>
+                <td class="erp-mono">${Number(totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${Number(primaryBL?.grossWeight || packingLists[0]?.grossWeight || totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
+                <td>${gwOk ? '<span class="val-match">NW ≤ GW</span>' : '<span class="val-mismatch">Kiểm tra lại (GW &lt; NW)</span>'}</td>
               </tr>
               <tr>
                 <td><strong>Tổng giá trị</strong></td>
-                <td>${formatSdMoney(invVal, currency)}</td>
+                <td class="erp-mono">${formatSdMoney(invVal, currency)}</td>
                 <td>—</td>
-                <td><span class="val-match">${invVal > 0 ? 'Hợp lệ' : 'Chưa có giá trị'}</span></td>
+                <td>${invVal > 0 ? '<span class="val-match">Hợp lệ</span>' : '<span class="val-warning">Chưa có giá trị</span>'}</td>
               </tr>
               <tr>
                 <td><strong>Mã HS Code</strong></td>
@@ -2209,7 +2220,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
             </tbody>
           </table>
 
-          <h4 style="font-size:13px; font-weight:700; color:#0f172a; margin:16px 0 6px 0;">2. Tình trạng bộ chứng từ bắt buộc</h4>
+          <h4 class="sdx-cc-h4" style="margin-top:16px;">2. Tình trạng bộ chứng từ bắt buộc</h4>
           <table class="validation-table">
             <thead>
               <tr>
@@ -2248,7 +2259,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                 <td><strong>5. C/O (Xuất xứ)</strong></td>
                 <td>${showCO ? (hasCO ? 'Đã đính kèm C/O' : 'Chưa có tệp C/O') : 'Không yêu cầu'}</td>
                 <td>${showCO ? (hasCO ? '<span class="val-match">Đã ghi nhận</span>' : '<span class="val-mismatch">Thiếu C/O</span>') : '<span class="val-match">Không bắt buộc</span>'}</td>
-                <td>${showCO ? (hasCO ? 'Đã có chứng nhận xuất xứ' : 'Bổ sung C/O trong tab C/O của lô hàng') : 'Nhà cung cấp không yêu cầu chứng nhận xuất xứ C/O'}</td>
+                <td>${showCO ? (hasCO ? 'Đã có chứng nhận xuất xứ' : 'Bổ sung C/O trong tab C/O của lô hàng') : coNotRequiredMsg}</td>
               </tr>
               <tr>
                 <td><strong>6. Tờ khai Hải quan</strong></td>
@@ -2259,11 +2270,11 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
             </tbody>
           </table>
 
-          <div style="margin-top:16px; padding:12px 16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
-            <span style="font-size:12px; color:#475569;">
-              <strong>Khuyến nghị:</strong> ${readyDocsCount === 6 && blReleased ? 'Bộ hồ sơ đã hoàn chỉnh và hợp lệ.' : 'Hoàn thiện các chứng từ còn thiếu trước khi chốt thông quan lô hàng.'}
+          <div class="sdx-cc-foot">
+            <span class="sdx-cc-rec">
+              <strong>Khuyến nghị:</strong> ${isCompleteReady ? 'Bộ hồ sơ đã hoàn chỉnh và hợp lệ.' : 'Hoàn thiện các chứng từ còn thiếu trước khi chốt thông quan lô hàng.'}
             </span>
-            <button class="btn btn-primary" onclick="closeModal()">Đóng</button>
+            <button type="button" class="sdx-btn sdx-btn-primary" onclick="closeModal()">Đóng</button>
           </div>
         </div>
       `;
@@ -3260,10 +3271,11 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
 
     const applyItemsLock = () => {
       if (lockBtn) {
-        lockBtn.innerHTML = itemsOrderUnlocked ? `${UNLOCK_SVG} Đang mở khóa` : `${LOCK_SVG} Đã khóa`;
-        lockBtn.style.color = itemsOrderUnlocked ? '#b45309' : '';
-        lockBtn.style.borderColor = itemsOrderUnlocked ? '#fcd34d' : '';
-        lockBtn.style.background = itemsOrderUnlocked ? '#fffbeb' : '';
+        lockBtn.innerHTML = itemsOrderUnlocked ? `${UNLOCK_SVG} Đang sắp xếp` : `${LOCK_SVG} Khóa thứ tự`;
+        lockBtn.classList.toggle('is-unlocked', itemsOrderUnlocked);
+        lockBtn.title = itemsOrderUnlocked
+          ? 'Đang mở chế độ kéo thả đổi thứ tự dòng hàng — bấm để khóa lại'
+          : 'Mở khóa để kéo thả đổi thứ tự dòng hàng';
       }
       itemsTbody?.querySelectorAll('tr[data-item-idx]').forEach(tr => {
         const canDrag = itemsOrderUnlocked && !tr.classList.contains('sdx-inline-row');

@@ -188,7 +188,7 @@
   color: var(--text-main);
   cursor: pointer;
   text-align: left;
-  max-width: 265px;
+  max-width: 380px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -202,7 +202,7 @@
 .ptn-subline {
   font-size: 11.5px;
   color: var(--text-muted);
-  max-width: 265px;
+  max-width: 380px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -683,13 +683,13 @@
 }
 
 .ptn-dual-box.is-enabled {
-  border-color: rgba(37, 99, 235, 0.36);
-  background: rgba(37, 99, 235, 0.045);
+  border-color: rgba(21, 77, 134, 0.32);
+  background: var(--brand-primary-light);
 }
 
 [data-theme="dark"] .ptn-dual-box.is-enabled {
-  border-color: rgba(96, 165, 250, 0.36);
-  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(88, 170, 240, 0.36);
+  background: var(--brand-primary-light);
 }
 
 .ptn-dual-toggle {
@@ -741,12 +741,12 @@
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 700;
-  color: #1d4ed8;
-  background: rgba(37, 99, 235, 0.10);
+  color: var(--brand-primary);
+  background: var(--brand-primary-light);
   width: fit-content;
 }
 
 [data-theme="dark"] .ptn-dual-badge {
-  color: #93c5fd;
-  background: rgba(59, 130, 246, 0.20);
+  color: var(--brand-primary);
+  background: var(--brand-primary-light);
 }

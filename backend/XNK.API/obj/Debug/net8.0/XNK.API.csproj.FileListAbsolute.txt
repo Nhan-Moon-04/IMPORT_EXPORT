@@ -163,3 +163,14 @@ d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\ExcelNumberFormat.dll
 d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\RBush.dll
 d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\SixLabors.Fonts.dll
 d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\System.IO.Packaging.dll
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\appsettings.Development.json
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\appsettings.json
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.staticwebassets.runtime.json
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.staticwebassets.endpoints.json
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\Templates\ExportTemplate.xlsm
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.exe
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.deps.json
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.runtimeconfig.json
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.runtimeconfig.dev.json
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.dll
+C:\Users\Admin\.gemini\antigravity\brain\57b11e4d-a6fb-4fa9-b5f7-bf5e3f07718a\scratch\api-build\XNK.API.pdb

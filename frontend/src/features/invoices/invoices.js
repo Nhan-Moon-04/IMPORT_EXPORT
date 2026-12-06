@@ -1123,17 +1123,24 @@ async function viewInvoiceDetail(id) {
     const stInfo = getStatusInfo(inv.status);
     const items = inv.items || [];
 
-    const itemsRows = items.map((it, idx) => `
+    const itemsRows = items.map((it, idx) => {
+      const codeTrim = String(it.productCode || '').trim().toLowerCase();
+      const descTrim = String(it.description || '').trim();
+      const displayDesc = (descTrim && descTrim.toLowerCase() !== codeTrim)
+        ? descTrim
+        : (it.productName || descTrim || '—');
+      return `
       <tr>
         <td style="text-align:center; color:var(--text-muted); white-space:nowrap;">${idx + 1}</td>
         <td style="white-space:nowrap;"><strong style="font-family:var(--font-mono); color:var(--brand-primary);">${esc(it.productCode || '—')}</strong></td>
-        <td style="min-width:260px; line-height:1.45;">${esc(it.description || it.productName || '—')}</td>
+        <td style="min-width:260px; line-height:1.45;">${esc(displayDesc)}</td>
         <td style="text-align:right; font-family:var(--font-mono); white-space:nowrap;">${Number(it.quantity || 0).toLocaleString('vi-VN')}</td>
         <td style="text-align:center; white-space:nowrap;">${esc(it.unit || 'kg')}</td>
         <td style="text-align:right; font-family:var(--font-mono); white-space:nowrap;">${fmtMoney(it.unitPrice || 0, curr, 4)}</td>
         <td style="text-align:right; font-family:var(--font-mono); font-weight:700; color:var(--amis-green); white-space:nowrap;">${fmtMoney(it.totalAmount || ((it.quantity || 0) * (it.unitPrice || 0)), curr, 2)}</td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
 
     const titleHtml = `<span class="sdw-badge">${isPacking ? 'Packing List' : 'Invoice'}</span><span>${esc(inv.invoiceNumber || 'Chi tiết chứng từ')}</span>`;
     const bodyHtml = `

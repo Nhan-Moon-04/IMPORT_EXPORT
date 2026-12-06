@@ -18,37 +18,35 @@
   flex-shrink: 0;
 }
 
-/* ─── Shipment Detail Export Strip (Harmonized Light Banner inside Tab Hàng hóa) ─ */
+/* ─── Shipment Detail Export Strip (Harmonized IMEX N Harbor Ledger Banner) ─ */
 .expk-sd-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 12px 16px;
+  padding: 11px 15px;
   margin-bottom: 12px;
-  border-radius: 10px;
-  background: linear-gradient(90deg, #f5f9ff 0%, #ffffff 72%);
-  border: 1px solid #dbeafe;
-  border-left: 3px solid #2563eb;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
 }
 
 .expk-sd-strip-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   min-width: 0;
   flex: 1;
 }
 
 .expk-sd-strip-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #2563eb;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(21, 77, 134, 0.22);
+  color: var(--brand-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -56,14 +54,14 @@
 }
 
 .expk-sd-strip-icon svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
 }
 
 .expk-sd-strip-title {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-main);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -73,24 +71,24 @@
 .expk-sd-strip-tags {
   font-size: 11px;
   font-weight: 600;
-  color: #1d4ed8;
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
+  color: var(--brand-primary);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(21, 77, 134, 0.22);
   padding: 1px 8px;
   border-radius: 999px;
 }
 
 .expk-sd-strip-sub {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
   margin-top: 2px;
 }
 
 .expk-sd-strip-sub code {
   font-family: var(--font-mono, monospace);
   font-size: 11.5px;
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: var(--brand-primary);
+  background: var(--brand-primary-light);
   padding: 0 4px;
   border-radius: 4px;
 }
@@ -192,7 +190,7 @@
   flex-wrap: wrap;
 }
 
-/* ─── Unified Crisp Buttons ──────────────────────────────────────────────── */
+/* ─── Unified Crisp Buttons (IMEX N Maritime Ocean Tokens) ──────────────── */
 .expk-btn {
   display: inline-flex;
   align-items: center;
@@ -200,15 +198,15 @@
   gap: 6px;
   height: 33px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 7px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid #d1d5db;
-  background: #ffffff;
-  color: #334155;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
   white-space: nowrap;
   text-decoration: none;
 }
@@ -217,67 +215,69 @@
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
-.expk-btn:hover {
-  background: #f8fafc;
-  border-color: #2563eb;
-  color: #1d4ed8;
+.expk-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
 }
 
-.expk-btn:hover svg {
-  color: #2563eb;
+.expk-btn:hover:not(:disabled) svg {
+  color: var(--brand-primary);
 }
 
 .expk-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
 .expk-btn.is-primary {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
   color: #ffffff;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.22);
 }
 
 .expk-btn.is-primary svg {
   color: #ffffff;
 }
 
-.expk-btn.is-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+.expk-btn.is-primary:hover:not(:disabled) {
+  background: var(--brand-primary-hover);
+  border-color: var(--brand-primary-hover);
+  color: #ffffff;
+}
+
+.expk-btn.is-primary:hover:not(:disabled) svg {
   color: #ffffff;
 }
 
 .expk-btn.is-soft {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: var(--brand-primary-light);
+  border-color: rgba(21, 77, 134, 0.24);
+  color: var(--brand-primary);
 }
 
 .expk-btn.is-soft svg {
-  color: #2563eb;
+  color: var(--brand-primary);
 }
 
-.expk-btn.is-soft:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
-  color: #1e40af;
+.expk-btn.is-soft:hover:not(:disabled) {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary-hover);
 }
 
 .expk-btn.is-ghost {
-  background: #f8fafc;
-  border-color: #e2e8f0;
-  color: #475569;
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
+  color: var(--text-secondary);
 }
 
-.expk-btn.is-ghost:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-  color: #0f172a;
+.expk-btn.is-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-main);
 }
 
 .expk-btn.is-sm {
@@ -513,8 +513,8 @@
 }
 
 .expk-spec-fld:focus-within {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .expk-spec-fld label {
@@ -574,19 +574,35 @@
 }
 
 .expk-btn.is-danger {
-  color: #dc2626;
-  border-color: #fecaca;
-  background: #ffffff;
+  color: var(--amis-red);
+  border-color: rgba(190, 18, 60, 0.3);
+  background: var(--bg-surface);
 }
 
 .expk-btn.is-danger svg {
-  color: #dc2626;
+  color: var(--amis-red);
 }
 
-.expk-btn.is-danger:hover {
-  background: #fef2f2;
-  border-color: #ef4444;
-  color: #b91c1c;
+.expk-btn.is-danger:hover:not(:disabled) {
+  background: var(--amis-red-light);
+  border-color: var(--amis-red);
+  color: var(--amis-red);
+}
+
+[data-theme="dark"] .expk-btn.is-danger {
+  background: rgba(251, 113, 133, 0.08);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #fda4af;
+}
+
+[data-theme="dark"] .expk-btn.is-danger svg {
+  color: #fda4af;
+}
+
+[data-theme="dark"] .expk-btn.is-danger:hover:not(:disabled) {
+  background: rgba(251, 113, 133, 0.18);
+  border-color: #fda4af;
+  color: #ffe4e6;
 }
 
 /* ─── Shared Contract / Date / Container Inputs in Header Row 2 ──────────── */
@@ -721,14 +737,14 @@
 }
 
 .expk-tab.active {
-  color: #2563eb;
-  border-bottom-color: #2563eb;
+  color: var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
   background: transparent;
 }
 
 .expk-tab.active svg {
   opacity: 1;
-  color: #2563eb;
+  color: var(--brand-primary);
 }
 
 .expk-tab-hint {
@@ -783,8 +799,8 @@
 }
 
 .expk-inline-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .expk-inline-input.is-mono {
@@ -826,9 +842,9 @@
   justify-content: center;
   padding: 2px 9px;
   border-radius: 6px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(21, 77, 134, 0.22);
+  color: var(--brand-primary);
   font-family: var(--font-mono, monospace);
   font-size: 11.5px;
   font-weight: 700;
@@ -1049,9 +1065,9 @@
 }
 
 .expk-cell-in:focus {
-  border-color: #2563eb;
-  background: #ffffff;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+  border-color: var(--brand-primary);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .expk-cell-in.is-empty-weight {
@@ -1122,30 +1138,30 @@
   border-color: transparent;
 }
 
-.expk-cell-td.is-sel-top    { --sel-t: inset 0  2px 0 0 #2563eb; }
-.expk-cell-td.is-sel-bottom { --sel-b: inset 0 -2px 0 0 #2563eb; }
-.expk-cell-td.is-sel-left   { --sel-l: inset  2px 0 0 0 #2563eb; }
-.expk-cell-td.is-sel-right  { --sel-r: inset -2px 0 0 0 #2563eb; }
+.expk-cell-td.is-sel-top    { --sel-t: inset 0  2px 0 0 var(--brand-primary); }
+.expk-cell-td.is-sel-bottom { --sel-b: inset 0 -2px 0 0 var(--brand-primary); }
+.expk-cell-td.is-sel-left   { --sel-l: inset  2px 0 0 0 var(--brand-primary); }
+.expk-cell-td.is-sel-right  { --sel-r: inset -2px 0 0 0 var(--brand-primary); }
 
 .expk-cell-td.is-cell-active {
-  background: #ffffff !important;
+  background: var(--bg-surface) !important;
 }
 
 .expk-cell-td.is-fill-preview {
-  background: rgba(37, 99, 235, 0.14) !important;
-  outline: 1.5px dashed #2563eb;
+  background: rgba(21, 77, 134, 0.14) !important;
+  outline: 1.5px dashed var(--brand-primary);
   outline-offset: -1.5px;
 }
 
-/* Classic Excel Blue Fill Handle Square at bottom-right corner */
+/* Classic Excel Fill Handle Square at bottom-right corner */
 .expk-fill-handle {
   position: absolute;
   right: -4px;
   bottom: -4px;
   width: 9px;
   height: 9px;
-  background: #2563eb;
-  border: 1.5px solid #ffffff;
+  background: var(--brand-primary);
+  border: 1.5px solid var(--bg-surface);
   border-radius: 1.5px;
   cursor: crosshair;
   z-index: 6;
@@ -1155,7 +1171,7 @@
 
 .expk-fill-handle:hover {
   transform: scale(1.25);
-  background: #1d4ed8;
+  background: var(--brand-primary-hover);
 }
 
 .expk-excel-statusbar {
@@ -1629,24 +1645,97 @@
 
 /* ─── Dark Mode Parity (Only activates when user switches to Dark Theme) ─── */
 [data-theme="dark"] .expk-sd-strip {
-  background: linear-gradient(90deg, rgba(37, 99, 235, 0.14) 0%, #0f1b2e 70%);
-  border-color: rgba(59, 130, 246, 0.28);
-  border-left-color: #3b82f6;
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
 }
 
 [data-theme="dark"] .expk-sd-strip-title,
 [data-theme="dark"] .expk-title,
 [data-theme="dark"] .expk-lot-title-text {
-  color: #f8fafc;
+  color: var(--text-main);
 }
 
 [data-theme="dark"] .expk-sd-strip-icon,
 [data-theme="dark"] .expk-sd-strip-tags,
 [data-theme="dark"] .expk-lot-num,
 [data-theme="dark"] .expk-hist-ver {
-  background: rgba(37, 99, 235, 0.22);
-  border-color: rgba(96, 165, 250, 0.32);
-  color: #93c5fd;
+  background: var(--brand-primary-light);
+  border-color: rgba(88, 170, 240, 0.32);
+  color: var(--brand-primary);
+}
+
+[data-theme="dark"] .expk-dirty-badge {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .expk-dirty-badge.is-clean,
+[data-theme="dark"] .expk-price-pill,
+[data-theme="dark"] .expk-kpi-pill.is-amt {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.3);
+  color: #5eead4;
+}
+
+[data-theme="dark"] .expk-kpi-pill.is-amt strong {
+  color: #5eead4;
+}
+
+[data-theme="dark"] .expk-grid-tbl thead th {
+  background: var(--bg-subtle);
+  border-bottom-color: var(--border-strong);
+  border-right-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .expk-grid-tbl tbody td {
+  border-bottom-color: var(--border-color);
+  border-right-color: rgba(148, 163, 184, 0.12);
+  color: var(--text-main);
+}
+
+[data-theme="dark"] .expk-grid-tbl tfoot td {
+  background: var(--bg-subtle);
+  border-top-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+[data-theme="dark"] .expk-grid-tbl tfoot td.is-foot-amt,
+[data-theme="dark"] .expk-inline-totals strong.is-money {
+  color: #5eead4;
+}
+
+[data-theme="dark"] .expk-lot-block,
+[data-theme="dark"] .expk-tabs-bar,
+[data-theme="dark"] .expk-v-sep,
+[data-theme="dark"] .expk-toolbar-sep {
+  border-color: var(--border-color);
+}
+
+[data-theme="dark"] .expk-v-sep,
+[data-theme="dark"] .expk-toolbar-sep {
+  background: var(--border-color);
+}
+
+[data-theme="dark"] .expk-grid-tbl tbody tr:hover {
+  background: var(--amis-row-hover);
+}
+
+[data-theme="dark"] .expk-btn.is-primary {
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .expk-btn.is-primary svg {
+  color: #ffffff;
+}
+
+[data-theme="dark"] .expk-btn.is-primary:hover:not(:disabled) {
+  background: var(--brand-navy-hover);
+  border-color: var(--brand-navy-hover);
+  color: #ffffff;
 }
 
 [data-theme="dark"] .expk-shell-header,
@@ -1705,8 +1794,13 @@
 }
 
 [data-theme="dark"] .expk-tab.active {
-  color: #60a5fa;
-  border-bottom-color: #60a5fa;
+  color: var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
+}
+
+[data-theme="dark"] .expk-tab:hover {
+  color: var(--text-main);
+  background: var(--bg-hover);
 }
 
 @media (max-width: 1120px) {

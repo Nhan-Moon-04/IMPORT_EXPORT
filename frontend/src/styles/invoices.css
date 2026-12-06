@@ -30,9 +30,9 @@
 }
 
 .invx-type-pill.is-commercial {
-  background: var(--amis-blue-light);
-  color: var(--brand-primary);
-  border-color: rgba(29, 78, 216, 0.18);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
 }
 
 .invx-type-pill.is-proforma {

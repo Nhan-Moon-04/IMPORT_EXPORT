@@ -142,7 +142,7 @@ export function renderShipmentDetailHeaderHtml(ctx) {
 
       <div class="sdx-topbar-right">
         ${isCompleted ? `
-          <button type="button" class="sdx-btn sdx-btn-ghost" id="sd-btn-focus-unlock" title='Đã chốt sổ — bấm để tới Ghi chú tiến độ (gõ "mở khóa" nếu cần mở lại)' style="background:#ecfdf5; border-color:#a7f3d0; color:#047857; font-weight:600;">
+          <button type="button" class="sdx-btn sdx-btn-locked" id="sd-btn-focus-unlock" title='Đã chốt sổ — bấm để tới Ghi chú tiến độ (gõ "mở khóa" nếu cần mở lại)'>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             Đã chốt sổ
           </button>
@@ -303,7 +303,7 @@ export function renderShipmentDetailHeaderHtml(ctx) {
           </div>
           <div class="sdx-kpi-rows">
             <div class="sdx-kpi-row">
-              <span>Đóng gói / Gross Weight</span>
+              <span title="Đóng gói / Gross Weight">Đóng gói / GW</span>
               <strong>${totalPackages ? `${totalPackages.toLocaleString('vi-VN')} kiện` : '0 kiện'} · ${Number(totalGrossWeight || totalNetWeight).toLocaleString('vi-VN')} kg</strong>
             </div>
             ${customsExchangeRate && !isVnd ? `

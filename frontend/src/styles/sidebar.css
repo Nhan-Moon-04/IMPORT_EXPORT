@@ -1,32 +1,31 @@
-/* =========================================================
-   SIDEBAR (IMEX N — MARITIME ENTERPRISE NAVIGATION RAIL)
-   Pixel-aligned 56px brand bar + Crisp Accordion + Mini-rail
-   ========================================================= */
+/* ==========================================================================
+   SIDEBAR — IMEX N PRECISION ENTERPRISE NAVIGATION RAIL (sidebar.css)
+   Pixel-aligned 50px Brand Header · Dense 32px Items · Flat Hairline Craft
+   ========================================================================== */
 
 .amis-sidebar {
-  width: var(--sidebar-width, 248px);
+  width: var(--sidebar-width, 236px);
   background-color: var(--amis-sidebar-bg);
   color: var(--amis-sidebar-text);
   display: flex;
   flex-direction: column;
   height: 100vh;
-  transition: width 0.22s var(--ease-out), transform 0.22s var(--ease-out);
+  transition: width 0.2s var(--ease-out), transform 0.2s var(--ease-out);
   overflow: hidden;
   flex-shrink: 0;
   border-right: 1px solid var(--amis-sidebar-border);
-  box-shadow: 1px 0 6px rgba(15, 23, 42, 0.04);
   z-index: 100;
   user-select: none;
 }
 
-/* Sticky Brand Header aligned pixel-for-pixel with 56px Topbar */
+/* Sticky Brand Header aligned pixel-for-pixel with 50px Topbar */
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 0 16px;
-  height: var(--header-height, 56px);
-  min-height: var(--header-height, 56px);
+  gap: 10px;
+  padding: 0 14px;
+  height: var(--header-height, 50px);
+  min-height: var(--header-height, 50px);
   border-bottom: 1px solid var(--amis-sidebar-border);
   cursor: pointer;
   background: var(--amis-sidebar-bg);
@@ -35,24 +34,24 @@
 }
 
 .sidebar-brand:hover {
-  background-color: var(--amis-row-hover);
+  background-color: var(--amis-sidebar-hover);
 }
 
 .brand-icon-box {
-  width: 34px;
-  height: 34px;
-  background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+  width: 30px;
+  height: 30px;
+  background: #17508a;
+  border: 1px solid rgba(114, 185, 245, 0.32);
   color: #ffffff;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 13px;
-  border-radius: 9px;
+  font-size: 12.5px;
+  border-radius: 7px;
   display: flex;
   align-items: center;
   justify-content: center;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28);
 }
 
 .brand-text {
@@ -64,16 +63,16 @@
 
 .brand-title {
   font-family: var(--font-display);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
-  color: var(--amis-text);
-  line-height: 1.2;
+  color: #f8fafc;
+  line-height: 1.15;
   letter-spacing: -0.015em;
 }
 
 .brand-sub {
-  font-size: 11px;
-  color: var(--amis-text-muted);
+  font-size: 10.5px;
+  color: var(--amis-sidebar-muted);
   font-weight: 500;
   margin-top: 1px;
   white-space: nowrap;
@@ -87,16 +86,17 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px 0 18px 0;
+  overscroll-behavior: contain;
+  padding: 8px 0 14px 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
 
 .sidebar-accordion:hover {
-  scrollbar-color: var(--amis-border-strong) transparent;
+  scrollbar-color: rgba(148, 179, 212, 0.28) transparent;
 }
 
 .sidebar-accordion::-webkit-scrollbar {
@@ -109,7 +109,7 @@
 }
 
 .sidebar-accordion:hover::-webkit-scrollbar-thumb {
-  background-color: var(--amis-border-strong);
+  background-color: rgba(148, 179, 212, 0.28);
 }
 
 /* Nav Group */
@@ -119,43 +119,43 @@
 }
 
 .nav-group + .nav-group {
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 .nav-group-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px 4px 18px;
+  padding: 8px 12px 3px 14px;
   cursor: pointer;
   user-select: none;
-  color: var(--amis-text-muted);
+  color: var(--amis-sidebar-muted);
   transition: color 0.14s ease;
 }
 
 .nav-group-header:hover {
-  color: var(--amis-text);
+  color: var(--amis-sidebar-text-hover);
 }
 
 .group-title {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   color: inherit;
-  letter-spacing: 0.055em;
+  letter-spacing: 0.07em;
   line-height: 1;
 }
 
 .group-chevron {
-  width: 13px;
-  height: 13px;
-  color: var(--amis-text-muted);
-  opacity: 0.75;
+  width: 12px;
+  height: 12px;
+  color: var(--amis-sidebar-muted);
+  opacity: 0.78;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transform: rotate(-90deg);
-  transition: transform 0.2s var(--ease-out), opacity 0.15s ease;
+  transition: transform 0.18s var(--ease-out), opacity 0.14s ease;
   flex-shrink: 0;
 }
 
@@ -168,7 +168,7 @@
 .nav-group-body {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.2s var(--ease-out);
+  transition: grid-template-rows 0.18s var(--ease-out);
   overflow: hidden;
 }
 
@@ -181,32 +181,32 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   padding: 0;
   visibility: hidden;
-  transition: padding 0.2s var(--ease-out), visibility 0.2s;
+  transition: padding 0.18s var(--ease-out), visibility 0.18s;
 }
 
 .nav-group.open .nav-group-inner {
-  padding: 2px 0 4px 0;
+  padding: 2px 0 3px 0;
   visibility: visible;
 }
 
-/* Nav Items */
+/* Nav Items — Dense 32px Precision Enterprise Rows */
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 35px;
-  padding: 0 12px 0 13px;
-  margin: 0 10px;
-  border-radius: 8px;
+  gap: 9px;
+  height: 32px;
+  padding: 0 10px 0 11px;
+  margin: 0 8px;
+  border-radius: 6px;
   color: var(--amis-sidebar-text);
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   position: relative;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
   cursor: pointer;
 }
 
@@ -217,12 +217,12 @@
 }
 
 .nav-item svg {
-  width: 17px;
-  height: 17px;
+  width: 15.5px;
+  height: 15.5px;
   flex-shrink: 0;
-  color: var(--amis-text-muted);
-  stroke-width: 1.85;
-  transition: color 0.14s ease, transform 0.14s ease;
+  color: var(--amis-sidebar-muted);
+  stroke-width: 1.8;
+  transition: color 0.12s ease;
 }
 
 .nav-item:hover svg {
@@ -244,69 +244,69 @@
 }
 
 .nav-item.active svg {
-  color: var(--amis-sidebar-active-text);
-  stroke: var(--amis-sidebar-active-text);
+  color: var(--amis-sidebar-active-accent);
+  stroke: var(--amis-sidebar-active-accent);
 }
 
 .nav-item.active::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: -8px;
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
   height: 18px;
-  background-color: var(--amis-sidebar-active-text);
-  border-radius: 0 3px 3px 0;
+  background-color: var(--amis-sidebar-active-accent);
+  border-radius: 0 2px 2px 0;
 }
 
 /* Sticky Compact Footer */
 .sidebar-footer {
-  padding: 9px 10px;
+  padding: 8px;
   border-top: 1px solid var(--amis-sidebar-border);
   background: var(--amis-sidebar-bg);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .sidebar-collapse-btn {
   width: 100%;
-  height: 33px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border: 1px solid var(--amis-border);
-  background: var(--amis-surface-subtle);
-  color: var(--amis-text-muted);
-  border-radius: 7px;
+  gap: 7px;
+  border: 1px solid var(--amis-sidebar-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--amis-sidebar-text);
+  border-radius: 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   font-family: inherit;
-  transition: var(--transition);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .sidebar-collapse-btn:hover {
-  background: var(--amis-sidebar-hover);
-  border-color: var(--amis-border-strong);
-  color: var(--amis-text);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(148, 179, 212, 0.3);
+  color: #ffffff;
 }
 
 .sidebar-collapse-btn svg {
-  width: 15px;
-  height: 15px;
-  transition: transform 0.22s var(--ease-out);
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s var(--ease-out);
 }
 
 /* =========================================================
    COLLAPSED MINI-RAIL SIDEBAR STATE
    ========================================================= */
 .amis-sidebar.collapsed {
-  width: var(--sidebar-collapsed-width, 66px);
+  width: var(--sidebar-collapsed-width, 60px);
 }
 
 .amis-sidebar.collapsed .brand-text,
@@ -325,8 +325,8 @@
 .amis-sidebar.collapsed .nav-group-header {
   height: 1px;
   padding: 0;
-  margin: 6px 14px;
-  background: var(--amis-border);
+  margin: 6px 12px;
+  background: var(--amis-sidebar-border);
   pointer-events: none;
 }
 
@@ -346,12 +346,12 @@
 .amis-sidebar.collapsed .nav-item {
   justify-content: center;
   padding: 0;
-  margin: 1px 11px;
-  height: 37px;
+  margin: 1px 9px;
+  height: 34px;
 }
 
 .amis-sidebar.collapsed .nav-item.active::before {
-  left: -11px;
+  left: -9px;
 }
 
 .amis-sidebar.collapsed .sidebar-collapse-btn svg {
@@ -369,9 +369,9 @@
     left: 0;
     top: 0;
     bottom: 0;
-    width: 264px !important;
+    width: 256px !important;
     transform: translateX(-100%);
-    box-shadow: 8px 0 32px rgba(15, 23, 42, 0.24);
+    box-shadow: 8px 0 28px rgba(15, 23, 42, 0.22);
     z-index: 1200;
   }
 
@@ -391,34 +391,27 @@
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.46);
-    backdrop-filter: blur(2px);
+    background: rgba(15, 23, 42, 0.44);
     z-index: 1190;
   }
 }
 
-/* ── Dynamic Incomplete Shipment Red Dots & Login Reminder Popup ────────────── */
+/* ── Dynamic Incomplete Shipment Indicator & Login Reminder Popup ─────────── */
 .group-title-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
 }
 
-@keyframes navRedPulse {
-  0%   { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
-  70%  { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-}
-
 .nav-red-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: #ef4444;
+  background: #f43f5e;
+  box-shadow: 0 0 0 2px var(--amis-sidebar-bg);
   flex-shrink: 0;
   margin-left: auto;
-  animation: navRedPulse 2.2s infinite;
 }
 
 .nav-red-dot.is-group {
@@ -431,8 +424,8 @@
 
 .amis-sidebar.collapsed .nav-red-dot {
   position: absolute;
-  top: 7px;
-  right: 8px;
+  top: 6px;
+  right: 7px;
   margin-left: 0;
 }
 
@@ -444,7 +437,7 @@
 .xnk-pend-pop {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .xnk-pend-summary {
@@ -453,23 +446,23 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 11px 14px;
-  border-radius: 10px;
-  background: rgba(245, 158, 11, 0.11);
-  border: 1px solid rgba(245, 158, 11, 0.32);
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  background: var(--amis-orange-light);
+  border: 1px solid rgba(180, 83, 9, 0.24);
   color: var(--text-main);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 [data-theme="dark"] .xnk-pend-summary {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.28);
 }
 
 .xnk-pend-badges {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -477,23 +470,22 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
-.xnk-pend-badge.is-imp { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
-.xnk-pend-badge.is-exp { background: rgba(16, 185, 129, 0.14); color: #047857; }
-[data-theme="dark"] .xnk-pend-badge.is-imp { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
-[data-theme="dark"] .xnk-pend-badge.is-exp { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.xnk-pend-badge.is-imp { background: var(--amis-blue-light); color: var(--brand-primary); }
+.xnk-pend-badge.is-exp { background: var(--amis-green-light); color: var(--amis-green); }
 
 .xnk-pend-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   max-height: 310px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 
@@ -502,23 +494,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 9px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
-  border-left: 3px solid #f59e0b;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  border-left: 3px solid var(--amis-orange);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .xnk-pend-item:hover {
-  border-color: #f59e0b;
+  border-color: var(--border-strong);
+  border-left-color: var(--amis-orange);
   background: var(--amis-row-hover);
 }
 
 .xnk-pend-info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
@@ -528,14 +521,10 @@
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: #b45309;
+  color: var(--amis-orange);
   font-family: var(--font-mono);
-}
-
-[data-theme="dark"] .xnk-pend-code {
-  color: #fbbf24;
 }
 
 .xnk-pend-meta {
@@ -547,18 +536,18 @@
 }
 
 .xnk-pend-open-btn {
-  height: 29px;
-  padding: 0 11px;
-  border-radius: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
-  background: var(--bg-card);
+  background: var(--bg-surface);
   color: var(--brand-primary);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: all 0.15s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .xnk-pend-open-btn:hover {

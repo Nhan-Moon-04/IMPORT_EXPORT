@@ -15,16 +15,16 @@ const MIN_VISIBLE_COLS = 4;
 const COL_STORAGE_KEY = 'xnk_pricing_summary_cols_v2';
 
 const DEFAULT_MATRIX_COLS = [
-  { key: 'supplierName',    label: 'Nhà cung cấp',          visible: true,  sortable: true,  minWidth: '185px' },
-  { key: 'countryOfOrigin', label: 'Xuất xứ',               visible: true,  sortable: true,  width: '108px' },
-  { key: 'inputSku',        label: 'Mã SP mua',             visible: true,  sortable: true,  minWidth: '175px' },
-  { key: 'buyPrice',        label: 'Giá mua vào',           visible: true,  sortable: true,  width: '118px', right: true },
-  { key: 'customerName',    label: 'Khách hàng (Đầu ra)',   visible: true,  sortable: true,  minWidth: '185px' },
-  { key: 'customerType',    label: 'Phân loại / Thị trường',visible: true,  sortable: true,  minWidth: '150px' },
-  { key: 'outputSku',       label: 'Mã SP bán',             visible: true,  sortable: true,  minWidth: '170px' },
-  { key: 'sellPrice',       label: 'Giá bán ra',            visible: true,  sortable: true,  width: '118px', right: true },
-  { key: 'marginPct',       label: 'Chênh lệch / Biên gộp', visible: true,  sortable: true,  width: '142px', right: true },
-  { key: 'effectiveDate',   label: 'Hiệu lực',              visible: true,  sortable: true,  width: '104px' },
+  { key: 'supplierName',    label: 'Nhà cung cấp',          visible: true,  sortable: true,  minWidth: '146px' },
+  { key: 'countryOfOrigin', label: 'Xuất xứ',               visible: true,  sortable: true,  width: '88px' },
+  { key: 'inputSku',        label: 'Mã SP mua',             visible: true,  sortable: true,  minWidth: '158px' },
+  { key: 'buyPrice',        label: 'Giá mua vào',           visible: true,  sortable: true,  width: '100px', right: true },
+  { key: 'customerName',    label: 'Khách hàng (Đầu ra)',   visible: true,  sortable: true,  minWidth: '146px' },
+  { key: 'customerType',    label: 'Phân loại / Thị trường',visible: true,  sortable: true,  minWidth: '126px' },
+  { key: 'outputSku',       label: 'Mã SP bán',             visible: true,  sortable: true,  minWidth: '152px' },
+  { key: 'sellPrice',       label: 'Giá bán ra',            visible: true,  sortable: true,  width: '100px', right: true },
+  { key: 'marginPct',       label: 'Chênh lệch / Biên gộp', visible: true,  sortable: true,  width: '124px', right: true },
+  { key: 'effectiveDate',   label: 'Hiệu lực',              visible: true,  sortable: true,  width: '90px' },
 ];
 
 const CUST_TYPE_LABELS = {
@@ -169,7 +169,7 @@ export async function renderPricingSummary(container) {
       <div class="uwx-empty-cell" style="flex:1; display:flex; align-items:center; justify-content:center;">
         <div class="uwx-empty-box">
           <div class="spinner"></div>
-          <span class="uwx-empty-sub">Đang tổng hợp ma trận giá mua vào &amp; giá bán ra theo NCC / Khách hàng...</span>
+          <span class="uwx-empty-sub">Đang tổng hợp ma trận giá mua vào &amp; giá bán ra theo NCC / Khách hàng…</span>
         </div>
       </div>
     </div>
@@ -473,8 +473,8 @@ export async function renderPricingSummary(container) {
           <div class="uwx-tb-right">
             <div class="uwx-search">
               <i data-lucide="search"></i>
-              <input type="text" id="psSearchInput" value="${esc(state.keyword)}" placeholder="Tìm mã SKU, tên sợi, NCC, KH..." autocomplete="off">
-              <button type="button" id="psClearSearchBtn" class="uwx-search-clear ${state.keyword ? 'visible' : ''}" title="Xóa từ khóa">
+              <input type="text" id="psSearchInput" value="${esc(state.keyword)}" placeholder="Tìm mã SKU, tên sợi, NCC, KH…" aria-label="Tìm kiếm trong tổng hợp giá mua bán" autocomplete="off">
+              <button type="button" id="psClearSearchBtn" class="uwx-search-clear ${state.keyword ? 'visible' : ''}" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
@@ -484,7 +484,7 @@ export async function renderPricingSummary(container) {
               <span id="psToggleExpandLbl">${state.expandAllGroups ? 'Thu gọn' : 'Mở rộng'}</span>
             </button>
 
-            <button type="button" class="uwx-btn uwx-btn-icon" id="psPrintBtn" title="In báo cáo đối soát bảng giá (A4 ngang)">
+            <button type="button" class="uwx-btn uwx-btn-icon" id="psPrintBtn" title="In báo cáo đối soát bảng giá (A4 ngang)" aria-label="In báo cáo đối soát bảng giá">
               <i data-lucide="printer"></i>
             </button>
 
@@ -493,12 +493,12 @@ export async function renderPricingSummary(container) {
               <span>Xuất Excel</span>
             </button>
 
-            <button type="button" class="uwx-btn uwx-btn-icon" id="psRefreshBtn" title="Làm mới dữ liệu">
+            <button type="button" class="uwx-btn uwx-btn-icon" id="psRefreshBtn" title="Làm mới dữ liệu" aria-label="Làm mới tổng hợp bảng giá">
               <i data-lucide="refresh-cw"></i>
             </button>
 
             <div class="uwx-col-wrap" id="psColWrap" style="display:${state.activeTab === 'matrix' ? 'block' : 'none'};">
-              <button type="button" id="psColBtn" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS} cột)">
+              <button type="button" id="psColBtn" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS} cột)" aria-label="Tùy chỉnh cột hiển thị">
                 <i data-lucide="sliders-horizontal"></i>
               </button>
               <div class="uwx-col-popover" id="psColPopover">
@@ -649,9 +649,9 @@ export async function renderPricingSummary(container) {
             Bán lỗ / Biên mỏng: <strong style="color:${lossInView > 0 ? 'var(--amis-red)' : thinInView > 0 ? 'var(--amis-orange)' : 'var(--text-main)'};">${lossInView} lỗ · ${thinInView} mỏng</strong>
           </span>
         </div>
-        <div style="display:flex; align-items:center; gap:12px;">
-          <button type="button" class="pp-link-btn" id="psQuickGoBuy" style="border:none;background:none;color:var(--brand-primary);font-size:12px;font-weight:600;cursor:pointer;padding:0;">Bảng Giá Mua →</button>
-          <button type="button" class="pp-link-btn" id="psQuickGoSell" style="border:none;background:none;color:var(--brand-primary);font-size:12px;font-weight:600;cursor:pointer;padding:0;">Bảng Giá Bán →</button>
+        <div class="psm-quick-links">
+          <button type="button" class="psm-quick-link" id="psQuickGoBuy">Bảng Giá Mua →</button>
+          <button type="button" class="psm-quick-link" id="psQuickGoSell">Bảng Giá Bán →</button>
         </div>
       `;
       document.getElementById('psQuickGoBuy')?.addEventListener('click', () => window.appNavigateTo?.('purchase-prices'));
@@ -1165,7 +1165,9 @@ export async function renderPricingSummary(container) {
   const openPortfolioAnalyticsDrawer = () => {
     disposeActiveCharts();
     const { rows } = getFilteredDataset();
-    const mapped = rows.filter(r => r.kind === 'mapped' && r.marginPct !== null && Number.isFinite(r.marginPct));
+    const allMapped = rows.filter(r => r.kind === 'mapped');
+    const mapped = allMapped.filter(r => r.marginPct !== null && Number.isFinite(r.marginPct));
+    const crossCurrCount = allMapped.length - mapped.length;
     const unmapped = rows.filter(r => r.kind === 'unmapped');
     const lossRows = mapped.filter(r => r.isLoss);
     const thinRows = mapped.filter(r => r.isThin);
@@ -1185,9 +1187,9 @@ export async function renderPricingSummary(container) {
         <div class="psm-kpi-strip">
           <div class="psm-kpi-box">
             <span class="psm-kpi-lbl">Cặp mã đã ánh xạ</span>
-            <span class="psm-kpi-val is-primary">${mapped.length}</span>
+            <span class="psm-kpi-val is-primary">${allMapped.length}</span>
           </div>
-          <div class="psm-kpi-box">
+          <div class="psm-kpi-box" title="${crossCurrCount > 0 ? `Tính trên ${mapped.length} cặp cùng nguyên tệ (${crossCurrCount} cặp khác tiền tệ không quy đổi)` : 'Biên lợi nhuận gộp bình quân theo nguyên tệ'}">
             <span class="psm-kpi-lbl">Biên lợi nhuận gộp TB</span>
             <span class="psm-kpi-val ${avgPct >= 3 ? 'is-good' : avgPct >= 0 ? 'is-warn' : 'is-danger'}">${mapped.length ? `${avgPct >= 0 ? '+' : ''}${avgPct.toFixed(1)}%` : '—'}</span>
           </div>
@@ -1290,7 +1292,7 @@ export async function renderPricingSummary(container) {
           dom1.innerHTML = `<div class="uwx-empty-box" style="height:100%;"><span class="uwx-empty-sub">Chưa có cặp giá đã ánh xạ để vẽ biểu đồ</span></div>`;
         } else {
           ch1.setOption({
-            grid: { top: 10, right: 48, bottom: 22, left: 130 },
+            grid: { top: 10, right: 56, bottom: 22, left: 10, containLabel: true },
             tooltip: {
               trigger: 'axis',
               axisPointer: { type: 'shadow' },
@@ -1308,7 +1310,15 @@ export async function renderPricingSummary(container) {
             yAxis: {
               type: 'category',
               data: sortedPairs.map(d => `${d.inputSku} → ${d.outputSku}`),
-              axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'JetBrains Mono, monospace' },
+              axisLabel: {
+                color: textMuted,
+                fontSize: 11,
+                fontFamily: 'JetBrains Mono, monospace',
+                formatter: (val) => {
+                  const s = String(val || '');
+                  return s.length > 26 ? `${s.slice(0, 14)}…${s.slice(-11)}` : s;
+                }
+              },
               axisLine: { lineStyle: { color: borderCol } }
             },
             series: [{
@@ -1317,8 +1327,12 @@ export async function renderPricingSummary(container) {
               data: sortedPairs.map(d => ({
                 value: Number(d.marginPct.toFixed(2)),
                 itemStyle: {
-                  borderRadius: [0, 4, 4, 0],
-                  color: d.isLoss ? '#dc2626' : d.isThin ? '#d97706' : '#059669'
+                  borderRadius: [0, 3, 3, 0],
+                  color: d.isLoss
+                    ? (isDark ? '#fb7185' : '#be123c')
+                    : d.isThin
+                      ? (isDark ? '#f59e0b' : '#b45309')
+                      : (isDark ? '#2dd4bf' : '#0f766e')
                 }
               })),
               label: {
@@ -1340,7 +1354,7 @@ export async function renderPricingSummary(container) {
         activeChartInstances.push(ch2);
         const segKeys = ['ParentCompany', 'ForeignBuyer', 'Domestic'];
         const segLabels = segKeys.map(k => CUST_TYPE_LABELS[k]);
-        const segCounts = segKeys.map(k => mapped.filter(r => r.customerType === k).length);
+        const segCounts = segKeys.map(k => allMapped.filter(r => r.customerType === k).length);
         const segAvgMargins = segKeys.map(k => {
           const list = mapped.filter(r => r.customerType === k);
           return list.length ? Number((list.reduce((s, x) => s + x.marginPct, 0) / list.length).toFixed(2)) : 0;
@@ -1376,18 +1390,18 @@ export async function renderPricingSummary(container) {
             {
               name: 'Số cặp mã',
               type: 'bar',
-              barMaxWidth: 28,
+              barMaxWidth: 26,
               data: segCounts,
-              itemStyle: { color: '#2563eb', borderRadius: [4, 4, 0, 0] }
+              itemStyle: { color: isDark ? '#4fa3e3' : '#16528e', borderRadius: [3, 3, 0, 0] }
             },
             {
               name: 'Biên gộp TB (%)',
               type: 'line',
               yAxisIndex: 1,
-              smooth: true,
-              symbolSize: 7,
+              smooth: 0.25,
+              symbolSize: 6,
               data: segAvgMargins,
-              itemStyle: { color: '#059669' }
+              itemStyle: { color: isDark ? '#2dd4bf' : '#0f766e' }
             }
           ]
         });

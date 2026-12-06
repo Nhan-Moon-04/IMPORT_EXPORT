@@ -435,9 +435,11 @@ function initGlobalEvents() {
     if (savedLang) langToggle.textContent = savedLang;
   }
 
-  // Theme toggle (sync Sun / Moon icon cleanly)
+  // Theme toggle (sync Sun / Moon icon & browser theme-color cleanly)
   const themeToggle = document.getElementById('btn-theme-toggle');
   const updateThemeIcon = (mode) => {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#0b1220' : '#f1f4f8');
     const iconEl = document.getElementById('theme-toggle-icon');
     if (!iconEl) return;
     if (mode === 'dark') {
@@ -512,17 +514,31 @@ function initGlobalEvents() {
   const userProfileBtn = document.getElementById('user-profile-btn');
   const userProfileMenu = document.getElementById('user-profile-menu');
   if (userProfileBtn && userProfileMenu) {
-    userProfileBtn.addEventListener('click', (e) => {
+    const toggleUserMenu = (e) => {
       e.stopPropagation();
       window.closeQuickMenu?.();
       const isOpen = userProfileMenu.style.display === 'block';
       userProfileMenu.style.display = isOpen ? 'none' : 'block';
       userProfileBtn.classList.toggle('active', !isOpen);
+      userProfileBtn.setAttribute('aria-expanded', String(!isOpen));
+    };
+
+    userProfileBtn.addEventListener('click', toggleUserMenu);
+    userProfileBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleUserMenu(e);
+      } else if (e.key === 'Escape') {
+        userProfileMenu.style.display = 'none';
+        userProfileBtn.classList.remove('active');
+        userProfileBtn.setAttribute('aria-expanded', 'false');
+      }
     });
 
     document.addEventListener('click', () => {
       userProfileMenu.style.display = 'none';
       userProfileBtn.classList.remove('active');
+      userProfileBtn.setAttribute('aria-expanded', 'false');
     });
 
     userProfileMenu.addEventListener('click', (e) => {
@@ -534,6 +550,7 @@ function initGlobalEvents() {
     if (userProfileMenu) {
       userProfileMenu.style.display = 'none';
       userProfileBtn?.classList.remove('active');
+      userProfileBtn?.setAttribute('aria-expanded', 'false');
     }
   };
 

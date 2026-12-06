@@ -1526,7 +1526,11 @@ async function downloadVaultFile(id, fileName) {
     const res = await fetch(`${API_BASE}/api/documents/${id}/download`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     });
-    if (!res.ok) throw new Error('Không thể tải tệp chứng từ từ máy chủ');
+    if (!res.ok) {
+      throw new Error(res.status === 404 || res.status === 500
+        ? 'Tệp vật lý không tồn tại trên máy chủ — vui lòng tải lên lại bản gốc'
+        : 'Không thể tải tệp chứng từ từ máy chủ');
+    }
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1801,7 +1805,12 @@ async function openVaultPreviewDrawer(row) {
       const res = await fetch(`${API_BASE}/api/documents/${doc.id}/download`, {
         headers: { Authorization: `Bearer ${getToken()}` }
       });
-      if (!res.ok) throw new Error('Không thể tải luồng xem trước');
+      if (!res.ok) {
+        const missingMsg = res.status === 404 || res.status === 500
+          ? 'Tệp vật lý không còn tồn tại trên máy chủ (hoặc đã bị di chuyển). Vui lòng tải lên lại bản gốc.'
+          : 'Không thể hiển thị bản xem trước. Vui lòng thử nhấn "Tải xuống tệp gốc".';
+        throw new Error(missingMsg);
+      }
       const rawBlob = await res.blob();
       const mime = row.fmt.previewable === 'pdf'
         ? 'application/pdf'
@@ -1816,13 +1825,15 @@ async function openVaultPreviewDrawer(row) {
           stage.innerHTML = `<img src="${activePreviewBlobUrl}" alt="${esc(row.fileName)}">`;
         }
       }
-    } catch {
+    } catch (err) {
       if (stage) {
         stage.innerHTML = `
           <div class="uwx-empty-box">
-            <span class="uwx-empty-sub" style="color:var(--amis-red);">Không thể hiển thị bản xem trước. Vui lòng nhấn "Tải xuống tệp gốc".</span>
+            <i data-lucide="file-warning" style="width:24px;height:24px;color:var(--amis-orange);"></i>
+            <span class="uwx-empty-sub" style="color:var(--text-secondary);max-width:440px;">${esc(err?.message || 'Không thể hiển thị bản xem trước.')}</span>
           </div>
         `;
+        refreshIcons();
       }
     }
   }

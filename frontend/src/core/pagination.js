@@ -73,19 +73,19 @@ export function renderMisaPagination(target, {
 
   const navHtml = safeTotal > 0 ? (() => {
     let h = `
-      <button type="button" class="misa-pg-btn is-nav" data-page="1" ${safePage === 1 ? 'disabled' : ''} title="Trang đầu">${iconFirst}</button>
-      <button type="button" class="misa-pg-btn is-nav" data-page="${safePage - 1}" ${safePage === 1 ? 'disabled' : ''} title="Trang trước">${iconPrev}</button>
+      <button type="button" class="misa-pg-btn is-nav" data-page="1" ${safePage === 1 ? 'disabled' : ''} title="Trang đầu" aria-label="Trang đầu">${iconFirst}</button>
+      <button type="button" class="misa-pg-btn is-nav" data-page="${safePage - 1}" ${safePage === 1 ? 'disabled' : ''} title="Trang trước" aria-label="Trang trước">${iconPrev}</button>
     `;
     getMisaPageRange(safePage, totalPages).forEach(p => {
       if (p === '…') {
-        h += `<span class="misa-pg-ellipsis">...</span>`;
+        h += `<span class="misa-pg-ellipsis" aria-hidden="true">…</span>`;
       } else {
-        h += `<button type="button" class="misa-pg-btn${p === safePage ? ' active' : ''}" data-page="${p}">${p}</button>`;
+        h += `<button type="button" class="misa-pg-btn${p === safePage ? ' active' : ''}" data-page="${p}" ${p === safePage ? 'aria-current="page"' : ''}>${p}</button>`;
       }
     });
     h += `
-      <button type="button" class="misa-pg-btn is-nav" data-page="${safePage + 1}" ${safePage >= totalPages ? 'disabled' : ''} title="Trang sau">${iconNext}</button>
-      <button type="button" class="misa-pg-btn is-nav" data-page="${totalPages}" ${safePage >= totalPages ? 'disabled' : ''} title="Trang cuối">${iconLast}</button>
+      <button type="button" class="misa-pg-btn is-nav" data-page="${safePage + 1}" ${safePage >= totalPages ? 'disabled' : ''} title="Trang sau" aria-label="Trang sau">${iconNext}</button>
+      <button type="button" class="misa-pg-btn is-nav" data-page="${totalPages}" ${safePage >= totalPages ? 'disabled' : ''} title="Trang cuối" aria-label="Trang cuối">${iconLast}</button>
     `;
     return h;
   })() : '';

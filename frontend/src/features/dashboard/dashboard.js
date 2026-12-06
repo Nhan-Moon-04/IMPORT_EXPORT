@@ -131,13 +131,13 @@ function computeShipmentReadiness(s, invoices, customs, docs) {
 function renderSkeleton() {
   return `
     <div class="dash-root" aria-busy="true">
-      <div class="db-skel" style="height:152px; border-radius:20px;"></div>
+      <div class="db-skel" style="height:98px;"></div>
       <div class="db-kpi-grid">
-        ${Array(4).fill(0).map(() => `<div class="db-skel" style="height:168px; border-radius:16px;"></div>`).join('')}
+        ${Array(4).fill(0).map(() => `<div class="db-skel" style="height:122px;"></div>`).join('')}
       </div>
       <div class="db-grid-analytics">
-        <div class="db-skel" style="height:376px; border-radius:16px;"></div>
-        <div class="db-skel" style="height:376px; border-radius:16px;"></div>
+        <div class="db-skel" style="height:348px;"></div>
+        <div class="db-skel" style="height:348px;"></div>
       </div>
     </div>
   `;
@@ -417,33 +417,33 @@ export async function renderDashboard(container) {
         { key: 'other',  label: 'Chờ phân luồng', count: otherCd,  color: '#94a3b8', gradFrom: '#cbd5e1', gradTo: '#94a3b8' }
       ];
 
-      // Lifecycle Stages — Cohesive Monochrome Slate-to-Midnight-Cobalt Progression (Zero Rainbow)
+      // Lifecycle Stages — Cohesive Stepped Maritime-to-Teal Progression
       const stages = [
-        { key: 'draft',     shortLabel: 'Bản nháp',        label: 'Bản nháp',              color: '#94a3b8', gradFrom: '#cbd5e1', gradTo: '#94a3b8', statuses: ['Draft'] },
-        { key: 'prep',      shortLabel: 'CT & Booking',    label: 'Chuẩn bị CT & Booking', color: '#64748b', gradFrom: '#94a3b8', gradTo: '#64748b', statuses: ['PreparingDocuments', 'BookingRequested', 'BookingConfirmed'] },
-        { key: 'transit',   shortLabel: 'Vận tải biển',    label: 'Đang vận chuyển biển',  color: '#3b82f6', gradFrom: '#60a5fa', gradTo: '#3b82f6', statuses: ['InTransit'] },
-        { key: 'customs',   shortLabel: 'Cập cảng & HQ',   label: 'Cập cảng & Hải quan',   color: '#2563eb', gradFrom: '#3b82f6', gradTo: '#2563eb', statuses: ['Arrived', 'CustomsProcessing', 'CustomsCleared', 'PendingImport'] },
-        { key: 'payment',   shortLabel: 'Thanh toán TT',   label: 'Thanh toán ngoại tệ',   color: '#1d4ed8', gradFrom: '#2563eb', gradTo: '#1d4ed8', statuses: ['PendingPayment', 'Paid30', 'Paid70'] },
-        { key: 'completed', shortLabel: 'Đã chốt sổ',      label: 'Hoàn thành (Chốt sổ)',  color: '#0f2444', gradFrom: '#1e3a8a', gradTo: '#0f2444', statuses: ['Completed'] }
+        { key: 'draft',     shortLabel: 'Bản nháp',        label: 'Bản nháp',              color: '#94a3b8', darkColor: '#64748b', statuses: ['Draft'] },
+        { key: 'prep',      shortLabel: 'CT & Booking',    label: 'Chuẩn bị CT & Booking', color: '#64748b', darkColor: '#94a3b8', statuses: ['PreparingDocuments', 'BookingRequested', 'BookingConfirmed'] },
+        { key: 'transit',   shortLabel: 'Vận tải biển',    label: 'Đang vận chuyển biển',  color: '#2b6cb0', darkColor: '#60a5fa', statuses: ['InTransit'] },
+        { key: 'customs',   shortLabel: 'Cập cảng & HQ',   label: 'Cập cảng & Hải quan',   color: '#16528e', darkColor: '#4fa3e3', statuses: ['Arrived', 'CustomsProcessing', 'CustomsCleared', 'PendingImport'] },
+        { key: 'payment',   shortLabel: 'Thanh toán TT',   label: 'Thanh toán ngoại tệ',   color: '#b45309', darkColor: '#f59e0b', statuses: ['PendingPayment', 'Paid30', 'Paid70'] },
+        { key: 'completed', shortLabel: 'Đã chốt sổ',      label: 'Hoàn thành (Chốt sổ)',  color: '#0f766e', darkColor: '#2dd4bf', statuses: ['Completed'] }
       ].map(st => ({
         ...st,
         count: scoped.filter(s => st.statuses.includes(s.status)).length
       }));
 
-      // Document Completeness Matrix — Calm Monochrome Cobalt + Muted Semantic Alerts Only
+      // Document Completeness Matrix — Crisp Solid Semantic Colors
       const docBase = activeList.length ? activeList : scoped;
       const pctOf = (fn) => docBase.length ? Math.round((docBase.filter(s => fn(readinessMap.get(s.id))).length / docBase.length) * 100) : 0;
-      const docBarGrad = (pct) => pct >= 80
-        ? 'linear-gradient(90deg, #0f2444, #2563eb)'
+      const docBarColor = (pct) => pct >= 80
+        ? 'var(--db-ok)'
         : pct >= 40
-          ? '#b45309'
-          : '#be123c';
+          ? 'var(--db-warn)'
+          : 'var(--db-danger)';
       const docStats = [
         { label: 'Hợp đồng (SC)',   pct: pctOf(r => r?.hasContract) },
         { label: 'Invoice',         pct: pctOf(r => r?.hasInvoice) },
         { label: 'Packing List',    pct: pctOf(r => r?.hasPacking) },
         { label: 'B/L & Tờ khai',   pct: pctOf(r => r?.hasBL && r?.hasCustoms) }
-      ].map(d => ({ ...d, grad: docBarGrad(d.pct) }));
+      ].map(d => ({ ...d, grad: docBarColor(d.pct) }));
 
       // Radar Hub Data (Alerts + ETA + Top Partners)
       const alertCounts = {
@@ -505,12 +505,12 @@ export async function renderDashboard(container) {
       const firstUrgentEta = firstUrgent ? getEtaBadgeInfo(firstUrgent) : null;
       const docTitles = ['Sales Contract', 'Commercial Invoice', 'Packing List', 'Vận đơn B/L', 'Tờ khai HQ'];
 
-      const partnerGradients = [
-        'linear-gradient(90deg, #0f2444, #2563eb)',
-        'linear-gradient(90deg, #1e3a8a, #3b82f6)',
-        'linear-gradient(90deg, #334155, #64748b)',
-        'linear-gradient(90deg, #475569, #94a3b8)',
-        'linear-gradient(90deg, #64748b, #cbd5e1)'
+      const partnerBarColors = [
+        'var(--db-accent)',
+        'var(--db-ok)',
+        '#475569',
+        '#64748b',
+        '#94a3b8'
       ];
 
       container.innerHTML = `
@@ -552,7 +552,7 @@ export async function renderDashboard(container) {
                     <i data-lucide="file-spreadsheet"></i>
                     <span>Xuất Excel</span>
                   </button>
-                  <button type="button" class="db-cta is-icon" id="dash-btn-refresh" title="Làm mới dữ liệu">
+                  <button type="button" class="db-cta is-icon" id="dash-btn-refresh" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu Dashboard">
                     <i data-lucide="refresh-cw"></i>
                   </button>
                 </div>
@@ -576,26 +576,26 @@ export async function renderDashboard(container) {
               </div>
 
               <div class="db-hero-pills">
-                <span class="db-hero-pill" data-nav="shipments">
+                <button type="button" class="db-hero-pill" data-nav="shipments">
                   <i data-lucide="package"></i>
                   <span>Sản lượng:</span>
                   <strong data-count-val="${totalTons.toFixed(2)}" data-count-fmt="ton">${totalTons.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tấn</strong>
-                </span>
-                <span class="db-hero-pill" data-nav="products">
+                </button>
+                <button type="button" class="db-hero-pill" data-nav="products">
                   <i data-lucide="layers"></i>
                   <span>Mã sợi:</span>
                   <strong>${dash.totalProducts ?? 0}</strong>
-                </span>
-                <span class="db-hero-pill" data-nav="partners-suppliers">
+                </button>
+                <button type="button" class="db-hero-pill" data-nav="partners-suppliers">
                   <i data-lucide="building-2"></i>
                   <span>NCC:</span>
                   <strong>${dash.totalSuppliers ?? 0}</strong>
-                </span>
-                <span class="db-hero-pill" data-nav="partners-customers">
+                </button>
+                <button type="button" class="db-hero-pill" data-nav="partners-customers">
                   <i data-lucide="users"></i>
                   <span>Khách hàng:</span>
                   <strong>${dash.totalCustomers ?? 0}</strong>
-                </span>
+                </button>
               </div>
             </div>
           </header>
@@ -673,8 +673,8 @@ export async function renderDashboard(container) {
                   <span>Xuất ${expShare}%</span>
                 </div>
                 <div class="db-dual-bar">
-                  <div class="db-dual-seg" style="width:${impShare}%; background:linear-gradient(90deg, #0f2444, #2563eb);"></div>
-                  <div class="db-dual-seg" style="width:${expShare}%; background:#94a3b8;"></div>
+                  <div class="db-dual-seg" style="width:${impShare}%; background:var(--db-accent);"></div>
+                  <div class="db-dual-seg" style="width:${expShare}%; background:var(--db-ok);"></div>
                 </div>
               </div>
             </article>
@@ -700,7 +700,7 @@ export async function renderDashboard(container) {
                   <strong>${fmtMoney(totalTaxVnd, 'VND')}</strong>
                 </div>
                 <div class="db-bar-track">
-                  <div class="db-bar-fill" style="width:${completedPct}%; background:linear-gradient(90deg, #0f2444, #2563eb);"></div>
+                  <div class="db-bar-fill" style="width:${completedPct}%; background:var(--db-accent);"></div>
                 </div>
               </div>
             </article>
@@ -726,8 +726,8 @@ export async function renderDashboard(container) {
               <div class="db-panel-body">
                 <div class="db-chart-highlights">
                   <div class="db-legend-row">
-                    <span class="db-legend-chip"><span class="db-dot" style="background:#1d4ed8;"></span>Nhập khẩu: <strong>${fmtCompactMoney(totalImportVal)}</strong></span>
-                    <span class="db-legend-chip"><span class="db-dot" style="background:#64748b;"></span>Xuất khẩu: <strong>${fmtCompactMoney(totalExportVal)}</strong></span>
+                    <span class="db-legend-chip"><span class="db-dot" style="background:var(--db-accent);"></span>Nhập khẩu: <strong>${fmtCompactMoney(totalImportVal)}</strong></span>
+                    <span class="db-legend-chip"><span class="db-dot" style="background:var(--db-ok);"></span>Xuất khẩu: <strong>${fmtCompactMoney(totalExportVal)}</strong></span>
                   </div>
                   <div class="db-insight-chips">
                     <span class="db-insight-chip">Cao điểm: <strong>${peakMonth ? `Tháng ${peakMonth}` : '—'}</strong></span>
@@ -814,10 +814,10 @@ export async function renderDashboard(container) {
                   </div>
                   <div class="db-donut-legend">
                     ${cdSegs.map(seg => `
-                      <div class="db-donut-leg-item" data-donut-label="${esc(seg.label)}" data-donut-count="${seg.count}" data-nav="customs-declarations">
+                      <button type="button" class="db-donut-leg-item" data-donut-label="${esc(seg.label)}" data-donut-count="${seg.count}" data-nav="customs-declarations">
                         <span class="db-donut-leg-name"><span class="db-dot" style="background:${seg.color};"></span>${esc(seg.label)}</span>
                         <strong>${seg.count}</strong>
-                      </div>
+                      </button>
                     `).join('')}
                   </div>
                 </div>
@@ -863,7 +863,7 @@ export async function renderDashboard(container) {
                       ${shownAlerts.map(a => {
                         const ic = a.severity === 'danger' ? 'alert-triangle' : a.severity === 'warning' ? 'clock' : 'file-text';
                         return `
-                          <div class="db-feed-row sev-${esc(a.severity)}" data-open-shipment="${esc(a.shipmentId || '')}">
+                          <button type="button" class="db-feed-row sev-${esc(a.severity)}" data-open-shipment="${esc(a.shipmentId || '')}">
                             <div class="db-feed-left">
                               <span class="db-feed-icon sev-${esc(a.severity)}"><i data-lucide="${ic}"></i></span>
                               <div class="db-feed-text">
@@ -872,7 +872,7 @@ export async function renderDashboard(container) {
                               </div>
                             </div>
                             <span class="db-sev-pill sev-${esc(a.severity)}">${esc(a.severityLabel)}</span>
-                          </div>
+                          </button>
                         `;
                       }).join('')}
                     </div>
@@ -890,7 +890,7 @@ export async function renderDashboard(container) {
                         const etaInfo = getEtaBadgeInfo(s);
                         const partner = s.type === 'Export' ? (s.customerName || '—') : (s.supplierName || '—');
                         return `
-                          <div class="db-feed-row ${esc(etaInfo.cls || 'sev-info')}" data-open-shipment="${esc(s.id)}">
+                          <button type="button" class="db-feed-row ${esc(etaInfo.cls || 'sev-info')}" data-open-shipment="${esc(s.id)}">
                             <div class="db-feed-left">
                               <span class="db-feed-icon ${esc(etaInfo.cls || 'sev-info')}"><i data-lucide="ship"></i></span>
                               <div class="db-feed-text">
@@ -899,7 +899,7 @@ export async function renderDashboard(container) {
                               </div>
                             </div>
                             <span class="db-sev-pill ${esc(etaInfo.cls || 'sev-ok')}">${esc(etaInfo.text)}</span>
-                          </div>
+                          </button>
                         `;
                       }).join('')}
                     </div>
@@ -915,20 +915,20 @@ export async function renderDashboard(container) {
                     <div class="db-feed-list">
                       ${topPartners.map((p, idx) => {
                         const pct = Math.max(8, Math.round((p.value / maxPartnerVal) * 100));
-                        const grad = partnerGradients[idx % partnerGradients.length];
+                        const barColor = partnerBarColors[idx % partnerBarColors.length];
                         return `
-                          <div class="db-partner-row" data-nav="${p.type === 'Export' ? 'partners-customers' : 'partners-suppliers'}">
+                          <button type="button" class="db-partner-row" data-nav="${p.type === 'Export' ? 'partners-customers' : 'partners-suppliers'}">
                             <div class="db-partner-top">
                               <span class="db-partner-name" title="${esc(p.name)}">${esc(p.name)}</span>
                               <span class="db-partner-val">${fmtMoney(p.value)}</span>
                             </div>
                             <div class="db-partner-bar-row">
                               <div class="db-bar-track" style="flex:1;">
-                                <div class="db-bar-fill" style="width:${pct}%; background:${grad};"></div>
+                                <div class="db-bar-fill" style="width:${pct}%; background:${barColor};"></div>
                               </div>
                               <span class="db-partner-cnt">${p.count} lô • ${p.type === 'Export' ? 'KH' : 'NCC'}</span>
                             </div>
-                          </div>
+                          </button>
                         `;
                       }).join('')}
                     </div>
@@ -957,7 +957,7 @@ export async function renderDashboard(container) {
                 </div>
                 <div class="db-search-box">
                   <i data-lucide="search"></i>
-                  <input type="text" id="dashRecentSearch" class="db-search-input" value="${esc(state.recentSearch)}" placeholder="Tìm mã lô, đối tác, B/L...">
+                  <input type="text" id="dashRecentSearch" class="db-search-input" value="${esc(state.recentSearch)}" placeholder="Tìm mã lô, đối tác, B/L…" aria-label="Tìm lô hàng gần đây">
                 </div>
               </div>
             </div>
@@ -990,13 +990,13 @@ export async function renderDashboard(container) {
                     const checks = ready.checks || [false, false, false, false, false];
                     return `
                       <tr>
-                        <td><span class="db-code-chip" data-open-shipment="${esc(s.id)}">${esc(s.shipmentCode)}</span></td>
+                        <td><button type="button" class="db-code-chip" data-open-shipment="${esc(s.id)}">${esc(s.shipmentCode)}</button></td>
                         <td><span class="db-type-badge ${s.type === 'Export' ? 'is-export' : 'is-import'}">${s.type === 'Export' ? 'Xuất khẩu' : 'Nhập khẩu'}</span></td>
-                        <td style="max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; color:var(--db-ink);" title="${esc(partner)}">${esc(partner)}</td>
+                        <td class="db-partner-cell" title="${esc(partner)}">${esc(partner)}</td>
                         <td>
                           ${etaMeta.cls
                             ? `<span class="db-sev-pill ${esc(etaMeta.cls)}">${esc(etaMeta.text)}</span>`
-                            : `<span style="color:var(--db-ink-muted); font-family:var(--db-mono); font-size:12px;">${esc(etaMeta.text)}</span>`}
+                            : `<span class="db-eta-plain">${esc(etaMeta.text)}</span>`}
                         </td>
                         <td>
                           <div class="db-doc-pills" title="Hoàn tất ${ready.score}/5 bộ chứng từ & tệp đính kèm">

@@ -1,7 +1,6 @@
 /* ==========================================================================
    IMEX N — BẢNG GIÁ MUA VÀO SỢI NGUYÊN LIỆU (purchase-prices.css)
-   Dedicated modular stylesheet exclusively for /purchase-prices & its drawers.
-   Built on design tokens (Light & Dark parity) with zero cross-page leakage.
+   Precision Harbor Ledger · Dedicated stylesheet for /purchase-prices & drawers
    ========================================================================== */
 
 /* ── 1. Toolbar Refinements on /purchase-prices ───────────────────────────── */
@@ -18,8 +17,8 @@
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
@@ -53,19 +52,20 @@
 
 /* ── 2. Purchase Prices Data Table Cells & Sticky Columns ─────────────────── */
 .pp-table {
-  min-width: 1120px;
+  min-width: 1020px;
 }
 
 .pp-col-stt {
   position: sticky;
   left: 0;
-  width: 48px;
-  min-width: 48px;
-  max-width: 48px;
+  width: 46px;
+  min-width: 46px;
+  max-width: 46px;
   text-align: center !important;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-muted) !important;
+  background: var(--bg-surface);
   border-right: 1px solid var(--border-color);
   z-index: 8;
   background-clip: padding-box;
@@ -77,19 +77,26 @@
   background: var(--bg-subtle);
 }
 
+.uwx-table tbody tr:hover td.pp-col-stt {
+  background: var(--amis-row-hover);
+}
+
+.uwx-table tbody tr.is-selected td.pp-col-stt {
+  background: var(--amis-row-selected);
+}
+
 .pp-col-actions {
-  width: 134px !important;
-  min-width: 134px !important;
-  box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.08);
+  width: 132px !important;
+  min-width: 132px !important;
 }
 
 .pp-sku-btn {
   appearance: none;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   padding: 2px 7px;
   margin-left: -7px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 12.5px;
   font-weight: 700;
@@ -97,27 +104,37 @@
   cursor: pointer;
   white-space: nowrap;
   letter-spacing: 0.01em;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .pp-sku-btn:hover {
-  background: var(--amis-blue-light);
+  background: var(--brand-primary-light);
+  border-color: rgba(22, 82, 142, 0.24);
   text-decoration: underline;
 }
 
 .pp-prod-name {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-main);
   line-height: 1.38;
-  white-space: nowrap;
+  max-width: 280px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
 }
 
 .pp-sup-name {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-main);
-  line-height: 1.38;
+  line-height: 1.35;
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -125,8 +142,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   color: var(--text-secondary);
@@ -139,26 +156,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 42px;
-  padding: 2px 7px;
-  border-radius: 5px;
+  min-width: 40px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
   border: 1px solid transparent;
 }
 
 .pp-curr-badge.is-usd {
-  background: var(--amis-blue-light);
+  background: var(--brand-primary-light);
   color: var(--brand-primary);
-  border-color: rgba(29, 78, 216, 0.18);
+  border-color: rgba(22, 82, 142, 0.22);
 }
 
 .pp-curr-badge.is-vnd {
   background: var(--amis-green-light);
   color: var(--amis-green);
-  border-color: rgba(4, 120, 87, 0.2);
+  border-color: rgba(15, 118, 110, 0.24);
 }
 
 .pp-price-wrap {
@@ -178,8 +195,8 @@
 }
 
 .pp-price-unit {
-  font-family: var(--font-sans, inherit);
-  font-size: 11.5px;
+  font-family: var(--font-family);
+  font-size: 11px;
   font-weight: 400;
   color: var(--text-muted);
 }
@@ -193,8 +210,11 @@
 }
 
 .pp-note-cell {
+  max-width: 135px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
@@ -220,9 +240,9 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: 5px;
-  background: var(--amis-blue-light);
-  border: 1px solid rgba(29, 78, 216, 0.2);
+  border-radius: var(--radius-xs);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(22, 82, 142, 0.24);
   color: var(--brand-primary);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -253,7 +273,7 @@
 .pp-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .pp-context-banner {
@@ -261,10 +281,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--amis-blue-light);
-  border: 1px solid rgba(29, 78, 216, 0.22);
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(22, 82, 142, 0.24);
   color: var(--brand-primary);
   font-size: 12.5px;
 }
@@ -272,9 +292,9 @@
 .pp-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 10px;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
   background: var(--bg-surface);
 }
@@ -283,12 +303,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.045em;
   color: var(--text-muted);
-  padding-bottom: 8px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -301,7 +321,7 @@
 .pp-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 11px;
 }
 
 @media (max-width: 540px) {
@@ -313,12 +333,12 @@
 .pp-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
 .pp-label {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -333,8 +353,8 @@
 .pp-textarea {
   width: 100%;
   box-sizing: border-box;
-  border-radius: 7px;
-  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-main);
   font-family: inherit;
@@ -344,13 +364,13 @@
 
 .pp-input,
 .pp-select {
-  height: 36px;
-  padding: 0 11px;
+  height: 34px;
+  padding: 0 10px;
 }
 
 .pp-textarea {
-  padding: 8px 11px;
-  min-height: 68px;
+  padding: 8px 10px;
+  min-height: 64px;
   resize: vertical;
   line-height: 1.45;
 }
@@ -358,7 +378,7 @@
 .pp-input:hover,
 .pp-select:hover,
 .pp-textarea:hover {
-  border-color: var(--border-strong);
+  border-color: var(--brand-primary);
 }
 
 .pp-input:focus,
@@ -366,7 +386,7 @@
 .pp-textarea:focus {
   outline: none;
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .pp-input-price {
@@ -381,11 +401,12 @@
 .pp-current-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 10px;
+  gap: 9px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
+  border-left: 3px solid var(--brand-primary);
 }
 
 .pp-current-top {
@@ -420,7 +441,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 10px;
+  padding-top: 9px;
   border-top: 1px dashed var(--border-color);
   flex-wrap: wrap;
 }
@@ -439,7 +460,7 @@
 }
 
 .pp-current-price-val small {
-  font-family: var(--font-sans, inherit);
+  font-family: var(--font-family);
   font-size: 11.5px;
   font-weight: 400;
   color: var(--text-muted);
@@ -451,18 +472,19 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 11px 13px;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
   background: var(--amis-red-light);
-  border: 1px solid rgba(220, 38, 38, 0.28);
+  border: 1px solid rgba(190, 18, 60, 0.28);
+  border-left: 3px solid var(--amis-red);
   color: var(--amis-red);
   font-size: 12.5px;
   line-height: 1.45;
 }
 
 .pp-alert-box svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
   margin-top: 1px;
 }
@@ -471,18 +493,19 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 11px 13px;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
+  border-left: 3px solid var(--brand-primary);
   color: var(--text-secondary);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.48;
 }
 
 .pp-integrity-note svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   color: var(--brand-primary);
   flex-shrink: 0;
   margin-top: 1px;
@@ -500,14 +523,14 @@
 
 .pp-combo-trigger {
   width: 100%;
-  min-height: 36px;
-  padding: 6px 11px;
+  min-height: 34px;
+  padding: 5px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: var(--bg-surface);
   color: var(--text-main);
   font-family: inherit;
@@ -518,12 +541,12 @@
 }
 
 .pp-combo-trigger:hover:not(:disabled) {
-  border-color: var(--border-strong);
+  border-color: var(--brand-primary);
 }
 
 .pp-combo.is-open .pp-combo-trigger {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .pp-combo.is-disabled .pp-combo-trigger {
@@ -552,7 +575,7 @@
   height: 14px;
   flex-shrink: 0;
   color: var(--text-muted);
-  transition: transform 0.15s ease, color 0.15s ease;
+  transition: transform 0.14s ease, color 0.14s ease;
 }
 
 .pp-combo.is-open .pp-combo-chevron {
@@ -563,13 +586,13 @@
 .pp-combo-menu {
   display: none;
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 4px);
   left: 0;
   right: 0;
   z-index: 80;
   background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-dropdown);
   overflow: hidden;
 }
@@ -582,7 +605,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 11px;
+  padding: 7px 10px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-subtle);
   color: var(--text-muted);
@@ -612,7 +635,8 @@
 .pp-combo-list {
   max-height: 232px;
   overflow-y: auto;
-  padding: 5px;
+  overscroll-behavior: contain;
+  padding: 4px;
 }
 
 .pp-combo-option {
@@ -621,9 +645,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -636,7 +660,7 @@
 }
 
 .pp-combo-option.is-selected {
-  background: var(--amis-blue-light);
+  background: var(--brand-primary-light);
 }
 
 .pp-combo-opt-main {
@@ -659,7 +683,7 @@
 .pp-combo-opt-sub {
   font-size: 11.5px;
   color: var(--text-muted);
-  margin-top: 2px;
+  margin-top: 1px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -674,9 +698,9 @@
 }
 
 .pp-combo-empty {
-  padding: 16px 12px;
+  padding: 14px 12px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -684,43 +708,44 @@
 .pp-ov-root {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .pp-ov-hero {
-  padding: 15px 16px;
-  border-radius: 10px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
+  border-left: 3px solid var(--brand-primary);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .pp-ov-prod-name {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-main);
-  line-height: 1.4;
+  line-height: 1.38;
 }
 
 .pp-ov-kv-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 18px;
-  padding-top: 10px;
+  gap: 10px 16px;
+  padding-top: 9px;
   border-top: 1px solid var(--border-color);
 }
 
 .pp-ov-kv {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .pp-ov-kv-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--text-muted);
 }
@@ -734,15 +759,15 @@
 
 .pp-ov-kv-price {
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--brand-primary);
   font-variant-numeric: tabular-nums;
 }
 
 .pp-ov-kv-price span {
-  font-family: var(--font-sans, inherit);
-  font-size: 12px;
+  font-family: var(--font-family);
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--text-muted);
   margin-left: 2px;
@@ -756,7 +781,7 @@
 .pp-ov-block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .pp-ov-head {
@@ -769,8 +794,8 @@
 .pp-ov-title {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -790,7 +815,7 @@
   min-width: 20px;
   height: 18px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   font-family: var(--font-mono);
@@ -809,7 +834,7 @@
   gap: 4px;
   color: var(--brand-primary);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -829,12 +854,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 14px;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
   border: 1px dashed var(--border-strong);
   background: var(--bg-subtle);
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 /* Linked Sales List inside Overview Drawer */
@@ -842,7 +867,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-color);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--bg-surface);
 }
@@ -851,8 +876,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
-  padding: 11px 14px;
+  gap: 12px;
+  padding: 10px 13px;
   border-bottom: 1px solid var(--border-color);
   transition: background-color 0.12s ease;
 }
@@ -871,7 +896,7 @@
 }
 
 .pp-ov-sale-cust {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-main);
 }
@@ -885,7 +910,7 @@
 .pp-ov-sale-note {
   font-size: 11.5px;
   color: var(--text-secondary);
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 .pp-ov-sale-right {
@@ -895,14 +920,14 @@
 
 .pp-ov-sale-price {
   font-family: var(--font-mono);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--amis-green);
   font-variant-numeric: tabular-nums;
 }
 
 .pp-ov-sale-price span {
-  font-family: var(--font-sans, inherit);
+  font-family: var(--font-family);
   font-size: 11px;
   font-weight: 400;
   color: var(--text-muted);
@@ -911,7 +936,7 @@
 
 .pp-ov-sale-margin {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   margin-top: 2px;
@@ -937,16 +962,16 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-color);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--bg-surface);
-  padding: 4px 14px;
+  padding: 2px 13px;
 }
 
 .pp-ov-audit-row {
   position: relative;
   display: flex;
-  gap: 12px;
-  padding: 11px 0;
+  gap: 11px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -955,8 +980,8 @@
 }
 
 .pp-ov-audit-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--border-strong);
   margin-top: 5px;
@@ -984,13 +1009,13 @@
 .pp-ov-audit-price-grp {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
 .pp-ov-audit-price {
   font-family: var(--font-mono);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
@@ -1001,8 +1026,8 @@
 }
 
 .pp-ov-audit-price span {
-  font-family: var(--font-sans, inherit);
-  font-size: 11.5px;
+  font-family: var(--font-family);
+  font-size: 11px;
   font-weight: 400;
   color: var(--text-muted);
   margin-left: 2px;
@@ -1012,7 +1037,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
@@ -1033,7 +1058,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   font-size: 11px;
   font-weight: 600;
   background: var(--amis-green-light);
@@ -1042,7 +1067,7 @@
 
 .pp-ov-audit-date {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1060,7 +1085,7 @@
 .pp-ov-audit-note {
   margin-top: 5px;
   padding: 5px 9px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--bg-subtle);
   border-left: 2px solid var(--brand-primary);
   font-size: 12px;

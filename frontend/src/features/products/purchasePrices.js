@@ -310,8 +310,8 @@ export async function renderPurchasePrices(container) {
         <div class="uwx-tb-right">
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="purchaseSearchInput" placeholder="Tìm mã SKU, tên hàng, NCC..." autocomplete="off">
-            <button type="button" id="btnClearPurchaseSearch" class="uwx-search-clear" title="Xóa từ khóa">
+            <input type="text" id="purchaseSearchInput" placeholder="Tìm mã SKU, tên hàng, NCC…" aria-label="Tìm kiếm bảng giá mua vào" autocomplete="off">
+            <button type="button" id="btnClearPurchaseSearch" class="uwx-search-clear" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -321,7 +321,7 @@ export async function renderPurchasePrices(container) {
             <span>Xuất Excel</span>
           </button>
 
-          <button type="button" id="btnPurchaseRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu">
+          <button type="button" id="btnPurchaseRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu" aria-label="Làm mới bảng giá mua vào">
             <i data-lucide="refresh-cw"></i>
           </button>
         </div>
@@ -336,13 +336,16 @@ export async function renderPurchasePrices(container) {
               <td colspan="11" class="uwx-empty-cell">
                 <div class="uwx-empty-box">
                   <div class="spinner"></div>
-                  <span class="uwx-empty-sub">Đang nạp dữ liệu giá mua vào...</span>
+                  <span class="uwx-empty-sub">Đang nạp dữ liệu giá mua vào…</span>
                 </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <!-- QUIET 1-LINE PURCHASE LEDGER FOOTER -->
+      <div class="uwx-ledger-foot" id="ppLedgerFoot"></div>
 
       <!-- PAGINATION BAR -->
       <div id="purchasePaginationBar"></div>
@@ -458,9 +461,29 @@ function applyPurchaseFilterAndSort(resetPage = true) {
   renderPurchaseTable(purchaseFilteredList);
 }
 
+function renderPurchaseLedgerFoot(items) {
+  const foot = document.getElementById('ppLedgerFoot');
+  if (!foot) return;
+  const usdCnt = items.filter(it => String(it.currency || 'USD').toUpperCase() !== 'VND').length;
+  const vndCnt = items.length - usdCnt;
+  const supCnt = new Set(items.map(it => (it.supplierName || '').trim()).filter(Boolean)).size;
+
+  foot.innerHTML = `
+    <div class="uwx-ledger-metrics">
+      <span class="uwx-ledger-metric is-in">Tổng bảng giá: <strong>${items.length}</strong></span>
+      <span class="uwx-ledger-metric">Giá USD: <strong>${usdCnt}</strong></span>
+      <span class="uwx-ledger-metric is-out">Giá VND: <strong>${vndCnt}</strong></span>
+      <span class="uwx-ledger-metric">Nhà cung cấp: <strong>${supCnt}</strong></span>
+    </div>
+    <span style="font-size:11.5px; color:var(--text-muted);">Nhấp đúp vào dòng hoặc mã SKU để xem kênh bán ra &amp; lịch sử điều chỉnh giá</span>
+  `;
+}
+
 function renderPurchaseTable(items) {
   const tbody = document.getElementById('purchaseTbody');
   if (!tbody) return;
+
+  renderPurchaseLedgerFoot(items);
 
   const sliced = sliceMisaPage(items, purchasePage, purchasePageSize);
   purchasePage = sliced.page;
@@ -537,16 +560,16 @@ function renderPurchaseTable(items) {
         </td>
         <td class="uwx-col-actions pp-col-actions">
           <div class="uwx-action-group">
-            <button type="button" class="uwx-icon-btn pp-act-sales" title="Xem mặt hàng này bán cho ai &amp; giá bán ra" data-act="sales" data-id="${idSafe}">
+            <button type="button" class="uwx-icon-btn pp-act-sales" title="Xem mặt hàng này bán cho ai &amp; giá bán ra" aria-label="Xem kênh bán ra của ${esc(it.productSku || '')}" data-act="sales" data-id="${idSafe}">
               <i data-lucide="users"></i>
             </button>
-            <button type="button" class="uwx-icon-btn" title="Điều chỉnh giá mua mới (lưu giá cũ vào lịch sử)" data-act="update" data-id="${idSafe}">
+            <button type="button" class="uwx-icon-btn" title="Điều chỉnh giá mua mới (lưu giá cũ vào lịch sử)" aria-label="Điều chỉnh giá mua ${esc(it.productSku || '')}" data-act="update" data-id="${idSafe}">
               <i data-lucide="square-pen"></i>
             </button>
-            <button type="button" class="uwx-icon-btn" title="Xem lịch sử biến động giá" data-act="history" data-id="${idSafe}">
+            <button type="button" class="uwx-icon-btn" title="Xem lịch sử biến động giá" aria-label="Lịch sử giá mua ${esc(it.productSku || '')}" data-act="history" data-id="${idSafe}">
               <i data-lucide="history"></i>
             </button>
-            <button type="button" class="uwx-icon-btn is-danger" title="Xóa" data-act="delete" data-id="${idSafe}">
+            <button type="button" class="uwx-icon-btn is-danger" title="Xóa" aria-label="Xóa bảng giá ${esc(it.productSku || '')}" data-act="delete" data-id="${idSafe}">
               <i data-lucide="trash-2"></i>
             </button>
           </div>

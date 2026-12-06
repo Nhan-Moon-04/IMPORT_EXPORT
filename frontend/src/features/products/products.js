@@ -150,8 +150,8 @@ export async function renderProducts(container) {
           <!-- Search Input -->
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="productSearchInput" placeholder="Tìm mã SKU, tên sợi, mã HS..." autocomplete="off">
-            <button type="button" id="btnClearProdSearch" class="uwx-search-clear" title="Xóa từ khóa">
+            <input type="text" id="productSearchInput" placeholder="Tìm mã SKU, tên sợi, mã HS…" aria-label="Tìm mã SKU, tên sợi, mã HS" autocomplete="off">
+            <button type="button" id="btnClearProdSearch" class="uwx-search-clear" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -163,13 +163,13 @@ export async function renderProducts(container) {
           </button>
 
           <!-- Refresh -->
-          <button type="button" id="btnProductRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu">
+          <button type="button" id="btnProductRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu" aria-label="Làm mới danh mục sản phẩm">
             <i data-lucide="refresh-cw"></i>
           </button>
 
           <!-- Column Picker -->
           <div class="uwx-col-wrap" id="colPickerWrap">
-            <button type="button" id="btnColPicker" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu 3 cột)">
+            <button type="button" id="btnColPicker" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu 3 cột)" aria-label="Tùy chỉnh cột hiển thị">
               <i data-lucide="sliders-horizontal"></i>
             </button>
             <div class="uwx-col-popover" id="colDropdown">
@@ -193,13 +193,16 @@ export async function renderProducts(container) {
               <td colspan="12" class="uwx-empty-cell">
                 <div class="uwx-empty-box">
                   <div class="spinner"></div>
-                  <span class="uwx-empty-sub">Đang tải danh mục mặt hàng sợi...</span>
+                  <span class="uwx-empty-sub">Đang tải danh mục mặt hàng sợi…</span>
                 </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <!-- QUIET 1-LINE CATALOG LEDGER SUMMARY -->
+      <div class="uwx-ledger-foot" id="prodLedgerFoot"></div>
 
       <!-- PAGINATION BAR -->
       <div id="productsPaginationBar"></div>
@@ -370,6 +373,7 @@ function renderTable() {
         </td>
       </tr>
     `;
+    renderProductsLedgerFoot();
     renderPagination();
     syncCheckAll();
     return;
@@ -398,17 +402,17 @@ function renderTable() {
         case 'spec':
           return `<td>${specStr ? `<span class="uwx-spec-badge">${esc(specStr)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
         case 'productGroup':
-          return `<td>${p.productGroup ? `<span style="color:var(--text-secondary);">${esc(p.productGroup)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+          return `<td>${p.productGroup ? `<span class="prod-group-text">${esc(p.productGroup)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
         case 'hsCode':
           return `<td>${p.hsCode ? `<span class="uwx-mono-text">${esc(p.hsCode)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
         case 'unit':
-          return `<td style="color:var(--text-secondary);">${esc(p.unit || 'kg')}</td>`;
+          return `<td><span class="prod-unit-badge">${esc(p.unit || 'kg')}</span></td>`;
         case 'countryOfOrigin':
-          return `<td>${p.countryOfOrigin ? esc(p.countryOfOrigin) : '<span class="uwx-muted-dash">—</span>'}</td>`;
+          return `<td>${p.countryOfOrigin ? `<span class="prod-origin-pill">${esc(p.countryOfOrigin)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
         case 'manufacturer':
           return `<td>${p.manufacturer ? esc(p.manufacturer) : '<span class="uwx-muted-dash">—</span>'}</td>`;
         case 'notes':
-          return `<td style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted);" title="${esc(p.notes || '')}">${p.notes ? esc(p.notes) : '<span class="uwx-muted-dash">—</span>'}</td>`;
+          return `<td class="prod-notes-cell" title="${esc(p.notes || '')}">${p.notes ? esc(p.notes) : '<span class="uwx-muted-dash">—</span>'}</td>`;
         default:
           return `<td></td>`;
       }
@@ -422,13 +426,13 @@ function renderTable() {
         ${cells}
         <td class="uwx-col-actions">
           <div class="uwx-action-group">
-            <button type="button" class="uwx-icon-btn" data-hist-id="${esc(p.id)}" title="Lịch sử giao dịch">
+            <button type="button" class="uwx-icon-btn" data-hist-id="${esc(p.id)}" title="Lịch sử giao dịch" aria-label="Xem lịch sử giao dịch ${esc(p.sku || '')}">
               <i data-lucide="history"></i>
             </button>
-            <button type="button" class="uwx-icon-btn" data-edit-id="${esc(p.id)}" title="Chỉnh sửa">
+            <button type="button" class="uwx-icon-btn" data-edit-id="${esc(p.id)}" title="Chỉnh sửa" aria-label="Chỉnh sửa ${esc(p.sku || '')}">
               <i data-lucide="pencil"></i>
             </button>
-            <button type="button" class="uwx-icon-btn is-danger" data-del-id="${esc(p.id)}" title="Xóa">
+            <button type="button" class="uwx-icon-btn is-danger" data-del-id="${esc(p.id)}" title="Xóa" aria-label="Xóa ${esc(p.sku || '')}">
               <i data-lucide="trash-2"></i>
             </button>
           </div>
@@ -438,6 +442,7 @@ function renderTable() {
   }).join('');
 
   window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
+  renderProductsLedgerFoot();
   renderPagination();
   syncCheckAll();
 
@@ -526,6 +531,27 @@ function updateToolbarState() {
     chip.style.display = hasAny ? 'inline-flex' : 'none';
     chipText.textContent = `${count} đã chọn`;
   }
+}
+
+function renderProductsLedgerFoot() {
+  const foot = document.getElementById("prodLedgerFoot");
+  if (!foot) return;
+  const countByType = (t) => filteredList.filter(p => (p.specification?.yarnType || '').toUpperCase() === t).length;
+  const fdyCnt = countByType('FDY');
+  const dtyCnt = countByType('DTY');
+  const poyCnt = countByType('POY');
+  const hsReady = filteredList.filter(p => Boolean((p.hsCode || '').trim())).length;
+
+  foot.innerHTML = `
+    <div class="uwx-ledger-metrics">
+      <span class="uwx-ledger-metric is-in">Hiển thị: <strong>${filteredList.length}</strong> / ${productsList.length} mặt hàng</span>
+      <span class="uwx-ledger-metric">FDY: <strong>${fdyCnt}</strong></span>
+      <span class="uwx-ledger-metric">DTY: <strong>${dtyCnt}</strong></span>
+      <span class="uwx-ledger-metric">POY: <strong>${poyCnt}</strong></span>
+      <span class="uwx-ledger-metric is-out">Đã gắn mã HS: <strong>${hsReady}/${filteredList.length}</strong></span>
+    </div>
+    <span style="font-size:11.5px; color:var(--text-muted);">Nhấp đúp vào dòng hoặc nhấn mã SKU để chỉnh sửa</span>
+  `;
 }
 
 function renderPagination() {
@@ -862,11 +888,11 @@ async function openProductForm(id) {
             <input type="text" id="pPackaging" class="sdw-input" value="${esc(spec.packagingType || 'Carton (6 bobbins/carton)')}">
           </div>
           <div class="sdw-field">
-            <label class="sdw-label" style="display:inline-flex; align-items:center; gap:5px;">
+            <label class="sdw-label" for="pWeightUnit" style="display:inline-flex; align-items:center; gap:5px;">
               <span>Trọng lượng mỗi cuộn/cone (kg)</span>
-              <span style="font-size:10.5px; font-weight:600; color:#64748b; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:999px; padding:1px 7px;">Tạm khóa</span>
+              <span class="prod-locked-pill">Tạm khóa</span>
             </label>
-            <input type="number" step="0.01" id="pWeightUnit" class="sdw-input" value="${spec.weightPerUnit ?? ''}" placeholder="Thay đổi linh hoạt theo từng lô/thùng" disabled tabindex="-1" style="background:#f1f5f9; color:#94a3b8; cursor:not-allowed;" title="Tạm khóa vì trọng lượng mỗi cuộn/cone thay đổi linh hoạt theo từng lô/thùng hàng trong Detail Packing List">
+            <input type="number" step="0.01" id="pWeightUnit" class="sdw-input prod-locked-input" value="${spec.weightPerUnit ?? ''}" placeholder="Thay đổi linh hoạt theo từng lô/thùng" disabled tabindex="-1" title="Tạm khóa vì trọng lượng mỗi cuộn/cone thay đổi linh hoạt theo từng lô/thùng hàng trong Detail Packing List">
           </div>
         </div>
         <div class="sdw-grid-2">

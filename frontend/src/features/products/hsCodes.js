@@ -433,7 +433,7 @@ export async function renderHsCodes(container) {
           </div>
 
           <!-- Country Origin Tariff Lens -->
-          <select id="hsCountrySelect" class="uwx-select" title="Chọn quốc gia xuất xứ để xem mức thuế nhập khẩu & CBPG tương ứng">
+          <select id="hsCountrySelect" class="uwx-select" aria-label="Chọn quốc gia xuất xứ áp biểu thuế" title="Chọn quốc gia xuất xứ để xem mức thuế nhập khẩu & CBPG tương ứng">
             <option value="">Xuất xứ: Tổng hợp MFN / FTA</option>
             ${COUNTRY_PROFILES.map(c => `<option value="${c.code}">Nhập từ: ${esc(c.name)}</option>`).join('')}
           </select>
@@ -441,8 +441,8 @@ export async function renderHsCodes(container) {
           <!-- Search Box -->
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="hsSearchInput" placeholder="Tìm mã HS, mô tả, Form E/D..." autocomplete="off">
-            <button type="button" id="btnClearHsSearch" class="uwx-search-clear" title="Xóa từ khóa">
+            <input type="text" id="hsSearchInput" placeholder="Tìm mã HS, mô tả, Form E/D…" aria-label="Tìm mã HS Code hoặc mô tả biểu thuế" autocomplete="off">
+            <button type="button" id="btnClearHsSearch" class="uwx-search-clear" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -454,13 +454,13 @@ export async function renderHsCodes(container) {
           </button>
 
           <!-- Reset / Refresh Default Customs Schedule -->
-          <button type="button" id="btnHsRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu biểu thuế">
+          <button type="button" id="btnHsRefresh" class="uwx-btn uwx-btn-icon" title="Làm mới dữ liệu biểu thuế" aria-label="Làm mới danh mục biểu thuế">
             <i data-lucide="refresh-cw"></i>
           </button>
 
           <!-- Column Picker -->
           <div class="uwx-col-wrap" id="colPickerWrapHs">
-            <button type="button" id="btnColPickerHs" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu 3 cột)">
+            <button type="button" id="btnColPickerHs" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu 3 cột)" aria-label="Tùy chỉnh cột hiển thị">
               <i data-lucide="sliders-horizontal"></i>
             </button>
             <div class="uwx-col-popover" id="colDropdownHs">
@@ -490,6 +490,9 @@ export async function renderHsCodes(container) {
           <tbody id="hsTbody"></tbody>
         </table>
       </div>
+
+      <!-- QUIET 1-LINE TARIFF LEDGER FOOTER -->
+      <div class="uwx-ledger-foot" id="hsLedgerFoot"></div>
 
       <!-- PAGINATION BAR -->
       <div id="hsPaginationBar"></div>
@@ -653,6 +656,7 @@ function renderTable() {
       </tr>
     `;
     refreshIcons();
+    renderHsLedgerFoot();
     renderPagination();
     return;
   }
@@ -704,7 +708,7 @@ function renderTable() {
           return `<td>${renderCoPills(countryLens ? rates.coForm : h.co, countryLens ? rates.coForm : '')}</td>`;
 
         case 'notes':
-          return `<td style="max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted);" title="${esc(h.notes || '')}">${h.notes ? esc(h.notes) : '<span class="uwx-muted-dash">—</span>'}</td>`;
+          return `<td class="hs-notes-cell" title="${esc(h.notes || '')}">${h.notes ? esc(h.notes) : '<span class="uwx-muted-dash">—</span>'}</td>`;
 
         default:
           return `<td></td>`;
@@ -719,13 +723,13 @@ function renderTable() {
         ${cells}
         <td class="uwx-col-actions" style="width:108px; min-width:108px;">
           <div class="uwx-action-group">
-            <button type="button" class="uwx-icon-btn" data-detail-id="${esc(h.id)}" title="Tra cứu Biểu thuế quốc gia & Tính thuế CBPG">
+            <button type="button" class="uwx-icon-btn" data-detail-id="${esc(h.id)}" title="Tra cứu Biểu thuế quốc gia & Tính thuế CBPG" aria-label="Tra cứu thuế và CBPG mã ${esc(h.code)}">
               <i data-lucide="scale"></i>
             </button>
-            <button type="button" class="uwx-icon-btn" data-edit-id="${esc(h.id)}" title="Chỉnh sửa mã HS">
+            <button type="button" class="uwx-icon-btn" data-edit-id="${esc(h.id)}" title="Chỉnh sửa mã HS" aria-label="Chỉnh sửa mã HS ${esc(h.code)}">
               <i data-lucide="pencil"></i>
             </button>
-            <button type="button" class="uwx-icon-btn is-danger" data-del-id="${esc(h.id)}" title="Xóa mã HS">
+            <button type="button" class="uwx-icon-btn is-danger" data-del-id="${esc(h.id)}" title="Xóa mã HS" aria-label="Xóa mã HS ${esc(h.code)}">
               <i data-lucide="trash-2"></i>
             </button>
           </div>
@@ -736,6 +740,7 @@ function renderTable() {
 
   refreshIcons();
   syncCheckAll();
+  renderHsLedgerFoot();
   renderPagination();
 
   // Row Click & Double-Click
@@ -785,6 +790,24 @@ function renderTable() {
       deleteHs(btn.getAttribute("data-del-id"));
     });
   });
+}
+
+function renderHsLedgerFoot() {
+  const foot = document.getElementById("hsLedgerFoot");
+  if (!foot) return;
+  const cbpgCount = filtered.filter(h => Boolean(h.cbpgSubject)).length;
+  const zeroMfnCount = filtered.filter(h => Number(h.importTax ?? 0) === 0).length;
+  const prof = COUNTRY_PROFILES.find(c => c.code === countryLens);
+
+  foot.innerHTML = `
+    <div class="uwx-ledger-metrics">
+      <span class="uwx-ledger-metric is-in">Biểu thuế: <strong>${filtered.length}</strong> mã HS</span>
+      <span class="uwx-ledger-metric">Diện CBPG (AD10): <strong style="color:${cbpgCount > 0 ? 'var(--amis-red)' : 'var(--text-main)'};">${cbpgCount}</strong></span>
+      <span class="uwx-ledger-metric is-out">MFN 0%: <strong>${zeroMfnCount}</strong></span>
+      ${prof ? `<span class="uwx-ledger-metric">Đang áp xuất xứ: <strong>${esc(prof.name)}</strong></span>` : ''}
+    </div>
+    <span style="font-size:11.5px; color:var(--text-muted);">Căn cứ NĐ 26/2023/NĐ-CP &amp; QĐ 2652/QĐ-BCT • Nhấn mã HS để mô phỏng thuế VNACCS</span>
+  `;
 }
 
 function syncCheckAll() {
@@ -913,7 +936,7 @@ function openHsDetailModal(id, defaultCountryIso = 'CN') {
         <div class="hsd-callout">
           <i data-lucide="book-open"></i>
           <div>
-            <strong>Căn cứ pháp lý:</strong> Biểu thuế NK ưu đãi MFN &amp; các Hiệp định FTA theo <strong>Nghị định 26/2023/NĐ-CP</strong>; Thuế NK thông thường bằng <strong>150% MFN (${ord}%)</strong> theo Điều 5 Luật Thuế XNK số 107/2016/QH13 (áp dụng khi hàng hóa không có xuất xứ từ nước/vùng lãnh thổ có thỏa thuận MFN với Việt Nam).
+            <strong>Căn cứ pháp lý:</strong> Biểu thuế NK ưu đãi MFN &amp; các Hiệp định FTA theo <strong>Nghị định 26/2023/NĐ-CP</strong>; Thuế NK thông thường áp dụng <strong>${mfn > 0 ? `150% MFN (${ord}%)` : `mức sàn ${ord}% (khi MFN = 0%)`}</strong> theo Điều 5 Luật Thuế XNK số 107/2016/QH13 (áp dụng khi hàng hóa không có xuất xứ từ nước/vùng lãnh thổ có thỏa thuận MFN với Việt Nam).
           </div>
         </div>
 
@@ -955,8 +978,8 @@ function openHsDetailModal(id, defaultCountryIso = 'CN') {
                         ? `<span class="hs-rate hs-rate-cbpg">${esc(r.cbpgText)}</span>`
                         : `<span class="hs-rate hs-rate-exempt">0%</span>`}
                     </td>
-                    <td style="max-width:250px; color:var(--text-muted); font-size:12px; line-height:1.4;">${esc(c.note)}</td>
-                    <td style="text-align:center;">
+                    <td class="hsd-note-col">${esc(c.note)}</td>
+                    <td style="text-align:center; white-space:nowrap;">
                       <button type="button" class="uwx-btn uwx-btn-xs" data-jump-sim="${c.code}" title="Mô phỏng tính thuế cho lô hàng nhập từ ${esc(c.name)}">
                         Tính thuế
                       </button>
@@ -1029,14 +1052,14 @@ function openHsDetailModal(id, defaultCountryIso = 'CN') {
         <div class="hsd-sim-grid">
           <div class="hsd-sim-inputs">
             <div class="sdw-field">
-              <label class="sdw-label">Xuất xứ &amp; Nhà sản xuất</label>
+              <label class="sdw-label" for="simOriginSelect">Xuất xứ &amp; Nhà sản xuất</label>
               <select id="simOriginSelect" class="sdw-select">
                 ${simOriginOptions.map(o => `<option value="${o.key}" ${o.key === defaultOptKey ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
               </select>
             </div>
 
             <div class="sdw-field">
-              <label class="sdw-label">Trạng thái Chứng nhận xuất xứ (C/O)</label>
+              <label class="sdw-label" for="simCoStatus">Trạng thái Chứng nhận xuất xứ (C/O)</label>
               <select id="simCoStatus" class="sdw-select">
                 <option value="fta" selected>Có C/O hợp lệ theo Hiệp định (hoặc C/O Đài Loan)</option>
                 <option value="mfn">Không có C/O ưu đãi — Áp thuế MFN (${mfn}%)</option>
@@ -1046,15 +1069,15 @@ function openHsDetailModal(id, defaultCountryIso = 'CN') {
 
             <div class="sdw-grid-3">
               <div class="sdw-field">
-                <label class="sdw-label">Trị giá CIF (USD)</label>
+                <label class="sdw-label" for="simCifUsd">Trị giá CIF (USD)</label>
                 <input type="number" id="simCifUsd" class="sdw-input" min="0" step="100" value="30000" style="font-family:var(--font-mono); font-weight:600;">
               </div>
               <div class="sdw-field">
-                <label class="sdw-label">Khối lượng (kg)</label>
+                <label class="sdw-label" for="simQtyKg">Khối lượng (kg)</label>
                 <input type="number" id="simQtyKg" class="sdw-input" min="1" step="100" value="12000" style="font-family:var(--font-mono);">
               </div>
               <div class="sdw-field">
-                <label class="sdw-label">Tỷ giá HQ (VNĐ/USD)</label>
+                <label class="sdw-label" for="simExRate">Tỷ giá HQ (VNĐ/USD)</label>
                 <input type="number" id="simExRate" class="sdw-input" min="1000" step="10" value="25450" style="font-family:var(--font-mono);">
               </div>
             </div>
@@ -1113,7 +1136,7 @@ function openHsDetailModal(id, defaultCountryIso = 'CN') {
     `Tra Cứu Chi Tiết Biểu Thuế & CBPG: HS <span style="font-family:var(--font-mono);color:var(--brand-primary);">${esc(item.code)}</span>`,
     contentHtml,
     footerHtml,
-    { width: '980px' }
+    { width: '1120px' }
   );
   refreshIcons();
 

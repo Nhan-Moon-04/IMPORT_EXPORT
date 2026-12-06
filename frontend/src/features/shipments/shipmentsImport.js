@@ -71,21 +71,22 @@ const MODE_CONFIG = {
 
 function getDefaultColumnsForMode(mode) {
   const cfg = MODE_CONFIG[mode] || MODE_CONFIG.Import;
+  const isAll = mode === 'All';
   const cols = [];
-  if (mode === 'All') {
-    cols.push({ key: 'flow', label: 'Loại hình', visible: true, sortable: true, width: '104px' });
+  if (isAll) {
+    cols.push({ key: 'flow', label: 'Loại hình', visible: true, sortable: true, width: '92px' });
   }
   cols.push(
-    { key: 'partner',      label: cfg.partnerLabel,        visible: true,  sortable: true,  minWidth: '185px' },
-    { key: 'products',     label: cfg.productHeader,       visible: true,  sortable: true,  minWidth: '210px' },
-    { key: 'quantity',     label: 'Khối lượng (KG)',       visible: true,  sortable: true,  width: '125px', right: true },
-    { key: 'invoices',     label: 'Số Invoice',            visible: true,  sortable: true,  width: '122px' },
-    { key: 'declarations', label: 'Tờ khai HQ',            visible: true,  sortable: true,  width: '132px' },
-    { key: 'containers',   label: 'Container',             visible: true,  sortable: true,  width: '115px' },
-    { key: 'etd',          label: 'ETD',                   visible: false, sortable: true,  width: '100px' },
-    { key: 'eta',          label: 'Ngày cập cảng (ETA)',   visible: true,  sortable: true,  width: '126px' },
-    { key: 'value',        label: 'Tổng giá trị',          visible: true,  sortable: true,  width: '132px', right: true },
-    { key: 'status',       label: 'Trạng thái',            visible: true,  sortable: true,  width: '152px' }
+    { key: 'partner',      label: cfg.partnerLabel,        visible: true,  sortable: true,  width: isAll ? '168px' : '184px' },
+    { key: 'products',     label: cfg.productHeader,       visible: true,  sortable: true,  width: isAll ? '212px' : '268px' },
+    { key: 'quantity',     label: 'Khối lượng (KG)',       visible: true,  sortable: true,  width: '108px', right: true },
+    { key: 'invoices',     label: 'Số Invoice',            visible: true,  sortable: true,  width: '104px' },
+    { key: 'declarations', label: 'Tờ khai HQ',            visible: true,  sortable: true,  width: '116px' },
+    { key: 'containers',   label: 'Container',             visible: true,  sortable: true,  width: '92px' },
+    { key: 'etd',          label: 'ETD',                   visible: false, sortable: true,  width: '96px' },
+    { key: 'eta',          label: 'Ngày cập cảng (ETA)',   visible: true,  sortable: true,  width: '118px' },
+    { key: 'value',        label: 'Tổng giá trị',          visible: true,  sortable: true,  width: '112px', right: true },
+    { key: 'status',       label: 'Trạng thái',            visible: true,  sortable: true,  width: '126px' }
   );
   return cols;
 }
@@ -507,7 +508,7 @@ export async function renderShipmentsWorkspace(container, mode = 'Import') {
 
       <!-- 3. FULL-HEIGHT SCROLLABLE DATA TABLE -->
       <div class="uwx-table-scroll" id="shiTableScroll">
-        <table class="uwx-table shi-table" id="shiTable">
+        <table class="uwx-table shi-table ${activeMode === 'All' ? 'is-all-mode' : ''}" id="shiTable">
           <thead id="shiThead"></thead>
           <tbody id="shiTbody">
             <tr>
@@ -939,16 +940,16 @@ function renderTable(items) {
           `;
         case 'partner':
           return `
-            <td>
+            <td class="shi-col-partner-cell">
               <div class="shi-stack">
                 <div class="shi-sup-name" title="${esc(partnerName)}">${esc(partnerName)}</div>
-                <div class="shi-sup-meta">${esc(partnerMeta)}</div>
+                <div class="shi-sup-meta" title="${esc(partnerMeta)}">${esc(partnerMeta)}</div>
               </div>
             </td>
           `;
         case 'products':
           return `
-            <td>
+            <td class="shi-col-products-cell">
               <div class="shi-stack" title="${esc(prodTooltip)}">
                 <div class="shi-prod-name">${esc(primaryProd)}</div>
                 ${extraProd > 0 ? `<span class="shi-more-pill">+${extraProd} mặt hàng</span>` : ''}
@@ -1263,7 +1264,9 @@ async function loadInlineExpandDetail(id) {
     const blNum = data.blNumber || data.bLNumber || data.BLNumber || '';
     const decls = (data.customsDeclarations || []).map(c => c.declarationNumber).filter(Boolean);
     const declTxt = decls.length ? decls.join(', ') : (data.declarationNumbers || []).join(', ');
-    const etaTxt = data.expectedDate ? new Date(data.expectedDate).toLocaleDateString('vi-VN') : '';
+    const etaTxt = data.expectedDate
+      ? new Date(data.expectedDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+      : '';
     const incoterm = data.deliveryTerm || data.incoterms || 'CIF';
     const pol = (data.portOfLoading || '').split(',')[0] || '';
     const pod = (data.portOfDischarge || '').split(',')[0] || '';
@@ -1678,16 +1681,19 @@ function bindEvents() {
   const cfg = getActiveConfig();
 
   document.getElementById('shiBtnAdd')?.addEventListener('click', () => {
-    const defaultType = activeMode === 'Export' ? 'Export' : 'Import';
+    const isAllMode = activeMode === 'All';
+    const defaultType = isAllMode
+      ? (state.flowFilter === 'Export' ? 'Export' : 'Import')
+      : (activeMode === 'Export' ? 'Export' : 'Import');
     sessionStorage.removeItem('xnk_shipment_clone');
     sessionStorage.setItem('xnk_shipment_draft', JSON.stringify({
       shipmentId: null,
       type: defaultType,
-      lockedType: defaultType,
+      lockedType: isAllMode ? null : defaultType,
       currency: 'USD',
       formItems: []
     }));
-    setShipmentFilterContext(defaultType);
+    setShipmentFilterContext(isAllMode ? 'All' : defaultType);
     openShipmentForm(null);
   });
 

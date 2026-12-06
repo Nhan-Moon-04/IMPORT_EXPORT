@@ -484,7 +484,7 @@ export async function renderShipmentForm(container, id = null) {
                     <input type="number" step="1" min="0" class="sfm-cell-input item-packages" data-idx="${idx}" data-col="pkg" value="${item.packages !== '' && item.packages !== null && item.packages !== undefined ? item.packages : ''}" autocomplete="off">
                   </td>
                   <td class="is-right">
-                    <input type="number" step="${isVnd ? '100' : '0.0001'}" min="0" class="sfm-cell-input item-price" data-idx="${idx}" data-col="price" value="${item.unitPrice !== '' && item.unitPrice !== null && item.unitPrice !== undefined ? item.unitPrice : ''}" readonly tabindex="-1" title="Đơn giá cố định theo Bảng giá đối tác — chỉ thay đổi tại mục Giá Mua Vào / Giá Bán Ra" style="background:#f1f5f9; color:#475569; cursor:not-allowed; border-color:#e2e8f0;" autocomplete="off">
+                    <input type="number" step="${isVnd ? '100' : '0.0001'}" min="0" class="sfm-cell-input is-readonly item-price" data-idx="${idx}" data-col="price" value="${item.unitPrice !== '' && item.unitPrice !== null && item.unitPrice !== undefined ? item.unitPrice : ''}" readonly tabindex="-1" title="Đơn giá cố định theo Bảng giá đối tác — chỉ thay đổi tại mục Giá Mua Vào / Giá Bán Ra" autocomplete="off">
                   </td>
                   <td class="is-right">
                     <span class="sfm-row-val" id="item-total-${idx}">${rowVal > 0 ? formatMoney(rowVal, activeCurr) : '—'}</span>

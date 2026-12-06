@@ -402,8 +402,8 @@ export async function renderSalePrices(container) {
         <div class="uwx-tb-right">
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="saleSearchInput" placeholder="Tìm mã SP, khách hàng, thị trường..." autocomplete="off">
-            <button type="button" id="btnClearSaleSearch" class="uwx-search-clear" title="Xóa từ khóa">
+            <input type="text" id="saleSearchInput" placeholder="Tìm mã SP, khách hàng, thị trường…" aria-label="Tìm kiếm bảng giá bán ra" autocomplete="off">
+            <button type="button" id="btnClearSaleSearch" class="uwx-search-clear" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -413,7 +413,7 @@ export async function renderSalePrices(container) {
             <span>Xuất Excel</span>
           </button>
 
-          <button type="button" id="btnSaleRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu">
+          <button type="button" id="btnSaleRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu" aria-label="Làm mới bảng giá bán ra">
             <i data-lucide="refresh-cw"></i>
           </button>
         </div>
@@ -428,13 +428,16 @@ export async function renderSalePrices(container) {
               <td colspan="11" class="uwx-empty-cell">
                 <div class="uwx-empty-box">
                   <div class="spinner"></div>
-                  <span class="uwx-empty-sub">Đang nạp dữ liệu giá bán ra...</span>
+                  <span class="uwx-empty-sub">Đang nạp dữ liệu giá bán ra…</span>
                 </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <!-- QUIET 1-LINE SALE PRICING LEDGER FOOTER -->
+      <div class="uwx-ledger-foot" id="slpLedgerFoot"></div>
 
       <!-- PAGINATION BAR -->
       <div id="salePaginationBar"></div>
@@ -575,9 +578,35 @@ function applySaleFilters(resetPage = true) {
   renderSaleTable(saleFilteredList);
 }
 
+function renderSaleLedgerFoot(items) {
+  const foot = document.getElementById('slpLedgerFoot');
+  if (!foot) return;
+  let posCnt = 0;
+  let negCnt = 0;
+  items.forEach(it => {
+    const m = computeMarginStats(it);
+    if (!m.valid) return;
+    if (m.diff >= 0) posCnt++;
+    else negCnt++;
+  });
+  const custCnt = new Set(items.map(it => (it.customerName || '').trim()).filter(Boolean)).size;
+
+  foot.innerHTML = `
+    <div class="uwx-ledger-metrics">
+      <span class="uwx-ledger-metric is-in">Tổng ánh xạ bán: <strong>${items.length}</strong></span>
+      <span class="uwx-ledger-metric is-out">Biên dương: <strong>${posCnt}</strong></span>
+      <span class="uwx-ledger-metric">Biên âm: <strong style="color:${negCnt > 0 ? 'var(--amis-red)' : 'var(--text-main)'};">${negCnt}</strong></span>
+      <span class="uwx-ledger-metric">Khách hàng: <strong>${custCnt}</strong></span>
+    </div>
+    <span style="font-size:11.5px; color:var(--text-muted);">Nhấp đúp dòng hoặc mã bán để xem lịch sử điều chỉnh giá bán</span>
+  `;
+}
+
 function renderSaleTable(items) {
   const tbody = document.getElementById('saleTbody');
   if (!tbody) return;
+
+  renderSaleLedgerFoot(items);
 
   const sliced = sliceMisaPage(items, salePage, salePageSize);
   salePage = sliced.page;
@@ -668,13 +697,13 @@ function renderSaleTable(items) {
         </td>
         <td class="uwx-col-actions slp-col-actions">
           <div class="uwx-action-group">
-            <button type="button" class="uwx-icon-btn" title="Điều chỉnh giá bán mới" data-act="update" data-id="${idSafe}">
+            <button type="button" class="uwx-icon-btn" title="Điều chỉnh giá bán mới" aria-label="Điều chỉnh giá bán ${esc(it.outputSku || '')}" data-act="update" data-id="${idSafe}">
               <i data-lucide="square-pen"></i>
             </button>
-            <button type="button" class="uwx-icon-btn" title="Lịch sử điều chỉnh giá" data-act="history" data-id="${idSafe}">
+            <button type="button" class="uwx-icon-btn" title="Lịch sử điều chỉnh giá" aria-label="Lịch sử giá bán ${esc(it.outputSku || '')}" data-act="history" data-id="${idSafe}">
               <i data-lucide="history"></i>
             </button>
-            <button type="button" class="uwx-icon-btn is-danger" title="Xóa" data-act="delete" data-id="${idSafe}">
+            <button type="button" class="uwx-icon-btn is-danger" title="Xóa" aria-label="Xóa giá bán ${esc(it.outputSku || '')}" data-act="delete" data-id="${idSafe}">
               <i data-lucide="trash-2"></i>
             </button>
           </div>
@@ -1647,7 +1676,13 @@ window.xnkOpenSaleHistoryModal = async function(id) {
     return;
   }
 
-  const history = item.history || [item];
+  const rawHistory = Array.isArray(item.history) && item.history.length ? item.history : [item];
+  const history = [...rawHistory].sort((a, b) => {
+    if (Boolean(a.isActive) !== Boolean(b.isActive)) return a.isActive ? -1 : 1;
+    const effDiff = new Date(b.effectiveDate || 0).getTime() - new Date(a.effectiveDate || 0).getTime();
+    if (effDiff !== 0) return effDiff;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+  });
   const inCurr = String(item.inputCurrency || 'USD').toUpperCase();
   const outCurr = String(item.currency || 'USD').toUpperCase();
 

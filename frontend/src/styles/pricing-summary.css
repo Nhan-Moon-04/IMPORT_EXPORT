@@ -1,7 +1,6 @@
 /* ==========================================================================
    IMEX N — TỔNG HỢP & ĐỐI SOÁT GIÁ MUA / BÁN (pricing-summary.css)
-   Dedicated modular stylesheet exclusively for /pricing-summary & its drawers.
-   Built on design tokens (Light & Dark parity) with zero cross-page leakage.
+   Precision Harbor Ledger · Dedicated stylesheet for /pricing-summary & drawers
    ========================================================================== */
 
 /* ── 1. Toolbar & Subbar Controls (.psm-*) ────────────────────────────────── */
@@ -21,7 +20,7 @@
   height: 16px;
   padding: 0 5px;
   margin-left: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs);
   background: rgba(15, 23, 42, 0.06);
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -34,7 +33,7 @@
 }
 
 .uwx-seg-item.active .psm-seg-count {
-  background: var(--amis-blue-light);
+  background: var(--brand-primary-light);
   color: var(--brand-primary);
 }
 
@@ -45,8 +44,8 @@
   gap: 6px;
   height: 28px;
   padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   font-size: 12px;
   color: var(--text-secondary);
@@ -55,7 +54,7 @@
 
 .psm-fx-group:focus-within {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .psm-fx-group.is-invalid {
@@ -92,7 +91,7 @@
   height: 28px !important;
   font-size: 12px !important;
   padding: 0 26px 0 9px !important;
-  border-radius: 6px !important;
+  border-radius: var(--radius-sm) !important;
   background-color: var(--bg-surface) !important;
 }
 
@@ -101,9 +100,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 27px;
+  height: 28px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: var(--bg-surface);
   color: var(--text-secondary);
@@ -112,7 +111,7 @@
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .psm-warn-chip svg {
@@ -122,7 +121,7 @@
 }
 
 .psm-warn-chip.has-issues {
-  border-color: rgba(217, 119, 6, 0.32);
+  border-color: rgba(180, 83, 9, 0.3);
   background: var(--amis-orange-light);
   color: var(--amis-orange);
 }
@@ -137,9 +136,40 @@
   color: #ffffff;
 }
 
+.psm-quick-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.psm-quick-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--brand-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease;
+}
+
+.psm-quick-link:hover {
+  color: var(--brand-primary-hover);
+  text-decoration: underline;
+}
+
 /* ── 2. Matrix & Grouped Master-Detail Tables (.psm-table) ────────────────── */
 .psm-table {
-  min-width: 1240px;
+  min-width: 1120px;
+}
+
+.psm-table thead th,
+.psm-table tbody td {
+  padding-left: 8px;
+  padding-right: 8px;
 }
 
 .psm-group-table {
@@ -156,6 +186,7 @@
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-muted) !important;
+  background: var(--bg-surface);
   border-right: 1px solid var(--border-color);
   z-index: 8;
   background-clip: padding-box;
@@ -167,10 +198,17 @@
   background: var(--bg-subtle);
 }
 
+.uwx-table tbody tr:hover td.psm-col-stt {
+  background: var(--amis-row-hover);
+}
+
+.uwx-table tbody tr.psm-row-loss td.psm-col-stt {
+  background: rgba(190, 18, 60, 0.04);
+}
+
 .psm-col-actions {
-  width: 128px !important;
-  min-width: 128px !important;
-  box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.08);
+  width: 116px !important;
+  min-width: 116px !important;
 }
 
 /* Matrix Cell Typography */
@@ -179,12 +217,16 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  max-width: 162px;
 }
 
 .psm-partner-name {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-main);
+  max-width: 142px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -201,9 +243,9 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--amis-blue-light);
-  border: 1px solid rgba(29, 78, 216, 0.18);
+  border-radius: var(--radius-xs);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(22, 82, 142, 0.22);
   color: var(--brand-primary);
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -211,13 +253,17 @@
   white-space: nowrap;
 }
 
+[data-theme="dark"] .psm-sku-in {
+  border-color: rgba(79, 163, 227, 0.28);
+}
+
 .psm-sku-out {
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--amis-green-light);
-  border: 1px solid rgba(4, 120, 87, 0.2);
+  border: 1px solid rgba(15, 118, 110, 0.24);
   color: var(--amis-green);
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -226,8 +272,11 @@
 }
 
 .psm-item-name {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-secondary);
+  max-width: 152px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -235,7 +284,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-size: 10.5px;
   font-weight: 600;
   border: 1px solid transparent;
@@ -245,19 +294,19 @@
 .psm-cust-badge.is-parent {
   background: var(--amis-orange-light);
   color: var(--amis-orange);
-  border-color: rgba(217, 119, 6, 0.22);
+  border-color: rgba(180, 83, 9, 0.24);
 }
 
 .psm-cust-badge.is-foreign {
-  background: var(--amis-blue-light);
+  background: var(--brand-primary-light);
   color: var(--brand-primary);
-  border-color: rgba(29, 78, 216, 0.18);
+  border-color: rgba(22, 82, 142, 0.22);
 }
 
 .psm-cust-badge.is-domestic {
   background: var(--amis-green-light);
   color: var(--amis-green);
-  border-color: rgba(4, 120, 87, 0.2);
+  border-color: rgba(15, 118, 110, 0.24);
 }
 
 .psm-cust-badge.is-general {
@@ -270,10 +319,10 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
   background: var(--amis-orange-light);
-  border: 1px solid rgba(217, 119, 6, 0.25);
+  border: 1px solid rgba(180, 83, 9, 0.26);
   color: var(--amis-orange);
   font-size: 11.5px;
   font-weight: 600;
@@ -292,21 +341,27 @@
   gap: 4px;
   height: 25px;
   padding: 0 8px;
-  border-radius: 5px;
-  border: 1px solid rgba(29, 78, 216, 0.25);
-  background: var(--amis-blue-light);
+  border-radius: var(--radius-xs);
+  border: 1px solid rgba(22, 82, 142, 0.26);
+  background: var(--brand-primary-light);
   color: var(--brand-primary);
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .psm-map-cta:hover {
   background: var(--brand-primary);
   border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .psm-map-cta:hover {
+  background: #1d63a8;
+  border-color: #1d63a8;
   color: #ffffff;
 }
 
@@ -330,7 +385,7 @@
 }
 
 .psm-money small {
-  font-family: var(--font-sans, inherit);
+  font-family: var(--font-family);
   font-size: 11px;
   font-weight: 400;
   color: var(--text-muted);
@@ -348,8 +403,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 7px;
-  border-radius: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 700;
@@ -382,11 +437,11 @@
 
 /* Row Highlight on Loss */
 .uwx-table tbody tr.psm-row-loss td {
-  background: rgba(220, 38, 38, 0.03);
+  background: rgba(190, 18, 60, 0.035);
 }
 
 [data-theme="dark"] .uwx-table tbody tr.psm-row-loss td {
-  background: rgba(239, 68, 68, 0.06);
+  background: rgba(251, 113, 133, 0.07);
 }
 
 /* ── 3. Expandable Master-Detail Rows (By Supplier / By Customer) ─────────── */
@@ -400,13 +455,13 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   color: var(--text-muted);
-  transition: transform 0.16s ease, background-color 0.14s ease, color 0.14s ease;
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 .psm-parent-row:hover .psm-chevron {
-  background: var(--amis-blue-light);
+  background: var(--brand-primary-light);
   color: var(--brand-primary);
 }
 
@@ -430,8 +485,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border-radius: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   font-family: var(--font-mono);
@@ -451,7 +506,7 @@
 }
 
 .psm-nested-wrap {
-  padding: 12px 18px 14px 48px;
+  padding: 10px 16px 12px 46px;
 }
 
 .psm-nested-table {
@@ -459,25 +514,27 @@
   border-collapse: separate;
   border-spacing: 0;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--bg-surface);
   font-size: 12.5px;
 }
 
 .psm-nested-table thead th {
-  height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 11px;
   background: var(--bg-subtle);
   color: var(--text-muted);
   font-size: 11px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--border-color);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  border-bottom: 1px solid var(--border-strong);
   white-space: nowrap;
 }
 
 .psm-nested-table tbody td {
-  padding: 8px 12px;
+  padding: 7px 11px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-surface);
   vertical-align: middle;
@@ -490,7 +547,7 @@
 .psm-nested-channel-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .psm-nested-channel {
@@ -499,7 +556,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 4px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   font-size: 12px;
@@ -518,9 +575,9 @@
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: 5px;
-  background: var(--amis-blue-light);
-  border: 1px solid rgba(29, 78, 216, 0.2);
+  border-radius: var(--radius-xs);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(22, 82, 142, 0.24);
   color: var(--brand-primary);
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -536,7 +593,7 @@
 .psm-drw-root {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .psm-drw-footer {
@@ -550,7 +607,7 @@
 .psm-kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 9px;
 }
 
 @media (max-width: 640px) {
@@ -560,13 +617,13 @@
 }
 
 .psm-kpi-box {
-  padding: 11px 12px;
-  border-radius: 9px;
+  padding: 10px 11px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .psm-kpi-lbl {
@@ -577,7 +634,7 @@
 
 .psm-kpi-val {
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
@@ -589,8 +646,8 @@
 .psm-kpi-val.is-danger  { color: var(--amis-red); }
 
 .psm-card {
-  padding: 14px;
-  border-radius: 10px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
   background: var(--bg-surface);
   display: flex;
@@ -603,12 +660,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
-  padding-bottom: 8px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -626,14 +683,14 @@
 
 .psm-chart-canvas {
   width: 100%;
-  height: 250px;
+  height: 244px;
 }
 
 /* Flow Comparison Card inside Row Simulator Drawer */
 .psm-flow-grid {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
-  gap: 12px;
+  gap: 10px;
   align-items: stretch;
 }
 
@@ -644,13 +701,13 @@
 }
 
 .psm-flow-side {
-  padding: 12px 14px;
-  border-radius: 9px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .psm-flow-arrow {
@@ -685,10 +742,10 @@
 }
 
 .psm-sim-input {
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border-color);
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-main);
   font-family: var(--font-mono);
@@ -700,13 +757,13 @@
 .psm-sim-input:focus {
   outline: none;
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px var(--brand-primary-ring);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
 }
 
 .psm-sim-results {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 9px;
   padding-top: 8px;
   border-top: 1px dashed var(--border-color);
 }
@@ -718,13 +775,13 @@
 }
 
 .psm-sim-res-box {
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .psm-sim-res-lbl {
@@ -734,7 +791,7 @@
 
 .psm-sim-res-val {
   font-family: var(--font-mono);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;

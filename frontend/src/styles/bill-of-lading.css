@@ -4,7 +4,14 @@
    ========================================================================== */
 
 .blx-table {
-  min-width: 1180px;
+  width: 100%;
+  min-width: 1120px;
+}
+
+.blx-table > thead > tr > th,
+.blx-table > tbody > tr > td {
+  padding-left: 8px;
+  padding-right: 8px;
 }
 
 .blx-table > thead > tr > th.uwx-th-right .uwx-th-content {
@@ -12,8 +19,36 @@
 }
 
 .blx-col-actions {
-  width: 136px !important;
-  min-width: 136px !important;
+  width: 128px !important;
+  min-width: 128px !important;
+  max-width: 128px !important;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+
+.blx-col-actions .uwx-action-group {
+  gap: 2px;
+}
+
+.blx-num-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.blx-col-partner {
+  max-width: 176px;
+}
+
+.blx-partner-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 164px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .blx-stack {
@@ -52,30 +87,33 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 170px;
+  max-width: 136px;
 }
 
 .blx-route {
-  font-size: 12.5px;
+  font-size: 12.2px;
   font-weight: 500;
   color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 180px;
+  max-width: 138px;
 }
 
 .blx-cont {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.8px;
   font-weight: 700;
   color: var(--text-main);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 118px;
 }
 
 .blx-weight {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 12.2px;
   font-weight: 700;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
@@ -88,7 +126,17 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 170px;
+  max-width: 136px;
+}
+
+@media (max-width: 1520px) {
+  .uwx-toolbar .uwx-search {
+    min-width: 170px;
+    max-width: 210px;
+  }
+  .uwx-subbar .sct-sub-select {
+    max-width: 148px;
+  }
 }
 
 .blx-file-pill {

@@ -1,36 +1,49 @@
 /* ==========================================================================
    IMEX N — BIỂU THUẾ HẢI QUAN, C/O FTA & CHỐNG BÁN PHÁ GIÁ (hs-codes.css)
-   Dedicated modular stylesheet exclusively for /hs-codes & Tariff/CBPG Lookup.
-   Supports Light & Dark themes with zero cross-page CSS pollution.
+   Precision Harbor Ledger · Dedicated stylesheet for /hs-codes & Tariff Modal
    ========================================================================== */
 
 /* ── 1. Table Cell Typography & Rate Pills on /hs-codes ──────────────────── */
 .hs-code-btn {
   appearance: none;
-  border: none;
-  background: transparent;
-  padding: 0;
+  border: 1px solid rgba(22, 82, 142, 0.22);
+  background: var(--brand-primary-light);
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--brand-primary);
   cursor: pointer;
   letter-spacing: 0.01em;
   white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .hs-code-btn:hover {
-  text-decoration: underline;
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .hs-code-btn {
+  border-color: rgba(79, 163, 227, 0.28);
+}
+
+[data-theme="dark"] .hs-code-btn:hover {
+  background: #1d63a8;
+  border-color: #1d63a8;
+  color: #ffffff;
 }
 
 .hs-desc-cell {
-  max-width: 390px;
+  max-width: 400px;
   min-width: 240px;
   white-space: normal;
-  line-height: 1.45;
+  line-height: 1.42;
   font-size: 12.5px;
   color: var(--text-main);
   cursor: pointer;
@@ -51,6 +64,15 @@
   color: var(--text-muted);
 }
 
+.hs-notes-cell {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 /* Disciplined Rate Badges */
 .hs-rate {
   display: inline-flex;
@@ -61,7 +83,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   padding: 2px 7px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   white-space: nowrap;
 }
 
@@ -77,7 +99,7 @@
 }
 
 .hs-rate-vat {
-  background: var(--amis-blue-light);
+  background: var(--brand-primary-light);
   color: var(--brand-primary);
 }
 
@@ -101,8 +123,8 @@
 .hs-co-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 5px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
   font-size: 11px;
   font-weight: 600;
   border: 1px solid var(--border-color);
@@ -112,9 +134,13 @@
 }
 
 .hs-co-pill.is-highlight {
-  background: var(--amis-blue-light);
-  border-color: rgba(29, 78, 216, 0.24);
+  background: var(--brand-primary-light);
+  border-color: rgba(22, 82, 142, 0.28);
   color: var(--brand-primary);
+}
+
+[data-theme="dark"] .hs-co-pill.is-highlight {
+  border-color: rgba(79, 163, 227, 0.34);
 }
 
 /* Country Lens Banner inside Subbar */
@@ -122,38 +148,43 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--amis-blue-light);
-  border: 1px solid rgba(29, 78, 216, 0.22);
+  padding: 2px 9px;
+  border-radius: var(--radius-xs);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(22, 82, 142, 0.26);
   color: var(--brand-primary);
   font-size: 11.5px;
   font-weight: 600;
+}
+
+[data-theme="dark"] .hs-lens-indicator {
+  border-color: rgba(79, 163, 227, 0.34);
 }
 
 /* ── 2. Tra Cứu Chi Tiết Biểu Thuế & CBPG Modal (.hsd-*) ────────────────── */
 .hsd-shell {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .hsd-hero {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  padding: 16px 18px;
-  border-radius: 10px;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
+  border-left: 3px solid var(--brand-primary);
   flex-wrap: wrap;
 }
 
 .hsd-hero-left {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   flex: 1;
 }
@@ -177,7 +208,7 @@
 
 .hsd-code-num {
   font-family: var(--font-mono);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--brand-primary);
   letter-spacing: -0.01em;
@@ -190,27 +221,28 @@
   gap: 5px;
   height: 26px;
   padding: 0 9px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: var(--transition);
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
 
 .hsd-copy-btn:hover {
   border-color: var(--brand-primary);
+  background: var(--brand-primary-light);
   color: var(--brand-primary);
 }
 
 .hsd-desc {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-main);
-  line-height: 1.48;
+  line-height: 1.45;
 }
 
 .hsd-hero-metrics {
@@ -221,9 +253,9 @@
 }
 
 .hsd-stat-box {
-  min-width: 96px;
-  padding: 8px 12px;
-  border-radius: 8px;
+  min-width: 92px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   display: flex;
@@ -239,7 +271,7 @@
 
 .hsd-stat-val {
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
@@ -262,21 +294,21 @@
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 9px 14px;
+  padding: 8px 13px;
   margin-bottom: -1px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   white-space: nowrap;
   transition: color 0.14s ease, border-color 0.14s ease;
 }
 
 .hsd-tab-btn svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
 .hsd-tab-btn:hover {
@@ -291,7 +323,7 @@
 .hsd-pane {
   display: none;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .hsd-pane.active {
@@ -303,18 +335,19 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 11px 14px;
-  border-radius: 8px;
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
+  border-left: 3px solid var(--brand-primary);
   background: var(--bg-subtle);
   font-size: 12.5px;
-  line-height: 1.5;
+  line-height: 1.48;
   color: var(--text-secondary);
 }
 
 .hsd-callout svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
   margin-top: 2px;
   color: var(--brand-primary);
@@ -322,7 +355,8 @@
 
 .hsd-callout.is-warning {
   background: var(--amis-orange-light);
-  border-color: rgba(217, 119, 6, 0.28);
+  border-color: rgba(180, 83, 9, 0.28);
+  border-left-color: var(--amis-orange);
   color: var(--text-main);
 }
 
@@ -333,7 +367,7 @@
 /* Country & CBPG Data Tables inside Lookup Modal */
 .hsd-table-wrap {
   border: 1px solid var(--border-color);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   overflow-x: auto;
   background: var(--bg-surface);
@@ -347,21 +381,32 @@
 }
 
 .hsd-table thead th {
-  padding: 9px 12px;
+  padding: 7px 9px;
   background: var(--bg-subtle);
   color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--border-color);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  border-bottom: 1px solid var(--border-strong);
   white-space: nowrap;
 }
 
 .hsd-table tbody td {
-  padding: 10px 12px;
+  padding: 7px 9px;
   border-bottom: 1px solid var(--border-color);
   color: var(--text-main);
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
+}
+
+.hsd-note-col {
+  max-width: 215px;
+  min-width: 155px;
+  white-space: normal;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.38;
 }
 
 .hsd-table tbody tr:last-child td {
@@ -386,7 +431,7 @@
   justify-content: center;
   width: 24px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   font-family: var(--font-mono);
@@ -399,7 +444,7 @@
 .hsd-sim-grid {
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
-  gap: 16px;
+  gap: 14px;
   align-items: stretch;
 }
 
@@ -412,38 +457,38 @@
 .hsd-sim-inputs {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 16px;
+  border-radius: var(--radius-md);
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .hsd-sim-ledger {
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: 11px;
 }
 
 .hsd-ledger-title {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-  padding-bottom: 8px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--border-color);
 }
 
 .hsd-ledger-rows {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .hsd-ledger-row {
@@ -474,7 +519,7 @@
 
 .hsd-ledger-total {
   margin-top: 4px;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1.5px solid var(--border-strong);
   display: flex;
   align-items: baseline;
@@ -484,14 +529,14 @@
 
 .hsd-ledger-total-lbl {
   font-family: var(--font-display);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-main);
 }
 
 .hsd-ledger-total-val {
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--amis-green);
   font-variant-numeric: tabular-nums;

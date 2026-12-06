@@ -1105,7 +1105,12 @@ async function openCoDetailDrawer(row) {
       const res = await fetch(`${API_BASE}/api/documents/${doc.id}/download`, {
         headers: { Authorization: `Bearer ${getToken()}` }
       });
-      if (!res.ok) throw new Error('Không thể tải bản xem trước');
+      if (!res.ok) {
+        const missingMsg = res.status === 404 || res.status === 500
+          ? 'Tệp C/O vật lý không còn tồn tại trên máy chủ (hoặc đã bị di chuyển). Vui lòng tải lên lại tệp mới.'
+          : 'Không thể tải bản xem trước. Vui lòng thử nhấn "Tải xuống tệp C/O".';
+        throw new Error(missingMsg);
+      }
       const rawBlob = await res.blob();
       const mime = isPdf ? 'application/pdf' : rawBlob.type || `image/${ext === 'jpg' ? 'jpeg' : ext}`;
       const typedBlob = new Blob([rawBlob], { type: mime });
@@ -1117,10 +1122,11 @@ async function openCoDetailDrawer(row) {
           ? `<iframe src="${previewBlobUrl}" title="${esc(fileName)}"></iframe>`
           : `<img src="${previewBlobUrl}" alt="${esc(fileName)}">`;
       }
-    } catch {
+    } catch (err) {
       const stage = document.getElementById('cooPreviewStage');
       if (stage) {
-        stage.innerHTML = `<div class="uwx-empty-box"><span class="uwx-empty-sub">Không thể hiển thị bản xem trước. Vui lòng nhấn "Tải xuống tệp C/O".</span></div>`;
+        stage.innerHTML = `<div class="uwx-empty-box"><i data-lucide="file-warning" style="width:24px;height:24px;color:var(--amis-orange);"></i><span class="uwx-empty-sub" style="color:var(--text-secondary);max-width:440px;">${esc(err?.message || 'Không thể hiển thị bản xem trước.')}</span></div>`;
+        refreshIcons();
       }
     }
   }
@@ -1313,7 +1319,11 @@ async function downloadCoFile(docId, fileName) {
     const res = await fetch(`${API_BASE}/api/documents/${docId}/download`, {
       headers: { Authorization: `Bearer ${getToken()}` }
     });
-    if (!res.ok) throw new Error('Không thể tải tệp C/O');
+    if (!res.ok) {
+      throw new Error(res.status === 404 || res.status === 500
+        ? 'Tệp vật lý không tồn tại trên máy chủ — vui lòng tải lên lại tệp C/O'
+        : 'Không thể tải tệp C/O');
+    }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

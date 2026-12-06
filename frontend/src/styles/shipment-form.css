@@ -202,6 +202,17 @@
   border-color: var(--brand-primary-hover);
 }
 
+[data-theme="dark"] .sfm-btn-primary {
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .sfm-btn-primary:hover:not(:disabled) {
+  background: var(--brand-navy-hover);
+  border-color: var(--brand-navy-hover);
+}
+
 .sfm-btn-ghost {
   background: var(--bg-surface);
   border-color: var(--border-color);
@@ -216,13 +227,25 @@
 
 .sfm-btn-danger {
   background: var(--bg-surface);
-  border-color: rgba(220, 38, 38, 0.3);
-  color: #dc2626;
+  border-color: rgba(190, 18, 60, 0.3);
+  color: var(--amis-red);
 }
 
 .sfm-btn-danger:hover:not(:disabled) {
-  background: rgba(220, 38, 38, 0.08);
-  border-color: #dc2626;
+  background: var(--amis-red-light);
+  border-color: var(--amis-red);
+}
+
+[data-theme="dark"] .sfm-btn-danger {
+  background: rgba(251, 113, 133, 0.08);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #fda4af;
+}
+
+[data-theme="dark"] .sfm-btn-danger:hover:not(:disabled) {
+  background: rgba(251, 113, 133, 0.18);
+  border-color: #fda4af;
+  color: #ffe4e6;
 }
 
 .sfm-btn:disabled {
@@ -234,13 +257,17 @@
 .sfm-clone-banner {
   padding: 9px 14px;
   border-radius: 8px;
-  background: var(--amis-blue-light);
-  border: 1px solid rgba(37, 99, 235, 0.25);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(21, 77, 134, 0.24);
   color: var(--brand-primary);
   font-size: 12.5px;
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+[data-theme="dark"] .sfm-clone-banner {
+  border-color: rgba(88, 170, 240, 0.32);
 }
 
 /* ── 2. MISA 2-Zone Master Sheet (.sfm-master-card) ──────────────────────── */
@@ -346,6 +373,20 @@
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
+.sfm-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+[data-theme="dark"] .sfm-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2393a6be' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
 .sfm-textarea {
   height: 76px;
   padding: 8px 10px;
@@ -357,7 +398,7 @@
 .sfm-select:focus,
 .sfm-textarea:focus {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
 }
 
 .sfm-input[readonly] {
@@ -387,7 +428,7 @@
 
 .sfm-code-group:focus-within {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
 }
 
 .sfm-code-group input {
@@ -624,8 +665,8 @@
 }
 
 .sfm-tab.active .sfm-tab-badge {
-  background: var(--amis-blue-light);
-  border-color: rgba(37, 99, 235, 0.25);
+  background: var(--brand-primary-light);
+  border-color: rgba(21, 77, 134, 0.25);
   color: var(--brand-primary);
 }
 
@@ -692,7 +733,7 @@
 
 .sfm-picker-box:focus-within {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px var(--brand-primary-ring);
 }
 
 .sfm-picker-box.disabled {
@@ -737,7 +778,11 @@
 }
 
 .sfm-picker-clear:hover {
-  color: #dc2626;
+  color: var(--amis-red);
+}
+
+[data-theme="dark"] .sfm-picker-clear:hover {
+  color: #fda4af;
 }
 
 .sfm-picker-trigger {
@@ -957,7 +1002,14 @@
 
 .sfm-cell-input:focus {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 0 0 2px var(--brand-primary-ring);
+}
+
+.sfm-cell-input.is-readonly {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+  cursor: not-allowed;
 }
 
 .sfm-sku-tag {
@@ -995,8 +1047,13 @@
 }
 
 .sfm-del-btn:hover {
-  background: rgba(220, 38, 38, 0.1);
-  color: #dc2626;
+  background: var(--amis-red-light);
+  color: var(--amis-red);
+}
+
+[data-theme="dark"] .sfm-del-btn:hover {
+  background: rgba(251, 113, 133, 0.16);
+  color: #fda4af;
 }
 
 .sfm-empty-box {

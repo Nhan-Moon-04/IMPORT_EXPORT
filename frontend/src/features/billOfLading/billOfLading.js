@@ -12,17 +12,17 @@ const MIN_VISIBLE_COLS = 4;
 const BL_COL_STORAGE_KEY = 'xnk_bl_cols_v2';
 
 const DEFAULT_BL_COLUMNS = [
-  { key: 'blNumber',     label: 'Số vận đơn (B/L)',  visible: true,  sortable: true,  width: '172px' },
-  { key: 'issueDate',    label: 'Ngày On-Board',     visible: true,  sortable: true,  width: '110px' },
-  { key: 'shipmentType', label: 'Loại hình',         visible: true,  sortable: true,  width: '115px' },
-  { key: 'shipmentCode', label: 'Mã lô hàng',        visible: true,  sortable: true,  width: '148px' },
-  { key: 'partnerName',  label: 'Đối tác',           visible: true,  sortable: true,  minWidth: '175px' },
-  { key: 'shippingLine', label: 'Hãng tàu & Chuyến', visible: true,  sortable: true,  minWidth: '155px' },
-  { key: 'route',        label: 'Cảng đi → đến',     visible: true,  sortable: false, minWidth: '155px' },
-  { key: 'containerNo',  label: 'Container / Seal',  visible: true,  sortable: true,  width: '142px' },
-  { key: 'grossWeight',  label: 'Khối lượng / Kiện', visible: true,  sortable: true,  width: '122px', right: true },
-  { key: 'status',       label: 'Trạng thái',        visible: true,  sortable: true,  width: '124px' },
-  { key: 'fileScan',     label: 'File Scan',         visible: true,  sortable: false, width: '84px',  center: true }
+  { key: 'blNumber',     label: 'Số vận đơn (B/L)',  visible: true,  sortable: true,  width: '176px' },
+  { key: 'issueDate',    label: 'Ngày On-Board',     visible: true,  sortable: true,  width: '98px' },
+  { key: 'shipmentType', label: 'Loại hình',         visible: true,  sortable: true,  width: '96px' },
+  { key: 'shipmentCode', label: 'Mã lô hàng',        visible: true,  sortable: true,  width: '128px' },
+  { key: 'partnerName',  label: 'Đối tác',           visible: true,  sortable: true,  width: '176px' },
+  { key: 'shippingLine', label: 'Hãng tàu & Chuyến', visible: true,  sortable: true,  width: '146px' },
+  { key: 'route',        label: 'Cảng đi → đến',     visible: true,  sortable: false, width: '146px' },
+  { key: 'containerNo',  label: 'Container / Seal',  visible: true,  sortable: true,  width: '126px' },
+  { key: 'grossWeight',  label: 'Khối lượng / Kiện', visible: true,  sortable: true,  width: '116px', right: true },
+  { key: 'status',       label: 'Trạng thái',        visible: true,  sortable: true,  width: '108px' },
+  { key: 'fileScan',     label: 'File Scan',         visible: true,  sortable: false, width: '74px',  center: true }
 ];
 
 let currentBLs = [];
@@ -201,8 +201,8 @@ export async function renderBillOfLading(container) {
 
           <div class="uwx-seg" id="blFlowSeg" role="group" aria-label="Lọc loại hình XNK">
             <button type="button" class="uwx-seg-item active" data-flow="ALL">Tất cả</button>
-            <button type="button" class="uwx-seg-item" data-flow="Import">B/L Nhập khẩu</button>
-            <button type="button" class="uwx-seg-item" data-flow="Export">B/L Xuất khẩu</button>
+            <button type="button" class="uwx-seg-item" data-flow="Import">Nhập khẩu</button>
+            <button type="button" class="uwx-seg-item" data-flow="Export">Xuất khẩu</button>
           </div>
         </div>
 
@@ -758,7 +758,6 @@ function renderBLHeader() {
   thead.innerHTML = `
     <tr>
       <th class="uwx-col-check"><input type="checkbox" id="chkAllBL" title="Chọn tất cả trang này"></th>
-      <th style="width:32px;"></th>
       ${visCols.map(col => {
         const st = [
           col.width ? `width:${col.width};` : '',
@@ -793,7 +792,7 @@ function renderBLTable(items) {
   if (!tbody) return;
 
   const visCols = blState.cols.filter(c => c.visible);
-  const totalColSpan = visCols.length + 3;
+  const totalColSpan = visCols.length + 2;
   const sliced = sliceMisaPage(items, blState.page, blState.pageSize);
   blState.page = sliced.page;
 
@@ -841,12 +840,17 @@ function renderBLTable(items) {
         case 'blNumber':
           return `
             <td>
-              <div class="blx-stack">
-                <div class="blx-num-row">
-                  <button type="button" class="sct-num-btn" data-view="${idSafe}" title="Xem chi tiết vận đơn">${escapeHtml(b.blNumber || '—')}</button>
-                  <span class="blx-type-tag">${typeShort}</span>
+              <div class="blx-num-cell">
+                <button type="button" class="blx-exp-btn ${isExp ? 'is-open' : ''}" data-expand="${idSafe}" title="Mở rộng hải trình &amp; container">
+                  <i data-lucide="chevron-right"></i>
+                </button>
+                <div class="blx-stack">
+                  <div class="blx-num-row">
+                    <button type="button" class="sct-num-btn" data-view="${idSafe}" title="Xem chi tiết vận đơn">${escapeHtml(b.blNumber || '—')}</button>
+                    <span class="blx-type-tag">${typeShort}</span>
+                  </div>
+                  <div class="blx-sub">${escapeHtml(b.freightTerm || 'Freight Prepaid')}</div>
                 </div>
-                <div class="blx-sub">${escapeHtml(b.freightTerm || 'Freight Prepaid')}</div>
               </div>
             </td>
           `;
@@ -867,7 +871,7 @@ function renderBLTable(items) {
             </td>
           `;
         case 'partnerName':
-          return `<td><div class="sct-partner-name" title="${escapeHtml(b.partnerName || '')}">${escapeHtml(b.partnerName && b.partnerName !== '---' ? b.partnerName : '—')}</div></td>`;
+          return `<td class="blx-col-partner"><div class="blx-partner-name" title="${escapeHtml(b.partnerName || '')}">${escapeHtml(b.partnerName && b.partnerName !== '---' ? b.partnerName : '—')}</div></td>`;
         case 'shippingLine':
           return `
             <td>
@@ -918,11 +922,6 @@ function renderBLTable(items) {
       <tr data-id="${idSafe}" class="bl-main-row ${isSel ? 'is-selected' : ''}">
         <td class="uwx-col-check">
           <input type="checkbox" class="blx-row-chk" value="${idSafe}" ${isSel ? 'checked' : ''}>
-        </td>
-        <td style="padding:0 4px !important; text-align:center;">
-          <button type="button" class="blx-exp-btn ${isExp ? 'is-open' : ''}" data-expand="${idSafe}" title="Mở rộng hải trình &amp; container">
-            <i data-lucide="chevron-right"></i>
-          </button>
         </td>
         ${cellsHtml}
         <td class="uwx-col-actions blx-col-actions">
