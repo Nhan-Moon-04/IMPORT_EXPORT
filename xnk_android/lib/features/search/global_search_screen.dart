@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -59,14 +61,21 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(
         title: TextField(
           controller: _ctrl,
           autofocus: true,
           onChanged: _onChanged,
           onSubmitted: (_) => _search(),
-          decoration: const InputDecoration(
+          style: const TextStyle(color: Colors.white, fontSize: 14.5),
+          cursorColor: const Color(0xFF5CB5F7),
+          decoration: InputDecoration(
             hintText: 'Tìm mã lô, B/L, SKU sợi, NCC, KH, Invoice...',
+            hintStyle: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 13.5,
+            ),
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
@@ -77,7 +86,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
         actions: [
           if (_ctrl.text.isNotEmpty)
             IconButton(
-              icon: const Icon(Icons.close_rounded),
+              icon: const Icon(LucideIcons.x, size: 18),
               onPressed: () {
                 _ctrl.clear();
                 setState(() => _results = []);
@@ -107,10 +116,10 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
           Divider(height: 1, color: AppColors.border(context)),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const XnkShimmerList(count: 5, itemHeight: 78)
                 : _results.isEmpty
                     ? EmptyPlaceholder(
-                        icon: Icons.search_rounded,
+                        icon: LucideIcons.search,
                         title: _ctrl.text.trim().isEmpty
                             ? 'Tra cứu nhanh toàn hệ thống'
                             : 'Không tìm thấy kết quả phù hợp',
@@ -174,16 +183,39 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   }
 
   Widget _chip(String key, String label) {
+    final active = _entityType == key;
     return Padding(
       padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: _entityType == key,
-        visualDensity: VisualDensity.compact,
-        onSelected: (_) {
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
           setState(() => _entityType = key);
           _search();
         },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+          decoration: BoxDecoration(
+            color: active
+                ? AppColors.primaryButton(context)
+                : AppColors.subtle(context),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: active
+                  ? AppColors.primaryButton(context)
+                  : AppColors.border(context),
+              width: 0.8,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? Colors.white : AppColors.textSub(context),
+            ),
+          ),
+        ),
       ),
     );
   }

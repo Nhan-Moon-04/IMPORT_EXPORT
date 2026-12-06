@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:open_filex/open_filex.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
@@ -53,17 +55,17 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(title: const Text('Hồ sơ & Đổi mật khẩu')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         children: [
-          XnkCard(
+          XnkFormSection(
+            title: '1. Thông tin cá nhân',
+            icon: LucideIcons.user,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Thông tin cá nhân',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
                 TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Họ và tên *')),
                 const SizedBox(height: 10),
                 TextField(controller: _emailCtrl, decoration: const InputDecoration(labelText: 'Email *')),
@@ -113,14 +115,12 @@ class _AccountProfileScreenState extends ConsumerState<AccountProfileScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          XnkCard(
+          XnkFormSection(
+            title: '2. Đổi mật khẩu bảo mật',
+            icon: LucideIcons.keyRound,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Đổi mật khẩu',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
                 TextField(
                   controller: _curPwdCtrl,
                   obscureText: true,
@@ -275,11 +275,13 @@ class _SystemSettingsScreenState extends ConsumerState<SystemSettingsScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const XnkShimmerList(count: 3, itemHeight: 130)
           : ListView(
               padding: const EdgeInsets.all(14),
               children: [
-                XnkCard(
+                XnkFormSection(
+                  title: 'Cấu hình chung & Hải quan mặc định',
+                  icon: LucideIcons.settings,
                   child: Column(
                     children: [
                       TextField(controller: _companyCtrl, decoration: const InputDecoration(labelText: 'Tên doanh nghiệp')),
@@ -394,9 +396,11 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Tạo tài khoản nhân sự mới',
-                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
+                const XnkSheetHeader(
+                  icon: LucideIcons.userPlus,
+                  title: 'Tạo tài khoản nhân sự mới',
+                  subtitle: 'Cấp quyền truy cập theo vai trò phòng ban.',
+                ),
                 TextField(controller: userCtrl, decoration: const InputDecoration(labelText: 'Tên đăng nhập *')),
                 const SizedBox(height: 10),
                 TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Mật khẩu (>= 6 ký tự) *')),
@@ -453,14 +457,15 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(title: const Text('Người dùng & Phân quyền')),
       floatingActionButton: CompactFab(
         onPressed: _openCreateUser,
-        icon: Icons.person_add_outlined,
+        icon: LucideIcons.userPlus,
         label: 'Thêm nhân sự',
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const XnkShimmerList(count: 5, itemHeight: 84)
           : _error != null
               ? ErrorRetryView(message: _error!, onRetry: _load)
               : RefreshIndicator(
@@ -602,16 +607,17 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(title: const Text('Nhật ký thao tác (Audit Log)')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const XnkShimmerList(count: 6, itemHeight: 80)
           : _error != null
               ? ErrorRetryView(message: _error!, onRetry: _load)
               : RefreshIndicator(
                   onRefresh: _load,
                   child: _logs.isEmpty
                       ? const EmptyPlaceholder(
-                          icon: Icons.shield_outlined, title: 'Chưa có nhật ký hoạt động')
+                          icon: LucideIcons.shield, title: 'Chưa có nhật ký hoạt động')
                       : ListView.builder(
                           padding: const EdgeInsets.all(14),
                           itemCount: _logs.length,
@@ -732,14 +738,15 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         .toList();
 
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(title: const Text('Sao lưu PostgreSQL')),
       floatingActionButton: CompactFab(
         onPressed: _creating ? null : _createBackup,
-        icon: Icons.backup_outlined,
+        icon: LucideIcons.hardDrive,
         label: _creating ? 'Đang sao lưu...' : 'Tạo bản sao lưu',
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const XnkShimmerList(count: 4, itemHeight: 96)
           : _error != null
               ? ErrorRetryView(message: _error!, onRetry: _load)
               : RefreshIndicator(
@@ -796,7 +803,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.download_rounded, size: 20),
+                                  icon: Icon(LucideIcons.download, size: 18.5, color: AppColors.primary(context)),
                                   onPressed: () async {
                                     try {
                                       final f = await ref.read(apiClientProvider).downloadFile(
@@ -819,7 +826,29 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }
 }
 
-// ─── 6. Notifications Center ──────────────────────────────────────────────────
+// ─── 6. Operations Triage Notifications Inbox (Synced with Web Redesign) ──────
+class _OpsAlert {
+  final String id;
+  final String category; // 'eta' | 'docs' | 'open'
+  final String severity; // 'critical' | 'warning' | 'info'
+  final String title;
+  final String message;
+  final String badge;
+  final Map<String, dynamic> shipment;
+  final int targetTab;
+
+  const _OpsAlert({
+    required this.id,
+    required this.category,
+    required this.severity,
+    required this.title,
+    required this.message,
+    required this.badge,
+    required this.shipment,
+    required this.targetTab,
+  });
+}
+
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -829,7 +858,12 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   bool _loading = true;
-  List<Map<String, dynamic>> _alerts = [];
+  String? _error;
+  String _scope = 'ALL'; // ALL | eta | docs | critical
+  List<_OpsAlert> _alerts = [];
+  List<Map<String, dynamic>> _invoices = [];
+  List<Map<String, dynamic>> _declarations = [];
+  List<Map<String, dynamic>> _documents = [];
 
   @override
   void initState() {
@@ -838,93 +872,522 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final res = await ref.read(apiClientProvider).get('/api/shipments', query: {'pageSize': 200});
-      final ships = extractList(res);
-      final alerts = ships.where((s) {
-        final done = isShipmentCompleted(s['status']);
-        final canc = isShipmentCancelled(s['status']);
-        return !done && !canc;
-      }).toList();
+      final api = ref.read(apiClientProvider);
+      final res = await Future.wait([
+        api.get('/api/shipments', query: {'pageSize': 200}),
+        api.get('/api/invoices', query: {'pageSize': 250}),
+        api.get('/api/customsdeclarations', query: {'pageSize': 250}),
+        api.get('/api/documents', query: {'pageSize': 250}),
+      ]);
+      final ships = extractList(res[0]);
+      final invs = extractList(res[1]);
+      final decls = extractList(res[2]);
+      final docs = extractList(res[3]);
+
+      final built = <_OpsAlert>[];
+      for (final s in ships) {
+        if (isShipmentCompleted(s['status']) || isShipmentCancelled(s['status'])) {
+          continue;
+        }
+        final sid = safeStr(s['id']);
+        final code = safeStr(s['shipmentCode'], '---');
+        final isExp = safeStr(s['type']).toLowerCase() == 'export';
+        final partner = isExp
+            ? safeStr(s['customerName'], safeStr(s['supplierName'], '—'))
+            : safeStr(s['supplierName'], safeStr(s['customerName'], '—'));
+
+        // Check 5 core closing docs
+        final checks = _compute5Docs(s, invs, decls, docs);
+        final missing = checks.where((c) => !c.done).toList();
+        if (missing.isNotEmpty) {
+          built.add(_OpsAlert(
+            id: 'docs_$sid',
+            category: 'docs',
+            severity: missing.length >= 3 ? 'critical' : 'warning',
+            title: 'Hồ sơ chứng từ chưa đủ để chốt sổ',
+            message:
+                'Còn thiếu: ${missing.map((m) => m.label).join(', ')}. Bổ sung đầy đủ trước khi chốt sổ.',
+            badge: 'Thiếu ${missing.length} chứng từ',
+            shipment: s,
+            targetTab: 4,
+          ));
+        }
+
+        // Check ETA urgency
+        final eta = getEtaStatus(s);
+        if (eta != null && eta.urgent) {
+          built.add(_OpsAlert(
+            id: 'eta_$sid',
+            category: 'eta',
+            severity: eta.color == AppColors.crimson ? 'critical' : 'warning',
+            title: 'Lịch tàu ETA: ${eta.label} (${fmtDate(s['expectedDate'])})',
+            message:
+                'Lô ${isExp ? 'Xuất khẩu' : 'Nhập khẩu'} ($partner) — kiểm tra B/L, lịch cập cảng và thủ tục hải quan.',
+            badge: eta.label,
+            shipment: s,
+            targetTab: 0,
+          ));
+        } else if (missing.isEmpty) {
+          built.add(_OpsAlert(
+            id: 'ready_$sid',
+            category: 'open',
+            severity: 'info',
+            title: 'Lô $code đã đủ 5/5 chứng từ — sẵn sàng chốt sổ',
+            message: 'Đối tác: $partner · Có thể đối chiếu và khóa sổ ngay.',
+            badge: 'Sẵn sàng chốt',
+            shipment: s,
+            targetTab: 5,
+          ));
+        }
+      }
+
+      const rank = {'critical': 0, 'warning': 1, 'info': 2};
+      built.sort((a, b) => (rank[a.severity] ?? 9).compareTo(rank[b.severity] ?? 9));
+
       if (mounted) {
         setState(() {
-          _alerts = alerts;
+          _invoices = invs;
+          _declarations = decls;
+          _documents = docs;
+          _alerts = built;
           _loading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
     }
+  }
+
+  List<({String label, bool done, int tab})> _compute5Docs(
+    Map<String, dynamic> s,
+    List<Map<String, dynamic>> invs,
+    List<Map<String, dynamic>> decls,
+    List<Map<String, dynamic>> docs,
+  ) {
+    final sid = safeStr(s['id']);
+    final sInvs = invs.where((i) => safeStr(i['shipmentId']) == sid).toList();
+    final sDocs = docs.where((d) => safeStr(d['shipmentId']) == sid).toList();
+    final sDecls = decls.where((d) => safeStr(d['shipmentId']) == sid).toList();
+
+    bool hasDocCat(String kw) => sDocs.any(
+        (d) => safeStr(d['category']).toLowerCase().contains(kw.toLowerCase()));
+
+    final hasSc = sInvs.any((i) => safeStr(i['type']).toLowerCase().contains('contract')) ||
+        hasDocCat('contract');
+    final hasInv = sInvs.any((i) => !safeStr(i['type']).toLowerCase().contains('contract')) ||
+        hasDocCat('invoice');
+    final hasPl = hasDocCat('packing');
+    final hasBl = safeStr(s['blNumber']).isNotEmpty || hasDocCat('bill') || hasDocCat('bl');
+    final hasCustoms = sDecls.isNotEmpty || hasDocCat('customs');
+
+    return [
+      (label: 'Hợp đồng (SC)', done: hasSc, tab: 2),
+      (label: 'Commercial Invoice', done: hasInv, tab: 2),
+      (label: 'Packing List', done: hasPl, tab: 4),
+      (label: 'Vận đơn B/L', done: hasBl, tab: 0),
+      (label: 'Tờ khai HQ', done: hasCustoms, tab: 3),
+    ];
+  }
+
+  void _openInspectorSheet(_OpsAlert alert) {
+    final s = alert.shipment;
+    final sid = safeStr(s['id']);
+    final code = safeStr(s['shipmentCode'], '---');
+    final isExp = safeStr(s['type']).toLowerCase() == 'export';
+    final partner = isExp
+        ? safeStr(s['customerName'], safeStr(s['supplierName'], '—'))
+        : safeStr(s['supplierName'], safeStr(s['customerName'], '—'));
+    final checks = _compute5Docs(s, _invoices, _declarations, _documents);
+    final doneCount = checks.where((c) => c.done).length;
+    final sevColor = alert.severity == 'critical'
+        ? AppColors.crimson
+        : alert.severity == 'warning'
+            ? AppColors.amber
+            : AppColors.ocean;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              XnkSheetHeader(
+                icon: alert.category == 'eta'
+                    ? LucideIcons.ship
+                    : LucideIcons.fileCheck,
+                title: alert.title,
+                subtitle: '$code · $partner',
+                accent: sevColor,
+              ),
+              Text(
+                alert.message,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: AppColors.textSub(ctx),
+                ),
+              ),
+              const SizedBox(height: 14),
+              XnkCard(
+                color: AppColors.subtle(ctx),
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    KeyValueRow(label: 'Mã lô hàng', value: code, mono: true),
+                    KeyValueRow(
+                      label: 'Loại hình',
+                      value: isExp ? 'Xuất khẩu' : 'Nhập khẩu',
+                      valueColor: isExp ? AppColors.emerald : AppColors.ocean,
+                    ),
+                    KeyValueRow(
+                      label: 'Lịch tàu (ETA)',
+                      value: fmtDate(s['expectedDate']),
+                      mono: true,
+                    ),
+                    KeyValueRow(
+                      label: 'Trị giá lô',
+                      value: fmtMoney(s['totalValue'], safeStr(s['currency'], 'USD')),
+                      mono: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Text(
+                    'TIẾN ĐỘ BỘ 5 CHỨNG TỪ CHỐT SỔ',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                      color: AppColors.muted(ctx),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '$doneCount/5 hoàn tất',
+                    style: AppTheme.mono(
+                      size: 11.5,
+                      weight: FontWeight.w700,
+                      color: doneCount == 5
+                          ? AppColors.teal(ctx)
+                          : AppColors.primary(ctx),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ...checks.map((c) => Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: XnkCard(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        pushXnkScreen(
+                          context,
+                          ShipmentDetailScreen(
+                              shipmentId: sid, initialTab: c.tab),
+                        ).then((_) => _load());
+                      },
+                      child: Row(
+                        children: [
+                          Icon(
+                            c.done
+                                ? LucideIcons.circleCheck
+                                : LucideIcons.circleAlert,
+                            size: 16,
+                            color: c.done
+                                ? AppColors.teal(ctx)
+                                : AppColors.ochre(ctx),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              c.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.text(ctx),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            c.done ? 'Đủ' : 'Bổ sung',
+                            style: TextStyle(
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w700,
+                              color: c.done
+                                  ? AppColors.teal(ctx)
+                                  : AppColors.ochre(ctx),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(LucideIcons.chevronRight,
+                              size: 14, color: AppColors.muted(ctx)),
+                        ],
+                      ),
+                    ),
+                  )),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(LucideIcons.arrowRight, size: 17),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    pushXnkScreen(
+                      context,
+                      ShipmentDetailScreen(
+                          shipmentId: sid, initialTab: alert.targetTab),
+                    ).then((_) => _load());
+                  },
+                  label: Text(
+                    alert.category == 'eta'
+                        ? 'Mở hồ sơ lô & Vận tải'
+                        : 'Mở hồ sơ chứng từ lô $code',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final critCount = _alerts.where((a) => a.severity == 'critical').length;
+    final etaCount = _alerts.where((a) => a.category == 'eta').length;
+    final docsCount = _alerts.where((a) => a.category == 'docs').length;
+
+    final visible = _alerts.where((a) {
+      if (_scope == 'critical') return a.severity == 'critical';
+      if (_scope == 'eta') return a.category == 'eta';
+      if (_scope == 'docs') return a.category == 'docs';
+      return true;
+    }).toList();
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Thông báo & Nhắc việc ETA')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _alerts.isEmpty
-              ? const EmptyPlaceholder(
-                  icon: Icons.notifications_none_rounded,
-                  title: 'Không có cảnh báo mới',
-                  subtitle: 'Tất cả lô hàng hiện đã được xử lý và chốt sổ.',
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(14),
-                    itemCount: _alerts.length,
-                    itemBuilder: (_, i) {
-                      final s = _alerts[i];
-                      final eta = getEtaStatus(s);
-                      final st = shipmentStatusMeta(s['status']);
-                      return XnkCard(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        accentStripColor: eta?.urgent == true ? AppColors.crimson : AppColors.amber,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ShipmentDetailScreen(shipmentId: safeStr(s['id'])),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
+      backgroundColor: AppColors.canvas(context),
+      appBar: AppBar(
+        title: const Text('Thông Báo Tự Động'),
+        actions: [
+          IconButton(
+            tooltip: 'Quét lại',
+            icon: const Icon(LucideIcons.refreshCw, size: 18),
+            onPressed: _load,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Live Operations Metric & Filter Strip
+          Container(
+            color: AppColors.surface(context),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _scopeChip('ALL', 'Tất cả (${_alerts.length})', AppColors.ocean),
+                  const SizedBox(width: 7),
+                  _scopeChip('critical', 'Khẩn cấp ($critCount)', AppColors.crimson),
+                  const SizedBox(width: 7),
+                  _scopeChip('eta', 'Lịch tàu / ETA ($etaCount)', AppColors.amber),
+                  const SizedBox(width: 7),
+                  _scopeChip('docs', 'Chứng từ ($docsCount)', AppColors.emerald),
+                ],
+              ),
+            ),
+          ),
+          Divider(height: 1, color: AppColors.border(context)),
+          Expanded(
+            child: _loading
+                ? const XnkShimmerList(count: 4, itemHeight: 112)
+                : _error != null
+                    ? ErrorRetryView(message: _error!, onRetry: _load)
+                    : visible.isEmpty
+                        ? const EmptyPlaceholder(
+                            icon: LucideIcons.circleCheck,
+                            title: 'Hệ thống đang ổn định',
+                            subtitle:
+                                'Không có cảnh báo nào trong danh mục này. Toàn bộ lô hàng đã xử lý.',
+                          )
+                        : RefreshIndicator(
+                            color: AppColors.primary(context),
+                            onRefresh: _load,
+                            child: ListView.builder(
+                              padding: const EdgeInsets.all(14),
+                              itemCount: visible.length,
+                              itemBuilder: (_, i) {
+                                final a = visible[i];
+                                final s = a.shipment;
+                                final isExp =
+                                    safeStr(s['type']).toLowerCase() == 'export';
+                                final partner = isExp
+                                    ? safeStr(s['customerName'],
+                                        safeStr(s['supplierName'], '—'))
+                                    : safeStr(s['supplierName'],
+                                        safeStr(s['customerName'], '—'));
+                                final sevColor = a.severity == 'critical'
+                                    ? AppColors.crimson
+                                    : a.severity == 'warning'
+                                        ? AppColors.amber
+                                        : AppColors.ocean;
+
+                                return XnkCard(
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  accentStripColor: sevColor,
+                                  onTap: () => _openInspectorSheet(a),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      MonoTag(safeStr(s['shipmentCode'])),
-                                      if (eta != null)
-                                        StatusPill(label: eta.label, color: eta.color),
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 7,
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.adaptive(
+                                                  context, sevColor),
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 7),
+                                          Expanded(
+                                            child: Text(
+                                              a.title,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.text(context),
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            LucideIcons.chevronRight,
+                                            size: 16,
+                                            color: AppColors.muted(context),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        a.message,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.2,
+                                          height: 1.4,
+                                          color: AppColors.textSub(context),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 9),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 5,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          MonoTag(safeStr(s['shipmentCode'])),
+                                          StatusPill(
+                                            label: isExp ? 'Xuất' : 'Nhập',
+                                            color: isExp
+                                                ? AppColors.emerald
+                                                : AppColors.ocean,
+                                          ),
+                                          StatusPill(
+                                            label: a.badge,
+                                            color: sevColor,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        '$partner · ETA: ${fmtDate(s['expectedDate'])}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.4,
+                                          color: AppColors.muted(context),
+                                        ),
+                                      ),
                                     ],
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                StatusPill(label: st.label, color: st.color, dot: true),
-                              ],
+                                );
+                              },
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Lô hàng đang mở — ${safeStr(s['supplierName'], safeStr(s['customerName'], '—'))}',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              'ETA: ${fmtDate(s['expectedDate'])} · Trị giá: ${fmtMoney(s['totalValue'], safeStr(s['currency'], 'USD'))}',
-                              style: TextStyle(fontSize: 12, color: AppColors.muted(context)),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                          ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _scopeChip(String key, String label, Color color) {
+    final active = _scope == key;
+    final adaptive = AppColors.adaptive(context, color);
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _scope = key);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? AppColors.primaryButton(context)
+              : AppColors.subtle(context),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active
+                ? AppColors.primaryButton(context)
+                : AppColors.border(context),
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!active) ...[
+              Container(
+                width: 6,
+                height: 6,
+                decoration:
+                    BoxDecoration(color: adaptive, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                color: active ? Colors.white : AppColors.textSub(context),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

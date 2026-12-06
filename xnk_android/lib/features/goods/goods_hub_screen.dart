@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -113,9 +115,11 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(isEdit ? 'Sửa sản phẩm sợi' : 'Thêm sản phẩm sợi mới',
-                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 12),
+              XnkSheetHeader(
+                icon: LucideIcons.package,
+                title: isEdit ? 'Sửa sản phẩm sợi' : 'Thêm sản phẩm sợi mới',
+                subtitle: 'Định danh SKU, quy cách Denier/Filament và mã HS.',
+              ),
               TextField(
                 controller: skuCtrl,
                 style: AppTheme.mono(size: 13),
@@ -285,13 +289,13 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  isAdj
+                XnkSheetHeader(
+                  icon: LucideIcons.wallet,
+                  title: isAdj
                       ? 'Điều chỉnh giá mua · ${safeStr(adjusting['productSku'])}'
                       : 'Thêm giá mua vào mới',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  subtitle: 'Lưu lịch sử biến động đơn giá theo nhà cung cấp.',
                 ),
-                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _products.any((p) => safeStr(p['id']) == productId) ? productId : null,
                   isExpanded: true,
@@ -421,13 +425,13 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  isAdj
+                XnkSheetHeader(
+                  icon: LucideIcons.tag,
+                  title: isAdj
                       ? 'Điều chỉnh giá bán · ${safeStr(adjusting['outputSku'])}'
                       : 'Thiết lập giá bán ra mới',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  subtitle: 'Ánh xạ mã sợi xuất bán theo từng khách hàng.',
                 ),
-                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _purchasePrices.any((p) => safeStr(p['id']) == ppId) ? ppId : null,
                   isExpanded: true,
@@ -610,22 +614,16 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      MonoTag('HS ${hs.code}'),
-                      const SizedBox(width: 8),
-                      StatusPill(label: hs.group, color: AppColors.cobalt),
-                    ],
+                  XnkSheetHeader(
+                    icon: LucideIcons.calculator,
+                    title: 'Tính thuế nhập khẩu · HS ${hs.code}',
+                    subtitle: '${hs.group} · ${hs.coForms}',
                   ),
-                  const SizedBox(height: 8),
                   Text(hs.description,
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                      style: const TextStyle(fontSize: 13.3, fontWeight: FontWeight.w600, height: 1.4)),
                   const SizedBox(height: 6),
                   Text(hs.notes, style: TextStyle(fontSize: 12, color: AppColors.muted(ctx))),
-                  const Divider(height: 22),
-                  const Text('Công cụ tính thử thuế nhập khẩu (USD)',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 10),
+                  const Divider(height: 20),
                   Row(
                     children: [
                       Expanded(
@@ -710,7 +708,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                 if (_tab == 1) _openPurchasePriceForm();
                 if (_tab == 2) _openSalePriceForm();
               },
-              icon: Icons.add_rounded,
+              icon: LucideIcons.plus,
               label: _tab == 0
                   ? 'Thêm sợi'
                   : _tab == 1
@@ -747,22 +745,16 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                         onChanged: (_) => setState(() {}),
                       ),
                       if (_tab == 3) ...[
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 30,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            children: [
-                              _miniFilter(0, 'Ma trận', _summaryMode == 0,
-                                  () => setState(() => _summaryMode = 0)),
-                              const SizedBox(width: 6),
-                              _miniFilter(1, 'Theo NCC', _summaryMode == 1,
-                                  () => setState(() => _summaryMode = 1)),
-                              const SizedBox(width: 6),
-                              _miniFilter(2, 'Theo KH', _summaryMode == 2,
-                                  () => setState(() => _summaryMode = 2)),
-                            ],
-                          ),
+                        const SizedBox(height: 9),
+                        XnkSegmentedControl<int>(
+                          compact: true,
+                          selected: _summaryMode,
+                          onChanged: (v) => setState(() => _summaryMode = v),
+                          items: const [
+                            (value: 0, label: 'Ma trận', icon: LucideIcons.layoutDashboard),
+                            (value: 1, label: 'Theo NCC', icon: LucideIcons.factory),
+                            (value: 2, label: 'Theo KH', icon: LucideIcons.users),
+                          ],
                         ),
                       ],
                       if (_tab == 5) ...[
@@ -794,7 +786,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
           Divider(height: 1, color: AppColors.border(context)),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const XnkShimmerList(count: 5, itemHeight: 104)
                 : _error != null
                     ? ErrorRetryView(message: _error!, onRetry: _load)
                     : _buildActiveTab(),
@@ -806,20 +798,32 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
 
   Widget _miniFilter(int _, String label, bool active, VoidCallback onTap) {
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: active ? AppColors.primarySoft(context) : AppColors.subtle(context),
+          color: active
+              ? AppColors.primaryButton(context)
+              : AppColors.subtle(context),
           borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active
+                ? AppColors.primaryButton(context)
+                : AppColors.border(context),
+            width: 0.8,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? AppColors.primary(context) : AppColors.textSub(context),
+            color: active ? Colors.white : AppColors.textSub(context),
           ),
         ),
       ),
@@ -853,7 +857,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
 
     if (list.isEmpty) {
       return const EmptyPlaceholder(
-        icon: Icons.inventory_2_outlined,
+        icon: LucideIcons.package,
         title: 'Không có sản phẩm sợi phù hợp',
       );
     }
@@ -914,8 +918,8 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                       },
                       child: Padding(
                         padding: const EdgeInsets.all(4),
-                        child: Icon(Icons.delete_outline_rounded,
-                            size: 18, color: AppColors.muted(context)),
+                        child: Icon(LucideIcons.trash2,
+                            size: 16.5, color: AppColors.muted(context)),
                       ),
                     ),
                   ],
@@ -959,7 +963,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
 
     if (list.isEmpty) {
       return const EmptyPlaceholder(
-        icon: Icons.payments_outlined,
+        icon: LucideIcons.wallet,
         title: 'Chưa có bảng giá mua vào',
       );
     }
@@ -1048,7 +1052,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
 
     if (list.isEmpty) {
       return const EmptyPlaceholder(
-        icon: Icons.sell_outlined,
+        icon: LucideIcons.tag,
         title: 'Chưa có bảng giá bán ra',
       );
     }
@@ -1195,7 +1199,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
 
     if (rows.isEmpty) {
       return const EmptyPlaceholder(
-        icon: Icons.compare_arrows_rounded,
+        icon: LucideIcons.arrowLeftRight,
         title: 'Không có dòng đối soát giá phù hợp',
       );
     }
@@ -1278,7 +1282,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                   children: [
                     MonoTag(safeStr(r['inputSku'])),
                     if (mapped) ...[
-                      Icon(Icons.arrow_forward_rounded,
+                      Icon(LucideIcons.arrowRight,
                           size: 13, color: AppColors.muted(context)),
                       MonoTag(
                         safeStr(r['outputSku']),
@@ -1416,7 +1420,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
           const SizedBox(height: 12),
           if (items.isEmpty)
             const EmptyPlaceholder(
-              icon: Icons.history_rounded,
+              icon: LucideIcons.history,
               title: 'Chưa có lịch sử nhập / xuất sợi',
             )
           else

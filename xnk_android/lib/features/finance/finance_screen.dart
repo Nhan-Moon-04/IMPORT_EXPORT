@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -81,6 +82,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         .fold<double>(0, (sum, s) => sum + safeNum(s['totalValue']));
 
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(title: const Text('Tài chính & Giá vốn')),
       body: Column(
         children: [
@@ -99,7 +101,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           Divider(height: 1, color: AppColors.border(context)),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const XnkShimmerList(count: 5, itemHeight: 100)
                 : _error != null
                     ? ErrorRetryView(message: _error!, onRetry: _load)
                     : _tab == 2
@@ -127,7 +129,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
             children: [
               Expanded(
                 child: XnkCard(
-                  padding: const EdgeInsets.all(12),
+                  topCapColor: AppColors.ocean,
+                  padding: const EdgeInsets.all(13),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -136,7 +139,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       const SizedBox(height: 4),
                       Text(
                         fmtMoney(impUsd, 'USD'),
-                        style: AppTheme.mono(size: 15, color: AppColors.cobalt),
+                        style: AppTheme.mono(size: 15.5, weight: FontWeight.w700, color: AppColors.primary(context)),
                       ),
                     ],
                   ),
@@ -145,7 +148,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: XnkCard(
-                  padding: const EdgeInsets.all(12),
+                  topCapColor: AppColors.emerald,
+                  padding: const EdgeInsets.all(13),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -154,7 +158,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                       const SizedBox(height: 4),
                       Text(
                         fmtMoney(expUsd, 'USD'),
-                        style: AppTheme.mono(size: 15, color: AppColors.emerald),
+                        style: AppTheme.mono(size: 15.5, weight: FontWeight.w700, color: AppColors.teal(context)),
                       ),
                     ],
                   ),
@@ -243,13 +247,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        XnkCard(
+        XnkFormSection(
+          title: 'Phân bổ chi phí Logistics vào giá vốn / kg',
+          subtitle: 'Tính tự động Landed Cost theo sản lượng thực nhập',
+          icon: LucideIcons.calculator,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Phân bổ chi phí Logistics vào giá vốn / kg',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _shipments.any((s) => safeStr(s['id']) == _allocShipmentId)
                     ? _allocShipmentId

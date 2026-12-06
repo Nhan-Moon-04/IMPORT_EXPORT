@@ -131,20 +131,20 @@ class StatusMeta {
 }
 
 const kShipmentStatuses = <StatusMeta>[
-  StatusMeta('Draft', 'Bản nháp', Color(0xFF64748B)),
-  StatusMeta('PreparingDocuments', 'Chuẩn bị chứng từ', Color(0xFFD97706)),
-  StatusMeta('PendingImport', 'Chờ nhập hàng', Color(0xFFD97706)),
-  StatusMeta('BookingRequested', 'Yêu cầu Booking', Color(0xFF0284C7)),
-  StatusMeta('BookingConfirmed', 'Xác nhận Booking', Color(0xFF0284C7)),
-  StatusMeta('InTransit', 'Đang vận chuyển', Color(0xFF4F46E5)),
-  StatusMeta('Arrived', 'Đã đến cảng', Color(0xFF0D9488)),
-  StatusMeta('CustomsProcessing', 'Làm thủ tục HQ', Color(0xFFCA8A04)),
-  StatusMeta('CustomsCleared', 'Đã thông quan', Color(0xFF059669)),
-  StatusMeta('PendingPayment', 'Chờ thanh toán', Color(0xFFEA580C)),
-  StatusMeta('Paid30', 'Đã thanh toán 30%', Color(0xFFEA580C)),
-  StatusMeta('Paid70', 'Đã thanh toán 70%', Color(0xFFEA580C)),
-  StatusMeta('Completed', 'Đã chốt sổ', Color(0xFF059669)),
-  StatusMeta('Cancelled', 'Đã hủy', Color(0xFFDC2626)),
+  StatusMeta('Draft', 'Bản nháp', Color(0xFF5A6A7E)),
+  StatusMeta('PreparingDocuments', 'Chuẩn bị chứng từ', AppColors.amber),
+  StatusMeta('PendingImport', 'Chờ nhập hàng', AppColors.amber),
+  StatusMeta('BookingRequested', 'Yêu cầu Booking', AppColors.ocean),
+  StatusMeta('BookingConfirmed', 'Xác nhận Booking', AppColors.ocean),
+  StatusMeta('InTransit', 'Đang vận chuyển', Color(0xFF3B5BDB)),
+  StatusMeta('Arrived', 'Đã đến cảng', AppColors.emerald),
+  StatusMeta('CustomsProcessing', 'Làm thủ tục HQ', AppColors.amber),
+  StatusMeta('CustomsCleared', 'Đã thông quan', AppColors.emerald),
+  StatusMeta('PendingPayment', 'Chờ thanh toán', Color(0xFFC2410C)),
+  StatusMeta('Paid30', 'Đã thanh toán 30%', Color(0xFFC2410C)),
+  StatusMeta('Paid70', 'Đã thanh toán 70%', Color(0xFFC2410C)),
+  StatusMeta('Completed', 'Đã chốt sổ', AppColors.emerald),
+  StatusMeta('Cancelled', 'Đã hủy', AppColors.crimson),
 ];
 
 StatusMeta shipmentStatusMeta(dynamic raw) {

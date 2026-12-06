@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:open_filex/open_filex.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
@@ -126,15 +127,13 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                     TextButton.icon(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        Navigator.push(
+                        pushXnkScreen(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => ShipmentDetailScreen(
-                                shipmentId: safeStr(inv['shipmentId'])),
-                          ),
+                          ShipmentDetailScreen(
+                              shipmentId: safeStr(inv['shipmentId'])),
                         );
                       },
-                      icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                      icon: const Icon(LucideIcons.externalLink, size: 14),
                       label: Text(safeStr(inv['shipmentCode'], 'Mở lô')),
                     ),
                 ],
@@ -263,9 +262,11 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(isEdit ? 'Sửa Tờ khai Hải quan' : 'Thêm Tờ khai Hải quan mới',
-                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
+                XnkSheetHeader(
+                  icon: LucideIcons.fileCheck,
+                  title: isEdit ? 'Sửa Tờ khai Hải quan' : 'Thêm Tờ khai Hải quan',
+                  subtitle: 'Khai báo số VNACCS, loại hình và phân luồng.',
+                ),
                 DropdownButtonFormField<String>(
                   initialValue: _shipments.any((s) => safeStr(s['id']) == shipmentId)
                       ? shipmentId
@@ -486,7 +487,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
       floatingActionButton: (_tab == 5 || _tab == 6)
           ? CompactFab(
               onPressed: _tab == 5 ? () => _openCreateDeclarationSheet() : _uploadNewDoc,
-              icon: _tab == 5 ? Icons.add_rounded : Icons.upload_file_rounded,
+              icon: _tab == 5 ? LucideIcons.plus : LucideIcons.upload,
               label: _tab == 5 ? 'Tờ khai' : 'Upload',
             )
           : null,
@@ -524,7 +525,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
           Divider(height: 1, color: AppColors.border(context)),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const XnkShimmerList(count: 5, itemHeight: 102)
                 : _error != null
                     ? ErrorRetryView(message: _error!, onRetry: _load)
                     : _buildTabBody(contracts, commercialInvs),
@@ -550,7 +551,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
       }).toList();
       if (list.isEmpty) {
         return EmptyPlaceholder(
-          icon: Icons.description_outlined,
+          icon: LucideIcons.fileText,
           title: _tab == 0 ? 'Chưa có Hợp đồng ngoại thương' : 'Chưa có Hóa đơn thương mại',
         );
       }
@@ -622,7 +623,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
       }).toList();
       if (list.isEmpty) {
         return const EmptyPlaceholder(
-          icon: Icons.inventory_2_outlined,
+          icon: LucideIcons.package,
           title: 'Chưa có Packing List',
         );
       }
@@ -744,7 +745,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
       final coShipments = _shipments.where((s) => s['requireCO'] == true).toList();
       if (coShipments.isEmpty) {
         return const EmptyPlaceholder(
-          icon: Icons.verified_outlined,
+          icon: LucideIcons.badgeCheck,
           title: 'Không có lô hàng yêu cầu C/O',
           subtitle: 'Bật "Yêu cầu C/O" trong chi tiết lô hàng để theo dõi tại đây.',
         );
@@ -805,7 +806,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
       }).toList();
       if (list.isEmpty) {
         return const EmptyPlaceholder(
-          icon: Icons.fact_check_outlined,
+          icon: LucideIcons.fileCheck,
           title: 'Chưa có Tờ khai Hải quan',
         );
       }
@@ -839,8 +840,8 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded,
-                            size: 18, color: AppColors.crimson),
+                        icon: Icon(LucideIcons.trash2,
+                            size: 16.5, color: AppColors.danger(context)),
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                         padding: EdgeInsets.zero,
@@ -890,9 +891,9 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
     }).toList();
     if (docs.isEmpty) {
       return const EmptyPlaceholder(
-        icon: Icons.folder_open_outlined,
+        icon: LucideIcons.folderOpen,
         title: 'Kho chứng từ đang trống',
-        subtitle: 'Bấm "Upload tài liệu" để tải hợp đồng, B/L, Invoice từ điện thoại.',
+        subtitle: 'Bấm "Upload" để tải hợp đồng, B/L, Invoice từ điện thoại.',
       );
     }
     return RefreshIndicator(
@@ -925,8 +926,8 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                     color: AppColors.primarySoft(context),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(Icons.description_outlined,
-                      color: AppColors.primary(context), size: 20),
+                  child: Icon(LucideIcons.fileText,
+                      color: AppColors.primary(context), size: 18),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -946,8 +947,8 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded,
-                      size: 18, color: AppColors.crimson),
+                  icon: Icon(LucideIcons.trash2,
+                      size: 16.5, color: AppColors.danger(context)),
                   onPressed: () async {
                     final ok = await showXnkConfirm(
                       context,

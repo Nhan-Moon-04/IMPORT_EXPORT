@@ -1,7 +1,53 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shimmer/shimmer.dart';
 import '../config/server_config.dart';
 import '../theme/app_theme.dart';
+
+/// Smooth route helper for consistent push animations
+Future<T?> pushXnkScreen<T>(BuildContext context, Widget page) {
+  return Navigator.push<T>(
+    context,
+    MaterialPageRoute<T>(builder: (_) => page),
+  );
+}
+
+/// Signature IMEX N Architectural Brand Mark (Matches Web Sidebar Emblem)
+class XnkBrandMark extends StatelessWidget {
+  final double size;
+  final bool darkSurface;
+
+  const XnkBrandMark({
+    super.key,
+    this.size = 34,
+    this.darkSurface = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: darkSurface ? AppColors.ocean : AppColors.navy,
+        borderRadius: BorderRadius.circular(size * 0.28),
+        border: Border.all(
+          color: darkSurface
+              ? const Color(0xFF5CB5F7).withValues(alpha: 0.38)
+              : AppColors.ocean.withValues(alpha: 0.25),
+          width: 1,
+        ),
+      ),
+      child: Icon(
+        LucideIcons.ship,
+        size: size * 0.52,
+        color: Colors.white,
+      ),
+    );
+  }
+}
 
 void showXnkSnack(
   BuildContext context,
@@ -10,25 +56,43 @@ void showXnkSnack(
   bool isSuccess = false,
 }) {
   if (!context.mounted) return;
+  if (isError) {
+    HapticFeedback.heavyImpact();
+  } else if (isSuccess) {
+    HapticFeedback.lightImpact();
+  }
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Row(
         children: [
-          Icon(
-            isError
-                ? Icons.error_outline_rounded
-                : isSuccess
-                    ? Icons.check_circle_outline_rounded
-                    : Icons.info_outline_rounded,
-            color: Colors.white,
-            size: 18,
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Icon(
+              isError
+                  ? LucideIcons.circleAlert
+                  : isSuccess
+                      ? LucideIcons.circleCheck
+                      : LucideIcons.sparkles,
+              color: Colors.white,
+              size: 15,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                height: 1.35,
+              ),
             ),
           ),
         ],
@@ -37,9 +101,10 @@ void showXnkSnack(
           ? AppColors.crimson
           : isSuccess
               ? AppColors.emerald
-              : AppColors.ink,
+              : AppColors.navy,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      elevation: 6,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       duration: Duration(seconds: isError ? 4 : 2),
     ),
@@ -54,38 +119,85 @@ Future<bool> showXnkConfirm(
   String cancelLabel = 'Hủy',
   bool isDanger = false,
 }) async {
+  HapticFeedback.selectionClick();
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-      content: Text(message, style: const TextStyle(fontSize: 13.5, height: 1.45)),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(cancelLabel),
+    builder: (ctx) {
+      final accent = isDanger ? AppColors.danger(ctx) : AppColors.primary(ctx);
+      final accentBg =
+          isDanger ? AppColors.crimsonBg(ctx) : AppColors.primarySoft(ctx);
+      return AlertDialog(
+        contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: accentBg,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                isDanger ? LucideIcons.triangleAlert : LucideIcons.circleCheck,
+                size: 18,
+                color: accent,
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Text(
+                title,
+                style: AppTheme.display(
+                  size: 15.5,
+                  weight: FontWeight.w700,
+                  color: AppColors.text(ctx),
+                ),
+              ),
+            ),
+          ],
         ),
-        FilledButton(
-          style: isDanger
-              ? FilledButton.styleFrom(backgroundColor: AppColors.crimson)
-              : null,
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(confirmLabel),
+        content: Text(
+          message,
+          style: TextStyle(
+            fontSize: 13.3,
+            height: 1.48,
+            color: AppColors.textSub(ctx),
+          ),
         ),
-      ],
-    ),
+        actions: [
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(76, 40)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(cancelLabel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(88, 40),
+              backgroundColor: isDanger
+                  ? AppColors.crimson
+                  : AppColors.primaryButton(ctx),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      );
+    },
   );
   return ok == true;
 }
 
+/// Precision Hairline Ledger Card (Matches Web `.card` & top-cap / left-strip accents)
 class XnkCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
   final Color? accentStripColor;
+  final Color? topCapColor;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? margin;
+  final double radius;
 
   const XnkCard({
     super.key,
@@ -93,13 +205,15 @@ class XnkCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(14),
     this.color,
     this.accentStripColor,
+    this.topCapColor,
     this.onTap,
     this.margin,
+    this.radius = 12,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = AppColors.isDark(context);
     final bg = color ?? AppColors.surface(context);
     final border = AppColors.border(context);
     Widget inner = Padding(padding: padding, child: child);
@@ -107,7 +221,26 @@ class XnkCard extends StatelessWidget {
     if (accentStripColor != null) {
       inner = Container(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: accentStripColor!, width: 3)),
+          border: Border(
+            left: BorderSide(
+              color: AppColors.adaptive(context, accentStripColor!),
+              width: 3,
+            ),
+          ),
+        ),
+        child: inner,
+      );
+    }
+
+    if (topCapColor != null) {
+      inner = Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: AppColors.adaptive(context, topCapColor!),
+              width: 2.2,
+            ),
+          ),
         ),
         child: inner,
       );
@@ -117,13 +250,13 @@ class XnkCard extends StatelessWidget {
       margin: margin,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: border, width: 0.9),
         boxShadow: isDark
             ? null
             : const [
                 BoxShadow(
-                  color: Color(0x070F172A),
+                  color: Color(0x090C1D33),
                   blurRadius: 10,
                   offset: Offset(0, 2),
                 ),
@@ -133,14 +266,414 @@ class XnkCard extends StatelessWidget {
       child: onTap != null
           ? Material(
               color: Colors.transparent,
-              child: InkWell(onTap: onTap, child: inner),
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onTap!();
+                },
+                child: inner,
+              ),
             )
           : inner,
     );
   }
 }
 
-/// Quiet, modern borderless tinted badge — zero pill-border clutter!
+/// Web-Matched Sectioned Form Block ("1. THÔNG TIN CHUNG" + Lucide icon badge)
+class XnkFormSection extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+  final Widget? trailing;
+  final Widget child;
+  final EdgeInsetsGeometry? margin;
+
+  const XnkFormSection({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.icon,
+    this.trailing,
+    required this.child,
+    this.margin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return XnkCard(
+      margin: margin ?? const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              color: AppColors.subtle(context),
+              border: Border(
+                bottom: BorderSide(color: AppColors.border(context), width: 0.8),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft(context),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(icon, size: 14, color: AppColors.primary(context)),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.45,
+                          color: AppColors.text(context),
+                        ),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          subtitle!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.muted(context),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                ?trailing,
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: child,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Crisp Field Eyebrow Label (Matches Web Form Labels)
+class XnkFieldLabel extends StatelessWidget {
+  final String text;
+  final bool required;
+
+  const XnkFieldLabel(this.text, {super.key, this.required = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSub(context),
+            ),
+          ),
+          if (required)
+            Text(
+              ' *',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.danger(context),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Web-Matched Recessed Segmented Control (Replaces chunky Material SegmentedButton)
+class XnkSegmentedControl<T> extends StatelessWidget {
+  final List<({T value, String label, IconData? icon})> items;
+  final T selected;
+  final ValueChanged<T> onChanged;
+  final bool compact;
+
+  const XnkSegmentedControl({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.tray(context),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.border(context).withValues(alpha: 0.8),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        children: items.map((item) {
+          final active = item.value == selected;
+          return Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (!active) {
+                  HapticFeedback.selectionClick();
+                  onChanged(item.value);
+                }
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: compact ? 6.5 : 8.5,
+                ),
+                decoration: BoxDecoration(
+                  color: active ? AppColors.surface(context) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(7.5),
+                  boxShadow: active && !isDark
+                      ? const [
+                          BoxShadow(
+                            color: Color(0x140C1D33),
+                            blurRadius: 4,
+                            offset: Offset(0, 1),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (item.icon != null) ...[
+                      Icon(
+                        item.icon,
+                        size: compact ? 13 : 14.5,
+                        color: active
+                            ? AppColors.primary(context)
+                            : AppColors.muted(context),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Flexible(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 11.8 : 12.6,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                          color: active
+                              ? AppColors.primary(context)
+                              : AppColors.textSub(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+/// Flagship Structured Bottom Sheet Header (Lucide Badge + Title + Subtitle + Close)
+class XnkSheetHeader extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color? accent;
+
+  const XnkSheetHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = accent != null
+        ? AppColors.adaptive(context, accent!)
+        : AppColors.primary(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: c.withValues(alpha: AppColors.isDark(context) ? 0.18 : 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 18, color: c),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppTheme.display(
+                        size: 16,
+                        weight: FontWeight.w700,
+                        color: AppColors.text(context),
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 1.5),
+                      Text(
+                        subtitle!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted(context),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(LucideIcons.x, size: 18, color: AppColors.muted(context)),
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.subtle(context),
+                  minimumSize: const Size(32, 32),
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: AppColors.border(context)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Smooth Shimmer List Skeleton (Replaces raw CircularProgressIndicator)
+class XnkShimmerList extends StatelessWidget {
+  final int count;
+  final double itemHeight;
+
+  const XnkShimmerList({
+    super.key,
+    this.count = 5,
+    this.itemHeight = 96,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final base = isDark ? const Color(0xFF162338) : const Color(0xFFE3EAF2);
+    final highlight = isDark ? const Color(0xFF223452) : const Color(0xFFF4F7FB);
+
+    return Shimmer.fromColors(
+      baseColor: base,
+      highlightColor: highlight,
+      period: const Duration(milliseconds: 1300),
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+        itemCount: count,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (_, _) => Container(
+          height: itemHeight,
+          decoration: BoxDecoration(
+            color: AppColors.surface(context),
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dashboard Shimmer Skeleton
+class XnkDashboardSkeleton extends StatelessWidget {
+  const XnkDashboardSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final base = isDark ? const Color(0xFF162338) : const Color(0xFFE2E9F2);
+    final highlight = isDark ? const Color(0xFF223452) : const Color(0xFFF5F8FC);
+
+    Widget box(double h, {double r = 12}) => Container(
+          height: h,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(r),
+          ),
+        );
+
+    return Shimmer.fromColors(
+      baseColor: base,
+      highlightColor: highlight,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          box(148, r: 16),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: box(62)),
+              const SizedBox(width: 10),
+              Expanded(child: box(62)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: box(68)),
+              const SizedBox(width: 10),
+              Expanded(child: box(68)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          box(220, r: 14),
+          const SizedBox(height: 14),
+          box(94),
+          const SizedBox(height: 10),
+          box(94),
+        ],
+      ),
+    );
+  }
+}
+
+/// Crisp adaptive semantic status pill (100% Dark Mode contrast parity!)
 class StatusPill extends StatelessWidget {
   final String label;
   final Color color;
@@ -157,12 +690,17 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = AppColors.isDark(context);
+    final c = AppColors.adaptive(context, color);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.20 : 0.10),
+        color: c.withValues(alpha: isDark ? 0.17 : 0.10),
         borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: c.withValues(alpha: isDark ? 0.30 : 0.18),
+          width: 0.7,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -171,11 +709,11 @@ class StatusPill extends StatelessWidget {
             Container(
               width: 5.5,
               height: 5.5,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: c, shape: BoxShape.circle),
             ),
             const SizedBox(width: 5),
           ] else if (icon != null) ...[
-            Icon(icon, size: 11.5, color: color),
+            Icon(icon, size: 11.5, color: c),
             const SizedBox(width: 4),
           ],
           Flexible(
@@ -185,9 +723,9 @@ class StatusPill extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: color,
-                height: 1.15,
+                fontWeight: FontWeight.w700,
+                color: c,
+                height: 1.12,
               ),
             ),
           ),
@@ -197,7 +735,7 @@ class StatusPill extends StatelessWidget {
   }
 }
 
-/// Crisp, soft borderless monospace tag that gracefully shrinks to prevent horizontal overflow!
+/// Crisp monospace identifier tag (Shipment Code, SKU, Invoice, HS Code)
 class MonoTag extends StatelessWidget {
   final String text;
   final Color? color;
@@ -207,13 +745,19 @@ class MonoTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? AppColors.primary(context);
-    final bg = bgColor ?? AppColors.primarySoft(context);
+    final c = color != null
+        ? AppColors.adaptive(context, color!)
+        : AppColors.primary(context);
+    final bg = bgColor ?? c.withValues(alpha: AppColors.isDark(context) ? 0.16 : 0.09);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.5),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: c.withValues(alpha: AppColors.isDark(context) ? 0.28 : 0.16),
+          width: 0.7,
+        ),
       ),
       child: Text(
         text,
@@ -223,7 +767,7 @@ class MonoTag extends StatelessWidget {
   }
 }
 
-/// Sleek horizontal underline tab strip — replaces chunky stacked tab buttons!
+/// Horizontal Underline Tab Strip (Matches Web `.ntx-subbar` horizontal tabs)
 class UnderlineTabStrip extends StatelessWidget {
   final List<String> labels;
   final List<int?>? badges;
@@ -244,18 +788,24 @@ class UnderlineTabStrip extends StatelessWidget {
     final muted = AppColors.muted(context);
 
     return SizedBox(
-      height: 40,
+      height: 43,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         itemCount: labels.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 18),
+        separatorBuilder: (_, _) => const SizedBox(width: 20),
         itemBuilder: (_, i) {
           final active = selectedIndex == i;
-          final badge = (badges != null && i < badges!.length) ? badges![i] : null;
+          final badge =
+              (badges != null && i < badges!.length) ? badges![i] : null;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => onChanged(i),
+            onTap: () {
+              if (!active) {
+                HapticFeedback.selectionClick();
+                onChanged(i);
+              }
+            },
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -265,7 +815,7 @@ class UnderlineTabStrip extends StatelessWidget {
                     Text(
                       labels[i],
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 13.2,
                         fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                         color: active ? primary : muted,
                       ),
@@ -273,9 +823,12 @@ class UnderlineTabStrip extends StatelessWidget {
                     if (badge != null && badge > 0) ...[
                       const SizedBox(width: 5),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5.5, vertical: 1.5),
                         decoration: BoxDecoration(
-                          color: active ? primary : AppColors.crimson,
+                          color: active
+                              ? AppColors.primaryButton(context)
+                              : AppColors.crimson,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
@@ -290,11 +843,12 @@ class UnderlineTabStrip extends StatelessWidget {
                     ],
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 9),
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: const Duration(milliseconds: 190),
+                  curve: Curves.easeOutCubic,
                   height: 2.5,
-                  width: active ? 28 : 0,
+                  width: active ? 30 : 0,
                   decoration: BoxDecoration(
                     color: primary,
                     borderRadius: BorderRadius.circular(2),
@@ -309,7 +863,7 @@ class UnderlineTabStrip extends StatelessWidget {
   }
 }
 
-/// Compact pill Floating Action Button (clean proportion, never bulky)
+/// Compact Pill Floating Action Button (Deep Maritime Ocean)
 class CompactFab extends StatelessWidget {
   final VoidCallback? onPressed;
   final IconData icon;
@@ -318,7 +872,7 @@ class CompactFab extends StatelessWidget {
   const CompactFab({
     super.key,
     required this.onPressed,
-    this.icon = Icons.add_rounded,
+    this.icon = LucideIcons.plus,
     required this.label,
   });
 
@@ -327,28 +881,34 @@ class CompactFab extends StatelessWidget {
     final disabled = onPressed == null;
     final bg = disabled
         ? AppColors.muted(context).withValues(alpha: 0.45)
-        : AppColors.primary(context);
+        : AppColors.primaryButton(context);
     return Material(
       color: bg,
       borderRadius: BorderRadius.circular(999),
-      elevation: disabled ? 0 : 4,
-      shadowColor: bg.withValues(alpha: 0.35),
+      elevation: disabled ? 0 : 5,
+      shadowColor: AppColors.navy.withValues(alpha: 0.35),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
-        onTap: onPressed,
+        onTap: disabled
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                onPressed!();
+              },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11.5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: Colors.white),
-              const SizedBox(width: 6),
+              Icon(icon, size: 17, color: Colors.white),
+              const SizedBox(width: 7),
               Text(
                 label,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: -0.1,
                 ),
               ),
             ],
@@ -363,41 +923,61 @@ class SectionHeader extends StatelessWidget {
   final String title;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final IconData? icon;
 
   const SectionHeader({
     super.key,
     required this.title,
     this.actionLabel,
     this.onAction,
+    this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-            color: AppColors.text(context),
+        if (icon != null) ...[
+          Icon(icon, size: 15.5, color: AppColors.primary(context)),
+          const SizedBox(width: 7),
+        ],
+        Expanded(
+          child: Text(
+            title,
+            style: AppTheme.display(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: AppColors.text(context),
+            ),
           ),
         ),
         if (actionLabel != null && onAction != null)
-          TextButton(
-            onPressed: onAction,
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              actionLabel!,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primary(context),
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onAction!();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    actionLabel!,
+                    style: TextStyle(
+                      fontSize: 12.2,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary(context),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    LucideIcons.chevronRight,
+                    size: 14,
+                    color: AppColors.primary(context),
+                  ),
+                ],
               ),
             ),
           ),
@@ -426,33 +1006,34 @@ class SearchFilterBar extends StatelessWidget {
       children: [
         Expanded(
           child: SizedBox(
-            height: 40,
+            height: 41,
             child: TextField(
               controller: controller,
               onChanged: onChanged,
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(fontSize: 13.2),
               decoration: InputDecoration(
                 hintText: hint,
-                prefixIcon: Icon(Icons.search_rounded, size: 18, color: AppColors.muted(context)),
+                prefixIcon: Icon(
+                  LucideIcons.search,
+                  size: 16.5,
+                  color: AppColors.muted(context),
+                ),
                 prefixIconConstraints: const BoxConstraints(minWidth: 38),
                 suffixIcon: controller.text.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 16),
+                        icon: Icon(
+                          LucideIcons.x,
+                          size: 15,
+                          color: AppColors.muted(context),
+                        ),
                         onPressed: () {
                           controller.clear();
                           onChanged('');
                         },
                       )
                     : null,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
               ),
             ),
           ),
@@ -491,35 +1072,46 @@ class EmptyPlaceholder extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
-                color: AppColors.subtle(context),
-                shape: BoxShape.circle,
+                color: AppColors.primarySoft(context),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppColors.primary(context).withValues(alpha: 0.16),
+                ),
               ),
-              child: Icon(icon, size: 24, color: AppColors.muted(context)),
+              child: Icon(icon, size: 24, color: AppColors.primary(context)),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
+              style: AppTheme.display(
+                size: 15,
+                weight: FontWeight.w700,
                 color: AppColors.text(context),
               ),
             ),
             if (subtitle != null) ...[
-              const SizedBox(height: 5),
+              const SizedBox(height: 6),
               Text(
                 subtitle!,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: AppColors.muted(context), height: 1.4),
+                style: TextStyle(
+                  fontSize: 12.6,
+                  color: AppColors.muted(context),
+                  height: 1.45,
+                ),
               ),
             ],
             if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 14),
-              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onAction,
+                icon: const Icon(LucideIcons.refreshCw, size: 15),
+                label: Text(actionLabel!),
+              ),
             ],
           ],
         ),
@@ -541,10 +1133,10 @@ class ErrorRetryView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return EmptyPlaceholder(
-      icon: Icons.cloud_off_rounded,
+      icon: LucideIcons.wifi,
       title: 'Không tải được dữ liệu',
       subtitle: message,
-      actionLabel: 'Thử lại',
+      actionLabel: 'Thử kết nối lại',
       onAction: onRetry,
     );
   }
@@ -566,16 +1158,23 @@ class KeyValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vc = valueColor != null
+        ? AppColors.adaptive(context, valueColor!)
+        : AppColors.text(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 5.5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 118,
+            width: 124,
             child: Text(
               label,
-              style: TextStyle(fontSize: 12.5, color: AppColors.muted(context)),
+              style: TextStyle(
+                fontSize: 12.4,
+                fontWeight: FontWeight.w500,
+                color: AppColors.muted(context),
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -584,15 +1183,11 @@ class KeyValueRow extends StatelessWidget {
               value.isEmpty ? '—' : value,
               textAlign: TextAlign.right,
               style: mono
-                  ? AppTheme.mono(
-                      size: 12.5,
-                      weight: FontWeight.w600,
-                      color: valueColor ?? AppColors.text(context),
-                    )
+                  ? AppTheme.mono(size: 12.5, weight: FontWeight.w600, color: vc)
                   : TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: valueColor ?? AppColors.text(context),
+                      color: vc,
                     ),
             ),
           ),
@@ -616,9 +1211,9 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
         builder: (ctx, setModal) {
           return Padding(
             padding: EdgeInsets.fromLTRB(
-              20,
-              4,
-              20,
+              18,
+              0,
+              18,
               MediaQuery.of(ctx).viewInsets.bottom + 24,
             ),
             child: SingleChildScrollView(
@@ -626,28 +1221,27 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Máy chủ API (Local / VPS)',
-                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+                  const XnkSheetHeader(
+                    icon: LucideIcons.server,
+                    title: 'Máy chủ API (Local / LAN / VPS)',
+                    subtitle: 'Chuyển nhanh giữa máy chủ nội bộ Docker và VPS.',
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Chuyển nhanh giữa Local khi chạy thử và domain VPS khi vận hành.',
-                    style: TextStyle(fontSize: 12.5, color: AppColors.muted(ctx)),
-                  ),
-                  const SizedBox(height: 14),
                   ...kServerPresets.map((p) {
                     final selected = ctrl.text.trim() == p.url;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(11),
-                        onTap: () => setModal(() {
-                          ctrl.text = p.url;
-                          ping = null;
-                        }),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setModal(() {
+                            ctrl.text = p.url;
+                            ping = null;
+                          });
+                        },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10.5),
                           decoration: BoxDecoration(
                             color: selected
                                 ? AppColors.primarySoft(ctx)
@@ -656,36 +1250,56 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                             border: Border.all(
                               color: selected
                                   ? AppColors.primary(ctx)
-                                  : Colors.transparent,
+                                  : AppColors.border(ctx),
+                              width: selected ? 1.2 : 0.8,
                             ),
                           ),
                           child: Row(
                             children: [
-                              Icon(
-                                selected
-                                    ? Icons.radio_button_checked_rounded
-                                    : Icons.radio_button_off_rounded,
-                                size: 18,
-                                color: selected
-                                    ? AppColors.primary(ctx)
-                                    : AppColors.muted(ctx),
+                              Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: selected
+                                      ? AppColors.primaryButton(ctx)
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppColors.primaryButton(ctx)
+                                        : AppColors.muted(ctx),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: selected
+                                    ? const Icon(
+                                        LucideIcons.check,
+                                        size: 12,
+                                        color: Colors.white,
+                                      )
+                                    : null,
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 11),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       p.label,
-                                      style: const TextStyle(
-                                          fontSize: 13, fontWeight: FontWeight.w700),
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.text(ctx),
+                                      ),
                                     ),
+                                    const SizedBox(height: 1),
                                     Text(
                                       p.url,
                                       style: AppTheme.mono(
-                                          size: 11.5,
-                                          weight: FontWeight.w500,
-                                          color: AppColors.muted(ctx)),
+                                        size: 11.5,
+                                        weight: FontWeight.w500,
+                                        color: AppColors.muted(ctx),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -697,48 +1311,54 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                     );
                   }),
                   const SizedBox(height: 6),
+                  const XnkFieldLabel('URL máy chủ tùy chỉnh'),
                   TextField(
                     controller: ctrl,
                     keyboardType: TextInputType.url,
                     style: AppTheme.mono(size: 13),
                     decoration: const InputDecoration(
-                      labelText: 'URL máy chủ tùy chỉnh',
-                      hintText: 'http://127.0.0.1:5000',
-                      prefixIcon: Icon(Icons.dns_outlined, size: 18),
+                      hintText: 'http://192.168.1.10:5000',
+                      prefixIcon: Icon(LucideIcons.globe, size: 17),
                     ),
                     onChanged: (_) => setModal(() => ping = null),
                   ),
                   if (ping != null) ...[
                     const SizedBox(height: 10),
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(11),
                       decoration: BoxDecoration(
                         color: ping!.reachable
                             ? AppColors.emeraldBg(ctx)
                             : AppColors.crimsonBg(ctx),
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (ping!.reachable
+                                  ? AppColors.teal(ctx)
+                                  : AppColors.danger(ctx))
+                              .withValues(alpha: 0.3),
+                        ),
                       ),
                       child: Row(
                         children: [
                           Icon(
                             ping!.reachable
-                                ? Icons.check_circle_rounded
-                                : Icons.error_rounded,
+                                ? LucideIcons.circleCheck
+                                : LucideIcons.circleAlert,
                             size: 17,
                             color: ping!.reachable
-                                ? AppColors.emerald
-                                : AppColors.crimson,
+                                ? AppColors.teal(ctx)
+                                : AppColors.danger(ctx),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               ping!.message,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.2,
                                 fontWeight: FontWeight.w600,
                                 color: ping!.reachable
-                                    ? AppColors.emerald
-                                    : AppColors.crimson,
+                                    ? AppColors.teal(ctx)
+                                    : AppColors.danger(ctx),
                               ),
                             ),
                           ),
@@ -755,8 +1375,9 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                               ? null
                               : () async {
                                   setModal(() => testing = true);
-                                  final r = await ServerConfigNotifier.testConnection(
-                                      ctrl.text);
+                                  final r =
+                                      await ServerConfigNotifier.testConnection(
+                                          ctrl.text);
                                   setModal(() {
                                     testing = false;
                                     ping = r;
@@ -766,15 +1387,17 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                               ? const SizedBox(
                                   width: 14,
                                   height: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
                                 )
-                              : const Icon(Icons.network_check_rounded, size: 17),
+                              : const Icon(LucideIcons.activity, size: 16),
                           label: const Text('Kiểm tra'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: FilledButton(
+                        child: FilledButton.icon(
+                          icon: const Icon(LucideIcons.check, size: 16),
                           onPressed: () async {
                             await ref
                                 .read(serverConfigProvider.notifier)
@@ -783,12 +1406,12 @@ Future<void> showServerConfigSheet(BuildContext context, WidgetRef ref) async {
                             if (context.mounted) {
                               showXnkSnack(
                                 context,
-                                'Đã lưu: ${ref.read(serverConfigProvider)}',
+                                'Đã lưu máy chủ: ${ref.read(serverConfigProvider)}',
                                 isSuccess: true,
                               );
                             }
                           },
-                          child: const Text('Lưu'),
+                          label: const Text('Áp dụng'),
                         ),
                       ),
                     ],

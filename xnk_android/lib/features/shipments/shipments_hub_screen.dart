@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/app_shell.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'shipment_detail_screen.dart';
 import 'shipment_form_sheet.dart';
@@ -57,6 +60,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
         _salesOrders = extractList(res[2]);
         _loading = false;
       });
+      ref.invalidate(liveAlertSummaryProvider);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -77,7 +81,9 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
       final cancelled = isShipmentCancelled(s['status']);
       if (_statusFilter == 'OPEN' && (done || cancelled)) return false;
       if (_statusFilter == 'DONE' && !done) return false;
-      if (_statusFilter == 'ETA' && getEtaStatus(s)?.urgent != true) return false;
+      if (_statusFilter == 'ETA' && getEtaStatus(s)?.urgent != true) {
+        return false;
+      }
 
       if (kw.isNotEmpty) {
         final hay = [
@@ -101,7 +107,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
       context,
       title: 'Xóa lô hàng',
       message: 'Bạn có chắc muốn xóa lô hàng ${safeStr(s['shipmentCode'])}?',
-      confirmLabel: 'Xóa',
+      confirmLabel: 'Xóa lô',
       isDanger: true,
     );
     if (!ok) return;
@@ -119,7 +125,8 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
   Future<void> _openCreateOrderSheet() async {
     String orderType = 'PO';
     final numCtrl = TextEditingController(
-      text: 'PO-${DateTime.now().year}-${(DateTime.now().millisecondsSinceEpoch % 900 + 100)}',
+      text:
+          'PO-${DateTime.now().year}-${(DateTime.now().millisecondsSinceEpoch % 900 + 100)}',
     );
     final termCtrl = TextEditingController(text: 'CIF');
     final noteCtrl = TextEditingController();
@@ -159,18 +166,16 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Tạo đơn đặt hàng (PO / SO)',
-                      style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 12),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'PO', label: Text('Đơn mua (PO)')),
-                      ButtonSegment(value: 'SO', label: Text('Đơn bán (SO)')),
-                    ],
-                    selected: {orderType},
-                    onSelectionChanged: (v) {
+                  const XnkSheetHeader(
+                    icon: LucideIcons.clipboardList,
+                    title: 'Tạo đơn đặt hàng (PO / SO)',
+                    subtitle: 'Khởi tạo đơn mua sợi hoặc đơn bán xuất khẩu.',
+                  ),
+                  XnkSegmentedControl<String>(
+                    selected: orderType,
+                    onChanged: (v) {
                       setModal(() {
-                        orderType = v.first;
+                        orderType = v;
                         partnerId = null;
                         numCtrl.text = numCtrl.text.replaceFirst(
                           RegExp(r'^(PO|SO)'),
@@ -178,23 +183,43 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                         );
                       });
                     },
+                    items: const [
+                      (
+                        value: 'PO',
+                        label: 'Đơn mua (PO)',
+                        icon: LucideIcons.arrowDownLeft
+                      ),
+                      (
+                        value: 'SO',
+                        label: 'Đơn bán (SO)',
+                        icon: LucideIcons.arrowUpRight
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
+                  XnkFieldLabel(orderType == 'PO' ? 'Số PO' : 'Số SO',
+                      required: true),
                   TextField(
                     controller: numCtrl,
                     style: AppTheme.mono(size: 13),
-                    decoration: InputDecoration(
-                      labelText: orderType == 'PO' ? 'Số PO *' : 'Số SO *',
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(LucideIcons.tag, size: 16),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 11),
+                  XnkFieldLabel(
+                    orderType == 'PO' ? 'Nhà cung cấp' : 'Khách hàng',
+                    required: true,
+                  ),
                   DropdownButtonFormField<String>(
-                    initialValue: partners.any((p) => safeStr(p['id']) == partnerId)
-                        ? partnerId
-                        : null,
+                    initialValue:
+                        partners.any((p) => safeStr(p['id']) == partnerId)
+                            ? partnerId
+                            : null,
                     isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: orderType == 'PO' ? 'Nhà cung cấp *' : 'Khách hàng *',
+                    decoration: const InputDecoration(
+                      hintText: 'Chọn đối tác',
+                      prefixIcon: Icon(LucideIcons.building2, size: 16),
                     ),
                     items: partners
                         .map((p) => DropdownMenuItem(
@@ -205,78 +230,128 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                         .toList(),
                     onChanged: (v) => setModal(() => partnerId = v),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 11),
+                  const XnkFieldLabel('Mặt hàng sợi', required: true),
                   DropdownButtonFormField<String>(
-                    initialValue: prods.any((p) => safeStr(p['id']) == productId)
-                        ? productId
-                        : null,
+                    initialValue:
+                        prods.any((p) => safeStr(p['id']) == productId)
+                            ? productId
+                            : null,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Mặt hàng sợi *'),
+                    decoration: const InputDecoration(
+                      hintText: 'Chọn sản phẩm sợi',
+                      prefixIcon: Icon(LucideIcons.package, size: 16),
+                    ),
                     items: prods
                         .map((p) => DropdownMenuItem(
                               value: safeStr(p['id']),
-                              child: Text('${safeStr(p['sku'])} — ${safeStr(p['name'])}',
-                                  overflow: TextOverflow.ellipsis),
+                              child: Text(
+                                '${safeStr(p['sku'])} — ${safeStr(p['name'])}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) => setModal(() => productId = v),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 11),
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: qtyCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Số lượng (kg) *'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: priceCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(labelText: 'Đơn giá ($currency) *'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: currency,
-                          decoration: const InputDecoration(labelText: 'Tiền tệ'),
-                          items: const [
-                            DropdownMenuItem(value: 'USD', child: Text('USD')),
-                            DropdownMenuItem(value: 'VND', child: Text('VND')),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const XnkFieldLabel('Số lượng (kg)',
+                                required: true),
+                            TextField(
+                              controller: qtyCtrl,
+                              style: AppTheme.mono(size: 13),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration:
+                                  const InputDecoration(hintText: '0.00'),
+                            ),
                           ],
-                          onChanged: (v) => setModal(() => currency = v ?? 'USD'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: TextField(
-                          controller: termCtrl,
-                          decoration: const InputDecoration(labelText: 'Điều kiện giao'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            XnkFieldLabel('Đơn giá ($currency)',
+                                required: true),
+                            TextField(
+                              controller: priceCtrl,
+                              style: AppTheme.mono(size: 13),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration:
+                                  const InputDecoration(hintText: '0.00'),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 11),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const XnkFieldLabel('Tiền tệ'),
+                            DropdownButtonFormField<String>(
+                              initialValue: currency,
+                              items: const [
+                                DropdownMenuItem(
+                                    value: 'USD', child: Text('USD')),
+                                DropdownMenuItem(
+                                    value: 'VND', child: Text('VND')),
+                              ],
+                              onChanged: (v) =>
+                                  setModal(() => currency = v ?? 'USD'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const XnkFieldLabel('Incoterms'),
+                            TextField(
+                              controller: termCtrl,
+                              style: AppTheme.mono(size: 13),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 11),
+                  const XnkFieldLabel('Ghi chú'),
                   TextField(
                     controller: noteCtrl,
-                    decoration: const InputDecoration(labelText: 'Ghi chú'),
+                    decoration: const InputDecoration(
+                      hintText: 'Điều khoản giao nhận, ghi chú nội bộ...',
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton(
+                    child: FilledButton.icon(
+                      icon: const Icon(LucideIcons.check, size: 17),
                       onPressed: () async {
                         if (partnerId == null || productId == null) {
-                          showXnkSnack(context, 'Vui lòng chọn đối tác và sản phẩm',
-                              isError: true);
+                          showXnkSnack(
+                            context,
+                            'Vui lòng chọn đối tác và sản phẩm',
+                            isError: true,
+                          );
                           return;
                         }
                         try {
@@ -310,15 +385,20 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                           }
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (mounted) {
-                            showXnkSnack(context, 'Đã tạo đơn $orderType thành công',
-                                isSuccess: true);
+                            showXnkSnack(
+                              context,
+                              'Đã tạo đơn $orderType thành công',
+                              isSuccess: true,
+                            );
                             _load();
                           }
                         } catch (e) {
-                          if (mounted) showXnkSnack(context, e.toString(), isError: true);
+                          if (mounted) {
+                            showXnkSnack(context, e.toString(), isError: true);
+                          }
                         }
                       },
-                      child: const Text('Lưu đơn hàng'),
+                      label: const Text('Lưu đơn hàng'),
                     ),
                   ),
                 ],
@@ -353,21 +433,19 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
             await _openCreateOrderSheet();
             return;
           }
-          final created = await Navigator.push<bool>(
+          final created = await pushXnkScreen<bool>(
             context,
-            MaterialPageRoute(
-              builder: (_) => ShipmentFormScreen(
-                fixedType: _segment == 0
-                    ? 'Import'
-                    : _segment == 1
-                        ? 'Export'
-                        : null,
-              ),
+            ShipmentFormScreen(
+              fixedType: _segment == 0
+                  ? 'Import'
+                  : _segment == 1
+                      ? 'Export'
+                      : null,
             ),
           );
           if (created == true) _load();
         },
-        icon: Icons.add_rounded,
+        icon: LucideIcons.plus,
         label: _segment == 0
             ? 'Lô nhập'
             : _segment == 1
@@ -406,9 +484,9 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                         onChanged: (_) => setState(() {}),
                       ),
                       if (_segment != 3) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 9),
                         SizedBox(
-                          height: 30,
+                          height: 32,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             children: [
@@ -432,7 +510,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
           Divider(height: 1, color: AppColors.border(context)),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const XnkShimmerList(count: 5, itemHeight: 118)
                 : _error != null
                     ? ErrorRetryView(message: _error!, onRetry: _load)
                     : _segment == 3
@@ -447,20 +525,32 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
   Widget _filterPill(String key, String label) {
     final active = _statusFilter == key;
     return GestureDetector(
-      onTap: () => setState(() => _statusFilter = key),
-      child: Container(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _statusFilter = key);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: active ? AppColors.primarySoft(context) : AppColors.subtle(context),
+          color: active
+              ? AppColors.primaryButton(context)
+              : AppColors.subtle(context),
           borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active
+                ? AppColors.primaryButton(context)
+                : AppColors.border(context),
+            width: 0.8,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? AppColors.primary(context) : AppColors.textSub(context),
+            color: active ? Colors.white : AppColors.textSub(context),
           ),
         ),
       ),
@@ -476,9 +566,10 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
           children: const [
             SizedBox(height: 80),
             EmptyPlaceholder(
-              icon: Icons.directions_boat_outlined,
+              icon: LucideIcons.ship,
               title: 'Không tìm thấy lô hàng phù hợp',
-              subtitle: 'Thử đổi bộ lọc hoặc bấm nút tạo lô hàng mới bên dưới.',
+              subtitle:
+                  'Thử đổi bộ lọc trạng thái hoặc bấm nút tạo lô hàng mới bên dưới.',
             ),
           ],
         ),
@@ -486,9 +577,10 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
     }
 
     return RefreshIndicator(
+      color: AppColors.primary(context),
       onRefresh: _load,
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 92),
         itemCount: list.length,
         itemBuilder: (ctx, i) {
           final s = list[i];
@@ -502,22 +594,26 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
               ? safeStr(s['customerName'], safeStr(s['supplierName'], '—'))
               : safeStr(s['supplierName'], safeStr(s['customerName'], '—'));
           final curr = safeStr(s['currency'], 'USD');
-          final prods = (s['productNames'] as List? ?? []).map((e) => e.toString()).toList();
-          final invs = (s['invoiceNumbers'] as List? ?? []).map((e) => e.toString()).toList();
-          final decls = (s['declarationNumbers'] as List? ?? []).map((e) => e.toString()).toList();
+          final prods =
+              (s['productNames'] as List? ?? []).map((e) => e.toString()).toList();
+          final invs =
+              (s['invoiceNumbers'] as List? ?? []).map((e) => e.toString()).toList();
+          final decls = (s['declarationNumbers'] as List? ?? [])
+              .map((e) => e.toString())
+              .toList();
+          final pol = safeStr(s['portOfLoading']);
+          final pod = safeStr(s['portOfDischarge']);
 
           return XnkCard(
             margin: const EdgeInsets.only(bottom: 10),
             color: incomplete ? AppColors.pendingRowBg(context) : null,
             accentStripColor: incomplete
                 ? AppColors.amber
-                : (isExp ? AppColors.emerald : AppColors.cobalt),
+                : (isExp ? AppColors.emerald : AppColors.ocean),
             onTap: () async {
-              await Navigator.push(
+              await pushXnkScreen(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => ShipmentDetailScreen(shipmentId: safeStr(s['id'])),
-                ),
+                ShipmentDetailScreen(shipmentId: safeStr(s['id'])),
               );
               _load();
             },
@@ -535,26 +631,25 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                           Text(
                             safeStr(s['shipmentCode']),
                             style: AppTheme.mono(
-                              size: 14,
+                              size: 13.8,
                               weight: FontWeight.w700,
-                              color: incomplete
-                                  ? AppColors.amber
-                                  : AppColors.primary(context),
+                              color: AppColors.primary(context),
                             ),
                           ),
                           StatusPill(
                             label: isExp ? 'Xuất khẩu' : 'Nhập khẩu',
-                            color: isExp ? AppColors.emerald : AppColors.cobalt,
+                            color: isExp ? AppColors.emerald : AppColors.ocean,
                           ),
                           if (done)
-                            const Icon(Icons.lock_rounded, size: 15, color: AppColors.emerald),
+                            Icon(LucideIcons.lock,
+                                size: 13.5, color: AppColors.teal(context)),
                         ],
                       ),
                     ),
                     Text(
                       fmtMoney(s['totalValue'], curr),
                       style: AppTheme.mono(
-                        size: 14,
+                        size: 13.8,
                         weight: FontWeight.w700,
                         color: AppColors.text(context),
                       ),
@@ -565,19 +660,44 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                 Text(
                   partner,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 13.4,
                     fontWeight: FontWeight.w700,
                     color: AppColors.text(context),
                   ),
                 ),
+                if (pol.isNotEmpty || pod.isNotEmpty) ...[
+                  const SizedBox(height: 3.5),
+                  Row(
+                    children: [
+                      Icon(LucideIcons.anchor,
+                          size: 12, color: AppColors.muted(context)),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          '${pol.isEmpty ? 'POL ?' : pol} → ${pod.isEmpty ? 'POD ?' : pod}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.6,
+                            color: AppColors.muted(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (prods.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    prods.first + (prods.length > 1 ? ' (+${prods.length - 1} mặt hàng)' : ''),
+                    prods.first +
+                        (prods.length > 1
+                            ? ' (+${prods.length - 1} mặt hàng)'
+                            : ''),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12.2,
                       color: AppColors.textSub(context),
-                      height: 1.35,
                     ),
                   ),
                 ],
@@ -607,7 +727,12 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           StatusPill(label: st.label, color: st.color, dot: true),
-                          if (eta != null) StatusPill(label: eta.label, color: eta.color),
+                          if (eta != null)
+                            StatusPill(
+                              label: eta.label,
+                              color: eta.color,
+                              icon: eta.urgent ? LucideIcons.clock : null,
+                            ),
                         ],
                       ),
                     ),
@@ -615,7 +740,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                     Text(
                       fmtQty(s['totalQuantity']),
                       style: AppTheme.mono(
-                        size: 12,
+                        size: 11.8,
                         weight: FontWeight.w600,
                         color: AppColors.muted(context),
                       ),
@@ -623,16 +748,18 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                     if (!done)
                       PopupMenuButton<String>(
                         padding: EdgeInsets.zero,
-                        iconSize: 19,
+                        icon: Icon(
+                          LucideIcons.ellipsisVertical,
+                          size: 18,
+                          color: AppColors.muted(context),
+                        ),
                         onSelected: (act) async {
                           if (act == 'edit') {
-                            final ok = await Navigator.push<bool>(
+                            final ok = await pushXnkScreen<bool>(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) => ShipmentFormScreen(
-                                  shipmentId: safeStr(s['id']),
-                                  fixedType: safeStr(s['type']),
-                                ),
+                              ShipmentFormScreen(
+                                shipmentId: safeStr(s['id']),
+                                fixedType: safeStr(s['type']),
                               ),
                             );
                             if (ok == true) _load();
@@ -640,12 +767,31 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                             _deleteShipment(s);
                           }
                         },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa lô')),
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(LucideIcons.pencil, size: 15),
+                                SizedBox(width: 8),
+                                Text('Chỉnh sửa lô'),
+                              ],
+                            ),
+                          ),
                           PopupMenuItem(
                             value: 'del',
-                            child: Text('Xóa lô hàng',
-                                style: TextStyle(color: AppColors.crimson)),
+                            child: Row(
+                              children: [
+                                Icon(LucideIcons.trash2,
+                                    size: 15, color: AppColors.danger(context)),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Xóa lô hàng',
+                                  style: TextStyle(
+                                      color: AppColors.danger(context)),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -677,28 +823,30 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
 
     if (combined.isEmpty) {
       return const EmptyPlaceholder(
-        icon: Icons.assignment_outlined,
+        icon: LucideIcons.clipboardList,
         title: 'Chưa có đơn hàng PO / SO',
-        subtitle: 'Bấm "Tạo PO / SO" để tạo đơn đặt hàng mua hoặc bán.',
+        subtitle: 'Bấm "Tạo PO/SO" để khởi tạo đơn mua vào hoặc đơn bán ra.',
       );
     }
 
     return RefreshIndicator(
+      color: AppColors.primary(context),
       onRefresh: _load,
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 92),
         itemCount: combined.length,
         itemBuilder: (_, i) {
           final o = combined[i];
           final isPo = o['_kind'] == 'PO';
           final num = isPo ? safeStr(o['poNumber']) : safeStr(o['soNumber']);
-          final partner = isPo ? safeStr(o['supplierName']) : safeStr(o['customerName']);
+          final partner =
+              isPo ? safeStr(o['supplierName']) : safeStr(o['customerName']);
           final date = isPo ? o['poDate'] : o['soDate'];
           final curr = safeStr(o['currency'], 'USD');
 
           return XnkCard(
             margin: const EdgeInsets.only(bottom: 10),
-            accentStripColor: isPo ? AppColors.cobalt : AppColors.emerald,
+            accentStripColor: isPo ? AppColors.ocean : AppColors.emerald,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -713,14 +861,14 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                         children: [
                           MonoTag(
                             num,
-                            color: isPo ? AppColors.cobalt : AppColors.emerald,
+                            color: isPo ? AppColors.ocean : AppColors.emerald,
                             bgColor: isPo
                                 ? AppColors.primarySoft(context)
                                 : AppColors.emeraldBg(context),
                           ),
                           StatusPill(
                             label: isPo ? 'Đơn mua PO' : 'Đơn bán SO',
-                            color: isPo ? AppColors.cobalt : AppColors.emerald,
+                            color: isPo ? AppColors.ocean : AppColors.emerald,
                           ),
                         ],
                       ),
@@ -731,16 +879,18 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                       style: AppTheme.mono(size: 13.5, weight: FontWeight.w700),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded,
-                          size: 18, color: AppColors.crimson),
+                      icon: Icon(LucideIcons.trash2,
+                          size: 16.5, color: AppColors.danger(context)),
                       visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
                       padding: EdgeInsets.zero,
                       onPressed: () async {
                         final ok = await showXnkConfirm(
                           context,
                           title: 'Xóa đơn $num',
                           message: 'Bạn có chắc muốn xóa đơn hàng này?',
+                          confirmLabel: 'Xóa đơn',
                           isDanger: true,
                         );
                         if (!ok) return;
@@ -749,7 +899,9 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                               '/api/orders/${isPo ? 'purchase' : 'sales'}/${o['id']}');
                           _load();
                         } catch (e) {
-                          if (mounted) showXnkSnack(context, e.toString(), isError: true);
+                          if (mounted) {
+                            showXnkSnack(context, e.toString(), isError: true);
+                          }
                         }
                       },
                     ),
@@ -757,11 +909,13 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(partner,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    style: const TextStyle(
+                        fontSize: 13.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 Text(
                   'Ngày lập: ${fmtDate(date)} · ${safeStr(o['deliveryTerm'], '—')} · ${safeStr(o['status'], 'Mới tạo')}',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted(context)),
+                  style:
+                      TextStyle(fontSize: 12, color: AppColors.muted(context)),
                 ),
               ],
             ),

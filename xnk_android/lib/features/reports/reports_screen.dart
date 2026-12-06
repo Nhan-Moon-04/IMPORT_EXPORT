@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/network/api_client.dart';
@@ -97,40 +98,43 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ..sort((a, b) => b.value.compareTo(a.value));
 
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(
         title: const Text('Báo cáo & Thống kê XNK'),
         actions: [
           IconButton(
             tooltip: 'Xuất & Chia sẻ CSV/Excel',
-            icon: const Icon(Icons.ios_share_rounded),
+            icon: const Icon(LucideIcons.share2, size: 18.5),
             onPressed: filtered.isEmpty ? null : () => _exportCsv(filtered),
           ),
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const XnkShimmerList(count: 4, itemHeight: 112)
           : _error != null
               ? ErrorRetryView(message: _error!, onRetry: _load)
               : RefreshIndicator(
+                  color: AppColors.primary(context),
                   onRefresh: _load,
                   child: ListView(
                     padding: const EdgeInsets.all(14),
                     children: [
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'ALL', label: Text('Tổng hợp')),
-                          ButtonSegment(value: 'Import', label: Text('Nhập khẩu')),
-                          ButtonSegment(value: 'Export', label: Text('Xuất khẩu')),
+                      XnkSegmentedControl<String>(
+                        selected: _mode,
+                        onChanged: (v) => setState(() => _mode = v),
+                        items: const [
+                          (value: 'ALL', label: 'Tổng hợp', icon: LucideIcons.layoutDashboard),
+                          (value: 'Import', label: 'Nhập khẩu', icon: LucideIcons.arrowDownLeft),
+                          (value: 'Export', label: 'Xuất khẩu', icon: LucideIcons.arrowUpRight),
                         ],
-                        selected: {_mode},
-                        onSelectionChanged: (v) => setState(() => _mode = v.first),
                       ),
                       const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
                             child: XnkCard(
-                              padding: const EdgeInsets.all(12),
+                              topCapColor: AppColors.ocean,
+                              padding: const EdgeInsets.all(13),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -146,7 +150,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: XnkCard(
-                              padding: const EdgeInsets.all(12),
+                              topCapColor: AppColors.emerald,
+                              padding: const EdgeInsets.all(13),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -160,7 +165,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                           color: AppColors.primary(context))),
                                   if (vndVal > 0)
                                     Text(fmtMoney(vndVal, 'VND'),
-                                        style: AppTheme.mono(size: 12, color: AppColors.emerald)),
+                                        style: AppTheme.mono(size: 12, color: AppColors.teal(context))),
                                 ],
                               ),
                             ),

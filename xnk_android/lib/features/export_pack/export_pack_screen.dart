@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:open_filex/open_filex.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
@@ -326,9 +327,11 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Lịch sử Upload Excel (${_histories.length}/3)',
-                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
+            XnkSheetHeader(
+              icon: LucideIcons.history,
+              title: 'Lịch sử Upload Excel (${_histories.length}/3)',
+              subtitle: 'Tải về hoặc khôi phục lại phiên bản trước.',
+            ),
             if (_histories.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
@@ -435,13 +438,15 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Thêm dòng hàng (Lot) từ bảng giá bán của khách',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 10),
+                  const XnkSheetHeader(
+                    icon: LucideIcons.layers,
+                    title: 'Thêm dòng hàng (Lot)',
+                    subtitle: 'Chọn mặt hàng từ bảng giá bán của khách.',
+                  ),
                   TextField(
                     decoration: const InputDecoration(
                       hintText: 'Tìm mã SKU / tên sợi bán cho khách hàng này...',
-                      prefixIcon: Icon(Icons.search_rounded, size: 18),
+                      prefixIcon: Icon(LucideIcons.search, size: 17),
                     ),
                     onChanged: (v) => setModal(() => kw = v),
                   ),
@@ -913,16 +918,19 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Bộ Chứng Từ Xuất Khẩu', style: TextStyle(fontSize: 15.5)),
             Text(
-              '${widget.shipmentCode}${_dirty ? ' · Có thay đổi chưa lưu' : ''}',
+              '${widget.shipmentCode}${_dirty ? ' · Chưa lưu' : ''}',
               style: AppTheme.mono(
-                size: 11.5,
-                color: _dirty ? AppColors.amber : AppColors.muted(context),
+                size: 11.2,
+                color: _dirty
+                    ? const Color(0xFFFBBF24)
+                    : const Color(0xFF9EC0E2),
               ),
             ),
           ],
@@ -931,15 +939,22 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
           if (!_loading && _error == null && !_isLocked)
             Padding(
               padding: const EdgeInsets.only(right: 10),
-              child: FilledButton(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.emerald,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                ),
                 onPressed: _saving ? null : _savePack,
-                child: _saving
+                icon: _saving
                     ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
                       )
-                    : const Text('Lưu & Đồng bộ'),
+                    : const Icon(LucideIcons.check, size: 15),
+                label: const Text('Lưu', style: TextStyle(fontSize: 12.5)),
               ),
             ),
         ],
@@ -955,7 +970,7 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
               ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const XnkShimmerList(count: 4, itemHeight: 110)
           : _error != null
               ? ErrorRetryView(message: _error!, onRetry: _load)
               : Column(
@@ -983,21 +998,21 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen>
                               children: [
                                 OutlinedButton.icon(
                                   onPressed: _downloadXlsm,
-                                  icon: const Icon(Icons.download_rounded, size: 16),
+                                  icon: const Icon(LucideIcons.fileSpreadsheet, size: 15.5),
                                   label: const Text('Tải .xlsm'),
                                 ),
                                 const SizedBox(width: 8),
                                 if (!_isLocked) ...[
                                   OutlinedButton.icon(
                                     onPressed: _uploadExcel,
-                                    icon: const Icon(Icons.upload_file_rounded, size: 16),
+                                    icon: const Icon(LucideIcons.upload, size: 15.5),
                                     label: const Text('Upload Excel'),
                                   ),
                                   const SizedBox(width: 8),
                                 ],
                                 OutlinedButton.icon(
                                   onPressed: _openHistorySheet,
-                                  icon: const Icon(Icons.history_rounded, size: 16),
+                                  icon: const Icon(LucideIcons.history, size: 15.5),
                                   label: Text('Lịch sử (${_histories.length}/3)'),
                                 ),
                               ],

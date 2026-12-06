@@ -1,12 +1,20 @@
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/app_shell.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../auth/auth_provider.dart';
+import '../partners/partners_screen.dart';
+import '../search/global_search_screen.dart';
+import '../settings/system_admin_screens.dart';
 import '../shipments/shipment_detail_screen.dart';
 import '../shipments/shipment_form_sheet.dart';
 
@@ -24,6 +32,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String? _error;
   Map<String, dynamic> _dash = {};
   List<Map<String, dynamic>> _shipments = [];
+  int _chartMode = 0; // 0: Cột Nhập/Xuất, 1: Xu hướng
 
   @override
   void initState() {
@@ -48,6 +57,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         _shipments = extractList(results[1]);
         _loading = false;
       });
+      ref.invalidate(liveAlertSummaryProvider);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -57,10 +67,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  /// Rounds raw chart max up to a clean 4-step multiple (zero overlapping Y ticks!)
   double _niceChartMax(double rawMax) {
     if (rawMax <= 0) return 4000;
-    final target = rawMax * 1.15;
+    final target = rawMax * 1.18;
     final exp = (math.log(target) / math.ln10).floor();
     final mag = math.pow(10, exp).toDouble();
     final norm = target / mag;
@@ -91,12 +100,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return v.toInt().toString();
   }
 
+  String _todayLabel() {
+    try {
+      final raw = DateFormat('EEEE, dd/MM/yyyy', 'vi_VN').format(DateTime.now());
+      return raw[0].toUpperCase() + raw.substring(1);
+    } catch (_) {
+      return fmtDate(DateTime.now().toIso8601String());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
 
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const XnkDashboardSkeleton();
     }
     if (_error != null) {
       return ErrorRetryView(message: _error!, onRetry: _load);
@@ -111,20 +129,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         safeInt(_dash['totalSuppliers']) + safeInt(_dash['totalCustomers']);
     final pendingCount = safeInt(_dash['pendingShipments']);
 
+    final totalShipments = _shipments.length;
+    final completedCount =
+        _shipments.where((s) => isShipmentCompleted(s['status'])).length;
+    final completionPct = totalShipments > 0
+        ? ((completedCount / totalShipments) * 100).round()
+        : 0;
+    final totalKg =
+        _shipments.fold<double>(0, (sum, s) => sum + safeNum(s['totalQuantity']));
+    final totalTons = totalKg / 1000;
+    final netBalance = expVal - impVal;
+    final totalTrade = impVal + expVal;
+    final impShare = totalTrade > 0 ? (impVal / totalTrade).clamp(0.0, 1.0) : 0.5;
+
     final urgentShipments = _shipments
         .where((s) => getEtaStatus(s)?.urgent == true)
         .take(5)
         .toList();
-
+    final topUrgent = urgentShipments.isNotEmpty ? urgentShipments.first : null;
     final recentShipments = _shipments.take(8).toList();
 
     return RefreshIndicator(
+      color: AppColors.primary(context),
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
         children: [
-          // Greeting Header Row
+          // Executive Greeting + Live Urgent Ticker
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
@@ -132,27 +165,45 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   children: [
                     Text(
                       'Xin chào, ${auth.fullName}',
-                      style: TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.display(
+                        size: 16.5,
+                        weight: FontWeight.w800,
                         color: AppColors.text(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Tình hình xuất nhập khẩu hiện tại',
+                      _todayLabel(),
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: AppColors.muted(context),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (pendingCount > 0)
+              if (topUrgent != null)
                 InkWell(
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () async {
+                    await pushXnkScreen(
+                      context,
+                      ShipmentDetailScreen(shipmentId: safeStr(topUrgent['id'])),
+                    );
+                    _load();
+                  },
+                  child: StatusPill(
+                    label:
+                        '${safeStr(topUrgent['shipmentCode'])} · ${getEtaStatus(topUrgent)?.label ?? ''}',
+                    color: AppColors.amber,
+                    icon: LucideIcons.clock,
+                  ),
+                )
+              else if (pendingCount > 0)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => widget.onJumpTab?.call(1),
                   child: StatusPill(
                     label: '$pendingCount lô đang mở',
@@ -165,89 +216,195 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
           const SizedBox(height: 14),
 
-          // Signature Trade Overview Card (Balanced, equal-height columns)
+          // Signature Deep Maritime Navy Command Ledger Card
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF10203A), Color(0xFF1A3A73)],
+                colors: [AppColors.navy, Color(0xFF132D4F)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF10203A).withValues(alpha: 0.22),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: const Color(0xFF284A73).withValues(alpha: 0.7),
+                width: 0.9,
+              ),
+              boxShadow: AppColors.isDark(context)
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: AppColors.navy.withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      LucideIcons.compass,
+                      size: 14,
+                      color: const Color(0xFF7CBDF7),
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'KIM NGẠCH XUẤT NHẬP KHẨU',
+                        style: TextStyle(
+                          color: Color(0xFF9EC0E2),
+                          fontSize: 10.8,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          width: 0.7,
+                        ),
+                      ),
+                      child: Text(
+                        totalTons >= 1
+                            ? '${totalTons.toStringAsFixed(2)} tấn'
+                            : fmtQty(totalKg),
+                        style: AppTheme.mono(
+                          size: 11,
+                          weight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _heroMetric(
+                          label: 'Nhập khẩu',
+                          value: fmtCompactMoney(impVal, 'USD'),
+                          sub: '$impCount lô nhập',
+                          accent: const Color(0xFF5CB5F7),
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 4),
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                      Expanded(
+                        child: _heroMetric(
+                          label: 'Xuất khẩu',
+                          value: fmtCompactMoney(expVal, 'USD'),
+                          sub: '$expCount lô xuất',
+                          accent: const Color(0xFF2DD4BF),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Trade Share Ratio Bar
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: SizedBox(
+                    height: 5,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: math.max(1, (impShare * 100).round()),
+                          child: Container(color: const Color(0xFF5CB5F7)),
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          flex: math.max(1, ((1 - impShare) * 100).round()),
+                          child: Container(color: const Color(0xFF2DD4BF)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Text(
+                      'Cán cân: ',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 11.5,
+                      ),
+                    ),
+                    Text(
+                      '${netBalance >= 0 ? '+' : '-'}${fmtCompactMoney(netBalance.abs(), 'USD')}',
+                      style: AppTheme.mono(
+                        size: 12,
+                        weight: FontWeight.w700,
+                        color: netBalance >= 0
+                            ? const Color(0xFF5EEAD4)
+                            : const Color(0xFFFDA4AF),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'Chốt sổ $completedCount/$totalShipments ($completionPct%)',
+                      style: AppTheme.mono(
+                        size: 11,
+                        weight: FontWeight.w600,
+                        color: const Color(0xFF9EC0E2),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _heroMetric(
-                      label: 'Nhập khẩu',
-                      value: fmtCompactMoney(impVal, 'USD'),
-                      sub: '$impCount lô hàng',
-                      accent: const Color(0xFF7CB2FF),
-                    ),
-                  ),
-                  Container(
-                    width: 1,
-                    margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                    color: Colors.white.withValues(alpha: 0.14),
-                  ),
-                  Expanded(
-                    child: _heroMetric(
-                      label: 'Xuất khẩu',
-                      value: fmtCompactMoney(expVal, 'USD'),
-                      sub: '$expCount lô hàng',
-                      accent: const Color(0xFF5EEAD4),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          ).animate().fadeIn(duration: 240.ms).slideY(begin: 0.03, end: 0),
 
           const SizedBox(height: 12),
 
-          // Clean Quick Action Row (No redundant icon + plus clutter!)
+          // Quick Operations Dock (4 Web-Matched Actions)
           Row(
             children: [
               Expanded(
-                child: _quickActionTile(
+                child: _quickOpButton(
                   context,
-                  icon: Icons.south_west_rounded,
+                  icon: LucideIcons.arrowDownLeft,
                   label: 'Tạo lô nhập',
-                  color: AppColors.cobalt,
+                  color: AppColors.ocean,
+                  filled: true,
                   onTap: () async {
-                    final created = await Navigator.push<bool>(
+                    final created = await pushXnkScreen<bool>(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => const ShipmentFormScreen(fixedType: 'Import'),
-                      ),
+                      const ShipmentFormScreen(fixedType: 'Import'),
                     );
                     if (created == true) _load();
                   },
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: _quickActionTile(
+                child: _quickOpButton(
                   context,
-                  icon: Icons.north_east_rounded,
+                  icon: LucideIcons.arrowUpRight,
                   label: 'Tạo lô xuất',
                   color: AppColors.emerald,
+                  filled: true,
                   onTap: () async {
-                    final created = await Navigator.push<bool>(
+                    final created = await pushXnkScreen<bool>(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => const ShipmentFormScreen(fixedType: 'Export'),
-                      ),
+                      const ShipmentFormScreen(fixedType: 'Export'),
                     );
                     if (created == true) _load();
                   },
@@ -255,31 +412,91 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
             ],
           ),
-
-          const SizedBox(height: 10),
-
-          // 2 Clean Compact KPI Tiles (Zero truncation)
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
-                child: _kpiCard(
+                child: _quickOpButton(
                   context,
-                  icon: Icons.inventory_2_outlined,
-                  label: 'Sản phẩm sợi',
-                  value: '$totalProducts',
+                  icon: LucideIcons.search,
+                  label: 'Tra cứu nhanh',
                   color: AppColors.primary(context),
+                  onTap: () => pushXnkScreen(context, const GlobalSearchScreen()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _quickOpButton(
+                  context,
+                  icon: LucideIcons.bell,
+                  label: urgentShipments.isNotEmpty
+                      ? 'Nhắc việc (${urgentShipments.length})'
+                      : 'Thông báo',
+                  color: urgentShipments.isNotEmpty
+                      ? AppColors.amber
+                      : AppColors.primary(context),
+                  onTap: () async {
+                    await pushXnkScreen(context, const NotificationsScreen());
+                    _load();
+                  },
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // 2x2 Precision KPI Bento Grid (Matches Web Top-Cap KPI Cards)
+          Row(
+            children: [
+              Expanded(
+                child: _kpiTile(
+                  context,
+                  icon: LucideIcons.package,
+                  label: 'Mã sợi danh mục',
+                  value: '$totalProducts',
+                  capColor: AppColors.ocean,
                   onTap: () => widget.onJumpTab?.call(2),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _kpiCard(
+                child: _kpiTile(
                   context,
-                  icon: Icons.handshake_outlined,
-                  label: 'Đối tác',
+                  icon: LucideIcons.users,
+                  label: 'Đối tác NCC/KH',
                   value: '$totalPartners',
-                  color: AppColors.emerald,
-                  onTap: () => widget.onJumpTab?.call(4),
+                  capColor: AppColors.emerald,
+                  onTap: () => pushXnkScreen(
+                    context,
+                    const PartnersScreen(initialTab: 1),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _kpiTile(
+                  context,
+                  icon: LucideIcons.clock,
+                  label: 'Lô đang mở',
+                  value: '$pendingCount',
+                  capColor: AppColors.amber,
+                  onTap: () => widget.onJumpTab?.call(1),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _kpiTile(
+                  context,
+                  icon: LucideIcons.badgeCheck,
+                  label: 'Tỷ lệ chốt sổ',
+                  value: '$completionPct%',
+                  capColor: AppColors.emerald,
+                  onTap: () => widget.onJumpTab?.call(3),
                 ),
               ),
             ],
@@ -287,32 +504,61 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
           const SizedBox(height: 16),
 
-          // Monthly Import vs Export Chart (Clean Y-axis, zero overlap!)
+          // Interactive Dual-Mode Trade Chart Card
           XnkCard(
-            padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
+            padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        'Kim ngạch ${DateTime.now().year} (USD)',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Biểu đồ Kim ngạch ${DateTime.now().year}',
+                            style: AppTheme.display(
+                              size: 14,
+                              weight: FontWeight.w700,
+                              color: AppColors.text(context),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              _legendDot(AppColors.primary(context), 'Nhập'),
+                              const SizedBox(width: 12),
+                              _legendDot(AppColors.teal(context), 'Xuất'),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    _legendDot(AppColors.cobalt, 'Nhập'),
-                    const SizedBox(width: 10),
-                    _legendDot(AppColors.emerald, 'Xuất'),
+                    SizedBox(
+                      width: 152,
+                      child: XnkSegmentedControl<int>(
+                        compact: true,
+                        selected: _chartMode,
+                        onChanged: (v) => setState(() => _chartMode = v),
+                        items: const [
+                          (value: 0, label: 'Cột', icon: LucideIcons.chartBar),
+                          (
+                            value: 1,
+                            label: 'Xu hướng',
+                            icon: LucideIcons.trendingUp
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 18),
                 SizedBox(
-                  height: 185,
-                  child: _buildMonthlyChart(context),
+                  height: 190,
+                  child: _chartMode == 0
+                      ? _buildMonthlyBarChart(context)
+                      : _buildMonthlyLineChart(context),
                 ),
               ],
             ),
@@ -321,27 +567,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           if (urgentShipments.isNotEmpty) ...[
             const SizedBox(height: 18),
             SectionHeader(
-              title: 'Cảnh báo ETA (${urgentShipments.length})',
-              actionLabel: 'Xem tất cả',
-              onAction: () => widget.onJumpTab?.call(1),
+              icon: LucideIcons.triangleAlert,
+              title: 'Lịch tàu & Cảnh báo ETA (${urgentShipments.length})',
+              actionLabel: 'Tất cả',
+              onAction: () => pushXnkScreen(context, const NotificationsScreen()),
             ),
             const SizedBox(height: 8),
-            ...urgentShipments.map((s) => _shipmentTile(context, s, highlightEta: true)),
+            ...urgentShipments
+                .map((s) => _shipmentTile(context, s, highlightEta: true)),
           ],
 
           const SizedBox(height: 18),
           SectionHeader(
+            icon: LucideIcons.ship,
             title: 'Lô hàng gần đây',
-            actionLabel: 'Tất cả lô',
+            actionLabel: 'Xem tất cả',
             onAction: () => widget.onJumpTab?.call(1),
           ),
           const SizedBox(height: 8),
           if (recentShipments.isEmpty)
             const XnkCard(
               child: EmptyPlaceholder(
-                icon: Icons.directions_boat_outlined,
+                icon: LucideIcons.ship,
                 title: 'Chưa có lô hàng nào',
-                subtitle: 'Chọn "Tạo lô nhập" hoặc "Tạo lô xuất" ở trên để bắt đầu.',
+                subtitle:
+                    'Bấm "Tạo lô nhập" hoặc "Tạo lô xuất" ở trên để khởi tạo hồ sơ đầu tiên.',
               ),
             )
           else
@@ -373,58 +623,100 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               label,
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.78),
-                fontSize: 12.5,
+                fontSize: 12.2,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 7),
         Text(
           value,
-          style: AppTheme.mono(size: 20, weight: FontWeight.w700, color: Colors.white),
+          style: AppTheme.mono(
+            size: 20,
+            weight: FontWeight.w700,
+            color: Colors.white,
+          ),
         ),
         const SizedBox(height: 3),
         Text(
           sub,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.58),
-            fontSize: 11.5,
+            color: Colors.white.withValues(alpha: 0.6),
+            fontSize: 11.4,
           ),
         ),
       ],
     );
   }
 
-  Widget _quickActionTile(
+  Widget _quickOpButton(
     BuildContext context, {
     required IconData icon,
     required String label,
     required Color color,
+    bool filled = false,
     required VoidCallback onTap,
   }) {
+    final adaptive = AppColors.adaptive(context, color);
+    if (filled) {
+      final bg = color == AppColors.ocean
+          ? AppColors.primaryButton(context)
+          : AppColors.emerald;
+      return Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11.5),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 16, color: Colors.white),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return XnkCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      radius: 11,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10.5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 16, color: color),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.text(context),
+          Icon(icon, size: 15.5, color: adaptive),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.6,
+                fontWeight: FontWeight.w600,
+                color: AppColors.text(context),
+              ),
             ),
           ),
         ],
@@ -432,27 +724,30 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _kpiCard(
+  Widget _kpiTile(
     BuildContext context, {
     required IconData icon,
     required String label,
     required String value,
-    required Color color,
+    required Color capColor,
     VoidCallback? onTap,
   }) {
+    final adaptive = AppColors.adaptive(context, capColor);
     return XnkCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+      topCapColor: capColor,
+      padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
       child: Row(
         children: [
           Container(
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.10),
+              color: adaptive.withValues(
+                  alpha: AppColors.isDark(context) ? 0.16 : 0.10),
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(icon, size: 18, color: color),
+            child: Icon(icon, size: 16.5, color: adaptive),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -462,16 +757,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Text(
                   value,
                   style: AppTheme.mono(
-                    size: 16,
+                    size: 16.5,
                     weight: FontWeight.w700,
                     color: AppColors.text(context),
                   ),
                 ),
+                const SizedBox(height: 1),
                 Text(
                   label,
-                  style: TextStyle(fontSize: 11.5, color: AppColors.muted(context)),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.4,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.muted(context),
+                  ),
                 ),
               ],
             ),
@@ -488,19 +788,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         Container(
           width: 7,
           height: 7,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
         ),
-        const SizedBox(width: 4),
-        Text(label,
-            style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.muted(context))),
+        const SizedBox(width: 4.5),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.2,
+            fontWeight: FontWeight.w600,
+            color: AppColors.muted(context),
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildMonthlyChart(BuildContext context) {
+  ({List<int> months, Map<int, double> imp, Map<int, double> exp, double maxY})
+      _prepareMonthlyData() {
     final impRaw = (_dash['monthlyImportValues'] as List?) ?? const [];
     final expRaw = (_dash['monthlyExportValues'] as List?) ?? const [];
 
@@ -517,7 +824,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final activeMonths = months.isEmpty
         ? List.generate(6, (i) => i + 1)
         : (months.length < 6
-            ? List.generate(6, (i) => ((DateTime.now().month - 5 + i - 1) % 12) + 1)
+            ? List.generate(
+                6, (i) => ((DateTime.now().month - 5 + i - 1) % 12) + 1)
             : months.take(12).toList());
 
     double rawMax = 0;
@@ -525,19 +833,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       rawMax = math.max(rawMax, impMap[m] ?? 0);
       rawMax = math.max(rawMax, expMap[m] ?? 0);
     }
-    final niceMax = _niceChartMax(rawMax);
-    final interval = niceMax / 4;
+    return (
+      months: activeMonths,
+      imp: impMap,
+      exp: expMap,
+      maxY: _niceChartMax(rawMax),
+    );
+  }
+
+  Widget _buildMonthlyBarChart(BuildContext context) {
+    final data = _prepareMonthlyData();
+    final interval = data.maxY / 4;
+    final impColor = AppColors.primary(context);
+    final expColor = AppColors.teal(context);
 
     return BarChart(
       BarChartData(
-        maxY: niceMax,
+        maxY: data.maxY,
         barTouchData: BarTouchData(
           enabled: true,
           touchTooltipData: BarTouchTooltipData(
-            getTooltipColor: (_) => AppColors.ink,
-            tooltipPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            getTooltipColor: (_) => AppColors.navy,
+            tooltipPadding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             getTooltipItem: (group, groupIndex, rod, rodIndex) {
-              final m = activeMonths[group.x];
+              final m = data.months[group.x];
               final kind = rodIndex == 0 ? 'Nhập' : 'Xuất';
               return BarTooltipItem(
                 'T$m · $kind\n${fmtMoney(rod.toY, 'USD')}',
@@ -561,76 +881,166 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ),
         borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 40,
-              interval: interval,
-              getTitlesWidget: (v, meta) {
-                // Only draw clean exact multiples of interval — zero overlap!
-                if ((v - meta.max).abs() < 0.01 && (v % interval).abs() > 0.01) {
-                  return const SizedBox.shrink();
-                }
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Text(
-                    _formatAxisTick(v),
-                    textAlign: TextAlign.right,
-                    style: AppTheme.mono(
-                      size: 10,
-                      weight: FontWeight.w500,
-                      color: AppColors.muted(context),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              getTitlesWidget: (v, _) {
-                final idx = v.toInt();
-                if (idx < 0 || idx >= activeMonths.length) return const SizedBox();
-                return Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    'T${activeMonths[idx]}',
-                    style: AppTheme.mono(
-                      size: 10.5,
-                      weight: FontWeight.w500,
-                      color: AppColors.muted(context),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        barGroups: List.generate(activeMonths.length, (i) {
-          final m = activeMonths[i];
+        titlesData: _buildChartTitles(context, data.months, interval),
+        barGroups: List.generate(data.months.length, (i) {
+          final m = data.months[i];
           return BarChartGroupData(
             x: i,
             barsSpace: 4,
             barRods: [
               BarChartRodData(
-                toY: impMap[m] ?? 0,
-                color: AppColors.cobalt,
-                width: 10,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                toY: data.imp[m] ?? 0,
+                color: impColor,
+                width: 11,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(4)),
               ),
               BarChartRodData(
-                toY: expMap[m] ?? 0,
-                color: AppColors.emerald,
-                width: 10,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                toY: data.exp[m] ?? 0,
+                color: expColor,
+                width: 11,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(4)),
               ),
             ],
           );
         }),
+      ),
+    );
+  }
+
+  Widget _buildMonthlyLineChart(BuildContext context) {
+    final data = _prepareMonthlyData();
+    final interval = data.maxY / 4;
+    final impColor = AppColors.primary(context);
+    final expColor = AppColors.teal(context);
+
+    final impSpots = List.generate(
+      data.months.length,
+      (i) => FlSpot(i.toDouble(), data.imp[data.months[i]] ?? 0),
+    );
+    final expSpots = List.generate(
+      data.months.length,
+      (i) => FlSpot(i.toDouble(), data.exp[data.months[i]] ?? 0),
+    );
+
+    return LineChart(
+      LineChartData(
+        minY: 0,
+        maxY: data.maxY,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: interval,
+          getDrawingHorizontalLine: (_) => FlLine(
+            color: AppColors.border(context),
+            strokeWidth: 0.9,
+            dashArray: [3, 4],
+          ),
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: _buildChartTitles(context, data.months, interval),
+        lineTouchData: LineTouchData(
+          touchTooltipData: LineTouchTooltipData(
+            getTooltipColor: (_) => AppColors.navy,
+            getTooltipItems: (spots) => spots.map((s) {
+              final m = data.months[s.x.toInt()];
+              final kind = s.barIndex == 0 ? 'Nhập' : 'Xuất';
+              return LineTooltipItem(
+                'T$m · $kind: ${fmtMoney(s.y, 'USD')}',
+                TextStyle(
+                  color: s.barIndex == 0
+                      ? const Color(0xFF93CDF7)
+                      : const Color(0xFF5EEAD4),
+                  fontSize: 11.2,
+                  fontWeight: FontWeight.w600,
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: impSpots,
+            isCurved: true,
+            preventCurveOverShooting: true,
+            color: impColor,
+            barWidth: 2.4,
+            dotData: FlDotData(show: true),
+            belowBarData: BarAreaData(
+              show: true,
+              color: impColor.withValues(alpha: 0.12),
+            ),
+          ),
+          LineChartBarData(
+            spots: expSpots,
+            isCurved: true,
+            preventCurveOverShooting: true,
+            color: expColor,
+            barWidth: 2.4,
+            dotData: FlDotData(show: true),
+            belowBarData: BarAreaData(
+              show: true,
+              color: expColor.withValues(alpha: 0.11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  FlTitlesData _buildChartTitles(
+    BuildContext context,
+    List<int> activeMonths,
+    double interval,
+  ) {
+    return FlTitlesData(
+      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+      leftTitles: AxisTitles(
+        sideTitles: SideTitles(
+          showTitles: true,
+          reservedSize: 40,
+          interval: interval,
+          getTitlesWidget: (v, meta) {
+            if ((v - meta.max).abs() < 0.01 && (v % interval).abs() > 0.01) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(
+                _formatAxisTick(v),
+                textAlign: TextAlign.right,
+                style: AppTheme.mono(
+                  size: 10,
+                  weight: FontWeight.w500,
+                  color: AppColors.muted(context),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      bottomTitles: AxisTitles(
+        sideTitles: SideTitles(
+          showTitles: true,
+          interval: 1,
+          getTitlesWidget: (v, _) {
+            final idx = v.toInt();
+            if (idx < 0 || idx >= activeMonths.length) return const SizedBox();
+            return Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'T${activeMonths[idx]}',
+                style: AppTheme.mono(
+                  size: 10.5,
+                  weight: FontWeight.w600,
+                  color: AppColors.muted(context),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -650,18 +1060,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ? safeStr(s['customerName'], safeStr(s['supplierName'], '—'))
         : safeStr(s['supplierName'], safeStr(s['customerName'], '—'));
     final curr = safeStr(s['currency'], 'USD');
+    final pol = safeStr(s['portOfLoading']);
+    final pod = safeStr(s['portOfDischarge']);
 
     return XnkCard(
       margin: const EdgeInsets.only(bottom: 10),
       color: incomplete ? AppColors.pendingRowBg(context) : null,
-      accentStripColor:
-          highlightEta ? AppColors.amber : (isExp ? AppColors.emerald : AppColors.cobalt),
+      accentStripColor: highlightEta
+          ? AppColors.amber
+          : (isExp ? AppColors.emerald : AppColors.ocean),
       onTap: () async {
-        await Navigator.push(
+        await pushXnkScreen(
           context,
-          MaterialPageRoute(
-            builder: (_) => ShipmentDetailScreen(shipmentId: safeStr(s['id'])),
-          ),
+          ShipmentDetailScreen(shipmentId: safeStr(s['id'])),
         );
         _load();
       },
@@ -682,13 +1093,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       style: AppTheme.mono(
                         size: 13.5,
                         weight: FontWeight.w700,
-                        color: incomplete ? AppColors.amber : AppColors.primary(context),
+                        color: AppColors.primary(context),
                       ),
                     ),
                     StatusPill(
                       label: isExp ? 'Xuất khẩu' : 'Nhập khẩu',
-                      color: isExp ? AppColors.emerald : AppColors.cobalt,
+                      color: isExp ? AppColors.emerald : AppColors.ocean,
                     ),
+                    if (completed)
+                      Icon(LucideIcons.lock,
+                          size: 13, color: AppColors.teal(context)),
                   ],
                 ),
               ),
@@ -706,12 +1120,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: 6),
           Text(
             partner,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 13.2,
               fontWeight: FontWeight.w600,
               color: AppColors.text(context),
             ),
           ),
+          if (pol.isNotEmpty || pod.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(LucideIcons.anchor,
+                    size: 12, color: AppColors.muted(context)),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    '${pol.isEmpty ? 'POL ?' : pol} → ${pod.isEmpty ? 'POD ?' : pod}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.6,
+                      color: AppColors.muted(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -724,7 +1161,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   children: [
                     StatusPill(label: status.label, color: status.color, dot: true),
                     if (eta != null && eta.urgent)
-                      StatusPill(label: eta.label, color: eta.color),
+                      StatusPill(
+                        label: eta.label,
+                        color: eta.color,
+                        icon: LucideIcons.clock,
+                      ),
                   ],
                 ),
               ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -118,11 +119,11 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${isEdit ? 'Sửa' : 'Thêm'} ${isSupplier ? 'Nhà cung cấp' : 'Khách hàng'}',
-                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+              XnkSheetHeader(
+                icon: isSupplier ? LucideIcons.factory : LucideIcons.users,
+                title: '${isEdit ? 'Sửa' : 'Thêm'} ${isSupplier ? 'Nhà cung cấp' : 'Khách hàng'}',
+                subtitle: 'Thông tin pháp lý, cảng đích và thanh toán.',
               ),
-              const SizedBox(height: 12),
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(labelText: 'Tên công ty *'),
@@ -298,11 +299,11 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  isEdit ? 'Sửa hồ sơ Công ty (Bên A)' : 'Thêm hồ sơ Công ty (Bên A)',
-                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+                XnkSheetHeader(
+                  icon: LucideIcons.building2,
+                  title: isEdit ? 'Sửa hồ sơ Công ty (Bên A)' : 'Thêm hồ sơ Công ty (Bên A)',
+                  subtitle: 'Dùng chung cho Sales Contract, Invoice, Packing List & .xlsm.',
                 ),
-                const SizedBox(height: 12),
                 TextField(
                   controller: nameCtrl,
                   decoration: const InputDecoration(labelText: 'Tên tiếng Anh (In trên SC/INV) *'),
@@ -443,9 +444,11 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
   Widget build(BuildContext context) {
     final kw = _searchCtrl.text.trim().toLowerCase();
     return Scaffold(
+      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(title: const Text('Đối tác & Hồ sơ Công ty')),
       floatingActionButton: _tab != 3
           ? CompactFab(
+              icon: LucideIcons.plus,
               label: _tab == 0
                   ? 'Thêm Bên A'
                   : _tab == 1
@@ -489,7 +492,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
           Divider(height: 1, color: AppColors.border(context)),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const XnkShimmerList(count: 5, itemHeight: 108)
                 : _error != null
                     ? ErrorRetryView(message: _error!, onRetry: _load)
                     : _buildBody(kw),
@@ -509,7 +512,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
       }).toList();
       if (list.isEmpty) {
         return const EmptyPlaceholder(
-            icon: Icons.business_outlined, title: 'Chưa có hồ sơ Công ty Bên A');
+            icon: LucideIcons.building2, title: 'Chưa có hồ sơ Công ty Bên A');
       }
       return RefreshIndicator(
         onRefresh: _load,
@@ -564,7 +567,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
       }).toList();
       if (list.isEmpty) {
         return EmptyPlaceholder(
-          icon: Icons.handshake_outlined,
+          icon: isSup ? LucideIcons.factory : LucideIcons.users,
           title: isSup ? 'Không có Nhà cung cấp' : 'Không có Khách hàng',
         );
       }
@@ -601,8 +604,8 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded,
-                            size: 18, color: AppColors.crimson),
+                        icon: Icon(LucideIcons.trash2,
+                            size: 16.5, color: AppColors.danger(context)),
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                         padding: EdgeInsets.zero,
@@ -656,7 +659,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
     // Forwarders
     if (_forwarders.isEmpty) {
       return const EmptyPlaceholder(
-        icon: Icons.directions_boat_outlined,
+        icon: LucideIcons.ship,
         title: 'Chưa có dữ liệu Hãng tàu / Forwarder',
         subtitle: 'Tự động tổng hợp khi các lô hàng có thông tin Booking / Hãng tàu.',
       );
