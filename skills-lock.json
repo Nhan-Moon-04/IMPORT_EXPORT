@@ -1,9 +1,520 @@
 {
   "skills": {
+    "Brainstorming Ideas Into Designs": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "46535a9f2ba88a1d891d527851e6ba1871792fcf59277d31abd463c0d9f9f7fe",
+      "skillPath": "skills/collaboration/brainstorming/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Code Review Reception": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "154794ffe1474a348b344c76ab8b6e7f73e08038f7b984fe7b7d7571d38ac16e",
+      "skillPath": "skills/collaboration/receiving-code-review/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Collision-Zone Thinking": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "754a5dc6a51b8379549276bf12feb7d66778aad07f7d1dd8a8b1276a43e835ce",
+      "skillPath": "skills/problem-solving/collision-zone-thinking/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Condition-Based Waiting": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "49d30b98f84ed4452b2e18b100320cdcf38a168defb10f23e7fcfb5b7a7bdd3e",
+      "skillPath": "skills/testing/condition-based-waiting/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Defense-in-Depth Validation": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "a82e9c8217a59ebc52a7cc6f92baacdc6bbcfec61f8ed6e5a04bcbf3f19938ef",
+      "skillPath": "skills/debugging/defense-in-depth/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Dispatching Parallel Agents": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "d5e3d02ae46ca6371f087fcfe45d81cd01d8a9718122ee5d14f76489e060cb72",
+      "skillPath": "skills/collaboration/dispatching-parallel-agents/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Executing Plans": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "a0ee8efe282afb722c52da3001ce8c17e923dd35f8fb904764105eb54f26e3ea",
+      "skillPath": "skills/collaboration/executing-plans/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Finishing a Development Branch": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "5c7bd1e56d2c9e45ed1b37216a0f89db61ecd29c3bb4ed9c8993429768125f30",
+      "skillPath": "skills/collaboration/finishing-a-development-branch/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Gardening Skills Wiki": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "a57261d0cf8b400003276d54877070cb64c0e72c14123f113f19406b59207198",
+      "skillPath": "skills/meta/gardening-skills-wiki/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Getting Started with Skills": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "7af39bb1de9e4322437e4253df11b0b8711c52419989fee5ebdca57ad6b875cb",
+      "skillPath": "skills/using-skills/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Inversion Exercise": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "1db136d96c99aac9823617f4768f291524d65135f0faf297fcb1f08284d2b219",
+      "skillPath": "skills/problem-solving/inversion-exercise/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Meta-Pattern Recognition": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "f1d23870c6f643bef4bf4c3f589d274985a8f956cf81d35dad82cf20f4d6b105",
+      "skillPath": "skills/problem-solving/meta-pattern-recognition/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Preserving Productive Tensions": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "2b08bd86c37951660f77989fa6aa911d2809b27e6926eebc3b3da7bc60f8c174",
+      "skillPath": "skills/architecture/preserving-productive-tensions/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Pulling Updates from Skills Repository": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "dfb1643a7a7663652dd2223180fed1274465e3ee8653463bd97098c19fe119a6",
+      "skillPath": "skills/meta/pulling-updates-from-skills-repository/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Remembering Conversations": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "314b40a7944ded9faa59ca50b89e09b54ecd3985d1479fd2b20e8be07e2ccf1b",
+      "skillPath": "skills/collaboration/remembering-conversations/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Requesting Code Review": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "18cb862f0a16e3f0e8347693b061af39715c3f9edf0a2cda8610555e0bd899b0",
+      "skillPath": "skills/collaboration/requesting-code-review/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Root Cause Tracing": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "ddd5c1a8ac8a32d89afa191cf0c9c680b2fda5e313e6c093ce4c790e0392d152",
+      "skillPath": "skills/debugging/root-cause-tracing/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Scale Game": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "7f55b57f6a39f3c17672ee5bdfaa2033539a9fc0d750a8e770405511f74b201b",
+      "skillPath": "skills/problem-solving/scale-game/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Sharing Skills": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "1b992cccf43c9dcac18dbe18cc346341df0a9b01741f11489347b80120592d9a",
+      "skillPath": "skills/meta/sharing-skills/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Simplification Cascades": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "cfcf9bb5ab42f84c2911674355591992c25875cb765aea3cab47fda4b0948a6a",
+      "skillPath": "skills/problem-solving/simplification-cascades/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Subagent-Driven Development": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "981dfbc3a8a1acdee1ecda518b1f124a8f55f29e22b1eaee791af61c7301b1b7",
+      "skillPath": "skills/collaboration/subagent-driven-development/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Systematic Debugging": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "fa725e5c27a212482b738856c81b97fd06053fd8724152c6402291dfb1a8f79a",
+      "skillPath": "skills/debugging/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Test-Driven Development (TDD)": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "1e81dffc0cf0d4277ef6bcd8110b4e086cf3033b4691a50ae5292ac56563c0a4",
+      "skillPath": "skills/testing/test-driven-development/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Testing Anti-Patterns": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "0d10aefd347425de2d3396c5d8c9a2f6b7a2dba78b139de859c342405fad836b",
+      "skillPath": "skills/testing/testing-anti-patterns/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Testing Skills With Subagents": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "f1f3a88000a0692ef1ba4d759981a909d7a161f093098dd35da8c6ead9f61d6b",
+      "skillPath": "skills/meta/testing-skills-with-subagents/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Tracing Knowledge Lineages": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "0a63cd5bb7bd1ccfadb9210644f3103ab628cbeecce2fd32e13b20c3b16cb471",
+      "skillPath": "skills/research/tracing-knowledge-lineages/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Using Git Worktrees": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "e5a69cedcf1dfd446ffdf8de907a3e7f942b2597283b415e61a47f9b0f2b1a2d",
+      "skillPath": "skills/collaboration/using-git-worktrees/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Verification Before Completion": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "cf4438a593b52dbc17dfc3394c9b6a6b3ff12b6dc52612587d3d5b4ebd5924e5",
+      "skillPath": "skills/debugging/verification-before-completion/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "When Stuck - Problem-Solving Dispatch": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "20b65baf87427fbaecaa4284a4612b6404e4ea0a1fc3b76dd96526748f083a5d",
+      "skillPath": "skills/problem-solving/when-stuck/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Writing Plans": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "e7ac812ef7d5b58122551436b2bb4ef036360551e32bbc16838f82c5b1acb9b3",
+      "skillPath": "skills/collaboration/writing-plans/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "Writing Skills": {
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "computedHash": "f85a5b48c03a4a4fd906fbf1217c959ba78eaf53ffa1e57c5e9aa2b81fe6cce5",
+      "skillPath": "skills/meta/writing-skills/SKILL.md",
+      "source": "obra/superpowers-skills",
+      "sourceType": "github"
+    },
+    "academy-guide": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "cc7e2ace6f4953fc564189865fb5529ba557a322826bbc73f3599d6441ce741f",
+      "skillPath": "skills/academy-guide/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "algorithmic-art": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "4a85abfeaa09f2dd2c4b76c85d57b65f61dc10d55c3cca245989cee8897c2be5",
+      "skillPath": "skills/algorithmic-art/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "banner-design": {
+      "commit": "9b553f6f9ae69c4fa6d9cbeccc97f96d4c229d87",
+      "computedHash": "4b22f6f48afc6fcd72e6f3ae106a4dca11b33b88221efded1f5c62d8f9afb50d",
+      "skillPath": ".claude/skills/banner-design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "brand": {
+      "commit": "9b553f6f9ae69c4fa6d9cbeccc97f96d4c229d87",
+      "computedHash": "b721d41906980d52b9563fe81ecc0fb39785ac12151b936a8080e11c4d4c7b8f",
+      "skillPath": ".claude/skills/brand/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "brand-guidelines": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "10067cdd9be9cd5d97c741fc6e25830135afa0e11cc71e567b75763e26d08799",
+      "skillPath": "skills/brand-guidelines/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "canvas-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "1866477474e694f562261008bb6a817e53f027b6347b062fbd1e2ee2eb83f20d",
+      "skillPath": "skills/canvas-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "claude-api": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "18c413ab21bf4ad8392cef7dd53c50995d913d01a9bf3e36f226ef9f8812a609",
+      "skillPath": "skills/claude-api/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "deploy-to-vercel": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "66b99dfa063b1c405155e9bffd99c04ca3e312e81b168d540b757bb194b7400a",
+      "skillPath": "skills/deploy-to-vercel/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "design": {
+      "commit": "9b553f6f9ae69c4fa6d9cbeccc97f96d4c229d87",
+      "computedHash": "9ae95b3297d9fb2ab5149e46d4819183072f9c977fa9db3df1d87686c57850c3",
+      "skillPath": ".claude/skills/design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "design-system": {
+      "commit": "9b553f6f9ae69c4fa6d9cbeccc97f96d4c229d87",
+      "computedHash": "41abb7818299cebc9268427cde906e0b382a1710ded84719c1adbf1b21e04a74",
+      "skillPath": ".claude/skills/design-system/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "discernment-nudge": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "c3f503f343e5e32f7c8539e47853ca4d69e0cfdbd294789510c8203ae8f92e1d",
+      "skillPath": "skills/discernment-nudge/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "doc-coauthoring": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "d32facc16a25b47a21a90e79c1e6c072d342a9e41b595b58b86f869ff33ccc26",
+      "skillPath": "skills/doc-coauthoring/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "docx": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "20881307726dc87b9a1b0b2f9770ae869c2753081faedb5f89249d89a94e30a2",
+      "skillPath": "skills/docx/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
     "frontend-design": {
-      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "graphify": {
+      "commit": "0d369afe6710eb9dd22366fcca1ee28024083235",
+      "computedHash": "0c5c81845f5ae0de9a1ecb985bd7b863dd29f90768ebcd99a33696ce325906d8",
+      "skillPath": "graphify/SKILL.md",
+      "source": "Graphify-Labs/graphify",
+      "sourceType": "github"
+    },
+    "internal-comms": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "a864e111fed981a514102493dafd2bf426929af06cf35e8943ccbdeb4be65724",
+      "skillPath": "skills/internal-comms/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "mcp-builder": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "5a699fa929d99d7e6b1ebe10f13bf960d9ad452b70bd0733efd5d1de9524e285",
+      "skillPath": "skills/mcp-builder/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "pdf": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "c9c58ce1e1c334d4beb50dfe97aee27aee1d074aed17b3aa1df03b8982028200",
+      "skillPath": "skills/pdf/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "ponytail": {
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
+      "skillPath": "skills/ponytail/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "ponytail-audit": {
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "computedHash": "20dca08a5d047285c61702d496317eb84f501bbd573a45f3c8f93fdb3cecde4c",
+      "skillPath": "skills/ponytail-audit/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "ponytail-debt": {
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "computedHash": "6bcafbbd5d7ab3c09fbe1b040c2c8f3d0aae3c7e6e24339be253af354ab5cacd",
+      "skillPath": "skills/ponytail-debt/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "ponytail-gain": {
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "computedHash": "8dc7d5a5314e0720ff2e2b740486314b4607765181ede820f6b7e86a3d5fd814",
+      "skillPath": "skills/ponytail-gain/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "ponytail-help": {
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "computedHash": "decfe28950443ddc04cf06badab1ebe325d149bc7dccdd3ce43ff8be27d92103",
+      "skillPath": "skills/ponytail-help/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "ponytail-review": {
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "computedHash": "fe7b781db99ce79d931cdc798b3fbccd84b82538de4a3fc5f6d9d466946d1458",
+      "skillPath": "skills/ponytail-review/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "pptx": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "e3c37c284de3a271a7e135d0cea5ead7cfaf002b83719d72e958963ccc5dd52f",
+      "skillPath": "skills/pptx/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "skill-creator": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "2d7f889e6ae93c6c27d699856942c336b5b8644537496987d5571043d059b1dc",
+      "skillPath": "skills/skill-creator/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "slack-gif-creator": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "25581243f719e75121f9051ec671e810e53375fe648a6362d673d6bfbbe9d479",
+      "skillPath": "skills/slack-gif-creator/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "slides": {
+      "commit": "9b553f6f9ae69c4fa6d9cbeccc97f96d4c229d87",
+      "computedHash": "059825b15a508a5f1533ab646f968ffcbcdbb8eadd76c2d122151bfbcf19d287",
+      "skillPath": ".claude/skills/slides/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "template-skill": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "143ecbef94ad1b41d05d13ed6a1f52a80aef7ae7114d9cfa88a3fdf2f2049754",
+      "skillPath": "template/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "theme-factory": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "f426a07c06316201360be19324f2689c5bd3ab2d1669848c9383c321efa4386f",
+      "skillPath": "skills/theme-factory/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "ui-styling": {
+      "commit": "9b553f6f9ae69c4fa6d9cbeccc97f96d4c229d87",
+      "computedHash": "3f83a2e04d71198be3095a47555d35822e43b6e2015e95b5a4cd2bd8177ae2e0",
+      "skillPath": ".claude/skills/ui-styling/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "ui-ux-pro-max": {
+      "commit": "9b553f6f9ae69c4fa6d9cbeccc97f96d4c229d87",
+      "computedHash": "608f852279c8d796c1e59ddb5a020c1d4f50918d4fea47fe0a8bc6571729cf59",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "vercel-cli-with-tokens": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "a294080c5464284c5ed06bde9e5bf0fb16981958600f4ae829eaab5d7f17d29a",
+      "skillPath": "skills/vercel-cli-with-tokens/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "f711ed8b16162eaa712abbcdbbae6c926f86c57e60127735fecc3ad0dd85b3fa",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-optimize": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "f69b2d70e9928eb4ae0b0acdaabb2ba2f42ba694aa33df52b4ee41e8fb9ced60",
+      "skillPath": "skills/vercel-optimize/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-native-skills": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "4c160f1f4e623b989cadb71f42a0813be574d172acf5e32a6411c87f3e28c05a",
+      "skillPath": "skills/react-native-skills/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-view-transitions": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "d5bdffc1f132ae0d6d9260c260ae206d48cd83cb148e3e3b75fc1a3b94b249fa",
+      "skillPath": "skills/react-view-transitions/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-artifacts-builder": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "7a081b86fd5068d3ca2c4d9c059956634feff65ccbf1c39c3d34a6e5d0971139",
+      "skillPath": "skills/web-artifacts-builder/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "webapp-testing": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d",
+      "skillPath": "skills/webapp-testing/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "writing-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "fe1390adbe2f7ba68d5fb85d3b14a1d55e71ce04cff5c175245c550d1c3a6f7e",
+      "skillPath": "skills/writing-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "xlsx": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "5100b54957a73ce2cb55933b224a483793f5f71555a181f287f43f94a9c1e149",
+      "skillPath": "skills/xlsx/SKILL.md",
       "source": "anthropics/skills",
       "sourceType": "github"
     }
