@@ -78,13 +78,13 @@
 | `/customs-taxes` | Thuế Hải Quan & C/O Form E | `features/customs/customs.js`, `styles/customs.css` | Chưa thực hiện |
 | `/customs-accounts` | Tài Khoản Hải Quan & Token Điện Tử | `features/customs/customs.js`, `styles/customs.css` | Chưa thực hiện |
 
-### Nhóm 7 — ĐỐI TÁC
+### Nhóm 7 — ĐỐI TÁC (Đợt 3)
 | Route | Tên trang | Tệp chính | Trạng thái |
 |---|---|---|---|
-| `/company-profile` | Công Ty Của Tôi (Bên A) | `features/partners/companyProfile.js`, `styles/company-profile.css` | Chưa thực hiện |
-| `/partners-suppliers` | Danh Bạ Nhà Cung Cấp | `features/partners/partners.js`, `styles/partners.css` | Chưa thực hiện |
-| `/partners-customers` | Danh Bạ Khách Hàng | `features/partners/partners.js`, `styles/partners.css` | Chưa thực hiện |
-| `/forwarders` | Hãng Tàu & Đại Lý Forwarder | `features/partners/partners.js`, `styles/partners.css` | Chưa thực hiện |
+| `/company-profile` | Công Ty Của Tôi (Bên A) | `features/partners/companyProfile.js`, `styles/company-profile.css` | Đã kiểm thử |
+| `/partners-suppliers` | Danh Bạ Nhà Cung Cấp | `features/partners/partners.js`, `styles/partners.css` | Đã kiểm thử |
+| `/partners-customers` | Danh Bạ Khách Hàng | `features/partners/partners.js`, `styles/partners.css` | Đã kiểm thử |
+| `/forwarders` | Hãng Tàu & Đại Lý Forwarder | `features/partners/partners.js`, `styles/partners.css` | Đã kiểm thử |
 
 ### Nhóm 8 — TÀI CHÍNH
 | Route | Tên trang | Tệp chính | Trạng thái |
@@ -119,7 +119,7 @@
 | `/users` | Người Dùng & Phân Quyền | `features/system/systemUsers.js`, `styles/system-admin.css` | Chưa thực hiện |
 | `/audit-logs` | Nhật Ký Hệ Thống (Audit Log) | `features/system/system.js`, `styles/system-admin.css` | Chưa thực hiện |
 | `/backup` | Sao Lưu PostgreSQL | `features/system/systemBackup.js`, `styles/system-admin.css` | Chưa thực hiện |
-| `/system-notifications` | Thông Báo Tự Động | `features/system/systemNotifications.js`, `styles/system-notifications.css` | Chưa thực hiện |
+| `/system-notifications` | Thông Báo Tự Động | `features/system/systemNotifications.js`, `styles/system-notifications.css` | Đã kiểm thử |
 | `/profile` (`/user-profile`) | Hồ Sơ Cá Nhân & Tài Khoản | `features/system/systemAccount.js`, `styles/system.css` | Chưa thực hiện |
 | `/change-password` | Đổi Mật Khẩu & Bảo Mật | `features/system/systemAccount.js`, `styles/system.css` | Chưa thực hiện |
 | `/login` | Màn Hình Đăng Nhập | `index.html`, `styles/login.css` | Chưa thực hiện |
@@ -170,3 +170,23 @@
     8. `/invoices`: Đổi badge `Commercial` sang slate trung tính để tách tầng thị giác với `Nhập khẩu` / mã lô; ưu tiên mô tả quy cách sợi đầy đủ trong Drawer chi tiết hóa đơn.
     9. `/certificate-of-origin` & `/documents`: Mở rộng `.coo-partner-name { max-width: 100% }` hiển thị trọn tên đối tác; hiển thị cảnh báo trực quan khi tệp vật lý không tồn tại trên máy chủ (thay vì gợi ý tải xuống gây lỗi).
     10. `/sales-contracts` & `/packing-lists`: Xác minh live `0px overflow`, `0` lỗi console.
+
+---
+
+## 4. Nhật Ký Kiểm Chứng Đợt 3 (Đối Tác · Thông Báo Tự Động — 5/5 Routes)
+
+- **Phạm vi sửa đổi**: 6 tệp trong `frontend/` (`index.html`, `partners.js`, `systemNotifications.js`, `company-profile.css`, `partners.css`, `system-notifications.css`) + cập nhật `docs/ui-redesign-progress.md`.
+- **Tác động Backend / API / Database / Mobile / VBA**: **Không có** (`git diff --name-only -- backend/ xnk_android/ Module5.bas` trả về rỗng).
+- **Xác minh mã nguồn & build (exit code 0)**:
+  - `node --check` PASS **21/21** tệp JS đã chỉnh sửa toàn dự án.
+  - Audit CSS (`company-profile.css`, `partners.css`, `system-notifications.css`): cân bằng ngoặc `{}` 100%, `0` `transition: all`, `0` mã màu `#2563eb` cứng, `0` lỗi mojibake UTF-8, `35/35` `<link>` trong `frontend/index.html` hợp lệ.
+  - `dotnet build backend/XNK.API/XNK.API.csproj --no-restore`: **Build succeeded (`0 Warning(s), 0 Error(s)`)**.
+- **Trạng thái kiểm thử trình duyệt (PASS 5/5 tại `1920×945`, Light & Dark Mode)**:
+  - **Console errors**: `0` | **Failed HTTP (`>=400`)**: `0` | **Tràn ngang desktop**: `0px` (`1650px === 1650px`) | **Vùng trắng chói ở Dark Mode**: `0` (trừ tờ in mẫu `.cmp-preview-paper`).
+  - **Đối Tác (4/4 PASS)**:
+    1. `/company-profile`: Viết lại 100% dùng Design Token, sửa lỗi tương phản nút chính `Lưu thay đổi` ở Dark Mode (`#1d63a8` nền xanh navy + chữ `#ffffff`), tag `Mặc định` sang translucent sky (`#93cdf7`) hết chói, nút xóa `.is-danger` sang `#fda4af`.
+    2. `/partners-suppliers`: Cố định `0px overflow`; sửa bảng lịch sử lô hàng trong Partner Detail Drawer định dạng đồng nhất `2` số lẻ (`\$26,122.88` khớp thẻ KPI, bỏ `26,122.883 USD`).
+    3. `/partners-customers` & `/forwarders`: Mở rộng `.ptn-name-btn` & `.ptn-subline` lên `380px` (hiển thị trọn ghi chú tuyến vận chuyển của COSCO/EMC/ONE/SITC/WHL và địa chỉ LCW rộng hơn hẳn), giữ nguyên `0px overflow` và đồng bộ màu brand cho `.ptn-dual-box`.
+  - **Thông Báo Tự Động (`/system-notifications` — Code lại toàn bộ giao diện — PASS)**:
+    4. Thiết kế mới hoàn toàn theo kiến trúc **Operations Triage Inbox (Split-Pane Command Center)**: thanh điều khiển 1 hàng (chấm quét trực tiếp + 4 chip chỉ số + chuyển đổi `Danh sách | Theo lô` + tìm kiếm + `Quy tắc quét` + `Đọc tất cả` + `Xuất Excel`), dải tab ngang tinh gọn (loại bỏ cột Gmail `230px` và 4 thẻ KPI cũ), bố cục 2 cột `55% / 45%` (luồng cảnh báo có phím tắt `↑↓/E/P/S/Enter` + bảng **Live Operations Inspector** bên phải tích hợp mã lô, đếm ngược ETA, **Checklist 5 chứng từ tương tác** dẫn thẳng vào tab chi tiết lô hàng và cảnh báo liên quan cùng lô).
+    5. Nâng cấp **Drawer Quy tắc quét** dùng pill toggle switch `.ntx-switch` thật cho cả 5 nhóm quy tắc; bảo toàn 100% export và khóa `localStorage` hiện có; xác minh chuyển dòng Inspector, chế độ `Theo lô`, Drawer Quy tắc và Light/Dark Mode đạt `0` lỗi console.
