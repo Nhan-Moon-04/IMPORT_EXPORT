@@ -12,19 +12,43 @@ import { api, toast, openModal, closeModal } from '../../core/api.js';
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
 
 const MIN_VISIBLE_COLS = 4;
-const COL_STORAGE_KEY = 'xnk_pricing_summary_cols_v2';
+const GROUP_MIN_VISIBLE_COLS = 3;
+const COL_STORAGE_KEY = 'xnk_pricing_summary_cols_v3';
+const SUP_COL_STORAGE_KEY = 'xnk_pricing_summary_sup_cols_v1';
+const CUS_COL_STORAGE_KEY = 'xnk_pricing_summary_cus_cols_v1';
 
 const DEFAULT_MATRIX_COLS = [
-  { key: 'supplierName',    label: 'Nhà cung cấp',          visible: true,  sortable: true,  minWidth: '146px' },
-  { key: 'countryOfOrigin', label: 'Xuất xứ',               visible: true,  sortable: true,  width: '88px' },
-  { key: 'inputSku',        label: 'Mã SP mua',             visible: true,  sortable: true,  minWidth: '158px' },
-  { key: 'buyPrice',        label: 'Giá mua vào',           visible: true,  sortable: true,  width: '100px', right: true },
-  { key: 'customerName',    label: 'Khách hàng (Đầu ra)',   visible: true,  sortable: true,  minWidth: '146px' },
-  { key: 'customerType',    label: 'Phân loại / Thị trường',visible: true,  sortable: true,  minWidth: '126px' },
-  { key: 'outputSku',       label: 'Mã SP bán',             visible: true,  sortable: true,  minWidth: '152px' },
-  { key: 'sellPrice',       label: 'Giá bán ra',            visible: true,  sortable: true,  width: '100px', right: true },
-  { key: 'marginPct',       label: 'Chênh lệch / Biên gộp', visible: true,  sortable: true,  width: '124px', right: true },
-  { key: 'effectiveDate',   label: 'Hiệu lực',              visible: true,  sortable: true,  width: '90px' },
+  { key: 'inputSku',           label: 'SKU đầu vào',               visible: true,  sortable: true,  width: '116px' },
+  { key: 'inputName',          label: 'Tên hàng hóa mua',          visible: true,  sortable: true,  minWidth: '215px' },
+  { key: 'supplierName',       label: 'Nhà cung cấp',              visible: true,  sortable: true,  minWidth: '175px' },
+  { key: 'countryOfOrigin',    label: 'Xuất xứ',                   visible: true,  sortable: true,  width: '96px' },
+  { key: 'buyPrice',           label: 'Giá mua vào',               visible: true,  sortable: true,  width: '108px', right: true },
+  { key: 'outputSku',          label: 'Mã SP bán',                 visible: true,  sortable: true,  width: '108px' },
+  { key: 'outputName',         label: 'Tên hàng bán ra',           visible: true,  sortable: true,  minWidth: '190px' },
+  { key: 'customerName',       label: 'Khách hàng (Đầu ra)',       visible: true,  sortable: true,  minWidth: '175px' },
+  { key: 'destinationCountry', label: 'Thị trường',                visible: true,  sortable: true,  width: '106px' },
+  { key: 'customerType',       label: 'Phân loại KH & Luồng tiền', visible: false, sortable: true,  width: '162px' },
+  { key: 'sellPrice',          label: 'Giá bán ra',                visible: true,  sortable: true,  width: '108px', right: true },
+  { key: 'marginPct',          label: 'Biên độ / Chênh lệch',      visible: false, sortable: true,  width: '126px', right: true },
+  { key: 'effectiveDate',      label: 'Hiệu lực',                  visible: true,  sortable: true,  width: '98px' },
+];
+
+const DEFAULT_SUPPLIER_COLS = [
+  { key: 'supplierName',  label: 'Nhà cung cấp',             visible: true,  minWidth: '210px' },
+  { key: 'country',       label: 'Xuất xứ',                  visible: true,  width: '120px' },
+  { key: 'itemCount',     label: 'Số SP mua',                visible: true,  width: '108px', right: true },
+  { key: 'customerCount', label: 'KH liên kết',              visible: true,  width: '116px', right: true },
+  { key: 'avgMargin',     label: 'Biên gộp TB',              visible: false, width: '126px', right: true },
+  { key: 'skuList',       label: 'Danh sách mã sợi mua vào', visible: true,  minWidth: '240px' },
+];
+
+const DEFAULT_CUSTOMER_COLS = [
+  { key: 'customerName',  label: 'Khách hàng',      visible: true,  minWidth: '210px' },
+  { key: 'customerType',  label: 'Phân loại KH',    visible: false, width: '130px' },
+  { key: 'markets',       label: 'Thị trường xuất', visible: true,  minWidth: '150px' },
+  { key: 'saleCount',     label: 'Số mã bán',       visible: true,  width: '108px', right: true },
+  { key: 'supplierCount', label: 'Nguồn NCC',       visible: true,  width: '108px', right: true },
+  { key: 'avgMargin',     label: 'Biên gộp TB',     visible: false, width: '132px', right: true },
 ];
 
 const CUST_TYPE_LABELS = {
@@ -47,29 +71,29 @@ function refreshIcons() {
   window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
 }
 
-function loadSavedCols() {
+function loadSavedCols(storageKey = COL_STORAGE_KEY, defaults = DEFAULT_MATRIX_COLS, minCols = MIN_VISIBLE_COLS) {
   try {
-    const raw = localStorage.getItem(COL_STORAGE_KEY);
-    if (!raw) return DEFAULT_MATRIX_COLS.map(c => ({ ...c }));
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return defaults.map(c => ({ ...c }));
     const saved = JSON.parse(raw);
-    const loaded = DEFAULT_MATRIX_COLS.map(c => ({
+    const loaded = defaults.map(c => ({
       ...c,
       visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
     }));
-    if (loaded.filter(c => c.visible).length < MIN_VISIBLE_COLS) {
-      return DEFAULT_MATRIX_COLS.map(c => ({ ...c }));
+    if (loaded.filter(c => c.visible).length < minCols) {
+      return defaults.map(c => ({ ...c }));
     }
     return loaded;
   } catch {
-    return DEFAULT_MATRIX_COLS.map(c => ({ ...c }));
+    return defaults.map(c => ({ ...c }));
   }
 }
 
-function saveCols(cols) {
+function saveCols(cols, storageKey = COL_STORAGE_KEY) {
   try {
     const map = {};
     cols.forEach(c => { map[c.key] = c.visible; });
-    localStorage.setItem(COL_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(storageKey, JSON.stringify(map));
   } catch {}
 }
 
@@ -148,14 +172,44 @@ export async function renderPricingSummary(container) {
     currencyFlow: 'ALL',
     mappingScope: 'ALL',       // 'ALL' | 'MAPPED' | 'UNMAPPED' | 'RISK'
     activeTab: 'matrix',       // 'matrix' | 'by-supplier' | 'by-customer'
-    sortCol: 'marginPct',
+    sortCol: 'inputSku',
     sortDir: 'asc',
     page: 1,
     pageSize: getMisaPageSize('xnk_pricing_summary_page_size', 20),
-    cols: loadSavedCols(),
+    cols: loadSavedCols(COL_STORAGE_KEY, DEFAULT_MATRIX_COLS, MIN_VISIBLE_COLS),
+    supCols: loadSavedCols(SUP_COL_STORAGE_KEY, DEFAULT_SUPPLIER_COLS, GROUP_MIN_VISIBLE_COLS),
+    cusCols: loadSavedCols(CUS_COL_STORAGE_KEY, DEFAULT_CUSTOMER_COLS, GROUP_MIN_VISIBLE_COLS),
     expandedSuppliers: new Set(),
     expandedCustomers: new Set(),
     expandAllGroups: false
+  };
+
+  const getActiveColConfig = () => {
+    if (state.activeTab === 'by-supplier') {
+      return {
+        cols: state.supCols,
+        defaults: DEFAULT_SUPPLIER_COLS,
+        storageKey: SUP_COL_STORAGE_KEY,
+        minCols: GROUP_MIN_VISIBLE_COLS,
+        setCols: (next) => { state.supCols = next; }
+      };
+    }
+    if (state.activeTab === 'by-customer') {
+      return {
+        cols: state.cusCols,
+        defaults: DEFAULT_CUSTOMER_COLS,
+        storageKey: CUS_COL_STORAGE_KEY,
+        minCols: GROUP_MIN_VISIBLE_COLS,
+        setCols: (next) => { state.cusCols = next; }
+      };
+    }
+    return {
+      cols: state.cols,
+      defaults: DEFAULT_MATRIX_COLS,
+      storageKey: COL_STORAGE_KEY,
+      minCols: MIN_VISIBLE_COLS,
+      setCols: (next) => { state.cols = next; }
+    };
   };
 
   let purchasePrices = [];
@@ -497,16 +551,21 @@ export async function renderPricingSummary(container) {
               <i data-lucide="refresh-cw"></i>
             </button>
 
-            <div class="uwx-col-wrap" id="psColWrap" style="display:${state.activeTab === 'matrix' ? 'block' : 'none'};">
-              <button type="button" id="psColBtn" class="uwx-btn uwx-btn-icon" title="Tùy chỉnh cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS} cột)" aria-label="Tùy chỉnh cột hiển thị">
-                <i data-lucide="sliders-horizontal"></i>
+            <div class="uwx-col-wrap" id="psColWrap">
+              <button type="button" id="psColBtn" class="uwx-btn uwx-col-btn" title="Tùy chọn cột hiển thị" aria-label="Tùy chọn cột hiển thị" aria-expanded="false">
+                <i data-lucide="columns-3"></i>
+                <span>Cột</span>
+                <span class="uwx-col-badge" id="psColBadge"></span>
               </button>
-              <div class="uwx-col-popover" id="psColPopover">
-                <div class="uwx-col-head">Cột hiển thị (tối thiểu ${MIN_VISIBLE_COLS})</div>
+              <div class="uwx-col-popover" id="psColPopover" role="dialog" aria-label="Tùy chọn cột bảng tổng hợp giá">
+                <div class="uwx-col-head">
+                  <span id="psColHeadTitle">Cột hiển thị</span>
+                  <button type="button" class="uwx-col-toggle-all" id="psAllColsBtn">Hiện tất cả</button>
+                </div>
                 <div class="uwx-col-list" id="psColList"></div>
                 <div class="uwx-col-foot">
                   <button type="button" class="uwx-btn uwx-btn-xs" id="psResetColsBtn">Mặc định</button>
-                  <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="psApplyColsBtn">Áp dụng</button>
+                  <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="psDoneColsBtn">Xong</button>
                 </div>
               </div>
             </div>
@@ -619,12 +678,22 @@ export async function renderPricingSummary(container) {
     const resetBtn = document.getElementById('psResetBtn');
     if (resetBtn) resetBtn.style.display = hasActiveFilter ? 'inline-flex' : 'none';
 
-    const colWrap = document.getElementById('psColWrap');
     const expBtn = document.getElementById('psToggleExpandBtn');
     const expLbl = document.getElementById('psToggleExpandLbl');
-    if (colWrap) colWrap.style.display = state.activeTab === 'matrix' ? 'block' : 'none';
     if (expBtn) expBtn.style.display = state.activeTab === 'matrix' ? 'none' : 'inline-flex';
     if (expLbl) expLbl.textContent = state.expandAllGroups ? 'Thu gọn' : 'Mở rộng';
+
+    const activeCfg = getActiveColConfig();
+    const visActiveCount = activeCfg.cols.filter(c => c.visible).length;
+    const colBadge = document.getElementById('psColBadge');
+    const colBtnEl = document.getElementById('psColBtn');
+    const colHeadTitle = document.getElementById('psColHeadTitle');
+    if (colBadge) colBadge.textContent = `${visActiveCount}/${activeCfg.cols.length}`;
+    if (colHeadTitle) colHeadTitle.textContent = `Cột hiển thị (tối thiểu ${activeCfg.minCols})`;
+    if (colBtnEl) {
+      const isCustomized = activeCfg.cols.some((c, i) => c.visible !== activeCfg.defaults[i].visible);
+      colBtnEl.classList.toggle('is-customized', isCustomized);
+    }
 
     // Render Ledger Summary Footer
     const mappedInView = rows.filter(r => r.kind === 'mapped');
@@ -718,37 +787,40 @@ export async function renderPricingSummary(container) {
               case 'supplierName':
                 return `
                   <td>
-                    <div class="psm-partner-name" title="${esc(r.supplierName)}">${esc(r.supplierName)}</div>
+                    <div class="psm-partner-name">${esc(r.supplierName)}</div>
                   </td>
                 `;
               case 'countryOfOrigin':
                 return `<td>${r.countryOfOrigin !== '—' ? `<span class="uwx-spec-badge">${esc(r.countryOfOrigin)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
               case 'inputSku':
-                return `
-                  <td>
-                    <div class="psm-stack">
-                      <div><span class="psm-sku-in">${esc(r.inputSku)}</span></div>
-                      <div class="psm-item-name" title="${esc(r.inputName)}">${esc(r.inputName)}</div>
-                    </div>
-                  </td>
-                `;
+                return `<td><span class="psm-sku-in">${esc(r.inputSku)}</span></td>`;
+              case 'inputName':
+                return `<td><div class="psm-item-name">${esc(r.inputName)}</div></td>`;
               case 'buyPrice':
                 return `<td class="uwx-num-cell"><span class="psm-money">${fmtPrice(r.buyPrice, r.buyCurrency, 2)}<small>/kg</small></span></td>`;
               case 'customerName':
                 return `
                   <td>
                     ${r.kind === 'mapped'
-                      ? `<div class="psm-partner-name" title="${esc(r.customerName)}">${esc(r.customerName)}</div>`
+                      ? `<div class="psm-partner-name">${esc(r.customerName)}</div>`
                       : `<span class="psm-unmapped-pill"><i data-lucide="alert-circle"></i><span>Chưa ánh xạ đầu ra</span></span>`}
+                  </td>
+                `;
+              case 'destinationCountry':
+                return `
+                  <td>
+                    ${r.kind === 'mapped' && r.destinationCountry !== '—'
+                      ? `<span class="uwx-spec-badge">${esc(r.destinationCountry)}</span>`
+                      : '<span class="uwx-muted-dash">—</span>'}
                   </td>
                 `;
               case 'customerType':
                 return `
                   <td>
                     ${r.kind === 'mapped'
-                      ? `<div class="psm-stack">
-                           <div><span class="psm-cust-badge ${getCustBadgeCls(r.customerType)}">${esc(CUST_TYPE_LABELS[r.customerType] || r.customerType || '—')}</span></div>
-                           ${r.destinationCountry !== '—' ? `<div class="psm-partner-sub">${esc(r.destinationCountry)}</div>` : ''}
+                      ? `<div class="psm-partner-sub">
+                           <span class="psm-cust-badge ${getCustBadgeCls(r.customerType)}">${esc(CUST_TYPE_LABELS[r.customerType] || r.customerType || '—')}</span>
+                           <span class="psm-flow-tag">${esc(r.buyCurrency)} → ${esc(r.sellCurrency)}</span>
                          </div>`
                       : '<span class="uwx-muted-dash">—</span>'}
                   </td>
@@ -757,14 +829,19 @@ export async function renderPricingSummary(container) {
                 return `
                   <td>
                     ${r.kind === 'mapped'
-                      ? `<div class="psm-stack">
-                           <div><span class="psm-sku-out">${esc(r.outputSku)}</span></div>
-                           <div class="psm-item-name" title="${esc(r.outputName)}">${esc(r.outputName)}</div>
-                         </div>`
+                      ? `<span class="psm-sku-out">${esc(r.outputSku)}</span>`
                       : `<button type="button" class="psm-map-cta" data-map-pp="${esc(r.purchasePriceId)}" title="Chuyển sang thiết lập giá bán cho mặt hàng này">
                            <i data-lucide="plus"></i>
                            <span>Áp giá bán</span>
                          </button>`}
+                  </td>
+                `;
+              case 'outputName':
+                return `
+                  <td>
+                    ${r.kind === 'mapped'
+                      ? `<div class="psm-item-name">${esc(r.outputName || r.outputSku)}</div>`
+                      : '<span class="uwx-muted-dash">—</span>'}
                   </td>
                 `;
               case 'sellPrice':
@@ -863,18 +940,23 @@ export async function renderPricingSummary(container) {
           </div>
         `;
       } else {
+        const visSupCols = state.supCols.filter(c => c.visible);
+        const showSupMargin = state.supCols.some(c => c.key === 'avgMargin' && c.visible);
+        const supColSpan = visSupCols.length + 2;
+
         host.innerHTML = `
           <table class="uwx-table psm-group-table">
             <thead>
               <tr>
                 <th style="width:42px; text-align:center;"></th>
                 <th style="width:46px; text-align:center;">STT</th>
-                <th style="min-width:210px;">Nhà cung cấp</th>
-                <th style="width:120px;">Xuất xứ</th>
-                <th class="uwx-th-right" style="width:110px;">Số SP mua</th>
-                <th class="uwx-th-right" style="width:120px;">KH liên kết</th>
-                <th class="uwx-th-right" style="width:130px;">Biên gộp TB</th>
-                <th>Danh sách mã sợi mua vào</th>
+                ${visSupCols.map(col => {
+                  const st = [
+                    col.width ? `width:${col.width};` : '',
+                    col.minWidth ? `min-width:${col.minWidth};` : ''
+                  ].filter(Boolean).join(' ');
+                  return `<th class="${col.right ? 'uwx-th-right' : ''}" style="${st}">${esc(col.label)}</th>`;
+                }).join('')}
               </tr>
             </thead>
             <tbody>
@@ -882,40 +964,57 @@ export async function renderPricingSummary(container) {
                 const isOpen = state.expandAllGroups || state.expandedSuppliers.has(g.supplierName) || sliced.pageItems.length <= 2;
                 const avgM = g.margins.length ? g.margins.reduce((s, x) => s + x, 0) / g.margins.length : null;
                 const mCls = avgM === null ? '' : avgM < 0 ? 'is-loss' : avgM < 3 ? 'is-thin' : 'is-good';
+
+                const supCells = visSupCols.map(col => {
+                  switch (col.key) {
+                    case 'supplierName':
+                      return `
+                        <td>
+                          <div class="psm-partner-name">${esc(g.supplierName)}</div>
+                          ${g.unmappedCount > 0 ? `<div class="psm-partner-sub" style="color:var(--amis-orange);">${g.unmappedCount} mã chưa có giá bán</div>` : ''}
+                        </td>
+                      `;
+                    case 'country':
+                      return `<td>${g.country !== '—' ? `<span class="uwx-spec-badge">${esc(g.country)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+                    case 'itemCount':
+                      return `<td class="uwx-num-cell"><strong>${g.items.length}</strong></td>`;
+                    case 'customerCount':
+                      return `<td class="uwx-num-cell"><strong style="color:var(--brand-primary);">${g.linkedCustomerSet.size}</strong></td>`;
+                    case 'avgMargin':
+                      return `<td class="uwx-num-cell">${avgM !== null ? `<span class="psm-margin-pill ${mCls}">${avgM >= 0 ? '+' : ''}${avgM.toFixed(1)}%</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+                    case 'skuList':
+                      return `
+                        <td>
+                          <div class="psm-sku-strip">
+                            ${g.items.slice(0, 6).map(it => `<span class="psm-sku-chip"><strong>${esc(it.purchase.productSku)}</strong> ${fmtPrice(it.purchase.unitPrice, it.purchase.currency, 2)}</span>`).join('')}
+                            ${g.items.length > 6 ? `<span class="psm-sku-chip">+${g.items.length - 6} mã</span>` : ''}
+                          </div>
+                        </td>
+                      `;
+                    default:
+                      return `<td></td>`;
+                  }
+                }).join('');
+
                 return `
                   <tr class="psm-parent-row" data-sup="${esc(g.supplierName)}">
                     <td style="text-align:center;">
                       <span class="psm-chevron ${isOpen ? 'is-open' : ''}"><i data-lucide="chevron-right"></i></span>
                     </td>
                     <td style="text-align:center;" class="uwx-mono-text">${(state.page - 1) * state.pageSize + idx + 1}</td>
-                    <td>
-                      <div class="psm-partner-name">${esc(g.supplierName)}</div>
-                      ${g.unmappedCount > 0 ? `<div class="psm-partner-sub" style="color:var(--amis-orange);">${g.unmappedCount} mã chưa có giá bán</div>` : ''}
-                    </td>
-                    <td>${g.country !== '—' ? `<span class="uwx-spec-badge">${esc(g.country)}</span>` : '<span class="uwx-muted-dash">—</span>'}</td>
-                    <td class="uwx-num-cell"><strong>${g.items.length}</strong></td>
-                    <td class="uwx-num-cell"><strong style="color:var(--brand-primary);">${g.linkedCustomerSet.size}</strong></td>
-                    <td class="uwx-num-cell">
-                      ${avgM !== null ? `<span class="psm-margin-pill ${mCls}">${avgM >= 0 ? '+' : ''}${avgM.toFixed(1)}%</span>` : '<span class="uwx-muted-dash">—</span>'}
-                    </td>
-                    <td>
-                      <div class="psm-sku-strip">
-                        ${g.items.slice(0, 6).map(it => `<span class="psm-sku-chip"><strong>${esc(it.purchase.productSku)}</strong> ${fmtPrice(it.purchase.unitPrice, it.purchase.currency, 2)}</span>`).join('')}
-                        ${g.items.length > 6 ? `<span class="psm-sku-chip">+${g.items.length - 6} mã</span>` : ''}
-                      </div>
-                    </td>
+                    ${supCells}
                   </tr>
                   <tr class="psm-nested-tr" style="display:${isOpen ? 'table-row' : 'none'};">
-                    <td colspan="8">
+                    <td colspan="${supColSpan}">
                       <div class="psm-nested-wrap">
                         <table class="psm-nested-table">
                           <thead>
                             <tr>
-                              <th style="width:110px;">Mã SP mua</th>
-                              <th>Tên mặt hàng nguyên liệu</th>
+                              <th style="width:116px;">SKU đầu vào</th>
+                              <th>Tên hàng hóa mua</th>
                               <th style="width:125px; text-align:right;">Giá mua vào</th>
                               <th style="width:105px;">Hiệu lực</th>
-                              <th>Kênh khách hàng đầu ra &amp; Biên lợi nhuận</th>
+                              <th>${showSupMargin ? 'Kênh khách hàng đầu ra &amp; Biên lợi nhuận' : 'Kênh khách hàng đầu ra'}</th>
                               <th style="width:70px; text-align:center;">Sửa</th>
                             </tr>
                           </thead>
@@ -938,9 +1037,9 @@ export async function renderPricingSummary(container) {
                                           </div>
                                           <div style="display:inline-flex; align-items:center; gap:8px;">
                                             <span class="psm-money is-sale">${fmtPrice(sp.sellPrice, sp.sellCurrency, 2)}</span>
-                                            ${sp.marginPct !== null
+                                            ${showSupMargin ? (sp.marginPct !== null
                                               ? `<span class="psm-margin-pill ${sp.isLoss ? 'is-loss' : sp.isThin ? 'is-thin' : 'is-good'}">${sp.marginPct >= 0 ? '+' : ''}${sp.marginPct.toFixed(1)}%</span>`
-                                              : `<span class="uwx-muted-dash">${!sp.sameCurrency ? `${esc(sp.buyCurrency)}/${esc(sp.sellCurrency)}` : '—'}</span>`}
+                                              : `<span class="uwx-muted-dash">${!sp.sameCurrency ? `${esc(sp.buyCurrency)}/${esc(sp.sellCurrency)}` : '—'}</span>`) : ''}
                                             <button type="button" class="uwx-icon-btn" style="width:24px;height:24px;" data-upd-sell="${esc(sp.salePriceId)}" title="Điều chỉnh giá bán">
                                               <i data-lucide="square-pen"></i>
                                             </button>
@@ -1003,18 +1102,23 @@ export async function renderPricingSummary(container) {
           </div>
         `;
       } else {
+        const visCusCols = state.cusCols.filter(c => c.visible);
+        const showCusMargin = state.cusCols.some(c => c.key === 'avgMargin' && c.visible);
+        const cusColSpan = visCusCols.length + 2;
+
         host.innerHTML = `
           <table class="uwx-table psm-group-table">
             <thead>
               <tr>
                 <th style="width:42px; text-align:center;"></th>
                 <th style="width:46px; text-align:center;">STT</th>
-                <th style="min-width:210px;">Khách hàng</th>
-                <th style="width:130px;">Phân loại</th>
-                <th style="min-width:150px;">Thị trường xuất</th>
-                <th class="uwx-th-right" style="width:110px;">Số mã bán</th>
-                <th class="uwx-th-right" style="width:110px;">Nguồn NCC</th>
-                <th class="uwx-th-right" style="width:140px;">Biên gộp TB</th>
+                ${visCusCols.map(col => {
+                  const st = [
+                    col.width ? `width:${col.width};` : '',
+                    col.minWidth ? `min-width:${col.minWidth};` : ''
+                  ].filter(Boolean).join(' ');
+                  return `<th class="${col.right ? 'uwx-th-right' : ''}" style="${st}">${esc(col.label)}</th>`;
+                }).join('')}
               </tr>
             </thead>
             <tbody>
@@ -1024,23 +1128,35 @@ export async function renderPricingSummary(container) {
                 const avgP = pcts.length ? (pcts.reduce((s, x) => s + x, 0) / pcts.length) : null;
                 const mCls = avgP === null ? '' : avgP < 0 ? 'is-loss' : avgP < 3 ? 'is-thin' : 'is-good';
 
+                const cusCells = visCusCols.map(col => {
+                  switch (col.key) {
+                    case 'customerName':
+                      return `<td><div class="psm-partner-name">${esc(g.customerName)}</div></td>`;
+                    case 'customerType':
+                      return `<td><span class="psm-cust-badge ${getCustBadgeCls(g.customerType)}">${esc(g.customerTypeLabel)}</span></td>`;
+                    case 'markets':
+                      return `<td>${esc(Array.from(g.markets).join(', ') || '—')}</td>`;
+                    case 'saleCount':
+                      return `<td class="uwx-num-cell"><strong style="color:var(--amis-green);">${g.rows.length}</strong></td>`;
+                    case 'supplierCount':
+                      return `<td class="uwx-num-cell"><strong>${g.suppliers.size}</strong></td>`;
+                    case 'avgMargin':
+                      return `<td class="uwx-num-cell">${avgP !== null ? `<span class="psm-margin-pill ${mCls}">${avgP >= 0 ? '+' : ''}${avgP.toFixed(1)}%</span>` : '<span class="uwx-muted-dash">—</span>'}</td>`;
+                    default:
+                      return `<td></td>`;
+                  }
+                }).join('');
+
                 return `
                   <tr class="psm-parent-row" data-cus="${esc(g.customerName)}">
                     <td style="text-align:center;">
                       <span class="psm-chevron ${isOpen ? 'is-open' : ''}"><i data-lucide="chevron-right"></i></span>
                     </td>
                     <td style="text-align:center;" class="uwx-mono-text">${(state.page - 1) * state.pageSize + idx + 1}</td>
-                    <td><div class="psm-partner-name">${esc(g.customerName)}</div></td>
-                    <td><span class="psm-cust-badge ${getCustBadgeCls(g.customerType)}">${esc(g.customerTypeLabel)}</span></td>
-                    <td>${esc(Array.from(g.markets).join(', ') || '—')}</td>
-                    <td class="uwx-num-cell"><strong style="color:var(--amis-green);">${g.rows.length}</strong></td>
-                    <td class="uwx-num-cell"><strong>${g.suppliers.size}</strong></td>
-                    <td class="uwx-num-cell">
-                      ${avgP !== null ? `<span class="psm-margin-pill ${mCls}">${avgP >= 0 ? '+' : ''}${avgP.toFixed(1)}%</span>` : '<span class="uwx-muted-dash">—</span>'}
-                    </td>
+                    ${cusCells}
                   </tr>
                   <tr class="psm-nested-tr" style="display:${isOpen ? 'table-row' : 'none'};">
-                    <td colspan="8">
+                    <td colspan="${cusColSpan}">
                       <div class="psm-nested-wrap">
                         <table class="psm-nested-table">
                           <thead>
@@ -1048,10 +1164,11 @@ export async function renderPricingSummary(container) {
                               <th style="width:105px;">Mã SP bán</th>
                               <th>Tên mặt hàng xuất bán</th>
                               <th style="width:120px; text-align:right;">Giá bán ra</th>
-                              <th>Nguồn Nhà cung cấp</th>
-                              <th style="width:105px;">Mã SP gốc</th>
+                              <th style="width:112px;">SKU đầu vào</th>
+                              <th>Tên hàng hóa mua</th>
+                              <th>Nhà cung cấp</th>
                               <th style="width:120px; text-align:right;">Giá mua gốc</th>
-                              <th style="width:130px; text-align:right;">Biên gộp</th>
+                              ${showCusMargin ? '<th style="width:130px; text-align:right;">Biên gộp</th>' : ''}
                               <th style="width:100px;">Hiệu lực</th>
                               <th style="width:86px; text-align:center;">Thao tác</th>
                             </tr>
@@ -1062,10 +1179,11 @@ export async function renderPricingSummary(container) {
                                 <td><span class="psm-sku-out">${esc(r.outputSku)}</span></td>
                                 <td><strong>${esc(r.outputName)}</strong></td>
                                 <td class="uwx-num-cell"><span class="psm-money is-sale">${fmtPrice(r.sellPrice, r.sellCurrency, 2)}<small>/kg</small></span></td>
-                                <td><strong>${esc(r.supplierName)}</strong> <span style="color:var(--text-muted);">(${esc(r.countryOfOrigin)})</span></td>
                                 <td><span class="psm-sku-in">${esc(r.inputSku)}</span></td>
+                                <td>${esc(r.inputName)}</td>
+                                <td><strong>${esc(r.supplierName)}</strong> <span style="color:var(--text-muted);">(${esc(r.countryOfOrigin)})</span></td>
                                 <td class="uwx-num-cell"><span class="psm-money">${fmtPrice(r.buyPrice, r.buyCurrency, 2)}<small>/kg</small></span></td>
-                                <td class="uwx-num-cell">${renderMarginHtml(r)}</td>
+                                ${showCusMargin ? `<td class="uwx-num-cell">${renderMarginHtml(r)}</td>` : ''}
                                 <td><span class="uwx-mono-text">${fmtDate(r.effectiveDate)}</span></td>
                                 <td style="text-align:center;">
                                   <div class="uwx-action-group" style="opacity:1;">
@@ -1746,8 +1864,18 @@ export async function renderPricingSummary(container) {
       renderShell();
     });
 
+    const colBtn = document.getElementById('psColBtn');
+    const colPop = document.getElementById('psColPopover');
+    const colList = document.getElementById('psColList');
+
+    const closeColPop = () => {
+      colPop?.classList.remove('open');
+      colBtn?.setAttribute('aria-expanded', 'false');
+    };
+
     container.querySelectorAll('[data-ps-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
+        closeColPop();
         state.activeTab = btn.getAttribute('data-ps-tab');
         state.page = 1;
         container.querySelectorAll('[data-ps-tab]').forEach(b => b.classList.toggle('active', b === btn));
@@ -1755,14 +1883,14 @@ export async function renderPricingSummary(container) {
       });
     });
 
-    // Column Visibility Popover
-    const colBtn = document.getElementById('psColBtn');
-    const colPop = document.getElementById('psColPopover');
-    const colList = document.getElementById('psColList');
+    // Column Visibility Popover (works across all 3 views with instant toggle)
 
     const renderColCheckboxes = () => {
       if (!colList) return;
-      colList.innerHTML = state.cols.map(c => `
+      const cfg = getActiveColConfig();
+      const headTitle = document.getElementById('psColHeadTitle');
+      if (headTitle) headTitle.textContent = `Cột hiển thị (tối thiểu ${cfg.minCols})`;
+      colList.innerHTML = cfg.cols.map(c => `
         <label class="uwx-col-option">
           <input type="checkbox" value="${esc(c.key)}" ${c.visible ? 'checked' : ''}>
           <span>${esc(c.label)}</span>
@@ -1772,34 +1900,56 @@ export async function renderPricingSummary(container) {
 
     colBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      renderColCheckboxes();
-      colPop?.classList.toggle('open');
+      const opening = !colPop?.classList.contains('open');
+      if (opening) renderColCheckboxes();
+      colPop?.classList.toggle('open', opening);
+      colBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
     });
 
     colPop?.addEventListener('click', (e) => e.stopPropagation());
 
-    document.getElementById('psApplyColsBtn')?.addEventListener('click', () => {
+    colList?.addEventListener('change', (e) => {
+      const cb = e.target.closest('input[type="checkbox"]');
+      if (!cb) return;
+      const cfg = getActiveColConfig();
       const checked = Array.from(colList.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
-      if (checked.length < MIN_VISIBLE_COLS) {
-        toast(`Cần hiển thị tối thiểu ${MIN_VISIBLE_COLS} cột`, 'warning');
+      if (checked.length < cfg.minCols) {
+        cb.checked = true;
+        toast(`Cần hiển thị tối thiểu ${cfg.minCols} cột`, 'warning');
         return;
       }
-      state.cols.forEach(c => { c.visible = checked.includes(c.key); });
-      saveCols(state.cols);
-      colPop?.classList.remove('open');
+      cfg.cols.forEach(c => { c.visible = checked.includes(c.key); });
+      saveCols(cfg.cols, cfg.storageKey);
+      renderWorkspaceContent();
+    });
+
+    document.getElementById('psAllColsBtn')?.addEventListener('click', () => {
+      const cfg = getActiveColConfig();
+      cfg.cols.forEach(c => { c.visible = true; });
+      saveCols(cfg.cols, cfg.storageKey);
+      renderColCheckboxes();
       renderWorkspaceContent();
     });
 
     document.getElementById('psResetColsBtn')?.addEventListener('click', () => {
-      state.cols = DEFAULT_MATRIX_COLS.map(c => ({ ...c }));
-      saveCols(state.cols);
-      colPop?.classList.remove('open');
+      const cfg = getActiveColConfig();
+      const fresh = cfg.defaults.map(c => ({ ...c }));
+      cfg.setCols(fresh);
+      saveCols(fresh, cfg.storageKey);
+      renderColCheckboxes();
       renderWorkspaceContent();
     });
 
+    document.getElementById('psDoneColsBtn')?.addEventListener('click', closeColPop);
+
     const onOutsideClick = (e) => {
       if (colPop?.classList.contains('open') && !e.target.closest('#psColWrap')) {
-        colPop.classList.remove('open');
+        closeColPop();
+      }
+    };
+    const onEscKey = (e) => {
+      if (e.key === 'Escape' && colPop?.classList.contains('open')) {
+        closeColPop();
       }
     };
     const onPricingUpdated = async () => {
@@ -1808,9 +1958,11 @@ export async function renderPricingSummary(container) {
       renderWorkspaceContent();
     };
     document.addEventListener('click', onOutsideClick);
+    document.addEventListener('keydown', onEscKey);
     window.addEventListener('xnk:pricing-updated', onPricingUpdated);
     docCleanupFn = () => {
       document.removeEventListener('click', onOutsideClick);
+      document.removeEventListener('keydown', onEscKey);
       window.removeEventListener('xnk:pricing-updated', onPricingUpdated);
     };
 

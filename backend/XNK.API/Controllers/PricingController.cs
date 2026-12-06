@@ -109,7 +109,9 @@ public class PricingController : ControllerBase
         {
             var ownerSup = otherSupplierPrices[0].SupplierName ?? "---";
             return BadRequest(ApiResponse<object>.Error(
-                $"Sản phẩm [{product.SKU}] đã được gắn với nhà cung cấp \"{ownerSup}\". Mỗi mã hàng chỉ được gắn với 1 nhà cung cấp."));
+                dto.IsPriceAdjustment
+                    ? $"Không được thay đổi Nhà cung cấp khi điều chỉnh giá mua vào (NCC hiện tại: \"{ownerSup}\"). Chỉ được thay đổi Đơn giá mua mới."
+                    : $"Sản phẩm [{product.SKU}] đã được gắn với nhà cung cấp \"{ownerSup}\". Mỗi mã hàng chỉ được gắn với 1 nhà cung cấp."));
         }
 
         if (!dto.IsPriceAdjustment && matchingSupplierPrices.Count > 0)
@@ -118,8 +120,25 @@ public class PricingController : ControllerBase
                 $"Nhà cung cấp \"{supplierName ?? "---"}\" đã có giá mua vào cho sản phẩm [{product.SKU}]. Vui lòng dùng chức năng Điều chỉnh giá."));
         }
 
+        if (dto.UnitPrice < 0)
+            return BadRequest(ApiResponse<object>.Error("Đơn giá mua vào không được âm"));
+
+        var effectiveDate = dto.EffectiveDate ?? DateTime.UtcNow;
+        var lockedSupplierId = dto.SupplierId;
+        var lockedSupplierName = supplierName;
+        var lockedCurrency = dto.Currency;
+
         if (dto.IsPriceAdjustment)
         {
+            var anchor = matchingSupplierPrices.FirstOrDefault() ?? activeForProduct.FirstOrDefault();
+            if (anchor == null)
+                return BadRequest(ApiResponse<object>.Error("Không tìm thấy bảng giá mua vào đang áp dụng để điều chỉnh"));
+
+            // Khóa chặt đối tác NCC & Tiền tệ khi điều chỉnh giá mua vào
+            lockedSupplierId = anchor.SupplierId;
+            lockedSupplierName = anchor.SupplierName;
+            lockedCurrency = anchor.Currency;
+
             foreach (var prev in matchingSupplierPrices)
             {
                 prev.IsActive = false;
@@ -131,24 +150,98 @@ public class PricingController : ControllerBase
         var entry = new ProductPurchasePrice
         {
             ProductId = dto.ProductId,
-            SupplierId = dto.SupplierId,
-            SupplierName = supplierName,
-            Currency = dto.Currency,
+            SupplierId = lockedSupplierId,
+            SupplierName = lockedSupplierName,
+            Currency = lockedCurrency,
             UnitPrice = dto.UnitPrice,
             Notes = dto.Notes,
-            EffectiveDate = dto.EffectiveDate ?? DateTime.UtcNow,
+            EffectiveDate = effectiveDate,
             IsActive = true,
             CreatedBy = User.Identity?.Name
         };
 
         _db.ProductPurchasePrices.Add(entry);
+
+        int updatedSalesCount = 0;
+        if (dto.IsPriceAdjustment)
+        {
+            var adjMap = new Dictionary<Guid, CascadeSalePriceAdjustmentDto>();
+            if (dto.SalePriceAdjustments != null)
+            {
+                foreach (var adj in dto.SalePriceAdjustments)
+                {
+                    if (adj.NewUnitPrice < 0)
+                        return BadRequest(ApiResponse<object>.Error("Đơn giá bán ra mới không được âm"));
+                    adjMap[adj.SalePriceId] = adj;
+                }
+            }
+
+            // Lấy toàn bộ giá bán ra đang hoạt động của mặt hàng + NCC này để đồng bộ liên kết giá vốn mới
+            var activeLinkedSales = await _db.ProductSalePrices
+                .Include(s => s.PurchasePrice)
+                .Where(s => s.IsActive && !s.IsDeleted
+                         && !s.PurchasePrice.IsDeleted
+                         && s.PurchasePrice.ProductId == dto.ProductId)
+                .ToListAsync();
+
+            var sameSupSales = activeLinkedSales
+                .Where(s => IsSameSupplier(s.PurchasePrice, lockedSupplierId, lockedSupplierName))
+                .ToList();
+
+            foreach (var activeSale in sameSupSales)
+            {
+                if (adjMap.TryGetValue(activeSale.Id, out var adj) && adj.NewUnitPrice != activeSale.UnitPrice)
+                {
+                    // Bảo lưu giá bán cũ (vẫn trỏ vào giá mua cũ) vào lịch sử
+                    activeSale.IsActive = false;
+                    activeSale.UpdatedAt = DateTime.UtcNow;
+                    activeSale.UpdatedBy = User.Identity?.Name;
+
+                    var newSale = new ProductSalePrice
+                    {
+                        PurchasePriceId = entry.Id,
+                        OutputSku = activeSale.OutputSku,
+                        OutputProductName = activeSale.OutputProductName,
+                        CustomerId = activeSale.CustomerId,
+                        CustomerName = activeSale.CustomerName,
+                        CustomerType = activeSale.CustomerType,
+                        DestinationCountry = activeSale.DestinationCountry,
+                        Currency = activeSale.Currency,
+                        UnitPrice = adj.NewUnitPrice,
+                        ExchangeRate = activeSale.ExchangeRate,
+                        Notes = !string.IsNullOrWhiteSpace(adj.Notes)
+                            ? adj.Notes.Trim()
+                            : $"Điều chỉnh từ {activeSale.UnitPrice} sang {adj.NewUnitPrice} theo giá mua mới",
+                        EffectiveDate = effectiveDate,
+                        IsActive = true,
+                        CreatedBy = User.Identity?.Name
+                    };
+                    _db.ProductSalePrices.Add(newSale);
+                    updatedSalesCount++;
+                }
+                else
+                {
+                    // Khách hàng giữ nguyên giá bán cũ -> cập nhật liên kết sang giá mua mới để biên lợi nhuận/lỗ luôn chính xác
+                    activeSale.PurchasePriceId = entry.Id;
+                    activeSale.UpdatedAt = DateTime.UtcNow;
+                    activeSale.UpdatedBy = User.Identity?.Name;
+                }
+            }
+        }
+
         await _db.SaveChangesAsync();
 
         // Reload with navigation
         await _db.Entry(entry).Reference(e => e.Product).LoadAsync();
         if (entry.SupplierId.HasValue)
             await _db.Entry(entry).Reference(e => e.Supplier).LoadAsync();
-        return Ok(ApiResponse<ProductPurchasePriceDto>.Ok(MapPurchase(entry), "Tạo giá mua vào thành công"));
+
+        var msg = dto.IsPriceAdjustment
+            ? (updatedSalesCount > 0
+                ? $"Đã lưu giá mua mới và cập nhật giá bán cho {updatedSalesCount} khách hàng"
+                : "Đã lưu mức giá mua mới và đồng bộ giá vốn")
+            : "Tạo giá mua vào thành công";
+        return Ok(ApiResponse<ProductPurchasePriceDto>.Ok(MapPurchase(entry), msg));
     }
 
     /// <summary>DELETE /api/purchase-prices/{id}</summary>
@@ -176,6 +269,17 @@ public class PricingController : ControllerBase
             {
                 prev.IsActive = true;
                 prev.UpdatedAt = DateTime.UtcNow;
+
+                // Khôi phục liên kết các giá bán ra đang hoạt động trỏ về giá mua trước đó
+                var orphanSales = await _db.ProductSalePrices
+                    .Where(s => s.PurchasePriceId == id && s.IsActive && !s.IsDeleted)
+                    .ToListAsync();
+                foreach (var s in orphanSales)
+                {
+                    s.PurchasePriceId = prev.Id;
+                    s.UpdatedAt = DateTime.UtcNow;
+                    s.UpdatedBy = User.Identity?.Name;
+                }
             }
         }
 
@@ -321,6 +425,82 @@ public class PricingController : ControllerBase
             await _db.Entry(entry.PurchasePrice).Reference(e => e.Supplier).LoadAsync();
 
         return Ok(ApiResponse<ProductSalePriceDto>.Ok(MapSale(entry), "Tạo giá bán ra thành công"));
+    }
+
+    /// <summary>POST /api/sale-prices/batch-adjust — điều chỉnh riêng lẻ nhiều giá bán ra theo từng khách hàng trong 1 transaction</summary>
+    [HttpPost("api/sale-prices/batch-adjust")]
+    public async Task<IActionResult> BatchAdjustSalePrices([FromBody] BatchAdjustSalePricesDto dto)
+    {
+        if (dto.Adjustments == null || dto.Adjustments.Count == 0)
+            return BadRequest(ApiResponse<object>.Error("Vui lòng chọn ít nhất 1 khách hàng để điều chỉnh giá bán"));
+
+        var adjMap = new Dictionary<Guid, CascadeSalePriceAdjustmentDto>();
+        foreach (var adj in dto.Adjustments)
+        {
+            if (adj.NewUnitPrice < 0)
+                return BadRequest(ApiResponse<object>.Error("Đơn giá bán ra mới không được âm"));
+            adjMap[adj.SalePriceId] = adj;
+        }
+
+        var ids = adjMap.Keys.ToList();
+        var targets = await _db.ProductSalePrices
+            .Include(s => s.PurchasePrice)
+            .Where(s => ids.Contains(s.Id) && s.IsActive && !s.IsDeleted)
+            .ToListAsync();
+
+        if (targets.Count == 0)
+            return NotFound(ApiResponse<object>.Error("Không tìm thấy bảng giá bán ra đang áp dụng phù hợp"));
+
+        // Đảm bảo giá bán mới luôn trỏ vào bản ghi giá mua vào đang kích hoạt mới nhất của sản phẩm đó
+        var productIds = targets.Select(t => t.PurchasePrice.ProductId).Distinct().ToList();
+        var activePurchases = await _db.ProductPurchasePrices
+            .Where(p => productIds.Contains(p.ProductId) && p.IsActive && !p.IsDeleted)
+            .ToListAsync();
+
+        var effectiveDate = dto.EffectiveDate ?? DateTime.UtcNow;
+        int updated = 0;
+
+        foreach (var current in targets)
+        {
+            var adj = adjMap[current.Id];
+            if (adj.NewUnitPrice == current.UnitPrice) continue;
+
+            var latestPp = activePurchases.FirstOrDefault(p =>
+                p.ProductId == current.PurchasePrice.ProductId
+                && IsSameSupplier(p, current.PurchasePrice.SupplierId, current.PurchasePrice.SupplierName));
+
+            current.IsActive = false;
+            current.UpdatedAt = DateTime.UtcNow;
+            current.UpdatedBy = User.Identity?.Name;
+
+            _db.ProductSalePrices.Add(new ProductSalePrice
+            {
+                PurchasePriceId = latestPp?.Id ?? current.PurchasePriceId,
+                OutputSku = current.OutputSku,
+                OutputProductName = current.OutputProductName,
+                CustomerId = current.CustomerId,
+                CustomerName = current.CustomerName,
+                CustomerType = current.CustomerType,
+                DestinationCountry = current.DestinationCountry,
+                Currency = current.Currency,
+                UnitPrice = adj.NewUnitPrice,
+                ExchangeRate = current.ExchangeRate,
+                Notes = !string.IsNullOrWhiteSpace(adj.Notes)
+                    ? adj.Notes.Trim()
+                    : $"Điều chỉnh giá bán từ {current.UnitPrice} sang {adj.NewUnitPrice}",
+                EffectiveDate = effectiveDate,
+                IsActive = true,
+                CreatedBy = User.Identity?.Name
+            });
+            updated++;
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(ApiResponse<object>.Ok(
+            new { updatedCount = updated },
+            updated > 0
+                ? $"Đã điều chỉnh giá bán ra cho {updated} khách hàng và bảo lưu giá cũ vào lịch sử"
+                : "Không có mức giá bán nào thay đổi"));
     }
 
     /// <summary>DELETE /api/sale-prices/{id}</summary>

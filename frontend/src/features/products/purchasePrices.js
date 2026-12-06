@@ -246,19 +246,50 @@ function createPurchaseCombo(hostEl, {
   };
 }
 
-// ─── Module State ─────────────────────────────────────────────────────────────
-const TABLE_COLUMNS = [
-  { key: 'productSku',      label: 'Mã SKU',               sortable: true,  width: '116px' },
-  { key: 'productName',     label: 'Tên hàng hóa mua vào', sortable: true,  minWidth: '210px' },
-  { key: 'supplierName',    label: 'Nhà cung cấp',         sortable: true,  minWidth: '195px' },
-  { key: 'countryOfOrigin', label: 'Xuất xứ',              sortable: true,  width: '118px' },
-  { key: 'currency',        label: 'Tiền tệ',              sortable: true,  width: '84px', center: true },
-  { key: 'unitPrice',       label: 'Đơn giá',              sortable: true,  width: '132px', right: true },
-  { key: 'effectiveDate',   label: 'Hiệu lực',             sortable: true,  width: '112px' },
-  { key: 'notes',           label: 'Ghi chú',              sortable: false, minWidth: '170px' },
-  { key: 'createdBy',       label: 'Người tạo',            sortable: true,  width: '116px' },
+// ─── Module State & Column Preferences ────────────────────────────────────────
+const PURCHASE_MIN_VISIBLE_COLS = 4;
+const PURCHASE_COL_STORAGE_KEY = 'xnk_purchase_prices_cols_v1';
+
+const DEFAULT_PURCHASE_COLUMNS = [
+  { key: 'productSku',      label: 'Mã SKU',               visible: true, sortable: true,  width: '116px' },
+  { key: 'productName',     label: 'Tên hàng hóa mua vào', visible: true, sortable: true,  minWidth: '220px' },
+  { key: 'supplierName',    label: 'Nhà cung cấp',         visible: true, sortable: true,  minWidth: '195px' },
+  { key: 'countryOfOrigin', label: 'Xuất xứ',              visible: true, sortable: true,  width: '118px' },
+  { key: 'currency',        label: 'Tiền tệ',              visible: true, sortable: true,  width: '84px', center: true },
+  { key: 'unitPrice',       label: 'Đơn giá',              visible: true, sortable: true,  width: '132px', right: true },
+  { key: 'effectiveDate',   label: 'Hiệu lực',             visible: true, sortable: true,  width: '112px' },
+  { key: 'notes',           label: 'Ghi chú',              visible: true, sortable: false, minWidth: '170px' },
+  { key: 'createdBy',       label: 'Người tạo',            visible: true, sortable: true,  width: '116px' },
 ];
 
+function loadSavedPurchaseCols() {
+  try {
+    const raw = localStorage.getItem(PURCHASE_COL_STORAGE_KEY);
+    if (!raw) return DEFAULT_PURCHASE_COLUMNS.map(c => ({ ...c }));
+    const saved = JSON.parse(raw);
+    const loaded = DEFAULT_PURCHASE_COLUMNS.map(c => ({
+      ...c,
+      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
+    }));
+    if (loaded.filter(c => c.visible).length < PURCHASE_MIN_VISIBLE_COLS) {
+      return DEFAULT_PURCHASE_COLUMNS.map(c => ({ ...c }));
+    }
+    return loaded;
+  } catch {
+    return DEFAULT_PURCHASE_COLUMNS.map(c => ({ ...c }));
+  }
+}
+
+function savePurchaseCols(cols) {
+  try {
+    const map = {};
+    cols.forEach(c => { map[c.key] = c.visible; });
+    localStorage.setItem(PURCHASE_COL_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+let purchaseColumns = loadSavedPurchaseCols();
+let purchaseDocCleanupFn = null;
 let purchasePricesList = [];
 let purchaseFilteredList = [];
 let purchasePage = 1;
@@ -284,9 +315,15 @@ function getSortSVG(col) {
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────
 export async function renderPurchasePrices(container) {
+  if (typeof purchaseDocCleanupFn === 'function') {
+    purchaseDocCleanupFn();
+    purchaseDocCleanupFn = null;
+  }
+  purchaseColumns = loadSavedPurchaseCols();
   purchasePage = 1;
   sortCol = '';
   sortDir = 'asc';
+  const initVisCount = purchaseColumns.filter(c => c.visible).length;
 
   container.innerHTML = `
     <div class="uwx-workspace">
@@ -321,6 +358,25 @@ export async function renderPurchasePrices(container) {
             <span>Xuất Excel</span>
           </button>
 
+          <div class="uwx-col-wrap" id="ppColWrap">
+            <button type="button" id="btnPurchaseCols" class="uwx-btn uwx-col-btn" title="Tùy chọn hiển thị cột (tối thiểu ${PURCHASE_MIN_VISIBLE_COLS} cột)" aria-label="Tùy chọn cột hiển thị" aria-expanded="false">
+              <i data-lucide="columns-3"></i>
+              <span>Cột</span>
+              <span class="uwx-col-badge" id="ppColBadge">${initVisCount}/${purchaseColumns.length}</span>
+            </button>
+            <div class="uwx-col-popover" id="ppColPopover" role="dialog" aria-label="Tùy chọn cột bảng giá mua">
+              <div class="uwx-col-head">
+                <span>Cột hiển thị (tối thiểu ${PURCHASE_MIN_VISIBLE_COLS})</span>
+                <button type="button" class="uwx-col-toggle-all" id="btnPurchaseColsAll">Hiện tất cả</button>
+              </div>
+              <div class="uwx-col-list" id="ppColList"></div>
+              <div class="uwx-col-foot">
+                <button type="button" class="uwx-btn uwx-btn-xs" id="btnPurchaseColsReset">Mặc định</button>
+                <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="btnPurchaseColsDone">Xong</button>
+              </div>
+            </div>
+          </div>
+
           <button type="button" id="btnPurchaseRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu" aria-label="Làm mới bảng giá mua vào">
             <i data-lucide="refresh-cw"></i>
           </button>
@@ -333,7 +389,7 @@ export async function renderPurchasePrices(container) {
           <thead id="purchaseThead"></thead>
           <tbody id="purchaseTbody">
             <tr>
-              <td colspan="11" class="uwx-empty-cell">
+              <td colspan="${initVisCount + 2}" class="uwx-empty-cell">
                 <div class="uwx-empty-box">
                   <div class="spinner"></div>
                   <span class="uwx-empty-sub">Đang nạp dữ liệu giá mua vào…</span>
@@ -353,6 +409,7 @@ export async function renderPurchasePrices(container) {
   `;
 
   refreshIcons();
+  updatePurchaseColBadge();
   renderPurchaseHeader();
   setupPurchaseEvents();
   await loadPurchasePrices();
@@ -369,14 +426,26 @@ export async function renderPurchasePrices(container) {
   } catch {}
 }
 
+function updatePurchaseColBadge() {
+  const visCount = purchaseColumns.filter(c => c.visible).length;
+  const badge = document.getElementById('ppColBadge');
+  const btn = document.getElementById('btnPurchaseCols');
+  if (badge) badge.textContent = `${visCount}/${purchaseColumns.length}`;
+  if (btn) {
+    const isCustomized = purchaseColumns.some((c, i) => c.visible !== DEFAULT_PURCHASE_COLUMNS[i].visible);
+    btn.classList.toggle('is-customized', isCustomized);
+  }
+}
+
 function renderPurchaseHeader() {
   const thead = document.getElementById('purchaseThead');
   if (!thead) return;
+  const visCols = purchaseColumns.filter(c => c.visible);
 
   thead.innerHTML = `
     <tr>
       <th class="pp-col-stt">STT</th>
-      ${TABLE_COLUMNS.map(col => {
+      ${visCols.map(col => {
         const styleParts = [];
         if (col.width) styleParts.push(`width:${col.width};`);
         if (col.minWidth) styleParts.push(`min-width:${col.minWidth};`);
@@ -485,6 +554,8 @@ function renderPurchaseTable(items) {
 
   renderPurchaseLedgerFoot(items);
 
+  const visCols = purchaseColumns.filter(c => c.visible);
+  const totalColSpan = visCols.length + 2;
   const sliced = sliceMisaPage(items, purchasePage, purchasePageSize);
   purchasePage = sliced.page;
 
@@ -492,7 +563,7 @@ function renderPurchaseTable(items) {
     const hasSearch = Boolean((document.getElementById('purchaseSearchInput')?.value || '').trim());
     tbody.innerHTML = `
       <tr>
-        <td colspan="11" class="uwx-empty-cell">
+        <td colspan="${totalColSpan}" class="uwx-empty-cell">
           <div class="uwx-empty-box">
             <i data-lucide="inbox" style="width:28px; height:28px; opacity:0.45;"></i>
             <span class="uwx-empty-title">${hasSearch ? 'Không tìm thấy bản ghi giá mua phù hợp' : 'Chưa có dữ liệu giá mua vào'}</span>
@@ -520,44 +591,63 @@ function renderPurchaseTable(items) {
     const countryTxt = formatCountryText(it.countryOfOrigin);
     const idSafe = esc(it.id);
 
+    const cellsHtml = visCols.map(col => {
+      switch (col.key) {
+        case 'productSku':
+          return `
+            <td>
+              <button type="button" class="pp-sku-btn" data-open-overview="${idSafe}" title="Xem chi tiết kênh bán ra & lịch sử giá mua">
+                ${esc(it.productSku || '---')}
+              </button>
+            </td>
+          `;
+        case 'productName':
+          return `<td><div class="pp-prod-name">${esc(it.productName || '---')}</div></td>`;
+        case 'supplierName':
+          return `
+            <td>
+              ${it.supplierName
+                ? `<div class="pp-sup-name">${esc(it.supplierName)}</div>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        case 'countryOfOrigin':
+          return `
+            <td>
+              ${countryTxt !== '—'
+                ? `<span class="pp-origin-tag">${esc(countryTxt)}</span>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        case 'currency':
+          return `
+            <td style="text-align:center;">
+              <span class="pp-curr-badge ${curr === 'VND' ? 'is-vnd' : 'is-usd'}">${esc(curr)}</span>
+            </td>
+          `;
+        case 'unitPrice':
+          return `<td class="uwx-num-cell">${formatPriceHtml(it.unitPrice, curr)}</td>`;
+        case 'effectiveDate':
+          return `<td><span class="pp-date-cell">${formatDate(it.effectiveDate)}</span></td>`;
+        case 'notes':
+          return `
+            <td>
+              <div class="pp-note-cell" title="${esc(it.notes || '')}">
+                ${it.notes ? esc(it.notes) : '<span class="uwx-muted-dash">—</span>'}
+              </div>
+            </td>
+          `;
+        case 'createdBy':
+          return `<td><span class="pp-author-cell">${esc(it.createdBy || 'Hệ thống')}</span></td>`;
+        default:
+          return `<td></td>`;
+      }
+    }).join('');
+
     return `
       <tr data-id="${idSafe}">
         <td class="pp-col-stt">${(purchasePage - 1) * purchasePageSize + idx + 1}</td>
-        <td>
-          <button type="button" class="pp-sku-btn" data-open-overview="${idSafe}" title="Xem chi tiết kênh bán ra & lịch sử giá mua">
-            ${esc(it.productSku || '---')}
-          </button>
-        </td>
-        <td>
-          <div class="pp-prod-name" title="${esc(it.productName || '')}">${esc(it.productName || '---')}</div>
-        </td>
-        <td>
-          ${it.supplierName
-            ? `<div class="pp-sup-name" title="${esc(it.supplierName)}">${esc(it.supplierName)}</div>`
-            : '<span class="uwx-muted-dash">—</span>'}
-        </td>
-        <td>
-          ${countryTxt !== '—'
-            ? `<span class="pp-origin-tag">${esc(countryTxt)}</span>`
-            : '<span class="uwx-muted-dash">—</span>'}
-        </td>
-        <td style="text-align:center;">
-          <span class="pp-curr-badge ${curr === 'VND' ? 'is-vnd' : 'is-usd'}">${esc(curr)}</span>
-        </td>
-        <td class="uwx-num-cell">
-          ${formatPriceHtml(it.unitPrice, curr)}
-        </td>
-        <td>
-          <span class="pp-date-cell">${formatDate(it.effectiveDate)}</span>
-        </td>
-        <td>
-          <div class="pp-note-cell" title="${esc(it.notes || '')}">
-            ${it.notes ? esc(it.notes) : '<span class="uwx-muted-dash">—</span>'}
-          </div>
-        </td>
-        <td>
-          <span class="pp-author-cell">${esc(it.createdBy || 'Hệ thống')}</span>
-        </td>
+        ${cellsHtml}
         <td class="uwx-col-actions pp-col-actions">
           <div class="uwx-action-group">
             <button type="button" class="uwx-icon-btn pp-act-sales" title="Xem mặt hàng này bán cho ai &amp; giá bán ra" aria-label="Xem kênh bán ra của ${esc(it.productSku || '')}" data-act="sales" data-id="${idSafe}">
@@ -637,6 +727,89 @@ function setupPurchaseEvents() {
     }
     applyPurchaseFilterAndSort(true);
   });
+
+  // Column Visibility Customizer (instant preview + localStorage persistence)
+  const colBtn = document.getElementById('btnPurchaseCols');
+  const colPop = document.getElementById('ppColPopover');
+  const colList = document.getElementById('ppColList');
+
+  const closePopover = () => {
+    colPop?.classList.remove('open');
+    colBtn?.setAttribute('aria-expanded', 'false');
+  };
+
+  const renderColCheckboxes = () => {
+    if (!colList) return;
+    colList.innerHTML = purchaseColumns.map(c => `
+      <label class="uwx-col-option">
+        <input type="checkbox" value="${esc(c.key)}" ${c.visible ? 'checked' : ''}>
+        <span>${esc(c.label)}</span>
+      </label>
+    `).join('');
+  };
+
+  colBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = !colPop?.classList.contains('open');
+    if (opening) renderColCheckboxes();
+    colPop?.classList.toggle('open', opening);
+    colBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  });
+
+  colPop?.addEventListener('click', (e) => e.stopPropagation());
+
+  colList?.addEventListener('change', (e) => {
+    const cb = e.target.closest('input[type="checkbox"]');
+    if (!cb) return;
+    const checkedKeys = Array.from(colList.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
+    if (checkedKeys.length < PURCHASE_MIN_VISIBLE_COLS) {
+      cb.checked = true;
+      showToast(`Cần hiển thị tối thiểu ${PURCHASE_MIN_VISIBLE_COLS} cột`, 'warning');
+      return;
+    }
+    purchaseColumns.forEach(c => { c.visible = checkedKeys.includes(c.key); });
+    savePurchaseCols(purchaseColumns);
+    updatePurchaseColBadge();
+    renderPurchaseHeader();
+    renderPurchaseTable(purchaseFilteredList);
+  });
+
+  document.getElementById('btnPurchaseColsAll')?.addEventListener('click', () => {
+    purchaseColumns.forEach(c => { c.visible = true; });
+    savePurchaseCols(purchaseColumns);
+    renderColCheckboxes();
+    updatePurchaseColBadge();
+    renderPurchaseHeader();
+    renderPurchaseTable(purchaseFilteredList);
+  });
+
+  document.getElementById('btnPurchaseColsReset')?.addEventListener('click', () => {
+    purchaseColumns = DEFAULT_PURCHASE_COLUMNS.map(c => ({ ...c }));
+    savePurchaseCols(purchaseColumns);
+    renderColCheckboxes();
+    updatePurchaseColBadge();
+    renderPurchaseHeader();
+    renderPurchaseTable(purchaseFilteredList);
+  });
+
+  document.getElementById('btnPurchaseColsDone')?.addEventListener('click', closePopover);
+
+  const onOutsideClick = (e) => {
+    if (colPop?.classList.contains('open') && !e.target.closest('#ppColWrap')) {
+      closePopover();
+    }
+  };
+  const onEscKey = (e) => {
+    if (e.key === 'Escape' && colPop?.classList.contains('open')) {
+      closePopover();
+    }
+  };
+  document.addEventListener('click', onOutsideClick);
+  document.addEventListener('keydown', onEscKey);
+  purchaseDocCleanupFn = () => {
+    document.removeEventListener('click', onOutsideClick);
+    document.removeEventListener('keydown', onEscKey);
+  };
 }
 
 function exportPurchaseToExcel() {
@@ -1040,25 +1213,539 @@ async function openAddPurchaseModal(prefill = null) {
   });
 }
 
-// ─── Drawer 2: Điều Chỉnh Giá Mua Vào ────────────────────────────────────────
+// ─── Shared Helpers: Linked Sale Prices & Selective Cascade Matrix ───────────
+const SALE_CUST_TYPE_MAP = {
+  ParentCompany: 'Công ty Mẹ',
+  ForeignBuyer: 'Khách ngoại',
+  Domestic: 'Nội địa'
+};
+
+function fmtAmountPlain(amount, currency = 'USD', maxDec = 4) {
+  const val = Number(amount || 0);
+  const curr = String(currency || 'USD').toUpperCase().trim();
+  if (curr === 'VND') return `${Math.round(val).toLocaleString('vi-VN')} ₫`;
+  return `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: maxDec })}`;
+}
+
+function roundSalePrice(val, currency = 'USD') {
+  const num = Math.max(0, Number(val || 0));
+  const curr = String(currency || 'USD').toUpperCase().trim();
+  if (curr === 'VND') return Math.round(num);
+  return Math.round(num * 10000) / 10000;
+}
+
+function findLinkedSalePricesForPurchase(item, allSalePrices) {
+  const history = item?.history || (item ? [item] : []);
+  const historyIdSet = new Set([
+    String(item?.id || '').toLowerCase(),
+    ...history.map(h => String(h.id || '').toLowerCase())
+  ].filter(Boolean));
+  const itemSkuNorm = String(item?.productSku || '').trim().toLowerCase();
+  const itemSupNorm = String(item?.supplierName || '').trim().toLowerCase();
+
+  return (allSalePrices || []).filter(s => {
+    const ppId = String(s.purchasePriceId || '').toLowerCase();
+    if (ppId && historyIdSet.has(ppId)) return true;
+    const sSku = String(s.inputProductSku || '').trim().toLowerCase();
+    const sSup = String(s.inputSupplierName || '').trim().toLowerCase();
+    return Boolean(itemSkuNorm && sSku === itemSkuNorm && (!itemSupNorm || !sSup || sSup === itemSupNorm));
+  });
+}
+
+function calcSaleMarginMetrics(sale, sellVal, buyVal, buyCurr) {
+  const sCurr = String(sale.currency || 'USD').toUpperCase();
+  const bCurr = String(buyCurr || 'USD').toUpperCase();
+  const sNum = Number(sellVal || 0);
+  const bNum = Number(buyVal || 0);
+  const rate = Number(sale.exchangeRate || 25450);
+
+  if (bCurr === sCurr) {
+    const diff = sNum - bNum;
+    const pct = bNum > 0 ? (diff / bNum) * 100 : null;
+    const sign = diff >= 0 ? '+' : '-';
+    const diffTxt = sCurr === 'VND'
+      ? `${sign}${Math.round(Math.abs(diff)).toLocaleString('vi-VN')} ₫`
+      : `${sign}$${Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+    const cls = diff < -0.00005 ? 'is-neg' : (pct !== null && pct < 3 ? 'is-warn' : 'is-pos');
+    return { diff, diffTxt, pct, cls, isLoss: diff < -0.00005, crossCurr: false };
+  }
+
+  const buyUsd = bCurr === 'USD' ? bNum : (rate > 0 ? bNum / rate : 0);
+  const sellUsd = sCurr === 'USD' ? sNum : (rate > 0 ? sNum / rate : 0);
+  const diffUsd = sellUsd - buyUsd;
+  const pct = buyUsd > 0 ? (diffUsd / buyUsd) * 100 : null;
+  const sign = diffUsd >= 0 ? '+' : '-';
+  const cls = diffUsd < -0.00005 ? 'is-neg' : (pct !== null && pct < 3 ? 'is-warn' : 'is-pos');
+  return {
+    diff: diffUsd,
+    diffTxt: `${sign}$${Math.abs(diffUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`,
+    pct,
+    cls,
+    isLoss: diffUsd < -0.00005,
+    crossCurr: true
+  };
+}
+
+/**
+ * Reusable Selective Per-Customer Sale Price Matrix (handles 1 to 100+ customers smoothly).
+ * Each customer keeps its own independent checked state & custom price across search/filter switches.
+ */
+function mountSaleCascadeMatrix(hostEl, {
+  item,
+  linkedSales,
+  getNewBuyPrice,
+  showPurchasePresets = true,
+  onStateChange = () => {}
+}) {
+  if (!hostEl) return null;
+
+  const buyCurr = String(item.currency || 'USD').toUpperCase();
+  const oldBuyVal = Number(item.unitPrice || 0);
+  const hasCrossCurr = linkedSales.some(s => String(s.currency || 'USD').toUpperCase() !== buyCurr);
+
+  const rowStates = new Map();
+  linkedSales.forEach(s => {
+    const oldP = Number(s.unitPrice || 0);
+    rowStates.set(String(s.id), {
+      sale: s,
+      oldPrice: oldP,
+      newPrice: oldP,
+      checked: false
+    });
+  });
+
+  let searchKw = '';
+  let activeFilter = 'ALL'; // ALL | MODIFIED | LOSS | CROSS
+
+  hostEl.innerHTML = `
+    <div class="pp-section pp-cas-section">
+      <div class="pp-cas-head">
+        <div class="pp-cas-head-title">
+          <i data-lucide="users"></i>
+          <span>Điều chỉnh giá bán ra theo từng khách hàng</span>
+          <span class="pp-ov-count">${linkedSales.length} KH</span>
+        </div>
+        <span class="pp-cas-head-hint">Chỉ các dòng được tích chọn &amp; có mức giá mới khác giá cũ mới được cập nhật</span>
+      </div>
+
+      <div class="pp-cas-controls">
+        <div class="pp-cas-search">
+          <i data-lucide="search"></i>
+          <input type="text" id="ppCasSearchInp" placeholder="Tìm khách hàng, SKU xuất bán, thị trường..." autocomplete="off">
+        </div>
+        <div class="pp-cas-tabs" id="ppCasTabs">
+          <button type="button" class="pp-cas-tab is-active" data-filter="ALL">Tất cả (${linkedSales.length})</button>
+          <button type="button" class="pp-cas-tab" data-filter="MODIFIED" id="ppCasTabMod">Đã chọn sửa (0)</button>
+          <button type="button" class="pp-cas-tab is-loss-tab" data-filter="LOSS" id="ppCasTabLoss">Lỗ / Biên âm (0)</button>
+          ${hasCrossCurr ? `<button type="button" class="pp-cas-tab" data-filter="CROSS">Khác tiền tệ</button>` : ''}
+        </div>
+      </div>
+
+      <div class="pp-cas-formula">
+        <div class="pp-cas-formula-group">
+          ${showPurchasePresets ? `
+            <button type="button" class="pp-cas-preset-btn" id="ppCasPresetDelta" title="Cộng đúng mức chênh lệch giá mua vào cho các khách hàng đang tích chọn">
+              <i data-lucide="plus-circle"></i>
+              <span>+ Chênh lệch mua</span>
+            </button>
+            <button type="button" class="pp-cas-preset-btn" id="ppCasPresetPct" title="Tăng/giảm theo đúng % biến động giá mua để giữ nguyên biên lợi nhuận %">
+              <i data-lucide="percent"></i>
+              <span>Giữ biên % cũ</span>
+            </button>
+          ` : ''}
+          <div class="pp-cas-custom-bar">
+            <select id="ppCasCustomOp" class="pp-cas-mini-sel" aria-label="Tăng hoặc giảm">
+              <option value="add">Tăng (+)</option>
+              <option value="sub">Giảm (-)</option>
+            </select>
+            <input type="number" id="ppCasCustomVal" class="pp-cas-mini-inp" step="0.01" min="0" placeholder="0.00" aria-label="Mức điều chỉnh">
+            <select id="ppCasCustomUnit" class="pp-cas-mini-sel" aria-label="Đơn vị điều chỉnh">
+              <option value="ABS">${buyCurr === 'VND' ? '₫' : '$'}</option>
+              <option value="PCT">%</option>
+            </select>
+            <button type="button" class="pp-cas-preset-btn" id="ppCasApplyCustom">
+              <i data-lucide="check"></i>
+              <span id="ppCasApplyCustomLbl">Áp cho đã chọn</span>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="pp-cas-preset-btn" id="ppCasResetChecked" title="Khôi phục về giá bán hiện hành cho các dòng đang tích chọn">
+          <i data-lucide="rotate-ccw"></i>
+          <span>Đặt lại giá cũ</span>
+        </button>
+      </div>
+
+      <div class="pp-cas-table-wrap">
+        <table class="pp-cas-table">
+          <thead>
+            <tr>
+              <th class="pp-cas-chk-col">
+                <input type="checkbox" id="ppCasCheckAll" class="pp-cas-chk" title="Chọn / bỏ chọn toàn bộ dòng đang hiển thị">
+              </th>
+              <th>Khách hàng &amp; Kênh bán</th>
+              <th class="is-right">Giá bán cũ</th>
+              <th class="is-right">Giá bán mới (1 KG)</th>
+              <th class="is-right">Biên gộp mới</th>
+            </tr>
+          </thead>
+          <tbody id="ppCasTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  refreshIcons();
+
+  const searchInp = hostEl.querySelector('#ppCasSearchInp');
+  const tabsWrap = hostEl.querySelector('#ppCasTabs');
+  const tabModBtn = hostEl.querySelector('#ppCasTabMod');
+  const tabLossBtn = hostEl.querySelector('#ppCasTabLoss');
+  const checkAllEl = hostEl.querySelector('#ppCasCheckAll');
+  const tbodyEl = hostEl.querySelector('#ppCasTbody');
+  const applyCustomLbl = hostEl.querySelector('#ppCasApplyCustomLbl');
+
+  const isRowModified = (st) => st.checked && Math.abs(Number(st.newPrice) - Number(st.oldPrice)) > 0.00001;
+
+  const getFilteredEntries = () => {
+    const newBuy = Number(getNewBuyPrice() || 0);
+    const q = searchKw.trim().toLowerCase();
+    return Array.from(rowStates.values()).filter(st => {
+      const s = st.sale;
+      if (q) {
+        const hay = `${s.customerName || ''} ${s.outputSku || ''} ${s.outputProductName || ''} ${s.destinationCountry || ''} ${formatCountryText(s.destinationCountry)} ${SALE_CUST_TYPE_MAP[s.customerType] || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (activeFilter === 'MODIFIED') return isRowModified(st);
+      if (activeFilter === 'LOSS') {
+        const effectiveSell = st.checked ? st.newPrice : st.oldPrice;
+        return calcSaleMarginMetrics(s, effectiveSell, newBuy, buyCurr).isLoss;
+      }
+      if (activeFilter === 'CROSS') {
+        return String(s.currency || 'USD').toUpperCase() !== buyCurr;
+      }
+      return true;
+    });
+  };
+
+  const getSummary = () => {
+    const newBuy = Number(getNewBuyPrice() || 0);
+    let checkedCount = 0;
+    let modifiedCount = 0;
+    let lossCount = 0;
+    rowStates.forEach(st => {
+      if (st.checked) checkedCount++;
+      if (isRowModified(st)) modifiedCount++;
+      const effSell = st.checked ? st.newPrice : st.oldPrice;
+      if (calcSaleMarginMetrics(st.sale, effSell, newBuy, buyCurr).isLoss) lossCount++;
+    });
+    return { total: rowStates.size, checkedCount, modifiedCount, lossCount };
+  };
+
+  const syncHeaderAndBadges = () => {
+    const sum = getSummary();
+    if (tabModBtn) tabModBtn.textContent = `Đã chọn sửa (${sum.modifiedCount})`;
+    if (tabLossBtn) {
+      tabLossBtn.textContent = `Lỗ / Biên âm (${sum.lossCount})`;
+      tabLossBtn.classList.toggle('is-has-loss', sum.lossCount > 0);
+    }
+    if (applyCustomLbl) {
+      applyCustomLbl.textContent = sum.checkedCount > 0
+        ? `Áp cho ${sum.checkedCount} KH`
+        : 'Áp cho đã chọn';
+    }
+
+    const visible = getFilteredEntries();
+    if (checkAllEl) {
+      const visChecked = visible.filter(st => st.checked).length;
+      checkAllEl.checked = visible.length > 0 && visChecked === visible.length;
+      checkAllEl.indeterminate = visChecked > 0 && visChecked < visible.length;
+    }
+
+    onStateChange(sum);
+  };
+
+  const formatDeltaHtml = (st) => {
+    const sCurr = String(st.sale.currency || 'USD').toUpperCase();
+    const diff = Number(st.newPrice) - Number(st.oldPrice);
+    if (!st.checked || Math.abs(diff) <= 0.00001) {
+      return `<div class="pp-cas-delta-sub is-same">Giữ nguyên</div>`;
+    }
+    const sign = diff > 0 ? '+' : '-';
+    const diffStr = sCurr === 'VND'
+      ? `${sign}${Math.round(Math.abs(diff)).toLocaleString('vi-VN')} ₫`
+      : `${sign}$${Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+    const pct = st.oldPrice > 0 ? ` (${sign}${Math.abs((diff / st.oldPrice) * 100).toFixed(1)}%)` : '';
+    return `<div class="pp-cas-delta-sub ${diff > 0 ? 'is-up' : 'is-down'}">${diffStr}${pct}</div>`;
+  };
+
+  const formatMarginHtml = (st, newBuy) => {
+    const effSell = st.checked ? st.newPrice : st.oldPrice;
+    const m = calcSaleMarginMetrics(st.sale, effSell, newBuy, buyCurr);
+    const pctTxt = m.pct !== null ? `${m.pct >= 0 ? '+' : ''}${m.pct.toFixed(1)}%` : '—';
+    return {
+      isLoss: m.isLoss,
+      html: `
+        <div class="pp-cas-margin-val ${m.cls}">${m.diffTxt}</div>
+        <div class="pp-cas-margin-sub ${m.isLoss ? 'is-neg' : ''}">${m.isLoss ? `Lỗ (${pctTxt})` : `Biên ${pctTxt}`}${m.crossCurr ? ' · QĐ' : ''}</div>
+      `
+    };
+  };
+
+  const updateRowDomInPlace = (tr, st) => {
+    const newBuy = Number(getNewBuyPrice() || 0);
+    const mod = isRowModified(st);
+    const marginObj = formatMarginHtml(st, newBuy);
+
+    tr.classList.toggle('is-modified', mod);
+    tr.classList.toggle('is-loss', marginObj.isLoss);
+
+    const chk = tr.querySelector('.pp-cas-row-chk');
+    if (chk) chk.checked = st.checked;
+
+    const inp = tr.querySelector('.pp-cas-price-inp');
+    if (inp) inp.classList.toggle('is-changed', mod);
+
+    const deltaSlot = tr.querySelector('.pp-cas-delta-slot');
+    if (deltaSlot) deltaSlot.innerHTML = formatDeltaHtml(st);
+
+    const marginSlot = tr.querySelector('.pp-cas-margin-cell');
+    if (marginSlot) marginSlot.innerHTML = marginObj.html;
+  };
+
+  const renderRows = () => {
+    const visible = getFilteredEntries();
+    const newBuy = Number(getNewBuyPrice() || 0);
+
+    if (visible.length === 0) {
+      tbodyEl.innerHTML = `
+        <tr>
+          <td colspan="5" class="pp-cas-empty-row">Không có khách hàng nào khớp bộ lọc hiện tại.</td>
+        </tr>
+      `;
+      syncHeaderAndBadges();
+      return;
+    }
+
+    tbodyEl.innerHTML = visible.map(st => {
+      const s = st.sale;
+      const idSafe = esc(s.id);
+      const sCurr = String(s.currency || 'USD').toUpperCase();
+      const cType = SALE_CUST_TYPE_MAP[s.customerType] || s.customerType || '';
+      const market = s.destinationCountry ? formatCountryText(s.destinationCountry) : '';
+      const mod = isRowModified(st);
+      const marginObj = formatMarginHtml(st, newBuy);
+      const step = sCurr === 'VND' ? '100' : '0.0001';
+
+      return `
+        <tr data-sale-id="${idSafe}" class="${mod ? 'is-modified' : ''} ${marginObj.isLoss ? 'is-loss' : ''}">
+          <td class="pp-cas-chk-col">
+            <input type="checkbox" class="pp-cas-chk pp-cas-row-chk" data-sale-id="${idSafe}" ${st.checked ? 'checked' : ''} aria-label="Chọn điều chỉnh giá cho ${esc(s.customerName || '')}">
+          </td>
+          <td>
+            <div class="pp-cas-cust-name">${esc(s.customerName || 'Khách lẻ / Chung')}</div>
+            <div class="pp-cas-cust-sub">
+              ${s.outputSku ? `<span class="pp-cas-sku-chip">${esc(s.outputSku)}</span>` : ''}
+              ${cType ? `<span>${esc(cType)}</span>` : ''}
+              ${market && market !== '—' ? `<span>· ${esc(market)}</span>` : ''}
+              <span class="pp-curr-badge ${sCurr === 'VND' ? 'is-vnd' : 'is-usd'}" style="min-width:32px; padding:0 4px; font-size:10px;">${esc(sCurr)}</span>
+            </div>
+          </td>
+          <td class="pp-cas-old-price">${fmtAmountPlain(st.oldPrice, sCurr)}</td>
+          <td class="pp-cas-edit-cell">
+            <input type="number" class="pp-cas-price-inp ${mod ? 'is-changed' : ''}" data-sale-id="${idSafe}" step="${step}" min="0" value="${st.newPrice}" aria-label="Giá bán mới cho ${esc(s.customerName || '')}">
+            <div class="pp-cas-delta-slot">${formatDeltaHtml(st)}</div>
+          </td>
+          <td class="pp-cas-margin-cell">${marginObj.html}</td>
+        </tr>
+      `;
+    }).join('');
+
+    tbodyEl.querySelectorAll('.pp-cas-row-chk').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const sid = chk.getAttribute('data-sale-id');
+        const st = rowStates.get(sid);
+        if (!st) return;
+        st.checked = chk.checked;
+        const tr = chk.closest('tr');
+        if (tr) updateRowDomInPlace(tr, st);
+        syncHeaderAndBadges();
+      });
+    });
+
+    tbodyEl.querySelectorAll('.pp-cas-price-inp').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const sid = inp.getAttribute('data-sale-id');
+        const st = rowStates.get(sid);
+        if (!st) return;
+        const val = parseFloat(inp.value);
+        st.newPrice = Number.isNaN(val) ? st.oldPrice : Math.max(0, val);
+        st.checked = Math.abs(st.newPrice - st.oldPrice) > 0.00001;
+        const tr = inp.closest('tr');
+        if (tr) updateRowDomInPlace(tr, st);
+        syncHeaderAndBadges();
+      });
+    });
+
+    syncHeaderAndBadges();
+  };
+
+  const applyFormulaToChecked = (fn, emptyWarn) => {
+    const targets = Array.from(rowStates.values()).filter(st => st.checked);
+    if (targets.length === 0) {
+      showToast(emptyWarn || 'Hãy tích chọn ít nhất 1 khách hàng cần áp dụng công thức', 'warning');
+      return;
+    }
+    let applied = 0;
+    targets.forEach(st => {
+      const next = fn(st);
+      if (next !== null && !Number.isNaN(next)) {
+        st.newPrice = roundSalePrice(next, st.sale.currency);
+        st.checked = Math.abs(st.newPrice - st.oldPrice) > 0.00001;
+        applied++;
+      }
+    });
+    renderRows();
+    if (applied > 0) {
+      showToast(`Đã áp mức giá đề xuất cho ${applied} khách hàng (có thể chỉnh tay từng dòng)`, 'info');
+    }
+  };
+
+  searchInp?.addEventListener('input', () => {
+    searchKw = searchInp.value || '';
+    renderRows();
+  });
+
+  tabsWrap?.querySelectorAll('.pp-cas-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.getAttribute('data-filter') || 'ALL';
+      tabsWrap.querySelectorAll('.pp-cas-tab').forEach(b => b.classList.toggle('is-active', b === btn));
+      renderRows();
+    });
+  });
+
+  checkAllEl?.addEventListener('change', () => {
+    const visible = getFilteredEntries();
+    visible.forEach(st => { st.checked = checkAllEl.checked; });
+    renderRows();
+  });
+
+  hostEl.querySelector('#ppCasPresetDelta')?.addEventListener('click', () => {
+    const newBuy = Number(getNewBuyPrice() || 0);
+    const buyDelta = newBuy - oldBuyVal;
+    if (Math.abs(buyDelta) <= 0.00001) {
+      showToast('Hãy nhập Đơn giá mua mới khác giá cũ trước khi áp chênh lệch', 'warning');
+      return;
+    }
+    applyFormulaToChecked((st) => {
+      const sCurr = String(st.sale.currency || 'USD').toUpperCase();
+      const rate = Number(st.sale.exchangeRate || 25450);
+      if (sCurr === buyCurr) return st.oldPrice + buyDelta;
+      if (buyCurr === 'USD' && sCurr === 'VND') return st.oldPrice + buyDelta * rate;
+      if (buyCurr === 'VND' && sCurr === 'USD' && rate > 0) return st.oldPrice + buyDelta / rate;
+      return null;
+    });
+  });
+
+  hostEl.querySelector('#ppCasPresetPct')?.addEventListener('click', () => {
+    const newBuy = Number(getNewBuyPrice() || 0);
+    if (oldBuyVal <= 0 || Math.abs(newBuy - oldBuyVal) <= 0.00001) {
+      showToast('Hãy nhập Đơn giá mua mới khác giá cũ trước khi áp theo % biến động', 'warning');
+      return;
+    }
+    const ratio = newBuy / oldBuyVal;
+    applyFormulaToChecked((st) => st.oldPrice * ratio);
+  });
+
+  hostEl.querySelector('#ppCasApplyCustom')?.addEventListener('click', () => {
+    const op = hostEl.querySelector('#ppCasCustomOp')?.value || 'add';
+    const rawVal = parseFloat(hostEl.querySelector('#ppCasCustomVal')?.value || '');
+    const unit = hostEl.querySelector('#ppCasCustomUnit')?.value || 'ABS';
+    if (Number.isNaN(rawVal) || rawVal <= 0) {
+      showToast('Nhập số tiền hoặc % cần điều chỉnh (> 0)', 'warning');
+      hostEl.querySelector('#ppCasCustomVal')?.focus();
+      return;
+    }
+    const sign = op === 'sub' ? -1 : 1;
+    applyFormulaToChecked((st) => {
+      if (unit === 'PCT') {
+        return st.oldPrice * (1 + (sign * rawVal) / 100);
+      }
+      const sCurr = String(st.sale.currency || 'USD').toUpperCase();
+      const rate = Number(st.sale.exchangeRate || 25450);
+      if (sCurr === buyCurr) return st.oldPrice + sign * rawVal;
+      if (buyCurr === 'USD' && sCurr === 'VND') return st.oldPrice + sign * rawVal * rate;
+      if (buyCurr === 'VND' && sCurr === 'USD' && rate > 0) return st.oldPrice + (sign * rawVal) / rate;
+      return st.oldPrice + sign * rawVal;
+    });
+  });
+
+  hostEl.querySelector('#ppCasResetChecked')?.addEventListener('click', () => {
+    const targets = Array.from(rowStates.values()).filter(st => st.checked);
+    if (targets.length === 0) {
+      showToast('Hãy tích chọn các dòng muốn đặt lại về giá bán cũ', 'warning');
+      return;
+    }
+    targets.forEach(st => {
+      st.newPrice = st.oldPrice;
+      st.checked = false;
+    });
+    renderRows();
+  });
+
+  renderRows();
+
+  return {
+    refreshForBuyPrice: () => {
+      if (activeFilter === 'LOSS') {
+        renderRows();
+        return;
+      }
+      tbodyEl.querySelectorAll('tr[data-sale-id]').forEach(tr => {
+        const st = rowStates.get(tr.getAttribute('data-sale-id'));
+        if (st) updateRowDomInPlace(tr, st);
+      });
+      syncHeaderAndBadges();
+    },
+    getSelectedAdjustments: () => {
+      const list = [];
+      rowStates.forEach(st => {
+        if (isRowModified(st)) {
+          list.push({
+            salePriceId: st.sale.id,
+            newUnitPrice: Number(st.newPrice)
+          });
+        }
+      });
+      return list;
+    },
+    getSummary
+  };
+}
+
+// ─── Drawer 2: Điều Chỉnh Giá Mua Vào (Khóa NCC + Tùy biến Giá Bán từng KH) ───
 window.xnkOpenUpdatePurchaseModal = async function(id) {
   let item = null;
-  let suppliers = [];
+  let allSalePrices = [];
   try {
-    const [res, sRes] = await Promise.all([
+    const [res, spRes] = await Promise.all([
       api.get(`/api/purchase-prices/${id}`),
-      api.get('/api/suppliers?pageSize=1000').catch(() => ({ data: [] }))
+      api.get('/api/sale-prices').catch(() => ({ data: [] }))
     ]);
     item = res.data;
-    suppliers = sRes.data?.items || sRes.items || sRes.data || [];
+    allSalePrices = spRes?.data?.items || spRes?.data || [];
   } catch {
     showToast('Lỗi khi tải thông tin giá mua', 'error');
     return;
   }
 
-  const curPriceFormatted = item.currency === 'VND'
-    ? `${Number(item.unitPrice).toLocaleString('vi-VN')} ₫`
-    : `$${Number(item.unitPrice).toFixed(2)}`;
+  const linkedSales = findLinkedSalePricesForPurchase(item, allSalePrices);
+  const buyCurr = String(item.currency || 'USD').toUpperCase();
+  const oldBuyVal = Number(item.unitPrice || 0);
+  const curPriceFormatted = fmtAmountPlain(oldBuyVal, buyCurr);
+  const supplierDisplay = item.supplierName
+    ? `${item.supplierName}${item.countryOfOrigin ? ` (${formatCountryText(item.countryOfOrigin)})` : ''}`
+    : 'Chưa thiết lập';
+  const currencyDisplay = buyCurr === 'VND' ? 'VND (₫ - Đồng Việt Nam)' : 'USD ($ - Đô la Mỹ)';
 
   const titleHtml = `
     <span class="pp-drawer-head">
@@ -1079,147 +1766,318 @@ window.xnkOpenUpdatePurchaseModal = async function(id) {
         <div class="pp-current-meta">
           ${item.countryOfOrigin ? `<span>Xuất xứ: <strong>${esc(formatCountryText(item.countryOfOrigin))}</strong></span>` : ''}
           ${item.supplierName ? `<span>· NCC: <strong>${esc(item.supplierName)}</strong></span>` : ''}
+          <span>· Kênh bán ảnh hưởng: <strong>${linkedSales.length} khách hàng</strong></span>
         </div>
         <div class="pp-current-price-bar">
-          <span class="pp-current-price-lbl">Giá hiện hành (từ ${formatDate(item.effectiveDate)})</span>
+          <span class="pp-current-price-lbl">Giá mua hiện hành (từ ${formatDate(item.effectiveDate)})</span>
           <span class="pp-current-price-val">${curPriceFormatted}<small>/kg</small></span>
         </div>
       </div>
 
-      <!-- Adjustment Form Fields -->
+      <!-- Locked Supplier + Editable Unit Price Only -->
       <div class="pp-section">
         <div class="pp-section-title">
           <i data-lucide="sliders-horizontal"></i>
-          <span>Thông tin mức giá điều chỉnh mới</span>
-        </div>
-
-        <div class="pp-field">
-          <label class="pp-label">Đối tác (Nhà cung cấp)</label>
-          <select id="ppUpdSupplierSelect" class="pp-select">
-            <option value="">— Giữ nguyên (${esc(item.supplierName || 'Chưa thiết lập')}) —</option>
-            ${suppliers.map(s => `
-              <option value="${esc(s.id)}" data-name="${esc(s.companyName || s.name)}" data-country="${esc(s.country || '')}" ${item.supplierId === s.id ? 'selected' : ''}>
-                ${esc(s.companyName || s.name)} ${s.country ? `(${esc(formatCountryText(s.country))})` : ''}
-              </option>
-            `).join('')}
-            <option value="CUSTOM_OTHER">+ Nhà cung cấp khác (nhập tay)...</option>
-          </select>
-          <input type="text" id="ppUpdSupplierName" class="pp-input" placeholder="Nhập tên Nhà cung cấp mới..." value="${esc(item.supplierName || '')}" style="margin-top:6px; display:none;">
+          <span>Thông tin mức giá mua mới</span>
         </div>
 
         <div class="pp-grid-2">
           <div class="pp-field">
-            <label class="pp-label is-req">Tiền tệ</label>
-            <select id="ppUpdCurrency" class="pp-select">
-              <option value="USD" ${item.currency === 'USD' ? 'selected' : ''}>USD ($ - Đô la Mỹ)</option>
-              <option value="VND" ${item.currency === 'VND' ? 'selected' : ''}>VND (₫ - Đồng Việt Nam)</option>
-            </select>
+            <label class="pp-label pp-label-flex">
+              <span>Đối tác (Nhà cung cấp)</span>
+              <span class="pp-lock-tag" title="Không được thay đổi Nhà cung cấp khi điều chỉnh giá mua vào">
+                <i data-lucide="lock"></i>
+                <span>Khóa</span>
+              </span>
+            </label>
+            <input type="text" class="pp-input is-locked" value="${esc(supplierDisplay)}" readonly disabled>
           </div>
           <div class="pp-field">
-            <label class="pp-label is-req">Đơn giá mua mới (1 KG)</label>
-            <input type="number" id="ppUpdUnitPrice" step="0.0001" min="0" class="pp-input pp-input-price" value="${item.unitPrice}">
+            <label class="pp-label pp-label-flex">
+              <span>Tiền tệ</span>
+              <span class="pp-lock-tag" title="Tiền tệ được khóa theo bảng giá hiện hành">
+                <i data-lucide="lock"></i>
+                <span>Khóa</span>
+              </span>
+            </label>
+            <input type="text" class="pp-input is-locked" value="${esc(currencyDisplay)}" readonly disabled>
           </div>
         </div>
 
-        <div class="pp-field">
-          <label class="pp-label is-req">Ngày bắt đầu áp dụng mức giá mới</label>
-          <input type="date" id="ppUpdEffectiveDate" class="pp-input" value="${new Date().toISOString().slice(0, 10)}">
+        <div class="pp-grid-2">
+          <div class="pp-field">
+            <label class="pp-label is-req pp-label-flex">
+              <span>Đơn giá mua mới (1 KG)</span>
+              <span id="ppUpdDeltaPill" class="pp-price-delta-pill is-flat">Không đổi</span>
+            </label>
+            <input type="number" id="ppUpdUnitPrice" step="${buyCurr === 'VND' ? '100' : '0.0001'}" min="0" class="pp-input pp-input-price" value="${oldBuyVal}">
+          </div>
+          <div class="pp-field">
+            <label class="pp-label is-req">Ngày bắt đầu áp dụng</label>
+            <input type="date" id="ppUpdEffectiveDate" class="pp-input" value="${new Date().toISOString().slice(0, 10)}">
+          </div>
         </div>
 
         <div class="pp-field">
           <label class="pp-label">Lý do điều chỉnh giá mua</label>
-          <textarea id="ppUpdNotes" class="pp-textarea" rows="2" placeholder="VD: Điều chỉnh đơn giá theo phụ lục hợp đồng mới..."></textarea>
+          <textarea id="ppUpdNotes" class="pp-textarea" rows="2" placeholder="VD: Nhà cung cấp báo tăng giá nguyên liệu theo phụ lục tháng mới..."></textarea>
         </div>
       </div>
+
+      ${linkedSales.length > 0 ? `<div id="ppUpdCascadeHost"></div>` : ''}
 
       <!-- Data Integrity Notice -->
       <div class="pp-integrity-note">
         <i data-lucide="shield-check"></i>
         <div>
-          <strong>Bảo toàn lịch sử tờ khai:</strong> Mức giá mới áp dụng từ ngày hiệu lực đã chọn. Mức giá cũ (<strong>${curPriceFormatted}</strong>) được tự động lưu vào <strong>Lịch sử giá</strong>; các tờ khai và lô hàng quá khứ không bị ảnh hưởng.
+          <strong>Bảo toàn lịch sử &amp; Đồng bộ giá vốn:</strong> Mức giá mua cũ (<strong>${curPriceFormatted}</strong>) được tự động lưu vào <strong>Lịch sử giá</strong>. Các khách hàng không tích chọn sẽ <strong>giữ nguyên giá bán cũ</strong> nhưng tự động cập nhật giá vốn mới để theo dõi biên lợi nhuận chính xác.
         </div>
       </div>
     </div>
   `;
 
   const footer = `
-    <div class="pp-drawer-footer">
-      <button type="button" class="uwx-btn" onclick="window.closeModal()">Hủy bỏ</button>
-      <button type="button" class="uwx-btn uwx-btn-primary" id="btnConfirmUpdPurchase">
-        <i data-lucide="check"></i>
-        <span>Lưu mức giá mới</span>
-      </button>
+    <div class="pp-drawer-footer is-split">
+      <div class="pp-cas-footer-meta" id="ppUpdFooterSummary">
+        ${linkedSales.length > 0
+          ? `<span>Giữ nguyên giá bán cho <strong>${linkedSales.length}</strong> khách hàng</span>`
+          : `<span>Chỉ thay đổi Đơn giá mua mới (1 KG)</span>`}
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button type="button" class="uwx-btn" onclick="window.closeModal()">Hủy bỏ</button>
+        <button type="button" class="uwx-btn uwx-btn-primary" id="btnConfirmUpdPurchase">
+          <i data-lucide="check"></i>
+          <span id="ppUpdSaveLabel">Lưu mức giá mới</span>
+        </button>
+      </div>
     </div>
   `;
 
-  openModal(titleHtml, content, footer, { variant: 'drawer', width: '540px', staticBackdrop: true });
+  const drawerWidth = linkedSales.length > 0 ? 'min(920px, 96vw)' : '540px';
+  openModal(titleHtml, content, footer, { variant: 'drawer', width: drawerWidth, staticBackdrop: true });
   refreshIcons();
 
-  const supUpdSel = document.getElementById('ppUpdSupplierSelect');
-  const supUpdCustomInp = document.getElementById('ppUpdSupplierName');
+  const priceInp = document.getElementById('ppUpdUnitPrice');
+  const deltaPill = document.getElementById('ppUpdDeltaPill');
+  const footerSummaryEl = document.getElementById('ppUpdFooterSummary');
+  const saveLabelEl = document.getElementById('ppUpdSaveLabel');
 
-  supUpdSel?.addEventListener('change', () => {
-    if (supUpdSel.value === 'CUSTOM_OTHER') {
-      supUpdCustomInp.style.display = 'block';
-      supUpdCustomInp.focus();
-    } else {
-      supUpdCustomInp.style.display = 'none';
-      const opt = supUpdSel.options[supUpdSel.selectedIndex];
-      if (opt && opt.value) {
-        supUpdCustomInp.value = opt.getAttribute('data-name') || opt.text.trim();
+  const getNewBuyVal = () => {
+    const v = parseFloat(priceInp?.value ?? '');
+    return Number.isNaN(v) ? oldBuyVal : Math.max(0, v);
+  };
+
+  const renderFooterSummary = (sum) => {
+    if (!footerSummaryEl) return;
+    if (!sum || sum.total === 0) return;
+    const kept = sum.total - sum.modifiedCount;
+    const parts = [
+      `<span>Điều chỉnh giá bán: <strong>${sum.modifiedCount}/${sum.total}</strong> KH · Giữ nguyên: <strong>${kept}</strong> KH</span>`
+    ];
+    if (sum.lossCount > 0) {
+      parts.push(`
+        <span class="pp-cas-loss-warn">
+          <i data-lucide="alert-triangle"></i>
+          <span>${sum.lossCount} KH đang bán dưới giá vốn mới</span>
+        </span>
+      `);
+    }
+    footerSummaryEl.innerHTML = parts.join('');
+    if (saveLabelEl) {
+      saveLabelEl.textContent = sum.modifiedCount > 0
+        ? `Lưu giá mua & ${sum.modifiedCount} giá bán`
+        : 'Lưu mức giá mới';
+    }
+    refreshIcons();
+  };
+
+  const cascadeCtrl = linkedSales.length > 0
+    ? mountSaleCascadeMatrix(document.getElementById('ppUpdCascadeHost'), {
+        item,
+        linkedSales,
+        getNewBuyPrice: getNewBuyVal,
+        showPurchasePresets: true,
+        onStateChange: renderFooterSummary
+      })
+    : null;
+
+  const updateBuyDeltaPill = () => {
+    const newVal = getNewBuyVal();
+    const diff = newVal - oldBuyVal;
+    if (deltaPill) {
+      if (Math.abs(diff) <= 0.00001) {
+        deltaPill.className = 'pp-price-delta-pill is-flat';
+        deltaPill.textContent = 'Không đổi';
+      } else {
+        const sign = diff > 0 ? '+' : '-';
+        const txt = buyCurr === 'VND'
+          ? `${sign}${Math.round(Math.abs(diff)).toLocaleString('vi-VN')} ₫`
+          : `${sign}$${Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+        const pct = oldBuyVal > 0 ? ` (${sign}${Math.abs((diff / oldBuyVal) * 100).toFixed(1)}%)` : '';
+        deltaPill.className = `pp-price-delta-pill ${diff > 0 ? 'is-up' : 'is-down'}`;
+        deltaPill.textContent = `${txt}${pct}`;
+      }
+    }
+    cascadeCtrl?.refreshForBuyPrice();
+  };
+
+  priceInp?.addEventListener('input', updateBuyDeltaPill);
+  setTimeout(() => { priceInp?.focus(); priceInp?.select(); }, 40);
+
+  document.getElementById('btnConfirmUpdPurchase')?.addEventListener('click', async () => {
+    const unitPrice = parseFloat(priceInp?.value ?? '');
+    const effectiveDate = document.getElementById('ppUpdEffectiveDate')?.value;
+    const notes = document.getElementById('ppUpdNotes')?.value || '';
+
+    if (Number.isNaN(unitPrice) || unitPrice < 0) {
+      showToast('Đơn giá mua mới không hợp lệ', 'warning');
+      priceInp?.focus();
+      return;
+    }
+
+    const salePriceAdjustments = cascadeCtrl ? cascadeCtrl.getSelectedAdjustments() : [];
+
+    try {
+      const res = await api.post('/api/purchase-prices', {
+        productId: item.productId,
+        supplierId: item.supplierId || null,
+        supplierName: item.supplierName || null,
+        currency: buyCurr,
+        unitPrice,
+        notes: notes.trim() || `Điều chỉnh từ ${oldBuyVal} sang ${unitPrice}`,
+        effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString(),
+        isPriceAdjustment: true,
+        salePriceAdjustments: salePriceAdjustments.length > 0 ? salePriceAdjustments : null
+      });
+      showToast(res?.message || 'Đã lưu mức giá mới và bảo lưu giá cũ vào lịch sử!', 'success');
+      closeModal();
+      if (document.getElementById('purchaseTbody')) await loadPurchasePrices();
+      window.dispatchEvent(new CustomEvent('xnk:pricing-updated'));
+    } catch {
+      // api.post đã hiển thị lỗi chi tiết từ server
+    }
+  });
+};
+
+// ─── Drawer 2B: Điều Chỉnh Hàng Loạt Giá Bán Ra (Cho các KH còn lại sau này) ─
+async function openBatchSaleAdjustModal(item, linkedSales) {
+  if (!linkedSales || linkedSales.length === 0) {
+    showToast('Chưa có khách hàng nào gắn giá bán với mặt hàng này', 'warning');
+    return;
+  }
+
+  const buyCurr = String(item.currency || 'USD').toUpperCase();
+  const buyVal = Number(item.unitPrice || 0);
+  const currentPriceText = fmtAmountPlain(buyVal, buyCurr);
+
+  const titleHtml = `
+    <span class="pp-drawer-head">
+      <span class="pp-sku-pill">${esc(item.productSku)}</span>
+      <span class="pp-drawer-sub">Điều chỉnh giá bán theo nhóm khách hàng</span>
+    </span>
+  `;
+
+  const content = `
+    <div class="pp-form">
+      <div class="pp-current-card">
+        <div class="pp-current-top">
+          <div class="pp-current-title"><span>${esc(item.productName)}</span></div>
+        </div>
+        <div class="pp-current-meta">
+          <span>NCC: <strong>${esc(item.supplierName || '—')}</strong></span>
+          <span>· Giá mua vào hiện hành: <strong>${currentPriceText}/kg</strong></span>
+        </div>
+      </div>
+
+      <div class="pp-section">
+        <div class="pp-grid-2">
+          <div class="pp-field">
+            <label class="pp-label is-req">Ngày hiệu lực mức giá bán mới</label>
+            <input type="date" id="ppBatchEffectiveDate" class="pp-input" value="${new Date().toISOString().slice(0, 10)}">
+          </div>
+          <div class="pp-field">
+            <label class="pp-label">Ghi chú chung (tùy chọn)</label>
+            <input type="text" id="ppBatchNotes" class="pp-input" placeholder="VD: Cập nhật giá bán đợt 2 sau khi thống nhất với khách...">
+          </div>
+        </div>
+      </div>
+
+      <div id="ppBatchCascadeHost"></div>
+    </div>
+  `;
+
+  const footer = `
+    <div class="pp-drawer-footer is-split">
+      <div class="pp-cas-footer-meta" id="ppBatchFooterSummary">
+        <span>Chọn các khách hàng cần điều chỉnh giá bán</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button type="button" class="uwx-btn" onclick="window.closeModal()">Hủy bỏ</button>
+        <button type="button" class="uwx-btn uwx-btn-primary" id="btnConfirmBatchSale" disabled>
+          <i data-lucide="check"></i>
+          <span id="ppBatchSaveLabel">Lưu giá bán mới</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  openModal(titleHtml, content, footer, { variant: 'drawer', width: 'min(920px, 96vw)', staticBackdrop: true });
+  refreshIcons();
+
+  const footerSummaryEl = document.getElementById('ppBatchFooterSummary');
+  const saveBtn = document.getElementById('btnConfirmBatchSale');
+  const saveLabelEl = document.getElementById('ppBatchSaveLabel');
+
+  const cascadeCtrl = mountSaleCascadeMatrix(document.getElementById('ppBatchCascadeHost'), {
+    item,
+    linkedSales,
+    getNewBuyPrice: () => buyVal,
+    showPurchasePresets: false,
+    onStateChange: (sum) => {
+      if (footerSummaryEl) {
+        const parts = [`<span>Đã chọn sửa: <strong>${sum.modifiedCount}/${sum.total}</strong> khách hàng</span>`];
+        if (sum.lossCount > 0) {
+          parts.push(`
+            <span class="pp-cas-loss-warn">
+              <i data-lucide="alert-triangle"></i>
+              <span>${sum.lossCount} KH đang bán dưới giá vốn</span>
+            </span>
+          `);
+        }
+        footerSummaryEl.innerHTML = parts.join('');
+        refreshIcons();
+      }
+      if (saveBtn) saveBtn.disabled = sum.modifiedCount === 0;
+      if (saveLabelEl) {
+        saveLabelEl.textContent = sum.modifiedCount > 0
+          ? `Cập nhật ${sum.modifiedCount} giá bán`
+          : 'Lưu giá bán mới';
       }
     }
   });
 
-  document.getElementById('btnConfirmUpdPurchase')?.addEventListener('click', async () => {
-    const currency = document.getElementById('ppUpdCurrency').value;
-    const unitPrice = parseFloat(document.getElementById('ppUpdUnitPrice').value);
-    const effectiveDate = document.getElementById('ppUpdEffectiveDate').value;
-    const notes = document.getElementById('ppUpdNotes').value;
-
-    const isCustomSup = supUpdSel?.value === 'CUSTOM_OTHER';
-    let supplierId = item.supplierId;
-    let supplierName = item.supplierName;
-
-    if (isCustomSup) {
-      supplierId = null;
-      supplierName = supUpdCustomInp?.value.trim() || item.supplierName;
-    } else if (supUpdSel?.value) {
-      const supOpt = supUpdSel.options[supUpdSel.selectedIndex];
-      const supCountry = supOpt?.getAttribute('data-country') || '';
-      if (supCountry && item.countryOfOrigin && normalizeCountryKey(supCountry) !== normalizeCountryKey(item.countryOfOrigin)) {
-        showToast(`Quốc gia NCC (${formatCountryText(supCountry)}) phải trùng với nước xuất xứ sản phẩm (${formatCountryText(item.countryOfOrigin)})`, 'warning');
-        return;
-      }
-      supplierId = supUpdSel.value;
-      supplierName = supOpt?.getAttribute('data-name') || supOpt?.text.trim();
-    }
-
-    if (isNaN(unitPrice) || unitPrice < 0) {
-      showToast('Đơn giá mua mới không hợp lệ', 'warning');
+  saveBtn?.addEventListener('click', async () => {
+    const rawAdjs = cascadeCtrl?.getSelectedAdjustments() || [];
+    if (rawAdjs.length === 0) {
+      showToast('Chưa có khách hàng nào thay đổi mức giá bán', 'warning');
       return;
     }
+    const effectiveDate = document.getElementById('ppBatchEffectiveDate')?.value;
+    const sharedNote = document.getElementById('ppBatchNotes')?.value.trim() || null;
 
     try {
-      await api.post('/api/purchase-prices', {
-        productId: item.productId,
-        supplierId,
-        supplierName: supplierName || null,
-        currency,
-        unitPrice,
-        notes: notes.trim() || `Điều chỉnh từ ${item.unitPrice} sang ${unitPrice}`,
+      const res = await api.post('/api/sale-prices/batch-adjust', {
         effectiveDate: effectiveDate ? new Date(effectiveDate).toISOString() : new Date().toISOString(),
-        isPriceAdjustment: true
+        adjustments: rawAdjs.map(a => ({ ...a, notes: sharedNote }))
       });
-      showToast('Đã lưu mức giá mới và bảo lưu giá cũ vào lịch sử!', 'success');
+      showToast(res?.message || `Đã cập nhật giá bán cho ${rawAdjs.length} khách hàng!`, 'success');
       closeModal();
-      if (document.getElementById('purchaseTbody')) await loadPurchasePrices();
       window.dispatchEvent(new CustomEvent('xnk:pricing-updated'));
     } catch {
       // api.post đã hiển thị lỗi chi tiết
     }
   });
-};
+}
 
 // ─── Drawer 3: Tổng Quan Kênh Bán Ra & Lịch Sử Giá Mua ────────────────────────
 async function openPurchaseOverviewModal(id, focusSection = 'sales') {
@@ -1238,20 +2096,7 @@ async function openPurchaseOverviewModal(id, focusSection = 'sales') {
   }
 
   const history = item.history || [item];
-  const historyIdSet = new Set([
-    String(item.id || '').toLowerCase(),
-    ...history.map(h => String(h.id || '').toLowerCase())
-  ].filter(Boolean));
-  const itemSkuNorm = String(item.productSku || '').trim().toLowerCase();
-  const itemSupNorm = String(item.supplierName || '').trim().toLowerCase();
-
-  const linkedSales = allSalePrices.filter(s => {
-    const ppId = String(s.purchasePriceId || '').toLowerCase();
-    if (ppId && historyIdSet.has(ppId)) return true;
-    const sSku = String(s.inputProductSku || '').trim().toLowerCase();
-    const sSup = String(s.inputSupplierName || '').trim().toLowerCase();
-    return Boolean(itemSkuNorm && sSku === itemSkuNorm && (!itemSupNorm || !sSup || sSup === itemSupNorm));
-  });
+  const linkedSales = findLinkedSalePricesForPurchase(item, allSalePrices);
 
   const CUST_TYPE_MAP = {
     ParentCompany: 'Công ty Mẹ',
@@ -1261,33 +2106,11 @@ async function openPurchaseOverviewModal(id, focusSection = 'sales') {
 
   const buyCurr = String(item.currency || 'USD').toUpperCase();
   const buyVal = Number(item.unitPrice || 0);
-  const currentPriceText = buyCurr === 'VND'
-    ? `${Math.round(buyVal).toLocaleString('vi-VN')} ₫`
-    : `$${buyVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+  const currentPriceText = fmtAmountPlain(buyVal, buyCurr);
 
   const computeSaleMargin = (s) => {
-    const sCurr = String(s.currency || 'USD').toUpperCase();
-    const sVal = Number(s.unitPrice || 0);
-    const rate = Number(s.exchangeRate || 25450);
-    if (buyCurr === sCurr) {
-      const diff = sVal - buyVal;
-      const pct = buyVal > 0 ? (diff / buyVal) * 100 : null;
-      const sign = diff >= 0 ? '+' : '-';
-      const diffTxt = sCurr === 'VND'
-        ? `${sign}${Math.round(Math.abs(diff)).toLocaleString('vi-VN')} ₫`
-        : `${sign}$${Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
-      return { diffTxt, pct, isPos: diff >= 0 };
-    }
-    const buyUsd = buyCurr === 'USD' ? buyVal : (rate > 0 ? buyVal / rate : 0);
-    const sellUsd = sCurr === 'USD' ? sVal : (rate > 0 ? sVal / rate : 0);
-    const diffUsd = sellUsd - buyUsd;
-    const pct = buyUsd > 0 ? (diffUsd / buyUsd) * 100 : null;
-    const sign = diffUsd >= 0 ? '+' : '-';
-    return {
-      diffTxt: `${sign}$${Math.abs(diffUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`,
-      pct,
-      isPos: diffUsd >= 0
-    };
+    const m = calcSaleMarginMetrics(s, s.unitPrice, buyVal, buyCurr);
+    return { diffTxt: m.diffTxt, pct: m.pct, isPos: !m.isLoss };
   };
 
   const salesListHtml = linkedSales.length === 0 ? `
@@ -1303,9 +2126,7 @@ async function openPurchaseOverviewModal(id, focusSection = 'sales') {
       ${linkedSales.map(s => {
         const sCurr = String(s.currency || 'USD').toUpperCase();
         const sVal = Number(s.unitPrice || 0);
-        const sPriceTxt = sCurr === 'VND'
-          ? `${Math.round(sVal).toLocaleString('vi-VN')} ₫`
-          : `$${sVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+        const sPriceTxt = fmtAmountPlain(sVal, sCurr);
         const m = computeSaleMargin(s);
         const cType = CUST_TYPE_MAP[s.customerType] || s.customerType || '';
         const market = s.destinationCountry ? formatCountryText(s.destinationCountry) : '';
@@ -1336,9 +2157,7 @@ async function openPurchaseOverviewModal(id, focusSection = 'sales') {
         const isActive = h.isActive;
         const hCurr = String(h.currency || 'USD').toUpperCase();
         const hVal = Number(h.unitPrice || 0);
-        const priceFormatted = hCurr === 'VND'
-          ? `${Math.round(hVal).toLocaleString('vi-VN')} ₫`
-          : `$${hVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+        const priceFormatted = fmtAmountPlain(hVal, hCurr);
         const prev = history[idx + 1];
         let deltaHtml = '';
         if (prev && String(prev.currency || 'USD').toUpperCase() === hCurr) {
@@ -1416,10 +2235,18 @@ async function openPurchaseOverviewModal(id, focusSection = 'sales') {
             <span>Kênh bán ra (Khách hàng &amp; Giá bán)</span>
             <span class="pp-ov-count">${linkedSales.length}</span>
           </div>
-          <button type="button" class="pp-link-btn" onclick="window.closeModal(); window.appNavigateTo?.('sale-prices');">
-            <i data-lucide="plus"></i>
-            <span>Thêm giá bán</span>
-          </button>
+          <div style="display:flex; align-items:center; gap:12px;">
+            ${linkedSales.length > 0 ? `
+              <button type="button" class="pp-link-btn" id="btnOvBatchAdjustSales">
+                <i data-lucide="sliders-horizontal"></i>
+                <span>Điều chỉnh nhóm KH</span>
+              </button>
+            ` : ''}
+            <button type="button" class="pp-link-btn" onclick="window.closeModal(); window.appNavigateTo?.('sale-prices');">
+              <i data-lucide="plus"></i>
+              <span>Thêm giá bán</span>
+            </button>
+          </div>
         </div>
         ${salesListHtml}
       </div>
@@ -1452,8 +2279,12 @@ async function openPurchaseOverviewModal(id, focusSection = 'sales') {
     </div>
   `;
 
-  openModal(titleHtml, content, footer, { variant: 'drawer', width: '580px', staticBackdrop: false });
+  openModal(titleHtml, content, footer, { variant: 'drawer', width: '600px', staticBackdrop: false });
   refreshIcons();
+
+  document.getElementById('btnOvBatchAdjustSales')?.addEventListener('click', () => {
+    openBatchSaleAdjustModal(item, linkedSales);
+  });
 
   if (focusSection === 'history') {
     setTimeout(() => {

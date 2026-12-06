@@ -163,7 +163,8 @@
 
 /* ── 2. Matrix & Grouped Master-Detail Tables (.psm-table) ────────────────── */
 .psm-table {
-  min-width: 1120px;
+  width: 100%;
+  min-width: 880px;
 }
 
 .psm-table thead th,
@@ -173,7 +174,8 @@
 }
 
 .psm-group-table {
-  min-width: 1020px;
+  width: 100%;
+  min-width: 780px;
 }
 
 .psm-col-stt {
@@ -221,13 +223,12 @@
 }
 
 .psm-partner-name {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-main);
-  max-width: 142px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .psm-partner-sub {
@@ -272,11 +273,25 @@
 }
 
 .psm-item-name {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  max-width: 152px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  line-height: 1.42;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.psm-flow-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 

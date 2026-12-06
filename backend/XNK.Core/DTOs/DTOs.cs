@@ -827,6 +827,22 @@ public class ProductPurchasePriceDto
     public List<ProductPurchasePriceDto>? History { get; set; }
 }
 
+public class CascadeSalePriceAdjustmentDto
+{
+    [Required]
+    public Guid SalePriceId { get; set; }
+    [Required]
+    public decimal NewUnitPrice { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class BatchAdjustSalePricesDto
+{
+    public DateTime? EffectiveDate { get; set; }
+    [Required]
+    public List<CascadeSalePriceAdjustmentDto> Adjustments { get; set; } = new();
+}
+
 public class CreateProductPurchasePriceDto
 {
     [Required]
@@ -840,6 +856,8 @@ public class CreateProductPurchasePriceDto
     public string? Notes { get; set; }
     public DateTime? EffectiveDate { get; set; }
     public bool IsPriceAdjustment { get; set; } = false;
+    /// <summary>Tùy chọn điều chỉnh giá bán ra riêng lẻ cho từng khách hàng chịu ảnh hưởng</summary>
+    public List<CascadeSalePriceAdjustmentDto>? SalePriceAdjustments { get; set; }
 }
 
 // ==================== PRODUCT SALE PRICE ====================

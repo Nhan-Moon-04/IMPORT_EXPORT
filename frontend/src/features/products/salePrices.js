@@ -268,19 +268,55 @@ function createSaleCombo(hostEl, {
   };
 }
 
-// ─── Module State ─────────────────────────────────────────────────────────────
-const SALE_COLUMNS = [
-  { key: 'inputProductSku',    label: 'Nguyên liệu đầu vào', sortable: true, minWidth: '220px' },
-  { key: 'inputUnitPrice',     label: 'Giá mua',             sortable: true, width: '115px', right: true },
-  { key: 'outputSku',          label: 'Mã bán',              sortable: true, width: '104px' },
-  { key: 'outputProductName',  label: 'Tên hàng bán ra',     sortable: true, minWidth: '175px' },
-  { key: 'customerName',       label: 'Khách hàng',          sortable: true, minWidth: '185px' },
-  { key: 'destinationCountry', label: 'Thị trường',          sortable: true, width: '116px' },
-  { key: 'unitPrice',          label: 'Giá bán',             sortable: true, width: '118px', right: true },
-  { key: 'marginPct',          label: 'Biên độ',             sortable: true, width: '112px', right: true },
-  { key: 'effectiveDate',      label: 'Hiệu lực',            sortable: true, width: '108px' },
+// ─── Module State & Column Preferences ────────────────────────────────────────
+const SALE_MIN_VISIBLE_COLS = 4;
+const SALE_COL_STORAGE_KEY = 'xnk_sale_prices_cols_v1';
+
+const DEFAULT_SALE_COLUMNS = [
+  { key: 'inputProductSku',      label: 'SKU đầu vào',            visible: true,  sortable: true,  width: '120px' },
+  { key: 'inputProductName',     label: 'Tên hàng hóa mua',       visible: true,  sortable: true,  minWidth: '220px' },
+  { key: 'inputSupplierName',    label: 'Nhà cung cấp',           visible: true,  sortable: true,  minWidth: '175px' },
+  { key: 'inputCountryOfOrigin', label: 'Xuất xứ mua',            visible: false, sortable: true,  width: '112px' },
+  { key: 'inputUnitPrice',       label: 'Giá mua',                visible: true,  sortable: true,  width: '112px', right: true },
+  { key: 'outputSku',            label: 'Mã bán',                 visible: true,  sortable: true,  width: '104px' },
+  { key: 'outputProductName',    label: 'Tên hàng bán ra',        visible: true,  sortable: true,  minWidth: '190px' },
+  { key: 'customerName',         label: 'Khách hàng',             visible: true,  sortable: true,  minWidth: '175px' },
+  { key: 'customerFlow',         label: 'Phân loại & Luồng tiền', visible: false, sortable: true,  width: '164px' },
+  { key: 'destinationCountry',   label: 'Thị trường',             visible: true,  sortable: true,  width: '108px' },
+  { key: 'unitPrice',            label: 'Giá bán',                visible: true,  sortable: true,  width: '114px', right: true },
+  { key: 'marginPct',            label: 'Biên độ',                visible: false, sortable: true,  width: '112px', right: true },
+  { key: 'effectiveDate',        label: 'Hiệu lực',               visible: true,  sortable: true,  width: '104px' },
+  { key: 'notes',                label: 'Ghi chú',                visible: false, sortable: false, minWidth: '160px' },
 ];
 
+function loadSavedSaleCols() {
+  try {
+    const raw = localStorage.getItem(SALE_COL_STORAGE_KEY);
+    if (!raw) return DEFAULT_SALE_COLUMNS.map(c => ({ ...c }));
+    const saved = JSON.parse(raw);
+    const loaded = DEFAULT_SALE_COLUMNS.map(c => ({
+      ...c,
+      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
+    }));
+    if (loaded.filter(c => c.visible).length < SALE_MIN_VISIBLE_COLS) {
+      return DEFAULT_SALE_COLUMNS.map(c => ({ ...c }));
+    }
+    return loaded;
+  } catch {
+    return DEFAULT_SALE_COLUMNS.map(c => ({ ...c }));
+  }
+}
+
+function saveSaleCols(cols) {
+  try {
+    const map = {};
+    cols.forEach(c => { map[c.key] = c.visible; });
+    localStorage.setItem(SALE_COL_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+let saleColumns = loadSavedSaleCols();
+let saleDocCleanupFn = null;
 let salePricesList = [];
 let saleFilteredList = [];
 let activeFlowFilter = 'ALL';
@@ -365,11 +401,17 @@ function getSortSVG(col) {
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────
 export async function renderSalePrices(container) {
+  if (typeof saleDocCleanupFn === 'function') {
+    saleDocCleanupFn();
+    saleDocCleanupFn = null;
+  }
+  saleColumns = loadSavedSaleCols();
   activeFlowFilter = 'ALL';
   activeCustTypeFilter = 'ALL';
   salePage = 1;
   sortCol = '';
   sortDir = 'asc';
+  const initVisCount = saleColumns.filter(c => c.visible).length;
 
   container.innerHTML = `
     <div class="uwx-workspace">
@@ -402,7 +444,7 @@ export async function renderSalePrices(container) {
         <div class="uwx-tb-right">
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="saleSearchInput" placeholder="Tìm mã SP, khách hàng, thị trường…" aria-label="Tìm kiếm bảng giá bán ra" autocomplete="off">
+            <input type="text" id="saleSearchInput" placeholder="Tìm mã SP, tên hàng, NCC, khách hàng…" aria-label="Tìm kiếm bảng giá bán ra" autocomplete="off">
             <button type="button" id="btnClearSaleSearch" class="uwx-search-clear" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
@@ -412,6 +454,25 @@ export async function renderSalePrices(container) {
             <i data-lucide="file-spreadsheet"></i>
             <span>Xuất Excel</span>
           </button>
+
+          <div class="uwx-col-wrap" id="slpColWrap">
+            <button type="button" id="btnSaleCols" class="uwx-btn uwx-col-btn" title="Tùy chọn hiển thị cột (tối thiểu ${SALE_MIN_VISIBLE_COLS} cột)" aria-label="Tùy chọn cột hiển thị" aria-expanded="false">
+              <i data-lucide="columns-3"></i>
+              <span>Cột</span>
+              <span class="uwx-col-badge" id="slpColBadge">${initVisCount}/${saleColumns.length}</span>
+            </button>
+            <div class="uwx-col-popover" id="slpColPopover" role="dialog" aria-label="Tùy chọn cột bảng giá bán">
+              <div class="uwx-col-head">
+                <span>Cột hiển thị (tối thiểu ${SALE_MIN_VISIBLE_COLS})</span>
+                <button type="button" class="uwx-col-toggle-all" id="btnSaleColsAll">Hiện tất cả</button>
+              </div>
+              <div class="uwx-col-list" id="slpColList"></div>
+              <div class="uwx-col-foot">
+                <button type="button" class="uwx-btn uwx-btn-xs" id="btnSaleColsReset">Mặc định</button>
+                <button type="button" class="uwx-btn uwx-btn-primary uwx-btn-xs" id="btnSaleColsDone">Xong</button>
+              </div>
+            </div>
+          </div>
 
           <button type="button" id="btnSaleRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu" aria-label="Làm mới bảng giá bán ra">
             <i data-lucide="refresh-cw"></i>
@@ -425,7 +486,7 @@ export async function renderSalePrices(container) {
           <thead id="saleThead"></thead>
           <tbody id="saleTbody">
             <tr>
-              <td colspan="11" class="uwx-empty-cell">
+              <td colspan="${initVisCount + 2}" class="uwx-empty-cell">
                 <div class="uwx-empty-box">
                   <div class="spinner"></div>
                   <span class="uwx-empty-sub">Đang nạp dữ liệu giá bán ra…</span>
@@ -445,6 +506,7 @@ export async function renderSalePrices(container) {
   `;
 
   refreshIcons();
+  updateSaleColBadge();
   renderSaleHeader();
   setupSaleEvents();
   await loadSalePrices();
@@ -461,14 +523,26 @@ export async function renderSalePrices(container) {
   } catch {}
 }
 
+function updateSaleColBadge() {
+  const visCount = saleColumns.filter(c => c.visible).length;
+  const badge = document.getElementById('slpColBadge');
+  const btn = document.getElementById('btnSaleCols');
+  if (badge) badge.textContent = `${visCount}/${saleColumns.length}`;
+  if (btn) {
+    const isCustomized = saleColumns.some((c, i) => c.visible !== DEFAULT_SALE_COLUMNS[i].visible);
+    btn.classList.toggle('is-customized', isCustomized);
+  }
+}
+
 function renderSaleHeader() {
   const thead = document.getElementById('saleThead');
   if (!thead) return;
+  const visCols = saleColumns.filter(c => c.visible);
 
   thead.innerHTML = `
     <tr>
       <th class="slp-col-stt">STT</th>
-      ${SALE_COLUMNS.map(col => {
+      ${visCols.map(col => {
         const styleParts = [];
         if (col.width) styleParts.push(`width:${col.width};`);
         if (col.minWidth) styleParts.push(`min-width:${col.minWidth};`);
@@ -562,12 +636,16 @@ function applySaleFilters(resetPage = true) {
         const db = b.effectiveDate ? new Date(b.effectiveDate).getTime() : 0;
         return sortDir === 'asc' ? da - db : db - da;
       }
-      const va = sortCol === 'destinationCountry'
-        ? formatCountryText(a.destinationCountry)
-        : String(a[sortCol] || '');
-      const vb = sortCol === 'destinationCountry'
-        ? formatCountryText(b.destinationCountry)
-        : String(b[sortCol] || '');
+      const getSortText = (it) => {
+        if (sortCol === 'destinationCountry') return formatCountryText(it.destinationCountry);
+        if (sortCol === 'inputCountryOfOrigin') return formatCountryText(it.inputCountryOfOrigin);
+        if (sortCol === 'customerFlow') {
+          return `${formatCustomerTypeLabel(it.customerType)} ${(it.inputCurrency || 'USD').toUpperCase()} ${(it.currency || 'USD').toUpperCase()}`;
+        }
+        return String(it[sortCol] || '');
+      };
+      const va = getSortText(a);
+      const vb = getSortText(b);
       const cmp = va.localeCompare(vb, 'vi', { numeric: true });
       return sortDir === 'asc' ? cmp : -cmp;
     });
@@ -608,13 +686,15 @@ function renderSaleTable(items) {
 
   renderSaleLedgerFoot(items);
 
+  const visCols = saleColumns.filter(c => c.visible);
+  const totalColSpan = visCols.length + 2;
   const sliced = sliceMisaPage(items, salePage, salePageSize);
   salePage = sliced.page;
 
   if (sliced.total === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="11" class="uwx-empty-cell">
+        <td colspan="${totalColSpan}" class="uwx-empty-cell">
           <div class="uwx-empty-box">
             <i data-lucide="inbox" style="width:28px; height:28px; opacity:0.45;"></i>
             <span class="uwx-empty-title">Chưa có dữ liệu giá bán ra phù hợp</span>
@@ -642,59 +722,86 @@ function renderSaleTable(items) {
     const outCurr = (it.currency || 'USD').toUpperCase();
     const custTypeLabel = formatCustomerTypeLabel(it.customerType);
     const custBadgeCls = getCustomerBadgeClass(it.customerType);
-    const originText = it.inputCountryOfOrigin ? formatCountryText(it.inputCountryOfOrigin) : '';
-    const supplierMeta = [it.inputSupplierName, originText !== '—' ? originText : ''].filter(Boolean).join(' · ');
+    const originText = formatCountryText(it.inputCountryOfOrigin);
     const destText = formatCountryText(it.destinationCountry);
     const idSafe = esc(it.id);
+
+    const cellsHtml = visCols.map(col => {
+      switch (col.key) {
+        case 'inputProductSku':
+          return `<td><span class="slp-sku-in">${esc(it.inputProductSku || '---')}</span></td>`;
+        case 'inputProductName':
+          return `<td><div class="slp-full-name">${esc(it.inputProductName || '---')}</div></td>`;
+        case 'inputSupplierName':
+          return `
+            <td>
+              ${it.inputSupplierName
+                ? `<div class="slp-sup-name">${esc(it.inputSupplierName)}</div>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        case 'inputCountryOfOrigin':
+          return `
+            <td>
+              ${originText !== '—'
+                ? `<span class="slp-market-tag">${esc(originText)}</span>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        case 'inputUnitPrice':
+          return `<td class="uwx-num-cell">${formatMoneyHtml(it.inputUnitPrice, inCurr, false)}</td>`;
+        case 'outputSku':
+          return `
+            <td>
+              <button type="button" class="slp-sku-out-btn" data-open-history="${idSafe}" title="Xem lịch sử điều chỉnh giá bán của mã ${esc(it.outputSku || '')}">
+                ${esc(it.outputSku || '---')}
+              </button>
+            </td>
+          `;
+        case 'outputProductName':
+          return `<td><div class="slp-full-name">${esc(it.outputProductName || it.outputSku || '---')}</div></td>`;
+        case 'customerName':
+          return `<td><div class="slp-cust-name">${esc(it.customerName || '---')}</div></td>`;
+        case 'customerFlow':
+          return `
+            <td>
+              <div class="slp-cust-meta">
+                ${custTypeLabel ? `<span class="slp-cust-badge ${custBadgeCls}">${esc(custTypeLabel)}</span>` : ''}
+                <span class="slp-flow-tag">${esc(inCurr)} → ${esc(outCurr)}</span>
+              </div>
+            </td>
+          `;
+        case 'destinationCountry':
+          return `
+            <td>
+              ${destText !== '—'
+                ? `<span class="slp-market-tag">${esc(destText)}</span>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        case 'unitPrice':
+          return `<td class="uwx-num-cell">${formatMoneyHtml(it.unitPrice, outCurr, true)}</td>`;
+        case 'marginPct':
+          return `<td class="uwx-num-cell">${renderSaleMarginCell(it)}</td>`;
+        case 'effectiveDate':
+          return `<td><span class="slp-date-cell">${formatDate(it.effectiveDate)}</span></td>`;
+        case 'notes':
+          return `
+            <td>
+              ${it.notes
+                ? `<div class="slp-note-cell">${esc(it.notes)}</div>`
+                : '<span class="uwx-muted-dash">—</span>'}
+            </td>
+          `;
+        default:
+          return `<td></td>`;
+      }
+    }).join('');
 
     return `
       <tr data-id="${idSafe}">
         <td class="slp-col-stt">${(salePage - 1) * salePageSize + idx + 1}</td>
-        <td>
-          <div class="slp-stack">
-            <div class="slp-in-top">
-              <span class="slp-sku-in">${esc(it.inputProductSku || '---')}</span>
-              <span class="slp-in-name" title="${esc(it.inputProductName || '')}">${esc(it.inputProductName || '---')}</span>
-            </div>
-            ${supplierMeta ? `<div class="slp-subline" title="${esc(supplierMeta)}">${esc(supplierMeta)}</div>` : ''}
-          </div>
-        </td>
-        <td class="uwx-num-cell">
-          ${formatMoneyHtml(it.inputUnitPrice, inCurr, false)}
-        </td>
-        <td>
-          <button type="button" class="slp-sku-out-btn" data-open-history="${idSafe}" title="Xem lịch sử điều chỉnh giá bán của mã ${esc(it.outputSku || '')}">
-            ${esc(it.outputSku || '---')}
-          </button>
-        </td>
-        <td>
-          <div class="slp-out-name" title="${esc(it.outputProductName || it.outputSku || '')}">
-            ${esc(it.outputProductName || it.outputSku || '---')}
-          </div>
-        </td>
-        <td>
-          <div class="slp-stack">
-            <div class="slp-cust-name" title="${esc(it.customerName || '')}">${esc(it.customerName || '---')}</div>
-            <div class="slp-cust-meta">
-              ${custTypeLabel ? `<span class="slp-cust-badge ${custBadgeCls}">${esc(custTypeLabel)}</span>` : ''}
-              <span class="slp-flow-tag">${esc(inCurr)} → ${esc(outCurr)}</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          ${destText !== '—'
-            ? `<span class="slp-market-tag">${esc(destText)}</span>`
-            : '<span class="uwx-muted-dash">—</span>'}
-        </td>
-        <td class="uwx-num-cell">
-          ${formatMoneyHtml(it.unitPrice, outCurr, true)}
-        </td>
-        <td class="uwx-num-cell">
-          ${renderSaleMarginCell(it)}
-        </td>
-        <td>
-          <span class="slp-date-cell">${formatDate(it.effectiveDate)}</span>
-        </td>
+        ${cellsHtml}
         <td class="uwx-col-actions slp-col-actions">
           <div class="uwx-action-group">
             <button type="button" class="uwx-icon-btn" title="Điều chỉnh giá bán mới" aria-label="Điều chỉnh giá bán ${esc(it.outputSku || '')}" data-act="update" data-id="${idSafe}">
@@ -784,6 +891,89 @@ function setupSaleEvents() {
     }
     applySaleFilters(true);
   });
+
+  // Column Visibility Customizer (instant preview + localStorage persistence)
+  const colBtn = document.getElementById('btnSaleCols');
+  const colPop = document.getElementById('slpColPopover');
+  const colList = document.getElementById('slpColList');
+
+  const closePopover = () => {
+    colPop?.classList.remove('open');
+    colBtn?.setAttribute('aria-expanded', 'false');
+  };
+
+  const renderColCheckboxes = () => {
+    if (!colList) return;
+    colList.innerHTML = saleColumns.map(c => `
+      <label class="uwx-col-option">
+        <input type="checkbox" value="${esc(c.key)}" ${c.visible ? 'checked' : ''}>
+        <span>${esc(c.label)}</span>
+      </label>
+    `).join('');
+  };
+
+  colBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = !colPop?.classList.contains('open');
+    if (opening) renderColCheckboxes();
+    colPop?.classList.toggle('open', opening);
+    colBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  });
+
+  colPop?.addEventListener('click', (e) => e.stopPropagation());
+
+  colList?.addEventListener('change', (e) => {
+    const cb = e.target.closest('input[type="checkbox"]');
+    if (!cb) return;
+    const checkedKeys = Array.from(colList.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
+    if (checkedKeys.length < SALE_MIN_VISIBLE_COLS) {
+      cb.checked = true;
+      showToast(`Cần hiển thị tối thiểu ${SALE_MIN_VISIBLE_COLS} cột`, 'warning');
+      return;
+    }
+    saleColumns.forEach(c => { c.visible = checkedKeys.includes(c.key); });
+    saveSaleCols(saleColumns);
+    updateSaleColBadge();
+    renderSaleHeader();
+    renderSaleTable(saleFilteredList);
+  });
+
+  document.getElementById('btnSaleColsAll')?.addEventListener('click', () => {
+    saleColumns.forEach(c => { c.visible = true; });
+    saveSaleCols(saleColumns);
+    renderColCheckboxes();
+    updateSaleColBadge();
+    renderSaleHeader();
+    renderSaleTable(saleFilteredList);
+  });
+
+  document.getElementById('btnSaleColsReset')?.addEventListener('click', () => {
+    saleColumns = DEFAULT_SALE_COLUMNS.map(c => ({ ...c }));
+    saveSaleCols(saleColumns);
+    renderColCheckboxes();
+    updateSaleColBadge();
+    renderSaleHeader();
+    renderSaleTable(saleFilteredList);
+  });
+
+  document.getElementById('btnSaleColsDone')?.addEventListener('click', closePopover);
+
+  const onOutsideClick = (e) => {
+    if (colPop?.classList.contains('open') && !e.target.closest('#slpColWrap')) {
+      closePopover();
+    }
+  };
+  const onEscKey = (e) => {
+    if (e.key === 'Escape' && colPop?.classList.contains('open')) {
+      closePopover();
+    }
+  };
+  document.addEventListener('click', onOutsideClick);
+  document.addEventListener('keydown', onEscKey);
+  saleDocCleanupFn = () => {
+    document.removeEventListener('click', onOutsideClick);
+    document.removeEventListener('keydown', onEscKey);
+  };
 }
 
 function exportSaleToExcel() {

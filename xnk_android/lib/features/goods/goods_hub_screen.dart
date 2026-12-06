@@ -331,12 +331,14 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: currency,
-                        decoration: const InputDecoration(labelText: 'Tiền tệ'),
+                        decoration: InputDecoration(
+                          labelText: isAdj ? 'Tiền tệ (Khóa)' : 'Tiền tệ',
+                        ),
                         items: const [
                           DropdownMenuItem(value: 'USD', child: Text('USD')),
                           DropdownMenuItem(value: 'VND', child: Text('VND')),
                         ],
-                        onChanged: (v) => setModal(() => currency = v ?? 'USD'),
+                        onChanged: isAdj ? null : (v) => setModal(() => currency = v ?? 'USD'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -511,12 +513,14 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: currency,
-                        decoration: const InputDecoration(labelText: 'Tiền tệ'),
+                        decoration: InputDecoration(
+                          labelText: isAdj ? 'Tiền tệ (Khóa)' : 'Tiền tệ',
+                        ),
                         items: const [
                           DropdownMenuItem(value: 'USD', child: Text('USD')),
                           DropdownMenuItem(value: 'VND', child: Text('VND')),
                         ],
-                        onChanged: (v) => setModal(() => currency = v ?? 'USD'),
+                        onChanged: isAdj ? null : (v) => setModal(() => currency = v ?? 'USD'),
                       ),
                     ),
                     const SizedBox(width: 10),
