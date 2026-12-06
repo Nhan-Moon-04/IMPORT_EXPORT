@@ -17,13 +17,32 @@ public class AuthController : ControllerBase
         _authService = authService;
     }
 
+    private string GetClientIp()
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        return ip == "::1" ? "127.0.0.1" : (ip ?? "127.0.0.1");
+    }
+
+    [AllowAnonymous]
+    [HttpGet("legal-info")]
+    public async Task<IActionResult> GetLegalInfo()
+    {
+        var info = await _authService.GetLegalControllerInfoAsync();
+        return Ok(ApiResponse<LegalControllerInfoDto>.Ok(info));
+    }
+
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginDto dto)
     {
         try
         {
-            var result = await _authService.LoginAsync(dto);
+            var ua = Request.Headers.UserAgent.ToString();
+            var result = await _authService.LoginAsync(dto, GetClientIp(), ua);
             return Ok(ApiResponse<AuthResponseDto>.Ok(result, "Đăng nhập thành công"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<object>.Error(ex.Message));
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -120,6 +139,46 @@ public class AuthController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return BadRequest(ApiResponse<object>.Error(ex.Message));
+        }
+    }
+
+    [Authorize]
+    [HttpGet("my-privacy-data")]
+    public async Task<IActionResult> GetMyPrivacyData()
+    {
+        var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(idStr, out var userId))
+            return Unauthorized(ApiResponse<object>.Error("Token không hợp lệ."));
+        try
+        {
+            var data = await _authService.GetMyPrivacyDataAsync(userId);
+            return Ok(ApiResponse<MyPrivacyDataDto>.Ok(data));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ApiResponse<object>.Error(ex.Message));
+        }
+    }
+
+    [Authorize]
+    [HttpPost("privacy-request")]
+    public async Task<IActionResult> SubmitPrivacyRequest([FromBody] PrivacyRequestDto dto)
+    {
+        var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(idStr, out var userId))
+            return Unauthorized(ApiResponse<object>.Error("Token không hợp lệ."));
+        try
+        {
+            var receipt = await _authService.SubmitPrivacyRequestAsync(userId, dto, GetClientIp());
+            return Ok(ApiResponse<PrivacyRequestReceiptDto>.Ok(receipt, receipt.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<object>.Error(ex.Message));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ApiResponse<object>.Error(ex.Message));
         }
     }
 }

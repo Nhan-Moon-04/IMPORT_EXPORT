@@ -1,6 +1,7 @@
 // frontend/src/app.js
 import { auth } from './core/auth.js';
 import { api, toast, openModal, closeModal, showConfirm } from './core/api.js';
+import { initLoginLegalBindings, openLegalPolicyModal, PDP_POLICY_VERSION } from './core/legalPolicy.js';
 
 import { renderDashboard } from './features/dashboard/dashboard.js';
 import { renderProducts } from './features/products/products.js';
@@ -306,6 +307,7 @@ function initGlobalEvents() {
   document.addEventListener('keydown', (e) => {
     const loginEl = document.getElementById('login-screen');
     if (!loginEl || loginEl.style.display !== 'flex') return;
+    if (document.getElementById('pdpPolicyOverlay')?.classList.contains('is-open')) return;
     const isOpen = document.querySelector('#login-screen .login-container')?.classList.contains('is-open');
     if (e.key === 'Escape' && isOpen) {
       setLoginFormOpen(false);
@@ -314,6 +316,8 @@ function initGlobalEvents() {
       setLoginFormOpen(true);
     }
   });
+
+  initLoginLegalBindings();
 
   // Sidebar toggle (supports desktop mini-rail persistence & mobile overlay drawer)
   const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
@@ -469,12 +473,37 @@ function initGlobalEvents() {
       e.preventDefault();
       const user = document.getElementById('login-username-new').value;
       const pass = document.getElementById('login-password-new').value;
+      const consentRequiredEl = document.getElementById('login-consent-required');
+      const consentBoxEl = document.getElementById('login-consent-box');
+      const consentErrEl = document.getElementById('login-consent-error');
+      const persistSession = Boolean(document.getElementById('login-remember-session')?.checked);
+
+      // Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 (Điều 9.4): Bắt buộc đồng ý chủ động (không im lặng / không tích sẵn)
+      if (consentRequiredEl && !consentRequiredEl.checked) {
+        consentBoxEl?.classList.add('has-error');
+        if (consentErrEl) consentErrEl.style.display = 'flex';
+        consentRequiredEl.focus();
+        toast(
+          'Vui lòng tích chọn xác nhận đồng ý xử lý dữ liệu cá nhân theo Luật số 91/2025/QH15 trước khi đăng nhập.',
+          'warning',
+          'Yêu cầu xác nhận pháp lý'
+        );
+        return;
+      }
+
+      consentBoxEl?.classList.remove('has-error');
+      if (consentErrEl) consentErrEl.style.display = 'none';
+
       const submitBtn = loginFormNew.querySelector('.btn-login-submit');
       submitBtn.disabled = true;
       submitBtn.textContent = 'Đang xác thực...';
 
       try {
-        await auth.login(user, pass);
+        await auth.login(user, pass, {
+          consentAccepted: true,
+          persistSession,
+          policyVersion: PDP_POLICY_VERSION
+        });
         showAppLayout();
         updateUserUI();
         refreshNotificationBadge(true);
@@ -587,6 +616,11 @@ function initGlobalEvents() {
   document.getElementById('menu-user-backup')?.addEventListener('click', () => {
     closeUserMenu();
     navigateTo('backup', true);
+  });
+
+  document.getElementById('menu-user-privacy')?.addEventListener('click', () => {
+    closeUserMenu();
+    openLegalPolicyModal({ tab: 'rights' });
   });
 
   document.getElementById('menu-user-logout')?.addEventListener('click', () => {

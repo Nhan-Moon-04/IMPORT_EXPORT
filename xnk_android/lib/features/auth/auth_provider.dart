@@ -78,13 +78,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> login(String username, String password, {bool remember = true}) async {
+  Future<bool> login(
+    String username,
+    String password, {
+    bool remember = false,
+    bool consentAccepted = true,
+    String policyVersion = 'PDP-91/2025-v1.0',
+  }) async {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final api = _ref.read(apiClientProvider);
       final res = await api.post('/api/auth/login', data: {
         'username': username.trim(),
         'password': password,
+        'consentAccepted': consentAccepted,
+        'consentPersistSession': remember,
+        'consentPolicyVersion': policyVersion,
+        'consentClientTime': DateTime.now().toUtc().toIso8601String(),
       });
       final data = extractMap(res);
       final access = safeStr(data['accessToken']);

@@ -27,13 +27,32 @@ export function isTokenExpired(token, skewSeconds = 10) {
 export function clearSession() {
   setToken(null);
   localStorage.removeItem("xnk_user");
+  sessionStorage.removeItem("xnk_user");
 }
 
-export async function login(username, password) {
-  const res = await api.post("/api/auth/login", { username, password });
+export async function login(username, password, options = {}) {
+  const persistSession = Boolean(options.persistSession);
+  const consentAccepted = options.consentAccepted === true;
+  const payload = {
+    username,
+    password,
+    consentAccepted,
+    consentPersistSession: persistSession,
+    consentPolicyVersion: options.policyVersion || "PDP-91/2025-v1.0",
+    consentClientTime: new Date().toISOString()
+  };
+
+  const res = await api.post("/api/auth/login", payload);
   if (res.success && res.data && res.data.accessToken) {
-    setToken(res.data.accessToken);
-    localStorage.setItem("xnk_user", JSON.stringify(res.data.user));
+    setToken(res.data.accessToken, persistSession);
+    const userJson = JSON.stringify(res.data.user);
+    if (persistSession) {
+      localStorage.setItem("xnk_user", userJson);
+      sessionStorage.removeItem("xnk_user");
+    } else {
+      sessionStorage.setItem("xnk_user", userJson);
+      localStorage.removeItem("xnk_user");
+    }
     showToast("Đăng nhập thành công!", "success");
     return res.data;
   }
@@ -50,7 +69,7 @@ export function logout(emitEvent = true) {
 
 export function getUser() {
   try {
-    const str = localStorage.getItem("xnk_user");
+    const str = sessionStorage.getItem("xnk_user") || localStorage.getItem("xnk_user");
     return str ? JSON.parse(str) : null;
   } catch {
     return null;

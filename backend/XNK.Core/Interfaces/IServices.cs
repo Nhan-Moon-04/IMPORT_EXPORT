@@ -5,13 +5,16 @@ namespace XNK.Core.Interfaces;
 
 public interface IAuthService
 {
-    Task<AuthResponseDto> LoginAsync(LoginDto dto);
+    Task<AuthResponseDto> LoginAsync(LoginDto dto, string? clientIp = null, string? userAgent = null);
     Task<AuthResponseDto> RegisterAsync(RegisterDto dto);
     Task<AuthResponseDto> RefreshTokenAsync(string refreshToken);
     Task RevokeTokenAsync(string userId);
     Task<UserDto> GetProfileAsync(Guid userId);
     Task<UserDto> UpdateProfileAsync(Guid userId, UpdateProfileDto dto);
     Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto);
+    Task<LegalControllerInfoDto> GetLegalControllerInfoAsync();
+    Task<MyPrivacyDataDto> GetMyPrivacyDataAsync(Guid userId);
+    Task<PrivacyRequestReceiptDto> SubmitPrivacyRequestAsync(Guid userId, PrivacyRequestDto dto, string? clientIp = null);
 }
 
 public interface IDashboardService

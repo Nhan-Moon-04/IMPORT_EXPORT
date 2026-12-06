@@ -9,6 +9,66 @@ public class LoginDto
     public string Username { get; set; } = string.Empty;
     [Required]
     public string Password { get; set; } = string.Empty;
+
+    // Luật BVDLCN 91/2025/QH15 (Điều 9) — Ghi nhận sự đồng ý kiểm chứng được (tùy chọn để tương thích ngược)
+    public bool? ConsentAccepted { get; set; }
+    public bool? ConsentPersistSession { get; set; }
+    [MaxLength(64)]
+    public string? ConsentPolicyVersion { get; set; }
+    [MaxLength(64)]
+    public string? ConsentClientTime { get; set; }
+}
+
+public class LegalControllerInfoDto
+{
+    public string PolicyVersion { get; set; } = "PDP-91/2025-v1.0";
+    public string EffectiveDate { get; set; } = "01/01/2026";
+    public string LawReference { get; set; } = "Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 & Nghị định 356/2025/NĐ-CP";
+    public string ControllerNameVi { get; set; } = "Đơn vị vận hành Hệ thống Quản trị Xuất Nhập Khẩu IMEX N";
+    public string ControllerName { get; set; } = "IMEX N Enterprise";
+    public string? TaxCode { get; set; }
+    public string? Address { get; set; }
+    public string? Tel { get; set; }
+    public string? Email { get; set; }
+    public string? Representative { get; set; }
+    public string DpoDepartment { get; set; } = "Bộ phận Quản trị Hệ thống & Bảo vệ Dữ liệu Cá nhân (DPO)";
+    public int IncidentNotificationMaxHours { get; set; } = 72;
+}
+
+public class PrivacyRequestDto
+{
+    [Required, MaxLength(40)]
+    public string RequestType { get; set; } = string.Empty; // WITHDRAW_CONSENT | RESTRICT_PROCESSING | DELETE_DATA | RECTIFY_DATA | COMPLAINT
+    [Required, MaxLength(1000)]
+    public string Reason { get; set; } = string.Empty;
+}
+
+public class PrivacyRequestReceiptDto
+{
+    public string ReceiptCode { get; set; } = string.Empty;
+    public string RequestType { get; set; } = string.Empty;
+    public DateTime SubmittedAtUtc { get; set; }
+    public string PolicyVersion { get; set; } = "PDP-91/2025-v1.0";
+    public string LegalBasis { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+}
+
+public class ConsentAuditItemDto
+{
+    public Guid AuditId { get; set; }
+    public DateTime TimestampUtc { get; set; }
+    public string? IpAddress { get; set; }
+    public string? Description { get; set; }
+    public string? PayloadJson { get; set; }
+}
+
+public class MyPrivacyDataDto
+{
+    public DateTime ExportedAtUtc { get; set; }
+    public string LegalBasis { get; set; } = "Điều 4 & Điều 9 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15";
+    public UserDto Profile { get; set; } = null!;
+    public List<ConsentAuditItemDto> ConsentRecords { get; set; } = new();
+    public List<ConsentAuditItemDto> RightsRequests { get; set; } = new();
 }
 
 public class RegisterDto

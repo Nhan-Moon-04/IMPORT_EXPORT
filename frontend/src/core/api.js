@@ -5,12 +5,22 @@
 export const API_BASE = "http://localhost:5000";
 
 export function getToken() {
-  return localStorage.getItem("xnk_token");
+  return sessionStorage.getItem("xnk_token") || localStorage.getItem("xnk_token");
 }
 
-export function setToken(token) {
-  if (token) localStorage.setItem("xnk_token", token);
-  else localStorage.removeItem("xnk_token");
+export function setToken(token, persist = true) {
+  if (!token) {
+    localStorage.removeItem("xnk_token");
+    sessionStorage.removeItem("xnk_token");
+    return;
+  }
+  if (persist) {
+    localStorage.setItem("xnk_token", token);
+    sessionStorage.removeItem("xnk_token");
+  } else {
+    sessionStorage.setItem("xnk_token", token);
+    localStorage.removeItem("xnk_token");
+  }
 }
 
 // Toast notification helper - Rich version với icon

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -23,8 +24,13 @@ public class AuthService : IAuthService
         _config = config;
     }
 
-    public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
+    private const string CurrentPolicyVersion = "PDP-91/2025-v1.0";
+
+    public async Task<AuthResponseDto> LoginAsync(LoginDto dto, string? clientIp = null, string? userAgent = null)
     {
+        if (dto.ConsentAccepted == false)
+            throw new InvalidOperationException("Bạn cần tích chọn đồng ý xử lý dữ liệu cá nhân theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 trước khi đăng nhập.");
+
         var user = await _context.Users
             .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Username == dto.Username && !u.IsDeleted);
@@ -35,22 +41,50 @@ public class AuthService : IAuthService
         if (!user.IsActive)
             throw new UnauthorizedAccessException("Tài khoản đã bị khóa.");
 
-        user.LastLoginAt = DateTime.UtcNow;
+        var nowUtc = DateTime.UtcNow;
+        user.LastLoginAt = nowUtc;
         var (accessToken, expiresAt) = GenerateAccessToken(user);
         var refreshToken = GenerateRefreshToken();
 
         user.RefreshToken = refreshToken;
-        user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+        user.RefreshTokenExpiryTime = nowUtc.AddDays(7);
+
+        var policyVer = string.IsNullOrWhiteSpace(dto.ConsentPolicyVersion)
+            ? CurrentPolicyVersion
+            : dto.ConsentPolicyVersion.Trim();
+        var purposes = new List<string> { "auth_rbac_audit" };
+        if (dto.ConsentPersistSession == true)
+            purposes.Add("persist_session_local_storage");
+
+        var consentPayload = JsonSerializer.Serialize(new
+        {
+            lawRef = "Luật số 91/2025/QH15 & Nghị định 356/2025/NĐ-CP",
+            policyVersion = policyVer,
+            consentAccepted = dto.ConsentAccepted ?? true,
+            consentExplicitUi = dto.ConsentAccepted == true,
+            consentPersistSession = dto.ConsentPersistSession == true,
+            purposes,
+            consentAtUtc = nowUtc.ToString("O"),
+            clientTime = dto.ConsentClientTime,
+            userAgent = string.IsNullOrWhiteSpace(userAgent)
+                ? null
+                : (userAgent.Length > 240 ? userAgent[..240] : userAgent)
+        });
+
         _context.AuditLogs.Add(new AuditLog
         {
             UserId = user.Id.ToString(),
             UserName = user.Username,
-            Timestamp = DateTime.UtcNow,
+            Timestamp = nowUtc,
             Action = Core.Enums.AuditAction.Login,
             Module = "Auth",
             EntityType = "User",
             EntityId = user.Id,
-            Description = $"Đăng nhập thành công (@{user.Username})"
+            IpAddress = string.IsNullOrWhiteSpace(clientIp) ? null : (clientIp.Length > 50 ? clientIp[..50] : clientIp),
+            NewValues = consentPayload,
+            Description = dto.ConsentAccepted == true
+                ? $"Đăng nhập thành công (@{user.Username}) · Xác nhận đồng ý BVDLCN {policyVer}"
+                : $"Đăng nhập thành công (@{user.Username})"
         });
         await _context.SaveChangesAsync();
 
@@ -219,6 +253,154 @@ public class AuthService : IAuthService
             Description = $"Đổi mật khẩu đăng nhập (@{user.Username})"
         });
         await _context.SaveChangesAsync();
+    }
+
+    public async Task<LegalControllerInfoDto> GetLegalControllerInfoAsync()
+    {
+        var cp = await _context.CompanyProfiles
+            .AsNoTracking()
+            .OrderByDescending(c => c.IsDefault)
+            .ThenBy(c => c.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        if (cp == null)
+            return new LegalControllerInfoDto();
+
+        var addressParts = new[] { cp.AddressLine1, cp.AddressLine2 }
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s!.Trim());
+
+        return new LegalControllerInfoDto
+        {
+            PolicyVersion = CurrentPolicyVersion,
+            EffectiveDate = "01/01/2026",
+            LawReference = "Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 & Nghị định 356/2025/NĐ-CP",
+            ControllerNameVi = !string.IsNullOrWhiteSpace(cp.CompanyNameVi) ? cp.CompanyNameVi : cp.CompanyName,
+            ControllerName = cp.CompanyName,
+            TaxCode = cp.TaxCode,
+            Address = string.Join(", ", addressParts),
+            Tel = cp.Tel,
+            Email = cp.Email,
+            Representative = cp.Representative,
+            DpoDepartment = "Bộ phận Quản trị Hệ thống & Bảo vệ Dữ liệu Cá nhân (DPO)",
+            IncidentNotificationMaxHours = 72
+        };
+    }
+
+    public async Task<MyPrivacyDataDto> GetMyPrivacyDataAsync(Guid userId)
+    {
+        var user = await _context.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted)
+            ?? throw new KeyNotFoundException("Không tìm thấy tài khoản người dùng.");
+
+        var userIdStr = userId.ToString();
+
+        var consentLogs = await _context.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.UserId == userIdStr && a.Module == "Auth" && a.Action == Core.Enums.AuditAction.Login)
+            .OrderByDescending(a => a.Timestamp)
+            .Take(20)
+            .Select(a => new ConsentAuditItemDto
+            {
+                AuditId = a.Id,
+                TimestampUtc = a.Timestamp,
+                IpAddress = a.IpAddress,
+                Description = a.Description,
+                PayloadJson = a.NewValues
+            })
+            .ToListAsync();
+
+        var rightsLogs = await _context.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.UserId == userIdStr && a.Module == "Privacy")
+            .OrderByDescending(a => a.Timestamp)
+            .Take(20)
+            .Select(a => new ConsentAuditItemDto
+            {
+                AuditId = a.Id,
+                TimestampUtc = a.Timestamp,
+                IpAddress = a.IpAddress,
+                Description = a.Description,
+                PayloadJson = a.NewValues
+            })
+            .ToListAsync();
+
+        return new MyPrivacyDataDto
+        {
+            ExportedAtUtc = DateTime.UtcNow,
+            LegalBasis = "Điều 4, Điều 9 & Điều 10 Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15",
+            Profile = MapToUserDto(user),
+            ConsentRecords = consentLogs,
+            RightsRequests = rightsLogs
+        };
+    }
+
+    public async Task<PrivacyRequestReceiptDto> SubmitPrivacyRequestAsync(Guid userId, PrivacyRequestDto dto, string? clientIp = null)
+    {
+        var user = await _context.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted)
+            ?? throw new KeyNotFoundException("Không tìm thấy tài khoản người dùng.");
+
+        var normalizedType = (dto.RequestType ?? string.Empty).Trim().ToUpperInvariant();
+        var allowed = new Dictionary<string, (string Label, string LegalBasis)>
+        {
+            ["WITHDRAW_CONSENT"] = ("Rút lại sự đồng ý xử lý dữ liệu cá nhân", "Điều 10 Luật số 91/2025/QH15"),
+            ["RESTRICT_PROCESSING"] = ("Hạn chế / Phản đối xử lý dữ liệu cá nhân", "Điều 4 & Điều 10 Luật số 91/2025/QH15"),
+            ["DELETE_DATA"] = ("Yêu cầu xóa, hủy hoặc khử nhận dạng dữ liệu cá nhân", "Điều 14 Luật số 91/2025/QH15"),
+            ["RECTIFY_DATA"] = ("Yêu cầu chỉnh sửa dữ liệu cá nhân", "Điều 13 Luật số 91/2025/QH15"),
+            ["COMPLAINT"] = ("Khiếu nại / Phản ánh về bảo vệ dữ liệu cá nhân", "Điều 4 Luật số 91/2025/QH15")
+        };
+
+        if (!allowed.TryGetValue(normalizedType, out var meta))
+            throw new InvalidOperationException("Loại yêu cầu quyền chủ thể dữ liệu không hợp lệ.");
+
+        var reason = (dto.Reason ?? string.Empty).Trim();
+        if (reason.Length < 5)
+            throw new InvalidOperationException("Vui lòng mô tả ngắn gọn nội dung yêu cầu (tối thiểu 5 ký tự).");
+
+        var nowUtc = DateTime.UtcNow;
+        var receiptCode = $"DSR-{nowUtc:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+
+        var payloadJson = JsonSerializer.Serialize(new
+        {
+            receiptCode,
+            requestType = normalizedType,
+            requestLabel = meta.Label,
+            legalBasis = meta.LegalBasis,
+            policyVersion = CurrentPolicyVersion,
+            reason,
+            submittedAtUtc = nowUtc.ToString("O"),
+            status = "RECEIVED"
+        });
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id.ToString(),
+            UserName = user.Username,
+            Timestamp = nowUtc,
+            Action = Core.Enums.AuditAction.Create,
+            Module = "Privacy",
+            EntityType = "DataSubjectRequest",
+            EntityId = user.Id,
+            IpAddress = string.IsNullOrWhiteSpace(clientIp) ? null : (clientIp.Length > 50 ? clientIp[..50] : clientIp),
+            NewValues = payloadJson,
+            Description = $"[{receiptCode}] {meta.Label} (@{user.Username})"
+        });
+
+        await _context.SaveChangesAsync();
+
+        return new PrivacyRequestReceiptDto
+        {
+            ReceiptCode = receiptCode,
+            RequestType = normalizedType,
+            SubmittedAtUtc = nowUtc,
+            PolicyVersion = CurrentPolicyVersion,
+            LegalBasis = meta.LegalBasis,
+            Message = $"Đã ghi nhận yêu cầu điện tử mã {receiptCode} ({meta.Label}). Bộ phận BVDLCN (DPO) / Quản trị hệ thống sẽ xử lý và phản hồi đúng thời hạn theo Luật 91/2025/QH15."
+        };
     }
 
     private (string Token, DateTime ExpiresAt) GenerateAccessToken(User user)
