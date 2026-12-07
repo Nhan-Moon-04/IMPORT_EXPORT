@@ -50,7 +50,7 @@
   <link rel="stylesheet" href="/src/styles/export-pack.css?v=8">
   <link rel="stylesheet" href="/src/styles/search.css?v=1">
   <link rel="stylesheet" href="/src/styles/reports.css?v=2">
-  <link rel="stylesheet" href="/src/styles/login.css?v=14">
+  <link rel="stylesheet" href="/src/styles/login.css?v=15">
 
   <!-- Unified Enterprise Harmonization & Command Palette Layer -->
   <link rel="stylesheet" href="/src/styles/enterprise-ui.css?v=10">
@@ -227,38 +227,32 @@
                 </div>
               </div>
 
-              <!-- SỰ ĐỒNG Ý CHỦ ĐỘNG TÁCH BIỆT MỤC ĐÍCH — LUẬT BVDLCN 91/2025/QH15 (ĐIỀU 9.4) -->
-              <div class="login-consent-box" id="login-consent-box">
-                <div class="login-consent-header">
-                  <span class="login-consent-kicker">Xác nhận theo Luật BVDLCN số 91/2025/QH15 (Điều 9)</span>
-                  <a href="#forgot" class="forgot-pwd" onclick="event.preventDefault(); window.openLegalPolicyModal?.({ tab: 'rights' });">Hỗ trợ / Quên mật khẩu?</a>
-                </div>
+              <div class="login-actions">
+                <label class="login-remember" for="login-remember-session">
+                  <input type="checkbox" id="login-remember-session" name="persistSession">
+                  <span>Ghi nhớ đăng nhập</span>
+                </label>
+                <a href="#forgot" class="forgot-pwd" onclick="event.preventDefault(); window.openLegalPolicyModal?.({ tab: 'rights' });">Quên mật khẩu?</a>
+              </div>
 
-                <label class="login-consent-item is-required" for="login-consent-required">
+              <!-- Đồng ý xử lý DLCN bắt buộc — Luật 91/2025/QH15 (Điều 9.4: không tích sẵn) -->
+              <div class="login-consent-box" id="login-consent-box">
+                <label class="login-consent-item" for="login-consent-required">
                   <input type="checkbox" id="login-consent-required" name="consentRequired">
                   <span class="login-consent-text">
-                    Tôi đã đọc, hiểu rõ và <strong>tự nguyện đồng ý</strong> cho phép xử lý dữ liệu cá nhân thiết yếu (tài khoản, phân quyền, IP &amp; Nhật ký Audit Log) phục vụ xác thực theo
-                    <a href="#pdp-policy" class="login-consent-link" data-open-pdp="policy">Chính sách Bảo vệ Dữ liệu Cá nhân (11 Điều)</a>
-                    và <a href="#pdp-terms" class="login-consent-link" data-open-pdp="policy" data-pdp-sec="sec-11">Điều khoản sử dụng</a>.
-                    <span class="consent-req-badge">Bắt buộc</span>
-                  </span>
-                </label>
-
-                <label class="login-consent-item is-optional" for="login-remember-session">
-                  <input type="checkbox" id="login-remember-session" name="persistSession">
-                  <span class="login-consent-text">
-                    Đồng ý <strong>duy trì phiên làm việc</strong> trên trình duyệt này (lưu token trong <code>localStorage</code>; nếu không chọn, phiên tự xóa khi đóng tab).
-                    <span class="consent-opt-badge">Tùy chọn</span>
+                    Tôi đồng ý với
+                    <a href="#pdp-policy" class="login-consent-link" data-open-pdp="policy">Chính sách bảo mật (91/2025)</a>
+                    và <a href="#pdp-terms" class="login-consent-link" data-open-pdp="policy" data-pdp-sec="sec-11">Điều khoản sử dụng</a>.<span class="consent-req-star" aria-hidden="true">*</span>
                   </span>
                 </label>
 
                 <div class="login-consent-error" id="login-consent-error" role="alert" style="display: none;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"></circle>
                     <line x1="12" y1="8" x2="12" y2="12"></line>
                     <line x1="12" y1="16" x2="12.01" y2="16"></line>
                   </svg>
-                  <span>Theo Điều 9.4(d) Luật 91/2025/QH15, bạn phải chủ động tích chọn đồng ý xử lý dữ liệu cá nhân thiết yếu để đăng nhập.</span>
+                  <span>Vui lòng tích đồng ý Chính sách bảo mật (Luật 91/2025/QH15) trước khi đăng nhập.</span>
                 </div>
               </div>
 
@@ -267,17 +261,10 @@
 
             <div class="login-security-note">
               <div class="login-security-top">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                 </svg>
-                <span>Biên nhận đồng ý &amp; phiên đăng nhập lưu vết Audit Log (Luật 91/2025/QH15)</span>
-              </div>
-              <div class="login-legal-links">
-                <button type="button" class="login-legal-inline-link" data-open-pdp="policy">Chính sách BVDLCN (11 Điều)</button>
-                <span aria-hidden="true">·</span>
-                <button type="button" class="login-legal-inline-link" data-open-pdp="rights">Quyền Chủ thể (Đ.4–14)</button>
-                <span aria-hidden="true">·</span>
-                <button type="button" class="login-legal-inline-link" data-open-pdp="audit">Chuẩn vn-law-check</button>
+                <span>Phiên đăng nhập &amp; xác nhận được lưu vết qua Audit Log</span>
               </div>
             </div>
           </div>
