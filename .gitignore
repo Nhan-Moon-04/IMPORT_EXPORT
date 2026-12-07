@@ -13,4 +13,6 @@ node_modules/
 # Runtime data & backups
 backend/XNK.API/uploads/
 backend/XNK.API/backups/
+*.sql.gz
+*.tar.gz
 *.log

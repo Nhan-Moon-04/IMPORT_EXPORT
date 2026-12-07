@@ -1,0 +1,37 @@
+# ==============================================================================
+# IMEX N Enterprise — Production PostgreSQL 16 (Ubuntu 24.04 VPS)
+# - Loopback-only binding (127.0.0.1:5433 -> NEVER publicly exposed!)
+# - Uses host port 5433 to avoid collision with restored attendance_db (:5432)
+# - Log rotation enabled to protect 16 GB VPS disk space
+# ==============================================================================
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: xnk_postgres
+    restart: unless-stopped
+    env_file:
+      - /opt/imex-n/.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-xnk_db}
+      POSTGRES_USER: ${POSTGRES_USER:-xnk_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in /opt/imex-n/.env}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - xnk_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-xnk_admin} -d ${POSTGRES_DB:-xnk_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  xnk_pgdata:
+    driver: local
+
