@@ -163,3 +163,4 @@ D:\CODE\XNK\backend\XNK.API\obj\Debug\net8.0\staticwebassets\msbuild.build.XNK.A
 D:\CODE\XNK\backend\XNK.API\obj\Debug\net8.0\staticwebassets\msbuild.buildMultiTargeting.XNK.API.props
 D:\CODE\XNK\backend\XNK.API\obj\Debug\net8.0\staticwebassets\msbuild.buildTransitive.XNK.API.props
 D:\CODE\XNK\backend\XNK.API\obj\Debug\net8.0\staticwebassets.pack.json
+d:\CODE\XNK\backend\XNK.API\bin\Debug\net8.0\appsettings.Production.json

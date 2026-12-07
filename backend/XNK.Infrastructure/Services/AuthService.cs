@@ -26,6 +26,9 @@ public class AuthService : IAuthService
     }
 
     private const string CurrentPolicyVersion = "PDP-91/2025-v1.0";
+    private const int BcryptWorkFactor = 12;
+    // Constant-time dummy hash to prevent timing-based username enumeration
+    private static readonly string DummyBcryptHash = BCrypt.Net.BCrypt.HashPassword("imexn-dummy-timing-guard", workFactor: BcryptWorkFactor);
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto, string? clientIp = null, string? userAgent = null)
     {
@@ -37,7 +40,13 @@ public class AuthService : IAuthService
                 .ThenInclude(r => r.Permissions)
             .FirstOrDefaultAsync(u => u.Username == dto.Username && !u.IsDeleted);
 
-        if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+        if (user == null)
+        {
+            BCrypt.Net.BCrypt.Verify(dto.Password ?? string.Empty, DummyBcryptHash);
+            throw new UnauthorizedAccessException("Tên đăng nhập hoặc mật khẩu không đúng.");
+        }
+
+        if (!BCrypt.Net.BCrypt.Verify(dto.Password ?? string.Empty, user.PasswordHash))
             throw new UnauthorizedAccessException("Tên đăng nhập hoặc mật khẩu không đúng.");
 
         if (!user.IsActive)
@@ -117,7 +126,7 @@ public class AuthService : IAuthService
             FullName = dto.FullName,
             Username = dto.Username,
             Email = dto.Email,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password, workFactor: BcryptWorkFactor),
             Phone = dto.Phone,
             Department = dto.Department,
             Position = dto.Position,
@@ -246,7 +255,7 @@ public class AuthService : IAuthService
         if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
             throw new InvalidOperationException("Mật khẩu hiện tại không chính xác.");
 
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword, workFactor: BcryptWorkFactor);
         user.UpdatedAt = DateTime.UtcNow;
         _context.AuditLogs.Add(new AuditLog
         {
@@ -414,7 +423,10 @@ public class AuthService : IAuthService
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var expiresAt = DateTime.UtcNow.AddHours(double.Parse(_config["Jwt:ExpireHours"] ?? "8"));
+        var expireHours = double.TryParse(_config["Jwt:ExpireHours"], out var parsedHours) && parsedHours > 0
+            ? parsedHours
+            : 168d; // Default 1 week (7 days = 168 hours)
+        var expiresAt = DateTime.UtcNow.AddHours(expireHours);
 
         var claims = new[]
         {

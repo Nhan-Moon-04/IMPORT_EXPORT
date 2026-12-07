@@ -2,7 +2,7 @@
  * Shipments Feature Module - Full CRUD & Status Transitions
  * MISA AMIS Enterprise Style
  */
-import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
+import { api, API_BASE, getToken, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
 export { renderShipmentForm } from "./shipmentForm.js";
 
 function escapeHtml(str) {
@@ -1700,12 +1700,12 @@ window.xnkDownloadAllShipmentDocs = async function (shipmentId) {
         return;
       }
 
-      const token = localStorage.getItem('xnk_token');
+      const token = getToken();
       let count = 0;
 
       for (const sel of selected) {
         try {
-          const downloadRes = await fetch('http://localhost:5000/api/documents/' + sel.value + '/download', {
+          const downloadRes = await fetch(`${API_BASE}/api/documents/${sel.value}/download`, {
             headers: { 'Authorization': 'Bearer ' + token }
           });
           if (downloadRes.ok) {

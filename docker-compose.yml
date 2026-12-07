@@ -6,12 +6,13 @@ services:
     container_name: xnk_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: xnk_db
-      POSTGRES_USER: xnk_admin
-      POSTGRES_PASSWORD: XnkAdmin@2026
+      POSTGRES_DB: ${POSTGRES_DB:-xnk_db}
+      POSTGRES_USER: ${POSTGRES_USER:-xnk_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-XnkAdmin@2026}
       TZ: Asia/Ho_Chi_Minh
     ports:
-      - "5432:5432"
+      # Loopback-only binding so PostgreSQL is NEVER publicly exposed on VPS
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

@@ -1693,7 +1693,7 @@ export async function openBLModal(bl = null, onSaved = null, defaultShipmentId =
           <span class="sdw-section-title">3. Tệp Scan B/L &amp; Ghi chú</span>
         </div>
         <div class="sdw-file-drop" style="margin-bottom:10px;">
-          <input type="file" id="bl-file" class="sdw-input" style="height:auto; padding:6px 8px;">
+          <input type="file" id="bl-file" class="sdw-input" accept=".pdf,.xlsx,.xlsm,.xls,.docx,.doc,.png,.jpg,.jpeg,.webp" style="height:auto; padding:6px 8px;">
           ${bl?.docName
             ? `<div class="sdw-hint" style="color:#15803d;">File hiện tại: <strong>${escapeHtml(bl.docName)}</strong> (chọn file mới nếu muốn thay thế)</div>`
             : `<span class="sdw-hint">Hệ thống tự động lưu file vào Kho chứng từ danh mục "Vận đơn (B/L)".</span>`}

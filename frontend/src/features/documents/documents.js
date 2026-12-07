@@ -1891,14 +1891,14 @@ export async function openUploadDocumentModal(defaultShipmentId = null, onUpload
             <i data-lucide="file-up"></i>
             <span>1. Chọn tệp đính kèm (hỗ trợ chọn nhiều tệp)</span>
           </span>
-          <span style="font-size:11px; color:var(--text-muted);">Tối đa 50MB / tệp</span>
+          <span style="font-size:11px; color:var(--text-muted);">Tối đa 15MB / tệp</span>
         </div>
 
         <div class="dcv-dropzone" id="dcvModalDropzone">
           <i data-lucide="cloud-upload"></i>
           <div class="dcv-dropzone-title">Kéo thả tệp vào đây hoặc nhấp để chọn từ máy tính</div>
           <div class="dcv-dropzone-sub">Hỗ trợ PDF, Ảnh Scan (JPG/PNG/WEBP), Excel, Word</div>
-          <input type="file" id="dcvModalFileInput" multiple style="display:none;">
+          <input type="file" id="dcvModalFileInput" multiple accept=".pdf,.xlsx,.xlsm,.xls,.docx,.doc,.csv,.txt,.xml,.png,.jpg,.jpeg,.webp" style="display:none;">
         </div>
 
         <div id="dcvCoreWarnHost"></div>
@@ -2076,9 +2076,15 @@ export async function openUploadDocumentModal(defaultShipmentId = null, onUpload
     const incoming = Array.from(fileList || []);
     if (incoming.length === 0) return;
 
+    const allowedExts = ['.pdf', '.xlsx', '.xlsm', '.xls', '.docx', '.doc', '.csv', '.txt', '.xml', '.png', '.jpg', '.jpeg', '.webp'];
     for (const f of incoming) {
-      if (f.size > 50 * 1024 * 1024) {
-        notify(`Tệp "${f.name}" vượt quá giới hạn 50MB`, 'error');
+      if (f.size > 15 * 1024 * 1024) {
+        notify(`Tệp "${f.name}" vượt quá giới hạn 15MB`, 'error');
+        continue;
+      }
+      const ext = f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.')).toLowerCase() : '';
+      if (!allowedExts.includes(ext)) {
+        notify(`Định dạng tệp "${ext || f.name}" không được phép tải lên`, 'error');
         continue;
       }
       const dup = queuedFiles.some(x => x.name === f.name && x.size === f.size);

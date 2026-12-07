@@ -1384,7 +1384,7 @@ export async function openCreateInvoiceModal(defaultShipmentId = null, forceType
           <span class="sdw-section-sub">Lưu tự động vào Kho chứng từ</span>
         </div>
         <div class="sdw-file-drop">
-          <input type="file" id="inv-file" class="sdw-input" style="height:auto; padding:6px 8px;">
+          <input type="file" id="inv-file" class="sdw-input" accept=".pdf,.xlsx,.xlsm,.xls,.docx,.doc,.png,.jpg,.jpeg,.webp" style="height:auto; padding:6px 8px;">
           <span class="sdw-hint">Hỗ trợ tệp PDF, hình ảnh scan, Excel, Word...</span>
         </div>
       </div>

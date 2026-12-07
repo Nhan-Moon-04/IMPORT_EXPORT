@@ -16,11 +16,13 @@ public class CustomsDeclarationsController : ControllerBase
 {
     private readonly IUnitOfWork _uow;
     private readonly AppDbContext _db;
+    private readonly ILogger<CustomsDeclarationsController> _logger;
 
-    public CustomsDeclarationsController(IUnitOfWork uow, AppDbContext db)
+    public CustomsDeclarationsController(IUnitOfWork uow, AppDbContext db, ILogger<CustomsDeclarationsController> logger)
     {
         _uow = uow;
         _db = db;
+        _logger = logger;
     }
 
     private static DateTime? ToUtcDate(DateTime? dt)
@@ -139,8 +141,8 @@ public class CustomsDeclarationsController : ControllerBase
         }
         catch (DbUpdateException ex)
         {
-            var detail = ex.InnerException?.Message ?? ex.Message;
-            return BadRequest(ApiResponse<object>.Error($"Không thể lưu tờ khai: {detail}"));
+            _logger.LogError(ex, "Database error while creating customs declaration {DeclarationNumber}", declNumber);
+            return BadRequest(ApiResponse<object>.Error("Không thể lưu tờ khai hải quan. Vui lòng kiểm tra dữ liệu và thử lại."));
         }
 
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, ApiResponse<CustomsDeclarationDto>.Ok(new CustomsDeclarationDto { Id = entity.Id }, "Tạo tờ khai thành công"));
@@ -201,8 +203,8 @@ public class CustomsDeclarationsController : ControllerBase
         }
         catch (DbUpdateException ex)
         {
-            var detail = ex.InnerException?.Message ?? ex.Message;
-            return BadRequest(ApiResponse<object>.Error($"Không thể cập nhật tờ khai: {detail}"));
+            _logger.LogError(ex, "Database error while updating customs declaration {Id}", id);
+            return BadRequest(ApiResponse<object>.Error("Không thể cập nhật tờ khai hải quan. Vui lòng kiểm tra dữ liệu và thử lại."));
         }
 
         return Ok(ApiResponse<object>.Ok(null!, "Cập nhật tờ khai thành công"));

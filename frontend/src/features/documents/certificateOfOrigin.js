@@ -1214,7 +1214,7 @@ export async function openCODrawer(presetShipmentId = null, onSaved = null) {
             <i data-lucide="upload-cloud"></i>
             <span>2. Tệp Scan C/O &amp; Ghi chú kiểm tra</span>
           </span>
-          <span class="coo-section-sub">PDF, ảnh scan, Excel, Word (tối đa 50MB)</span>
+          <span class="coo-section-sub">PDF, ảnh scan, Excel, Word (tối đa 15MB)</span>
         </div>
 
         <div class="coo-field">

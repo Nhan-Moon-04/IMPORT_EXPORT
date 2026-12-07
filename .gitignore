@@ -1,0 +1,16 @@
+# Environment secrets (NEVER commit real secrets!)
+.env
+.env.*
+!.env.example
+backend/XNK.API/appsettings.Production.Local.json
+backend/XNK.API/appsettings.Development.Local.json
+
+# Build outputs
+**/bin/
+**/obj/
+node_modules/
+
+# Runtime data & backups
+backend/XNK.API/uploads/
+backend/XNK.API/backups/
+*.log

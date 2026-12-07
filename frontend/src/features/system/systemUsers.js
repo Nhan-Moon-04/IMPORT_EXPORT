@@ -838,7 +838,7 @@ export async function renderUsersPage(container) {
                 <label class="acc-label">Mật khẩu khởi tạo <span class="acc-req">*</span></label>
                 <div style="display:flex; gap:6px;">
                   <div class="pwdx-input-wrap" style="flex:1;">
-                    <input type="password" id="au-password" class="acc-input" required minlength="6" value="Xnk@123" autocomplete="new-password">
+                    <input type="password" id="au-password" class="acc-input" required minlength="8" value="" placeholder="Nhập mật khẩu mạnh (tối thiểu 8 ký tự)" autocomplete="new-password">
                     <button type="button" class="pwdx-eye-btn" id="auEyeBtn" title="Hiện / ẩn mật khẩu"><i data-lucide="eye"></i></button>
                   </div>
                   <button type="button" class="uwx-btn uwx-btn-xs" id="auGenPwd" title="Sinh mật khẩu mạnh">Tạo MK</button>

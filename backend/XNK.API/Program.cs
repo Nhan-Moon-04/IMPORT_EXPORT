@@ -1,15 +1,86 @@
 using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using XNK.API.Filters;
+using XNK.Core.DTOs;
 using XNK.Core.Interfaces;
 using XNK.Infrastructure.Data;
 using XNK.Infrastructure.Repositories;
 using XNK.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// ========== Kestrel & Upload Limits Hardening ==========
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false; // Hide Kestrel server fingerprint
+    options.Limits.MaxRequestBodySize = 16L * 1024 * 1024; // 16 MB envelope for strict 15 MB uploads
+});
+
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = 16L * 1024 * 1024;
+    options.ValueLengthLimit = 2 * 1024 * 1024;
+});
+
+// Support reverse proxy (Nginx / Caddy on VPS) for real client IP in Rate Limiter & Audit Log
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
+
+// ========== Rate Limiting (Login Brute-Force Guard + Global API Guard) ==========
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        var payload = JsonSerializer.Serialize(
+            ApiResponse<object>.Error("Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng chờ 1 phút rồi thử lại."),
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        await context.HttpContext.Response.WriteAsync(payload, cancellationToken);
+    };
+
+    // Strict login/auth rate limiter: max 5 attempts per minute per IP
+    options.AddPolicy("LoginStrict", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+
+    // Global API rate limiter: 180 requests per minute per IP
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        // Only throttle API endpoints; static frontend assets are exempt
+        if (!httpContext.Request.Path.StartsWithSegments("/api"))
+            return RateLimitPartition.GetNoLimiter("static");
+
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 180,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+});
 
 // ========== Database ==========
 builder.Services.AddHttpContextAccessor();
@@ -54,15 +125,18 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization();
 
-// ========== CORS ==========
+// ========== CORS (Configurable for Production VPS) ==========
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+if (allowedOrigins == null || allowedOrigins.Length == 0)
+{
+    allowedOrigins = new[] { "http://localhost:4200", "http://localhost:4201" };
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins(
-            "http://localhost:4200",
-            "http://localhost:4201"
-        )
+        policy.WithOrigins(allowedOrigins)
         .AllowAnyMethod()
         .AllowAnyHeader()
         .AllowCredentials();
@@ -118,13 +192,93 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// ========== Middleware Pipeline ==========
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+// Production startup check for JWT secret strength
+if (!app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "XNK API v1");
-    c.RoutePrefix = "swagger";
+    var jwtKey = app.Configuration["Jwt:Key"] ?? string.Empty;
+    if (jwtKey.Length < 32 || jwtKey.Contains("SuperSecretKey", StringComparison.OrdinalIgnoreCase))
+    {
+        app.Logger.LogCritical("SECURITY WARNING: Jwt:Key is weak or using default development secret in Production! Set env var Jwt__Key (>= 32 random chars).");
+    }
+}
+
+// ========== Security & Global Exception Middleware Pipeline ==========
+app.UseForwardedHeaders();
+
+// 1. Global sanitized exception handler (NEVER leak stack traces or SQL internals to clients)
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+    {
+        if (!context.Response.HasStarted)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            var payload = JsonSerializer.Serialize(
+                ApiResponse<object>.Error("Dung lượng tệp hoặc dữ liệu tải lên vượt quá giới hạn tối đa 15MB."),
+                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            await context.Response.WriteAsync(payload);
+        }
+    }
+    catch (Exception ex)
+    {
+        var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "Unhandled server exception on {Method} {Path}", context.Request.Method, context.Request.Path);
+        if (!context.Response.HasStarted)
+        {
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            var payload = JsonSerializer.Serialize(
+                ApiResponse<object>.Error("Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau hoặc liên hệ Quản trị viên."),
+                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            await context.Response.WriteAsync(payload);
+        }
+    }
 });
+
+// 2. Hardened Security Headers (Browser & Clickjacking / XSS / MIME / Referrer Protection)
+var isDev = app.Environment.IsDevelopment();
+var cspHeader = isDev
+    ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' http://localhost:5000 http://localhost:4200 https:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+    : "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests;";
+
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+    headers["Cross-Origin-Opener-Policy"] = "same-origin";
+    headers["Cross-Origin-Resource-Policy"] = isDev ? "same-site" : "same-origin";
+    headers["X-Permitted-Cross-Domain-Policies"] = "none";
+    headers["Content-Security-Policy"] = cspHeader;
+    if (!isDev || context.Request.IsHttps)
+    {
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    }
+    if (context.Request.Path.StartsWithSegments("/api/auth"))
+    {
+        headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+        headers["Pragma"] = "no-cache";
+    }
+    await next();
+});
+
+// 3. Swagger UI ONLY in Development (disabled in Production VPS)
+if (isDev)
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "XNK API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
 
 var frontendPath = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "../../frontend"));
 if (Directory.Exists(frontendPath))
@@ -146,6 +300,7 @@ else
 }
 
 app.UseCors("AllowFrontend");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

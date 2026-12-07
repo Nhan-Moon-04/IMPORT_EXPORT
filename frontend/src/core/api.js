@@ -2,7 +2,34 @@
  * XNK API Client with JWT Bearer Interceptor, Toast Notifications, and Global Modal Controller
  */
 
-export const API_BASE = "http://localhost:5000";
+// Dynamic API base: dev frontend (:4200/:4201) talks to local API (:5000); production VPS uses same HTTPS origin
+export const API_BASE =
+  typeof window !== "undefined" && (window.location.port === "4200" || window.location.port === "4201")
+    ? "http://localhost:5000"
+    : (typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
+        ? window.location.origin
+        : "http://localhost:5000");
+
+export const MAX_UPLOAD_SIZE_MB = 15;
+export const MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024;
+export const ALLOWED_UPLOAD_EXTENSIONS = [
+  ".pdf", ".xlsx", ".xlsm", ".xls", ".docx", ".doc",
+  ".csv", ".txt", ".xml", ".png", ".jpg", ".jpeg", ".webp"
+];
+
+export function validateUploadFile(file, allowedExts = ALLOWED_UPLOAD_EXTENSIONS) {
+  if (!file) return { ok: false, message: "Vui lòng chọn tệp hợp lệ." };
+  if (file.size <= 0) return { ok: false, message: `Tệp "${file.name}" rỗng, không thể tải lên.` };
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+    return { ok: false, message: `Tệp "${file.name}" vượt quá giới hạn tối đa ${MAX_UPLOAD_SIZE_MB}MB.` };
+  }
+  const dot = String(file.name || "").lastIndexOf(".");
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : "";
+  if (!ext || !allowedExts.includes(ext)) {
+    return { ok: false, message: `Định dạng tệp "${ext || 'không xác định'}" không được phép tải lên.` };
+  }
+  return { ok: true };
+}
 
 export function getToken() {
   return sessionStorage.getItem("xnk_token") || localStorage.getItem("xnk_token");
@@ -260,6 +287,19 @@ export async function request(endpoint, options = {}) {
       throw new Error(loginMsg);
     }
 
+    if (res.status === 429) {
+      let msg = "Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng chờ 1 phút rồi thử lại.";
+      try {
+        const j = await res.json();
+        if (j?.message) msg = j.message;
+      } catch {}
+      throw new Error(msg);
+    }
+
+    if (res.status === 413) {
+      throw new Error(`Dung lượng tệp tải lên vượt quá giới hạn tối đa ${MAX_UPLOAD_SIZE_MB}MB.`);
+    }
+
     if (options.isBlob) {
       if (!res.ok) throw new Error("Tải file thất bại");
       return await res.blob();
@@ -305,5 +345,18 @@ export const api = {
   put: (url, body) => request(url, { method: "PUT", body: JSON.stringify(body) }),
   patch: (url, body) => request(url, { method: "PATCH", body: JSON.stringify(body) }),
   delete: (url) => request(url, { method: "DELETE" }),
-  upload: (url, formData) => request(url, { method: "POST", body: formData })
+  upload: (url, formData) => {
+    if (formData instanceof FormData) {
+      for (const [, val] of formData.entries()) {
+        if (typeof File !== "undefined" && val instanceof File) {
+          const check = validateUploadFile(val);
+          if (!check.ok) {
+            toast(check.message, "error");
+            return Promise.reject(new Error(check.message));
+          }
+        }
+      }
+    }
+    return request(url, { method: "POST", body: formData });
+  }
 };

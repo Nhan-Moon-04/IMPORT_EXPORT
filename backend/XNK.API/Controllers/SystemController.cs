@@ -23,6 +23,8 @@ public class SystemController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IConfiguration _config;
     private readonly IWebHostEnvironment _env;
+    private readonly ILogger<SystemController> _logger;
+    private const int BcryptWorkFactor = 12;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -42,11 +44,12 @@ public class SystemController : ControllerBase
         ("System",    "Cấu hình, Người dùng, Nhật ký & Sao lưu")
     };
 
-    public SystemController(AppDbContext db, IConfiguration config, IWebHostEnvironment env)
+    public SystemController(AppDbContext db, IConfiguration config, IWebHostEnvironment env, ILogger<SystemController> logger)
     {
         _db = db;
         _config = config;
         _env = env;
+        _logger = logger;
     }
 
     private string CurrentUsername => User.FindFirstValue(ClaimTypes.Name) ?? "admin";
@@ -254,7 +257,7 @@ public class SystemController : ControllerBase
             Phone = dto.Phone?.Trim(),
             Department = dto.Department?.Trim(),
             Position = dto.Position?.Trim(),
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password, workFactor: BcryptWorkFactor),
             RoleId = role.Id,
             IsActive = dto.IsActive,
             CreatedAt = DateTime.UtcNow,
@@ -359,7 +362,7 @@ public class SystemController : ControllerBase
         if (user == null)
             return NotFound(ApiResponse<object>.Error("Không tìm thấy tài khoản."));
 
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword, workFactor: BcryptWorkFactor);
         user.UpdatedAt = DateTime.UtcNow;
         user.UpdatedBy = CurrentUsername;
 
@@ -781,7 +784,10 @@ public class SystemController : ControllerBase
 
         var (ok, sqlBytes, err) = await RunPgDumpAsync(pg);
         if (!ok || sqlBytes.Length == 0)
-            return StatusCode(500, ApiResponse<object>.Error($"Không thể chạy pg_dump: {err}"));
+        {
+            _logger.LogError("pg_dump failed while creating backup {FileName}: {Error}", fileName, err);
+            return StatusCode(500, ApiResponse<object>.Error("Không thể tạo bản sao lưu cơ sở dữ liệu lúc này. Vui lòng kiểm tra nhật ký máy chủ."));
+        }
 
         await using (var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write))
         await using (var gz = new GZipStream(fs, CompressionLevel.Optimal))
@@ -852,7 +858,10 @@ public class SystemController : ControllerBase
         var pg = ParsePgConnection();
         var (ok, err) = await RunPsqlRestoreAsync(pg, sqlBytes);
         if (!ok)
-            return StatusCode(500, ApiResponse<object>.Error($"Khôi phục cơ sở dữ liệu thất bại: {err}"));
+        {
+            _logger.LogError("psql restore failed for backup {FileName}: {Error}", safeName, err);
+            return StatusCode(500, ApiResponse<object>.Error("Khôi phục cơ sở dữ liệu thất bại. Vui lòng kiểm tra tệp sao lưu và nhật ký máy chủ."));
+        }
 
         _db.AuditLogs.Add(new AuditLog
         {
@@ -897,16 +906,28 @@ public class SystemController : ControllerBase
 
     private static async Task<(bool Ok, byte[] Data, string Error)> RunPgDumpAsync((string Host, int Port, string Database, string Username, string Password) pg)
     {
-        // Primary: run inside Docker container xnk_postgres (installed Postgres 16)
+        // Primary: run inside Docker container xnk_postgres via ArgumentList (no shell interpolation)
         var dockerPsi = new ProcessStartInfo
         {
             FileName = "docker",
-            Arguments = $"exec -e PGPASSWORD=\"{pg.Password}\" xnk_postgres pg_dump -U {pg.Username} -d {pg.Database} --clean --if-exists --no-owner",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        dockerPsi.ArgumentList.Add("exec");
+        dockerPsi.ArgumentList.Add("-e");
+        dockerPsi.ArgumentList.Add($"PGPASSWORD={pg.Password}");
+        dockerPsi.ArgumentList.Add("xnk_postgres");
+        dockerPsi.ArgumentList.Add("pg_dump");
+        dockerPsi.ArgumentList.Add("-U");
+        dockerPsi.ArgumentList.Add(pg.Username);
+        dockerPsi.ArgumentList.Add("-d");
+        dockerPsi.ArgumentList.Add(pg.Database);
+        dockerPsi.ArgumentList.Add("--clean");
+        dockerPsi.ArgumentList.Add("--if-exists");
+        dockerPsi.ArgumentList.Add("--no-owner");
+
         try
         {
             using var proc = Process.Start(dockerPsi);
@@ -919,7 +940,6 @@ public class SystemController : ControllerBase
                 await proc.WaitForExitAsync();
                 if (proc.ExitCode == 0) return (true, ms.ToArray(), string.Empty);
                 var errStr = await errTask;
-                // Fallback to native pg_dump if docker container name differs
                 var nativeRes = await RunNativePgDumpAsync(pg);
                 return nativeRes.Ok ? nativeRes : (false, Array.Empty<byte>(), errStr);
             }
@@ -934,17 +954,27 @@ public class SystemController : ControllerBase
         var psi = new ProcessStartInfo
         {
             FileName = "pg_dump",
-            Arguments = $"-h {pg.Host} -p {pg.Port} -U {pg.Username} -d {pg.Database} --clean --if-exists --no-owner",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        psi.ArgumentList.Add("-h");
+        psi.ArgumentList.Add(pg.Host);
+        psi.ArgumentList.Add("-p");
+        psi.ArgumentList.Add(pg.Port.ToString());
+        psi.ArgumentList.Add("-U");
+        psi.ArgumentList.Add(pg.Username);
+        psi.ArgumentList.Add("-d");
+        psi.ArgumentList.Add(pg.Database);
+        psi.ArgumentList.Add("--clean");
+        psi.ArgumentList.Add("--if-exists");
+        psi.ArgumentList.Add("--no-owner");
         psi.Environment["PGPASSWORD"] = pg.Password;
         try
         {
             using var proc = Process.Start(psi);
-            if (proc == null) return (false, Array.Empty<byte>(), "Không thể khởi chạy pg_dump.");
+            if (proc == null) return (false, Array.Empty<byte>(), "Cannot start pg_dump.");
             using var ms = new MemoryStream();
             var copyTask = proc.StandardOutput.BaseStream.CopyToAsync(ms);
             var errTask = proc.StandardError.ReadToEndAsync();
@@ -965,13 +995,25 @@ public class SystemController : ControllerBase
         var dockerPsi = new ProcessStartInfo
         {
             FileName = "docker",
-            Arguments = $"exec -i -e PGPASSWORD=\"{pg.Password}\" xnk_postgres psql -v ON_ERROR_STOP=0 -U {pg.Username} -d {pg.Database}",
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        dockerPsi.ArgumentList.Add("exec");
+        dockerPsi.ArgumentList.Add("-i");
+        dockerPsi.ArgumentList.Add("-e");
+        dockerPsi.ArgumentList.Add($"PGPASSWORD={pg.Password}");
+        dockerPsi.ArgumentList.Add("xnk_postgres");
+        dockerPsi.ArgumentList.Add("psql");
+        dockerPsi.ArgumentList.Add("-v");
+        dockerPsi.ArgumentList.Add("ON_ERROR_STOP=0");
+        dockerPsi.ArgumentList.Add("-U");
+        dockerPsi.ArgumentList.Add(pg.Username);
+        dockerPsi.ArgumentList.Add("-d");
+        dockerPsi.ArgumentList.Add(pg.Database);
+
         try
         {
             using var proc = Process.Start(dockerPsi);
@@ -992,6 +1034,6 @@ public class SystemController : ControllerBase
         {
             return (false, ex.Message);
         }
-        return (false, "Không thể khởi chạy docker psql.");
+        return (false, "Cannot start docker psql.");
     }
 }

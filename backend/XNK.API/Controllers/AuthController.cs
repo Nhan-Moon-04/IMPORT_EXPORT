@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using XNK.Core.DTOs;
 using XNK.Core.Interfaces;
@@ -31,9 +32,12 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<LegalControllerInfoDto>.Ok(info));
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginStrict")]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginDto dto)
     {
+        Response.Headers.CacheControl = "no-store";
         try
         {
             var ua = Request.Headers.UserAgent.ToString();
@@ -50,9 +54,12 @@ public class AuthController : ControllerBase
         }
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginStrict")]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterDto dto)
     {
+        Response.Headers.CacheControl = "no-store";
         try
         {
             var result = await _authService.RegisterAsync(dto);
@@ -64,9 +71,12 @@ public class AuthController : ControllerBase
         }
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginStrict")]
     [HttpPost("refresh-token")]
     public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenDto dto)
     {
+        Response.Headers.CacheControl = "no-store";
         try
         {
             var result = await _authService.RefreshTokenAsync(dto.RefreshToken);

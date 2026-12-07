@@ -7,6 +7,7 @@ using XNK.Core.DTOs;
 using XNK.Core.Entities;
 using XNK.Core.Enums;
 using XNK.Core.Interfaces;
+using XNK.Core.Security;
 using XNK.Infrastructure.Data;
 
 namespace XNK.API.Controllers;
@@ -20,6 +21,7 @@ public class ExportPacksController : ControllerBase
     private readonly IExportPackExcelService _excelService;
     private readonly IFileService _fileService;
     private readonly IWebHostEnvironment _env;
+    private readonly ILogger<ExportPacksController> _logger;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -31,12 +33,14 @@ public class ExportPacksController : ControllerBase
         AppDbContext context,
         IExportPackExcelService excelService,
         IFileService fileService,
-        IWebHostEnvironment env)
+        IWebHostEnvironment env,
+        ILogger<ExportPacksController> logger)
     {
         _context = context;
         _excelService = excelService;
         _fileService = fileService;
         _env = env;
+        _logger = logger;
     }
 
     private string TemplatePath => Path.Combine(_env.ContentRootPath, "Templates", "ExportTemplate.xlsm");
@@ -376,15 +380,24 @@ public class ExportPacksController : ControllerBase
     // POST /api/export-packs/{shipmentId}/upload-excel — Import .xlsm/.xlsx + Sync Shipment + Keep Last 3 History
     // -------------------------------------------------------------------------
     [HttpPost("{shipmentId:guid}/upload-excel")]
-    [RequestSizeLimit(50 * 1024 * 1024)]
+    [RequestSizeLimit(16 * 1024 * 1024)]
     public async Task<IActionResult> UploadExcel(Guid shipmentId, [FromForm] IFormFile file)
     {
         if (file == null || file.Length == 0)
             return BadRequest(ApiResponse<object>.Error("Vui lòng chọn tệp Excel (.xlsm hoặc .xlsx)."));
 
-        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (ext is not (".xlsm" or ".xlsx"))
-            return BadRequest(ApiResponse<object>.Error("Chỉ hỗ trợ tệp Excel định dạng .xlsm hoặc .xlsx."));
+        // Copy uploaded stream into memory & enforce strict 15 MB + ZIP magic-byte validation
+        if (file.Length > FileUploadValidator.MaxFileSizeBytes)
+            return BadRequest(ApiResponse<object>.Error($"Dung lượng tệp Excel vượt quá giới hạn tối đa {FileUploadValidator.MaxFileSizeMB}MB."));
+
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+        ms.Position = 0;
+
+        var (isValid, validationError, safeFileName, _) = FileUploadValidator.ValidateDocument(
+            ms, file.FileName, ms.Length, excelOnly: true);
+        if (!isValid)
+            return BadRequest(ApiResponse<object>.Error(validationError));
 
         var shipment = await LoadShipmentFullAsync(shipmentId);
         if (shipment == null)
@@ -402,9 +415,6 @@ public class ExportPacksController : ControllerBase
             pack = await LoadPackFullAsync(shipmentId);
         }
 
-        // Copy uploaded stream into memory so we can both parse and persist to disk cleanly
-        using var ms = new MemoryStream();
-        await file.CopyToAsync(ms);
         ms.Position = 0;
 
         ParsedExportExcelResult parsed;
@@ -414,7 +424,8 @@ public class ExportPacksController : ControllerBase
         }
         catch (Exception ex)
         {
-            return BadRequest(ApiResponse<object>.Error($"Không thể đọc tệp Excel: {ex.Message}"));
+            _logger.LogWarning(ex, "Failed to parse uploaded export pack Excel {FileName} for shipment {ShipmentId}", safeFileName, shipmentId);
+            return BadRequest(ApiResponse<object>.Error("Không thể đọc tệp Excel. Vui lòng kiểm tra đúng mẫu chuẩn (.xlsx / .xlsm) và không bị khóa mật khẩu."));
         }
 
         if (parsed.Lots.Count == 0)
@@ -484,7 +495,7 @@ public class ExportPacksController : ControllerBase
 
         // Persist uploaded file to storage & keep ONLY last 3 versions!
         ms.Position = 0;
-        var savedRelPath = await _fileService.SaveFileAsync(ms, file.FileName, Path.Combine("ExportPacks", shipmentId.ToString("N")));
+        var savedRelPath = await _fileService.SaveFileAsync(ms, safeFileName, Path.Combine("ExportPacks", shipmentId.ToString("N")));
 
         var nextVersion = (pack.UploadHistories.Any() ? pack.UploadHistories.Max(h => h.VersionNumber) : 0) + 1;
         var snapshotDto = BuildSaveSnapshot(pack);
@@ -494,7 +505,7 @@ public class ExportPacksController : ControllerBase
             Id = Guid.NewGuid(),
             ExportDocumentPackId = pack.Id,
             VersionNumber = nextVersion,
-            OriginalFileName = file.FileName,
+            OriginalFileName = safeFileName,
             StoredFilePath = savedRelPath,
             FileSize = file.Length,
             LotCount = pack.Lots.Count,

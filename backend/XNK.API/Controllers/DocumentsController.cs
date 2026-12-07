@@ -7,6 +7,7 @@ using XNK.Core.DTOs;
 using XNK.Core.Entities;
 using XNK.Core.Enums;
 using XNK.Core.Interfaces;
+using XNK.Core.Security;
 using XNK.Infrastructure.Data;
 
 namespace XNK.API.Controllers;
@@ -43,14 +44,18 @@ public class DocumentsController : ControllerBase
 
     [HttpPost("upload")]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(16 * 1024 * 1024)]
     public async Task<IActionResult> Upload([FromForm] DocumentUploadRequest request)
     {
         var file = request.File;
         if (file == null || file.Length == 0)
             return BadRequest(ApiResponse<object>.Error("Vui lòng chọn file"));
 
-        if (file.Length > 50 * 1024 * 1024) // 50MB
-            return BadRequest(ApiResponse<object>.Error("File không được vượt quá 50MB"));
+        await using var uploadStream = file.OpenReadStream();
+        var (isValid, validationError, safeFileName, ext) = FileUploadValidator.ValidateDocument(
+            uploadStream, file.FileName, file.Length, excelOnly: false);
+        if (!isValid)
+            return BadRequest(ApiResponse<object>.Error(validationError));
 
         if (request.ShipmentId.HasValue)
         {
@@ -59,15 +64,16 @@ public class DocumentsController : ControllerBase
                 return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể tải lên chứng từ mới."));
         }
 
-        var cat = ParseDocumentCategory(request.Category, file.FileName, request.EntityType);
-        var filePath = await _fileService.SaveFileAsync(file.OpenReadStream(), file.FileName, cat.ToString());
+        var cat = ParseDocumentCategory(request.Category, safeFileName, request.EntityType);
+        if (uploadStream.CanSeek) uploadStream.Position = 0;
+        var filePath = await _fileService.SaveFileAsync(uploadStream, safeFileName, cat.ToString());
 
         var doc = new Document
         {
             FileName = Path.GetFileName(filePath),
-            OriginalFileName = file.FileName,
+            OriginalFileName = safeFileName,
             FilePath = filePath,
-            FileType = Path.GetExtension(file.FileName).TrimStart('.').ToLower(),
+            FileType = ext.TrimStart('.'),
             FileSize = file.Length,
             Category = cat,
             Description = request.Description,

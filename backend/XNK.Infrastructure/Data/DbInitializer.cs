@@ -10,9 +10,10 @@ public static class DbInitializer
     public static async Task SeedAsync(AppDbContext context)
     {
         var adminUser = await context.Users.FirstOrDefaultAsync(u => u.Username == "admin");
-        if (adminUser != null)
+        if (adminUser != null && (string.IsNullOrWhiteSpace(adminUser.PasswordHash) || !adminUser.PasswordHash.StartsWith("$2")))
         {
-            adminUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123");
+            // Only initialize missing/non-BCrypt password hash; never overwrite an existing BCrypt password in production
+            adminUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123", workFactor: 12);
             await context.SaveChangesAsync();
         }
 

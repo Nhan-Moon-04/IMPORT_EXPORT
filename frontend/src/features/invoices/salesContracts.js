@@ -1123,7 +1123,7 @@ async function openCreateContractDrawer() {
           <span class="sct-section-sub">Tự động lưu vào Kho chứng từ</span>
         </div>
         <div class="sct-file-zone">
-          <input type="file" id="sctInpFile">
+          <input type="file" id="sctInpFile" accept=".pdf,.xlsx,.xlsm,.xls,.docx,.doc,.png,.jpg,.jpeg,.webp">
           <span class="sct-file-hint">Hỗ trợ PDF, ảnh scan hợp đồng đóng dấu, Word (.docx), Excel (.xlsx)...</span>
         </div>
       </div>
