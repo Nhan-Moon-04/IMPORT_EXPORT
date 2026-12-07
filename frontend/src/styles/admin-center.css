@@ -787,10 +787,53 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-radius: 7px;
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
+  transition: border-color 0.14s ease, background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.adm-order-row[draggable="true"] {
+  cursor: grab;
+}
+
+.adm-order-row.is-dragging {
+  opacity: 0.45;
+  border-style: dashed;
+  border-color: var(--brand-primary);
+}
+
+.adm-order-row.is-drop-over {
+  border-color: var(--brand-primary);
+  background: rgba(29, 78, 216, 0.08);
+}
+
+.adm-drag-handle {
+  color: var(--text-muted);
+  cursor: grab;
+  font-size: 13px;
+  letter-spacing: -1px;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.adm-inline-label-input {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 120px;
+  max-width: 175px;
+}
+
+.adm-inline-label-input:focus {
+  outline: none;
+  border-color: var(--brand-primary);
 }
 
 .adm-order-idx {

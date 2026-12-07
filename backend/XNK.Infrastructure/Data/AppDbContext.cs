@@ -39,7 +39,8 @@ public class AppDbContext : DbContext
         var httpCtx = _httpContextAccessor?.HttpContext;
         var userId = httpCtx?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
         var userName = httpCtx?.User?.FindFirstValue(ClaimTypes.Name) ?? httpCtx?.User?.Identity?.Name ?? "system";
-        var ip = httpCtx?.Connection?.RemoteIpAddress?.ToString();
+        var ip = (httpCtx?.Items.TryGetValue("XnkResolvedPublicIp", out var resolvedIp) == true ? resolvedIp as string : null)
+                 ?? httpCtx?.Connection?.RemoteIpAddress?.ToString();
         if (ip == "::1") ip = "127.0.0.1";
 
         var list = new List<AuditLog>();

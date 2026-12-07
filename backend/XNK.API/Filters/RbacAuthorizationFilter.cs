@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
+using XNK.API.Security;
 using XNK.Core.DTOs;
 using XNK.Core.Security;
 using XNK.Infrastructure.Data;
@@ -11,15 +12,17 @@ namespace XNK.API.Filters;
 
 /// <summary>
 /// Global Strict RBAC Action Filter — Kiểm tra quyền thực tế theo thời gian thực từ PostgreSQL
-/// cho mọi API endpoint đã xác thực. Chặn truy cập trái phép bằng HTTP 403 Forbidden.
+/// và chế độ Bảo trì phân hệ cho mọi API endpoint đã xác thực.
 /// </summary>
 public class RbacAuthorizationFilter : IAsyncActionFilter
 {
     private readonly AppDbContext _db;
+    private readonly AdminSecurityService _adminSecurity;
 
-    public RbacAuthorizationFilter(AppDbContext db)
+    public RbacAuthorizationFilter(AppDbContext db, AdminSecurityService adminSecurity)
     {
         _db = db;
+        _adminSecurity = adminSecurity;
     }
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
@@ -94,6 +97,27 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
             return;
         }
 
+        // 4b. Kiểm tra chế độ Bảo trì phân hệ (chặn ngay ở Backend bằng HTTP 503 cho non-Admin)
+        var maintTab = ResolveMaintenanceTab(controller, path);
+        if (!string.IsNullOrEmpty(maintTab))
+        {
+            var (inMaint, maintMsg) = _adminSecurity.CheckTabMaintenance(maintTab);
+            if (inMaint)
+            {
+                context.Result = new ObjectResult(new
+                {
+                    success = false,
+                    code = "MODULE_MAINTENANCE",
+                    tab = maintTab,
+                    message = maintMsg
+                })
+                {
+                    StatusCode = StatusCodes.Status503ServiceUnavailable
+                };
+                return;
+            }
+        }
+
         // 5. Xác định phân hệ & hành động bắt buộc
         var requirement = ResolveRequirement(controller, action, method, path);
         if (requirement == null)
@@ -151,6 +175,32 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
         }
 
         return false;
+    }
+
+    private static string? ResolveMaintenanceTab(string controller, string path)
+    {
+        var ctrl = controller.ToLowerInvariant();
+        return ctrl switch
+        {
+            "dashboard" => "dashboard",
+            "products" when path.Contains("hs-code") || path.Contains("hscode") => "hs-codes",
+            "products" => "products",
+            "pricing" when path.Contains("purchase") => "purchase-prices",
+            "pricing" when path.Contains("sale") => "sale-prices",
+            "pricing" => "pricing-summary",
+            "orders" => "orders",
+            "shipments" when path.Contains("import") => "shipments-import",
+            "shipments" when path.Contains("export") => "shipments-export",
+            "shipments" => "shipments",
+            "invoices" => "invoices",
+            "documents" => "documents",
+            "customsdeclarations" => "customs-declarations",
+            "companyprofiles" => "company-profile",
+            "suppliers" when path.Contains("customer") => "partners-customers",
+            "suppliers" => "partners-suppliers",
+            "search" => "search",
+            _ => null
+        };
     }
 
     private static (string[] Modules, string ActionKey, string ActionLabelVi)? ResolveRequirement(

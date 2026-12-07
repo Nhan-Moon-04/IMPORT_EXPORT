@@ -32,10 +32,13 @@ builder.Services.Configure<FormOptions>(options =>
     options.ValueLengthLimit = 2 * 1024 * 1024;
 });
 
-// Support reverse proxy (Nginx / Caddy on VPS) for real client IP in Rate Limiter & Audit Log
+// Support reverse proxy (Nginx / Cloudflare / Caddy on VPS) for real public client IP in Rate Limiter & Audit Log
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
 });
 
 // ========== Rate Limiting (Login Brute-Force Guard + Global API Guard) ==========
@@ -53,10 +56,11 @@ builder.Services.AddRateLimiter(options =>
         await context.HttpContext.Response.WriteAsync(payload, cancellationToken);
     };
 
-    // Strict login/auth rate limiter: max 5 attempts per minute per IP
+    // Strict login/auth rate limiter: max 5 attempts per minute per Public IP
     options.AddPolicy("LoginStrict", httpContext =>
     {
-        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var sec = httpContext.RequestServices.GetRequiredService<AdminSecurityService>();
+        var ip = sec.ResolveClientPublicIp(httpContext);
         return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 5,
@@ -66,14 +70,15 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
-    // Global API rate limiter: 180 requests per minute per IP
+    // Global API rate limiter: 180 requests per minute per Public IP
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
     {
         // Only throttle API endpoints; static frontend assets are exempt
         if (!httpContext.Request.Path.StartsWithSegments("/api"))
             return RateLimitPartition.GetNoLimiter("static");
 
-        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var sec = httpContext.RequestServices.GetRequiredService<AdminSecurityService>();
+        var ip = sec.ResolveClientPublicIp(httpContext);
         return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 180,
@@ -210,19 +215,21 @@ if (!app.Environment.IsDevelopment())
 // ========== Security & Global Exception Middleware Pipeline ==========
 app.UseForwardedHeaders();
 
-// 0. Live IP Ban Firewall Middleware (enforced before auth & controllers)
+// 0. Real Client Public IP Resolution + Live IP Ban Firewall Middleware (enforced before auth & controllers)
 app.Use(async (context, next) =>
 {
     var sec = context.RequestServices.GetRequiredService<AdminSecurityService>();
-    var remoteIp = context.Connection.RemoteIpAddress?.ToString();
-    var (isBanned, banEntry) = await sec.CheckIpBannedAsync(remoteIp, context.RequestServices);
+    var clientPublicIp = sec.ResolveClientPublicIp(context);
+    context.Items["XnkResolvedPublicIp"] = clientPublicIp;
+
+    var (isBanned, banEntry) = await sec.CheckIpBannedAsync(clientPublicIp, context.RequestServices);
     if (isBanned && banEntry != null)
     {
         _ = sec.IncrementBanHitAsync(banEntry.Id, context.RequestServices);
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         context.Response.ContentType = "application/json; charset=utf-8";
         var payload = JsonSerializer.Serialize(
-            ApiResponse<object>.Error("Địa chỉ IP của bạn đã bị chặn truy cập bởi Quản trị viên hệ thống."),
+            ApiResponse<object>.Error("Địa chỉ IP Public của bạn đã bị chặn truy cập bởi Quản trị viên hệ thống."),
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         await context.Response.WriteAsync(payload);
         return;
@@ -578,7 +585,10 @@ using (var scope = app.Services.CreateScope())
     await DbInitializer.SeedAsync(db);
     await DbInitializer.SeedExportDefaultsAsync(db);
     await DbInitializer.SeedRbacRolesAsync(db);
-    await app.Services.GetRequiredService<AdminSecurityService>().ReloadIpBanCacheInternalAsync(db);
+    var adminSec = app.Services.GetRequiredService<AdminSecurityService>();
+    await adminSec.ReloadIpBanCacheInternalAsync(db);
+    await adminSec.ReloadNavigationCacheInternalAsync(db);
+    await adminSec.WarmPublicWanIpAsync();
 }
 
 app.Run();

@@ -70,7 +70,7 @@ public class AdminElevatedFilter : IAsyncActionFilter
             return;
         }
 
-        var clientIp = AdminSecurityService.NormalizeIp(context.HttpContext.Connection.RemoteIpAddress?.ToString());
+        var clientIp = _security.ResolveClientPublicIp(context.HttpContext);
         var (policy, pinHash) = await _security.LoadPolicyAsync(_db);
 
         // Layer 2: HMAC-signed Elevation Token check (bound to server Secret Key + IP + UserId + expiry)

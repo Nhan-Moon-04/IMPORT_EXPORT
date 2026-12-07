@@ -53,7 +53,8 @@ public class AdminController : ControllerBase
     private string CurrentUsername => User.FindFirstValue(ClaimTypes.Name) ?? "admin";
     private string? CurrentUserIdStr => User.FindFirstValue(ClaimTypes.NameIdentifier);
     private Guid? CurrentUserId => Guid.TryParse(CurrentUserIdStr, out var g) ? g : null;
-    private string ClientIp => AdminSecurityService.NormalizeIp(HttpContext.Connection.RemoteIpAddress?.ToString());
+    private string ClientIp => _security.ResolveClientPublicIp(HttpContext);
+    private string RawSocketIp => AdminSecurityService.NormalizeIp(HttpContext.Connection.RemoteIpAddress?.ToString());
 
     private string BrandingAssetsDir
     {
@@ -167,6 +168,8 @@ public class AdminController : ControllerBase
             unlocked = valid,
             expiresAt = valid && payload != null ? DateTimeOffset.FromUnixTimeSeconds(payload.Exp).UtcDateTime : (DateTime?)null,
             clientIp = ClientIp,
+            isPublicIp = AdminSecurityService.IsPublicIpAddress(ClientIp),
+            socketIp = RawSocketIp,
             policy
         }));
     }
@@ -754,7 +757,13 @@ public class AdminController : ControllerBase
             });
         }
 
-        return Ok(ApiResponse<object>.Ok(new { currentAdminIp = ClientIp, items }));
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            currentAdminIp = ClientIp,
+            isPublicIp = AdminSecurityService.IsPublicIpAddress(ClientIp),
+            socketIp = RawSocketIp,
+            items
+        }));
     }
 
     [Authorize]
@@ -766,8 +775,11 @@ public class AdminController : ControllerBase
         if (!AdminSecurityService.IsValidIpAddress(ip))
             return BadRequest(ApiResponse<object>.Error("Địa chỉ IP không hợp lệ (hỗ trợ chuẩn IPv4 hoặc IPv6)."));
 
-        if (ip == "127.0.0.1" || string.Equals(ip, ClientIp, StringComparison.OrdinalIgnoreCase))
-            return BadRequest(ApiResponse<object>.Error("Không thể tự chặn IP loopback (127.0.0.1) hoặc IP hiện tại của chính Admin."));
+        if (!AdminSecurityService.IsPublicIpAddress(ip))
+            return BadRequest(ApiResponse<object>.Error("Chỉ cho phép chặn địa chỉ IP Public (không chấp nhận IP nội bộ/loopback như 127.0.0.1, 10.x.x.x, 172.16-31.x.x, 192.168.x.x, ::1)."));
+
+        if (string.Equals(ip, ClientIp, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(ApiResponse<object>.Error($"Không thể tự chặn địa chỉ IP Public hiện tại của chính Admin ({ClientIp})."));
 
         var reason = (dto?.Reason ?? "Chặn truy cập bởi Quản trị viên").Trim();
         if (reason.Length > 450) reason = reason[..450];
@@ -989,8 +1001,88 @@ public class AdminController : ControllerBase
     }
 
     // =========================================================================
-    // 7. PAGES VISIBILITY, MAINTENANCE MODE & SIDEBAR ORDER MANAGER
+    // 7. PAGES VISIBILITY, MAINTENANCE MODE & SIDEBAR MENU ORDER MANAGER APIs
     // =========================================================================
+
+    private static readonly (string Id, string Label)[] DefaultNavGroups =
+    {
+        ("overview",  "TỔNG QUAN"),
+        ("goods",     "HÀNG HÓA"),
+        ("xnk",       "XUẤT NHẬP KHẨU"),
+        ("docs",      "CHỨNG TỪ"),
+        ("logistics", "VẬN CHUYỂN"),
+        ("customs",   "HẢI QUAN"),
+        ("partners",  "ĐỐI TÁC"),
+        ("finance",   "TÀI CHÍNH"),
+        ("search",    "TRA CỨU"),
+        ("reports",   "BÁO CÁO"),
+        ("system",    "HỆ THỐNG")
+    };
+
+    private static readonly (string Tab, string Label, string GroupId, string GroupLabel)[] DefaultNavPages =
+    {
+        ("dashboard",             "Dashboard Tổng quan",        "overview",  "TỔNG QUAN"),
+        ("products",              "Sản phẩm sợi",               "goods",     "HÀNG HÓA"),
+        ("product-history",       "Lịch sử nhập/xuất",          "goods",     "HÀNG HÓA"),
+        ("hs-codes",              "HS Code & Biểu thuế",        "goods",     "HÀNG HÓA"),
+        ("purchase-prices",       "Giá Mua Vào",                "goods",     "HÀNG HÓA"),
+        ("sale-prices",           "Giá Bán Ra",                 "goods",     "HÀNG HÓA"),
+        ("pricing-summary",       "Tổng hợp Giá Mua/Bán",       "goods",     "HÀNG HÓA"),
+        ("shipments-import",      "Nhập khẩu",                  "xnk",       "XUẤT NHẬP KHẨU"),
+        ("shipments-export",      "Xuất khẩu",                  "xnk",       "XUẤT NHẬP KHẨU"),
+        ("shipments",             "Tất cả lô hàng",             "xnk",       "XUẤT NHẬP KHẨU"),
+        ("orders",                "PO / SO",                    "xnk",       "XUẤT NHẬP KHẨU"),
+        ("invoices",              "Invoice",                    "docs",      "CHỨNG TỪ"),
+        ("sales-contracts",       "Sales Contract",             "docs",      "CHỨNG TỪ"),
+        ("packing-lists",         "Packing List",               "docs",      "CHỨNG TỪ"),
+        ("bill-of-lading",        "Vận đơn (B/L)",              "docs",      "CHỨNG TỪ"),
+        ("certificate-of-origin", "Chứng nhận C/O",             "docs",      "CHỨNG TỪ"),
+        ("documents",             "Kho chứng từ & Upload",      "docs",      "CHỨNG TỪ"),
+        ("booking",               "Booking",                    "logistics", "VẬN CHUYỂN"),
+        ("containers",            "Container & Seal",           "logistics", "VẬN CHUYỂN"),
+        ("tracking",              "Theo dõi tàu / ETD / ETA",   "logistics", "VẬN CHUYỂN"),
+        ("customs-declarations",  "Tờ khai hải quan",           "customs",   "HẢI QUAN"),
+        ("customs-taxes",         "Thuế hải quan",              "customs",   "HẢI QUAN"),
+        ("company-profile",       "Công ty của tôi (Bên A)",    "partners",  "ĐỐI TÁC"),
+        ("partners-suppliers",    "Nhà cung cấp",               "partners",  "ĐỐI TÁC"),
+        ("partners-customers",    "Khách hàng",                 "partners",  "ĐỐI TÁC"),
+        ("forwarders",            "Hãng tàu / Forwarder",       "partners",  "ĐỐI TÁC"),
+        ("costs",                 "Giá trị lô hàng nhập",       "finance",   "TÀI CHÍNH"),
+        ("payments",              "Thanh toán & Dòng tiền",     "finance",   "TÀI CHÍNH"),
+        ("cost-allocation",       "Phân bổ giá vốn",            "finance",   "TÀI CHÍNH"),
+        ("search",                "Tìm kiếm tổng hợp",          "search",    "TRA CỨU"),
+        ("search-products",       "Tra cứu sản phẩm",           "search",    "TRA CỨU"),
+        ("search-suppliers",      "Tra cứu nhà cung cấp",       "search",    "TRA CỨU"),
+        ("search-customers",      "Tra cứu khách hàng",         "search",    "TRA CỨU"),
+        ("reports-import",        "Báo cáo nhập khẩu",          "reports",   "BÁO CÁO"),
+        ("reports-export",        "Báo cáo xuất khẩu",          "reports",   "BÁO CÁO"),
+        ("reports-summary",       "Tổng hợp lô Nhập/Xuất",      "reports",   "BÁO CÁO"),
+        ("excel",                 "Xuất Excel / PDF",           "reports",   "BÁO CÁO"),
+        ("system-settings",       "Cấu hình hệ thống",          "system",    "HỆ THỐNG"),
+        ("users",                 "Người dùng & Phân quyền",    "system",    "HỆ THỐNG"),
+        ("audit-logs",            "Nhật ký thao tác",           "system",    "HỆ THỐNG"),
+        ("backup",                "Sao lưu PostgreSQL",         "system",    "HỆ THỐNG")
+    };
+
+    private static readonly HashSet<string> ValidGroupIds = DefaultNavGroups.Select(g => g.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> ValidTabIds = DefaultNavPages.Select(p => p.Tab).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("navigation")]
+    public async Task<IActionResult> GetNavigationConfig()
+    {
+        var (nav, updatedAt, updatedBy) = await LoadPlatformConfigWithMetaAsync<AdminNavigationConfig>("navigation");
+        var sanitized = SanitizeNavigationConfig(nav ?? new AdminNavigationConfig());
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            navigation = sanitized,
+            defaultGroups = DefaultNavGroups.Select(g => new { id = g.Id, label = g.Label }),
+            defaultPages = DefaultNavPages.Select(p => new { tab = p.Tab, label = p.Label, groupId = p.GroupId, groupLabel = p.GroupLabel }),
+            updatedAt,
+            updatedBy
+        }));
+    }
 
     [Authorize]
     [AdminElevated]
@@ -999,19 +1091,216 @@ public class AdminController : ControllerBase
     {
         if (dto == null) return BadRequest(ApiResponse<object>.Error("Dữ liệu cấu hình menu không hợp lệ."));
 
-        var clean = new AdminNavigationConfig
-        {
-            GroupOrder = (dto.GroupOrder ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().ToList(),
-            HiddenTabs = (dto.HiddenTabs ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "admin-center").Select(x => x.Trim()).Distinct().ToList(),
-            MaintenanceTabs = (dto.MaintenanceTabs ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "admin-center").Select(x => x.Trim()).Distinct().ToList(),
-            MaintenanceMessage = ClampStr(dto.MaintenanceMessage, 300, "Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.")
-        };
-
+        var clean = SanitizeNavigationConfig(dto);
         await SavePlatformConfigAsync("navigation", clean);
-        await RecordAdminAuditAsync(AuditAction.Update, "AdminNavigation", "NavigationConfig",
-            $"Cập nhật thứ tự danh mục & trạng thái trang (Ẩn: {clean.HiddenTabs.Count}, Bảo trì: {clean.MaintenanceTabs.Count})");
+        _security.UpdateNavigationCache(clean.MaintenanceTabs, clean.MaintenanceMessage);
 
-        return Ok(ApiResponse<AdminNavigationConfig>.Ok(clean, "Đã lưu thứ tự danh mục và cấu hình hiển thị trang."));
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminNavigation", "NavigationConfig",
+            $"Cập nhật toàn bộ thứ tự danh mục & trạng thái trang (Nhóm ẩn: {clean.HiddenGroups.Count}, Trang ẩn: {clean.HiddenTabs.Count}, Bảo trì: {clean.MaintenanceTabs.Count})");
+
+        return Ok(ApiResponse<AdminNavigationConfig>.Ok(clean, "Đã lưu thứ tự danh mục, trang con và cấu hình hiển thị thành công."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPatch("navigation/order")]
+    public async Task<IActionResult> PatchNavigationOrder([FromBody] AdminNavigationOrderPatchDto dto)
+    {
+        if (dto == null) return BadRequest(ApiResponse<object>.Error("Dữ liệu thứ tự menu không hợp lệ."));
+
+        var existing = await LoadPlatformConfigAsync<AdminNavigationConfig>("navigation") ?? new AdminNavigationConfig();
+        if (dto.GroupOrder != null)
+            existing.GroupOrder = dto.GroupOrder;
+        if (dto.ItemOrder != null)
+        {
+            existing.ItemOrder ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in dto.ItemOrder)
+            {
+                if (ValidGroupIds.Contains(kv.Key))
+                    existing.ItemOrder[kv.Key.Trim().ToLowerInvariant()] = kv.Value ?? new List<string>();
+            }
+        }
+
+        var clean = SanitizeNavigationConfig(existing);
+        await SavePlatformConfigAsync("navigation", clean);
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminNavigation", "MenuOrder",
+            $"Cập nhật tức thì thứ tự menu ({string.Join(" → ", clean.GroupOrder.Take(4))}...)");
+
+        return Ok(ApiResponse<AdminNavigationConfig>.Ok(clean, "Đã cập nhật thứ tự menu."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPatch("navigation/group")]
+    public async Task<IActionResult> PatchNavigationGroup([FromBody] AdminNavigationGroupPatchDto dto)
+    {
+        var gid = (dto?.GroupId ?? string.Empty).Trim().ToLowerInvariant();
+        if (!ValidGroupIds.Contains(gid))
+            return BadRequest(ApiResponse<object>.Error($"Nhóm danh mục '{gid}' không tồn tại."));
+
+        var existing = SanitizeNavigationConfig(await LoadPlatformConfigAsync<AdminNavigationConfig>("navigation") ?? new AdminNavigationConfig());
+
+        if (dto!.Hidden.HasValue)
+        {
+            existing.HiddenGroups.RemoveAll(x => string.Equals(x, gid, StringComparison.OrdinalIgnoreCase));
+            if (dto.Hidden.Value) existing.HiddenGroups.Add(gid);
+        }
+
+        if (dto.Label != null)
+        {
+            var trimmed = dto.Label.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed)) existing.GroupLabels.Remove(gid);
+            else existing.GroupLabels[gid] = ClampStr(trimmed, 40, trimmed);
+        }
+
+        var clean = SanitizeNavigationConfig(existing);
+        await SavePlatformConfigAsync("navigation", clean);
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminNavigation", "MenuGroup",
+            $"Cập nhật nhóm menu '{gid}' (Ẩn={clean.HiddenGroups.Contains(gid)}, Nhãn={(clean.GroupLabels.TryGetValue(gid, out var l) ? l : "Mặc định")})");
+
+        return Ok(ApiResponse<AdminNavigationConfig>.Ok(clean, $"Đã cập nhật nhóm danh mục '{gid}'."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPatch("navigation/page")]
+    public async Task<IActionResult> PatchNavigationPage([FromBody] AdminNavigationPagePatchDto dto)
+    {
+        var tab = (dto?.Tab ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(tab) || tab == "admin-center" || !ValidTabIds.Contains(tab))
+            return BadRequest(ApiResponse<object>.Error($"Trang '{tab}' không hợp lệ hoặc không thể thay đổi."));
+
+        var existing = SanitizeNavigationConfig(await LoadPlatformConfigAsync<AdminNavigationConfig>("navigation") ?? new AdminNavigationConfig());
+
+        if (dto!.Hidden.HasValue)
+        {
+            existing.HiddenTabs.RemoveAll(x => string.Equals(x, tab, StringComparison.OrdinalIgnoreCase));
+            if (dto.Hidden.Value) existing.HiddenTabs.Add(tab);
+        }
+
+        if (dto.Maintenance.HasValue)
+        {
+            existing.MaintenanceTabs.RemoveAll(x => string.Equals(x, tab, StringComparison.OrdinalIgnoreCase));
+            if (dto.Maintenance.Value) existing.MaintenanceTabs.Add(tab);
+        }
+
+        if (dto.Label != null)
+        {
+            var trimmed = dto.Label.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed)) existing.PageLabels.Remove(tab);
+            else existing.PageLabels[tab] = ClampStr(trimmed, 50, trimmed);
+        }
+
+        var clean = SanitizeNavigationConfig(existing);
+        await SavePlatformConfigAsync("navigation", clean);
+        _security.UpdateNavigationCache(clean.MaintenanceTabs, clean.MaintenanceMessage);
+
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminNavigation", "MenuPage",
+            $"Cập nhật trang '/{tab}' (Ẩn={clean.HiddenTabs.Contains(tab)}, Bảo trì={clean.MaintenanceTabs.Contains(tab)})");
+
+        return Ok(ApiResponse<AdminNavigationConfig>.Ok(clean, $"Đã cập nhật cấu hình trang '/{tab}'."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPost("navigation/reset")]
+    public async Task<IActionResult> ResetNavigationConfig()
+    {
+        var defaults = SanitizeNavigationConfig(new AdminNavigationConfig
+        {
+            GroupOrder = DefaultNavGroups.Select(g => g.Id).ToList()
+        });
+        await SavePlatformConfigAsync("navigation", defaults);
+        _security.UpdateNavigationCache(defaults.MaintenanceTabs, defaults.MaintenanceMessage);
+
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminNavigation", "NavigationReset",
+            "Khôi phục toàn bộ thứ tự menu, nhãn và trạng thái trang về mặc định");
+
+        return Ok(ApiResponse<AdminNavigationConfig>.Ok(defaults, "Đã khôi phục toàn bộ thứ tự danh mục và trạng thái trang về mặc định."));
+    }
+
+    private static AdminNavigationConfig SanitizeNavigationConfig(AdminNavigationConfig src)
+    {
+        var validOrder = (src.GroupOrder ?? new List<string>())
+            .Select(x => (x ?? string.Empty).Trim().ToLowerInvariant())
+            .Where(x => ValidGroupIds.Contains(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var g in DefaultNavGroups)
+        {
+            if (!validOrder.Contains(g.Id, StringComparer.OrdinalIgnoreCase))
+                validOrder.Add(g.Id);
+        }
+
+        var cleanItemOrder = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (src.ItemOrder != null)
+        {
+            foreach (var kv in src.ItemOrder)
+            {
+                var gid = (kv.Key ?? string.Empty).Trim().ToLowerInvariant();
+                if (!ValidGroupIds.Contains(gid)) continue;
+                var groupTabs = DefaultNavPages.Where(p => p.GroupId == gid).Select(p => p.Tab).ToList();
+                var ordered = (kv.Value ?? new List<string>())
+                    .Select(t => (t ?? string.Empty).Trim().ToLowerInvariant())
+                    .Where(t => groupTabs.Contains(t, StringComparer.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach (var gt in groupTabs)
+                {
+                    if (!ordered.Contains(gt, StringComparer.OrdinalIgnoreCase))
+                        ordered.Add(gt);
+                }
+                cleanItemOrder[gid] = ordered;
+            }
+        }
+
+        var cleanGroupLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (src.GroupLabels != null)
+        {
+            foreach (var kv in src.GroupLabels)
+            {
+                var gid = (kv.Key ?? string.Empty).Trim().ToLowerInvariant();
+                var val = (kv.Value ?? string.Empty).Trim();
+                if (ValidGroupIds.Contains(gid) && !string.IsNullOrWhiteSpace(val))
+                    cleanGroupLabels[gid] = val.Length > 40 ? val[..40] : val;
+            }
+        }
+
+        var cleanPageLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (src.PageLabels != null)
+        {
+            foreach (var kv in src.PageLabels)
+            {
+                var tab = (kv.Key ?? string.Empty).Trim().ToLowerInvariant();
+                var val = (kv.Value ?? string.Empty).Trim();
+                if (ValidTabIds.Contains(tab) && !string.IsNullOrWhiteSpace(val))
+                    cleanPageLabels[tab] = val.Length > 50 ? val[..50] : val;
+            }
+        }
+
+        return new AdminNavigationConfig
+        {
+            GroupOrder = validOrder,
+            HiddenGroups = (src.HiddenGroups ?? new List<string>())
+                .Select(x => (x ?? string.Empty).Trim().ToLowerInvariant())
+                .Where(x => ValidGroupIds.Contains(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            GroupLabels = cleanGroupLabels,
+            ItemOrder = cleanItemOrder,
+            PageLabels = cleanPageLabels,
+            HiddenTabs = (src.HiddenTabs ?? new List<string>())
+                .Select(x => (x ?? string.Empty).Trim().ToLowerInvariant())
+                .Where(x => ValidTabIds.Contains(x) && x != "admin-center")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            MaintenanceTabs = (src.MaintenanceTabs ?? new List<string>())
+                .Select(x => (x ?? string.Empty).Trim().ToLowerInvariant())
+                .Where(x => ValidTabIds.Contains(x) && x != "admin-center")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            MaintenanceMessage = ClampStr(src.MaintenanceMessage, 300, "Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.")
+        };
     }
 
     // =========================================================================
@@ -1208,13 +1497,23 @@ public class AdminController : ControllerBase
 
     private async Task<T?> LoadPlatformConfigAsync<T>(string key) where T : class
     {
+        var (val, _, _) = await LoadPlatformConfigWithMetaAsync<T>(key);
+        return val;
+    }
+
+    private async Task<(T? Value, DateTime? UpdatedAt, string? UpdatedBy)> LoadPlatformConfigWithMetaAsync<T>(string key) where T : class
+    {
         var conn = await OpenConnAsync();
-        await using var cmd = new NpgsqlCommand("SELECT value::text FROM admin_platform_config WHERE key = @k;", conn);
+        await using var cmd = new NpgsqlCommand("SELECT value::text, updated_at, updated_by FROM admin_platform_config WHERE key = @k;", conn);
         cmd.Parameters.AddWithValue("k", key);
-        var raw = await cmd.ExecuteScalarAsync() as string;
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-        try { return JsonSerializer.Deserialize<T>(raw, JsonOpts); }
-        catch { return null; }
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return (null, null, null);
+        var raw = r.IsDBNull(0) ? null : r.GetString(0);
+        var updatedAt = r.IsDBNull(1) ? (DateTime?)null : r.GetDateTime(1);
+        var updatedBy = r.IsDBNull(2) ? null : r.GetString(2);
+        if (string.IsNullOrWhiteSpace(raw)) return (null, updatedAt, updatedBy);
+        try { return (JsonSerializer.Deserialize<T>(raw, JsonOpts), updatedAt, updatedBy); }
+        catch { return (null, updatedAt, updatedBy); }
     }
 
     private async Task SavePlatformConfigAsync<T>(string key, T value)
@@ -1331,9 +1630,34 @@ public class AdminBrandingConfig
 public class AdminNavigationConfig
 {
     public List<string> GroupOrder { get; set; } = new();
+    public List<string> HiddenGroups { get; set; } = new();
+    public Dictionary<string, string> GroupLabels { get; set; } = new();
+    public Dictionary<string, List<string>> ItemOrder { get; set; } = new();
+    public Dictionary<string, string> PageLabels { get; set; } = new();
     public List<string> HiddenTabs { get; set; } = new();
     public List<string> MaintenanceTabs { get; set; } = new();
     public string MaintenanceMessage { get; set; } = "Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.";
+}
+
+public class AdminNavigationOrderPatchDto
+{
+    public List<string>? GroupOrder { get; set; }
+    public Dictionary<string, List<string>>? ItemOrder { get; set; }
+}
+
+public class AdminNavigationGroupPatchDto
+{
+    public string GroupId { get; set; } = string.Empty;
+    public bool? Hidden { get; set; }
+    public string? Label { get; set; }
+}
+
+public class AdminNavigationPagePatchDto
+{
+    public string Tab { get; set; } = string.Empty;
+    public bool? Hidden { get; set; }
+    public bool? Maintenance { get; set; }
+    public string? Label { get; set; }
 }
 
 public class AdminAnnouncementDto

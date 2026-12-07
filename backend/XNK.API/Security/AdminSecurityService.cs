@@ -55,6 +55,16 @@ public class AdminSecurityService
     private volatile bool _ipCacheLoaded;
     private readonly SemaphoreSlim _ipCacheLock = new(1, 1);
 
+    // Live Navigation Maintenance cache (enforced server-side by RbacAuthorizationFilter -> HTTP 503)
+    private volatile HashSet<string> _maintenanceTabs = new(StringComparer.OrdinalIgnoreCase);
+    private volatile string _maintenanceMessage = "Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.";
+
+    // Cached Public WAN IP for local/private-network deployments (refreshed lazily every 15 min)
+    private static readonly HttpClient PublicIpHttp = new() { Timeout = TimeSpan.FromMilliseconds(2500) };
+    private volatile string? _cachedPublicWanIp;
+    private long _publicWanIpFetchedAtUnix;
+    private int _publicWanIpRefreshing;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -327,7 +337,7 @@ public class AdminSecurityService
             await RefreshIpBanCacheAsync(services);
 
         var ip = NormalizeIp(rawIp);
-        if (string.IsNullOrEmpty(ip) || ip == "127.0.0.1") return (false, null);
+        if (string.IsNullOrEmpty(ip) || !IsPublicIpAddress(ip)) return (false, null);
 
         if (_bannedIps.TryGetValue(ip, out var entry))
         {
@@ -339,6 +349,183 @@ public class AdminSecurityService
             return (true, entry);
         }
         return (false, null);
+    }
+
+    // ─── Navigation Maintenance Cache (Server-Side Enforcement) ────────────────
+    public async Task ReloadNavigationCacheInternalAsync(AppDbContext db)
+    {
+        try
+        {
+            var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT value::text FROM admin_platform_config WHERE key = 'navigation';", conn);
+            var raw = await cmd.ExecuteScalarAsync() as string;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                UpdateNavigationCache(Array.Empty<string>(), null);
+                return;
+            }
+            using var doc = JsonDocument.Parse(raw);
+            var tabs = new List<string>();
+            if (doc.RootElement.TryGetProperty("maintenanceTabs", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in arr.EnumerateArray())
+                {
+                    var t = el.GetString();
+                    if (!string.IsNullOrWhiteSpace(t)) tabs.Add(t.Trim());
+                }
+            }
+            string? msg = null;
+            if (doc.RootElement.TryGetProperty("maintenanceMessage", out var msgEl) && msgEl.ValueKind == JsonValueKind.String)
+                msg = msgEl.GetString();
+            UpdateNavigationCache(tabs, msg);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not load navigation maintenance cache.");
+        }
+    }
+
+    public void UpdateNavigationCache(IEnumerable<string>? maintenanceTabs, string? message)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (maintenanceTabs != null)
+        {
+            foreach (var t in maintenanceTabs)
+            {
+                var clean = (t ?? string.Empty).Trim();
+                if (!string.IsNullOrWhiteSpace(clean) && !string.Equals(clean, "admin-center", StringComparison.OrdinalIgnoreCase))
+                    set.Add(clean);
+            }
+        }
+        _maintenanceTabs = set;
+        if (!string.IsNullOrWhiteSpace(message))
+            _maintenanceMessage = message.Trim();
+    }
+
+    public (bool InMaintenance, string Message) CheckTabMaintenance(string? tab)
+    {
+        if (string.IsNullOrWhiteSpace(tab)) return (false, string.Empty);
+        return _maintenanceTabs.Contains(tab.Trim()) ? (true, _maintenanceMessage) : (false, string.Empty);
+    }
+
+    // ─── Real Client Public IP Resolution (Proxy Headers + WAN Fallback) ───────
+    public string? CachedPublicWanIp => _cachedPublicWanIp;
+
+    public async Task<string?> WarmPublicWanIpAsync()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (!string.IsNullOrEmpty(_cachedPublicWanIp) && now - Interlocked.Read(ref _publicWanIpFetchedAtUnix) < 900)
+            return _cachedPublicWanIp;
+
+        if (Interlocked.CompareExchange(ref _publicWanIpRefreshing, 1, 0) != 0)
+            return _cachedPublicWanIp;
+
+        try
+        {
+            foreach (var endpoint in new[] { "https://api.ipify.org", "https://icanhazip.com", "https://ifconfig.me/ip" })
+            {
+                try
+                {
+                    var text = (await PublicIpHttp.GetStringAsync(endpoint)).Trim();
+                    var norm = NormalizeIp(text);
+                    if (IsPublicIpAddress(norm))
+                    {
+                        _cachedPublicWanIp = norm;
+                        Interlocked.Exchange(ref _publicWanIpFetchedAtUnix, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                        return norm;
+                    }
+                }
+                catch { /* try next echo endpoint */ }
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _publicWanIpRefreshing, 0);
+        }
+        return _cachedPublicWanIp;
+    }
+
+    public string ResolveClientPublicIp(HttpContext? httpContext)
+    {
+        if (httpContext == null)
+            return _cachedPublicWanIp ?? "127.0.0.1";
+
+        if (httpContext.Items.TryGetValue("XnkResolvedPublicIp", out var cachedObj) && cachedObj is string cached && !string.IsNullOrWhiteSpace(cached))
+            return cached;
+
+        // 1. Check trusted reverse-proxy headers (Cloudflare / Nginx / Caddy on VPS)
+        string? firstValidAny = null;
+        foreach (var headerName in new[] { "CF-Connecting-IP", "True-Client-IP", "X-Real-IP", "X-Forwarded-For" })
+        {
+            var rawHeader = httpContext.Request.Headers[headerName].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(rawHeader)) continue;
+
+            foreach (var part in rawHeader.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var candidate = NormalizeIp(part);
+                if (!IsValidIpAddress(candidate)) continue;
+                firstValidAny ??= candidate;
+                if (IsPublicIpAddress(candidate))
+                    return candidate;
+            }
+        }
+
+        // 2. Direct socket remote IP
+        var remote = NormalizeIp(httpContext.Connection.RemoteIpAddress?.ToString());
+        if (IsPublicIpAddress(remote))
+            return remote;
+
+        // 3. Localhost / Private LAN deployment -> return detected real Public WAN IP
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (string.IsNullOrEmpty(_cachedPublicWanIp) || now - Interlocked.Read(ref _publicWanIpFetchedAtUnix) >= 900)
+        {
+            _ = Task.Run(WarmPublicWanIpAsync);
+        }
+
+        if (!string.IsNullOrEmpty(_cachedPublicWanIp))
+            return _cachedPublicWanIp;
+
+        return !string.IsNullOrEmpty(firstValidAny) ? firstValidAny : (string.IsNullOrEmpty(remote) ? "127.0.0.1" : remote);
+    }
+
+    public static bool IsPublicIpAddress(string? rawIp)
+    {
+        var ipStr = NormalizeIp(rawIp);
+        if (string.IsNullOrWhiteSpace(ipStr) || !IPAddress.TryParse(ipStr, out var addr))
+            return false;
+
+        if (addr.IsIPv4MappedToIPv6)
+            addr = addr.MapToIPv4();
+
+        if (IPAddress.IsLoopback(addr)) return false;
+
+        if (addr.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = addr.GetAddressBytes();
+            if (b[0] == 0) return false;                                     // 0.0.0.0/8 (this network)
+            if (b[0] == 10) return false;                                    // 10.0.0.0/8 (RFC1918 private)
+            if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return false;      // 100.64.0.0/10 (CGNAT)
+            if (b[0] == 127) return false;                                   // 127.0.0.0/8 (loopback)
+            if (b[0] == 169 && b[1] == 254) return false;                    // 169.254.0.0/16 (link-local)
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return false;       // 172.16.0.0/12 (RFC1918 private)
+            if (b[0] == 192 && b[1] == 168) return false;                    // 192.168.0.0/16 (RFC1918 private)
+            if (b[0] == 192 && b[1] == 0 && b[2] == 0) return false;         // 192.0.0.0/24 (IETF protocol)
+            if (b[0] >= 224) return false;                                   // Multicast & reserved >= 224.0.0.0
+            return true;
+        }
+
+        if (addr.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            if (addr.Equals(IPAddress.IPv6None) || addr.Equals(IPAddress.IPv6Any)) return false;
+            if (addr.IsIPv6LinkLocal || addr.IsIPv6SiteLocal || addr.IsIPv6Multicast || addr.IsIPv6Teredo) return false;
+            var b = addr.GetAddressBytes();
+            if ((b[0] & 0xFE) == 0xFC) return false;                         // fc00::/7 Unique Local (ULA)
+            return true;
+        }
+
+        return false;
     }
 
     public async Task IncrementBanHitAsync(Guid banId, IServiceProvider services)

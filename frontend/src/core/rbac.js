@@ -9,7 +9,7 @@
  */
 import { auth } from './auth.js';
 import { api } from './api.js';
-import { getHiddenNavTabs } from './platformConfig.js';
+import { getHiddenNavTabs, getHiddenNavGroups } from './platformConfig.js';
 
 export const ROLE_META = {
   Admin:        { vi: 'Quản trị viên',   en: 'Administrator',   shortVi: 'Admin',          pill: 'is-admin',      order: 0 },
@@ -251,9 +251,15 @@ export function applyChromeRbac() {
     item.style.display = allowed ? '' : 'none';
   });
 
-  // Ẩn các nhóm Sidebar rỗng
+  // Ẩn các nhóm Sidebar rỗng hoặc bị Admin ẩn với tài khoản thường
+  const hiddenGroups = new Set(getHiddenNavGroups().map(x => String(x).toLowerCase()));
   document.querySelectorAll('.amis-sidebar .nav-group').forEach(group => {
     if (group.getAttribute('data-admin-only') === 'true' && !adminFlag) {
+      group.style.display = 'none';
+      return;
+    }
+    const gid = (group.getAttribute('data-group') || '').toLowerCase();
+    if (!adminFlag && hiddenGroups.has(gid)) {
       group.style.display = 'none';
       return;
     }

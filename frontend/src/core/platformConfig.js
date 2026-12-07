@@ -290,6 +290,12 @@ export function getHiddenNavTabs() {
   return Array.isArray(list) ? list : [];
 }
 
+export function getHiddenNavGroups() {
+  const cfg = getCachedPlatformConfig();
+  const list = cfg?.navigation?.hiddenGroups;
+  return Array.isArray(list) ? list : [];
+}
+
 export function getTabMaintenanceInfo(tab) {
   const user = auth.getUser();
   const isAdmin = String(user?.roleName || '').toLowerCase() === 'admin';
@@ -368,20 +374,117 @@ export function applyNavigationOrder(navigation = {}) {
   const accordion = document.querySelector('.amis-sidebar .sidebar-accordion');
   if (!accordion) return;
 
-  const order = Array.isArray(navigation.groupOrder) ? navigation.groupOrder : [];
-  if (order.length > 0) {
-    const adminGroup = accordion.querySelector('.nav-group[data-group="admin"]');
-    order.forEach(groupId => {
-      if (groupId === 'admin') return;
-      const el = accordion.querySelector(`.nav-group[data-group="${groupId}"]`);
-      if (el) {
-        if (adminGroup) accordion.insertBefore(el, adminGroup);
-        else accordion.appendChild(el);
+  const defaultGroupIds = SIDEBAR_GROUP_CATALOG.map(g => g.id);
+  const rawOrder = Array.isArray(navigation.groupOrder) && navigation.groupOrder.length > 0
+    ? navigation.groupOrder
+    : defaultGroupIds;
+  const finalGroupOrder = [
+    ...new Set([
+      ...rawOrder.filter(id => defaultGroupIds.includes(id)),
+      ...defaultGroupIds
+    ])
+  ];
+
+  const hiddenGroups = new Set((navigation.hiddenGroups || []).map(x => String(x).toLowerCase()));
+  const hiddenTabs = new Set((navigation.hiddenTabs || []).map(x => String(x).toLowerCase()));
+  const maintTabs = new Set((navigation.maintenanceTabs || []).map(x => String(x).toLowerCase()));
+  const groupLabels = navigation.groupLabels || {};
+  const pageLabels = navigation.pageLabels || {};
+  const itemOrderMap = navigation.itemOrder || {};
+  const user = auth.getUser();
+  const isAdmin = String(user?.roleName || '').toLowerCase() === 'admin';
+
+  // Snapshot original DOM order of items inside each group once so reset always works cleanly
+  accordion.querySelectorAll('.nav-group[data-group]').forEach(groupEl => {
+    const inner = groupEl.querySelector('.nav-group-inner');
+    if (inner && !inner.dataset.defaultTabOrder) {
+      const tabs = Array.from(inner.querySelectorAll('.nav-item[data-tab]'))
+        .map(a => a.getAttribute('data-tab') || '')
+        .filter(Boolean);
+      inner.dataset.defaultTabOrder = JSON.stringify(tabs);
+    }
+  });
+
+  // 1. Reorder sidebar groups (always keeping admin pinned below HỆ THỐNG)
+  const adminGroup = accordion.querySelector('.nav-group[data-group="admin"]');
+  finalGroupOrder.forEach(groupId => {
+    if (groupId === 'admin') return;
+    const el = accordion.querySelector(`.nav-group[data-group="${groupId}"]`);
+    if (el) {
+      if (adminGroup) accordion.insertBefore(el, adminGroup);
+      else accordion.appendChild(el);
+    }
+  });
+  if (adminGroup) accordion.appendChild(adminGroup);
+
+  // 2. Apply Group Labels, Item Order, Page Labels & Admin-visible Status Pills
+  defaultGroupIds.forEach(groupId => {
+    const groupEl = accordion.querySelector(`.nav-group[data-group="${groupId}"]`);
+    if (!groupEl) return;
+
+    // Group Title Rename (preserving original default text & optional child icons)
+    const titleEl = groupEl.querySelector('.group-title');
+    if (titleEl) {
+      const textNode = Array.from(titleEl.childNodes).find(n => n.nodeType === 3 && n.nodeValue.trim());
+      if (textNode) {
+        if (!titleEl.dataset.defaultLabel) titleEl.dataset.defaultLabel = textNode.nodeValue.trim();
+        const customG = groupLabels[groupId];
+        textNode.nodeValue = customG ? customG.toUpperCase() : titleEl.dataset.defaultLabel;
       }
-    });
-    // Ensure admin group always stays at bottom below HỆ THỐNG
-    if (adminGroup) accordion.appendChild(adminGroup);
-  }
+      // Subtle Admin status pill on hidden group
+      titleEl.querySelectorAll('.nav-status-pill').forEach(p => p.remove());
+      if (isAdmin && hiddenGroups.has(groupId)) {
+        const pill = document.createElement('span');
+        pill.className = 'nav-status-pill is-hidden';
+        pill.textContent = 'Ẩn';
+        pill.title = 'Nhóm này đang ẩn với tài khoản thường';
+        titleEl.appendChild(pill);
+      }
+    }
+
+    // Reorder items inside this group
+    const inner = groupEl.querySelector('.nav-group-inner');
+    if (inner) {
+      let defaultTabs = [];
+      try { defaultTabs = JSON.parse(inner.dataset.defaultTabOrder || '[]'); } catch {}
+      const customTabs = Array.isArray(itemOrderMap[groupId]) && itemOrderMap[groupId].length
+        ? itemOrderMap[groupId]
+        : defaultTabs;
+      const finalTabs = [...new Set([...customTabs, ...defaultTabs])];
+      finalTabs.forEach(tab => {
+        const item = inner.querySelector(`.nav-item[data-tab="${tab}"]`);
+        if (item) inner.appendChild(item);
+      });
+
+      // Apply Page Labels & Admin-visible status pills
+      inner.querySelectorAll('.nav-item[data-tab]').forEach(item => {
+        const tab = (item.getAttribute('data-tab') || '').toLowerCase();
+        const textEl = item.querySelector('.nav-text');
+        if (textEl) {
+          if (!textEl.dataset.defaultLabel) textEl.dataset.defaultLabel = textEl.textContent.trim();
+          const customP = pageLabels[tab];
+          textEl.textContent = customP || textEl.dataset.defaultLabel;
+          item.setAttribute('title', textEl.textContent);
+        }
+        item.querySelectorAll('.nav-status-pill').forEach(p => p.remove());
+        if (isAdmin) {
+          if (maintTabs.has(tab)) {
+            const p = document.createElement('span');
+            p.className = 'nav-status-pill is-maint';
+            p.textContent = 'BT';
+            p.title = 'Đang bật Chế độ Bảo trì (chặn user thường 503)';
+            item.appendChild(p);
+          } else if (hiddenTabs.has(tab)) {
+            const p = document.createElement('span');
+            p.className = 'nav-status-pill is-hidden';
+            p.textContent = 'Ẩn';
+            p.title = 'Đang ẩn khỏi menu user thường';
+            item.appendChild(p);
+          }
+        }
+      });
+    }
+  });
 }
 
 export function applyPlatformConfig(data) {

@@ -68,6 +68,8 @@ public class SystemController : ControllerBase
     {
         get
         {
+            if (HttpContext.Items.TryGetValue("XnkResolvedPublicIp", out var resolved) && resolved is string s && !string.IsNullOrWhiteSpace(s))
+                return s;
             var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
             return ip == "::1" ? "127.0.0.1" : (ip ?? "127.0.0.1");
         }

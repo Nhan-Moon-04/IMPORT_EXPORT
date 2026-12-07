@@ -71,6 +71,34 @@ function fmtDateTime(dt) {
   }
 }
 
+function isPublicIpClient(rawIp) {
+  const s = String(rawIp || '').trim();
+  if (!s) return false;
+  // IPv4 strict check
+  const m4 = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m4) {
+    const oct = m4.slice(1).map(Number);
+    if (oct.some(n => Number.isNaN(n) || n < 0 || n > 255)) return false;
+    const [a, b, c] = oct;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 192 && b === 0 && c === 0) return false;
+    return true;
+  }
+  // IPv6 basic non-local check
+  if (s.includes(':') && /^[0-9a-fA-F:]+$/.test(s)) {
+    const low = s.toLowerCase();
+    if (low === '::' || low === '::1' || low.startsWith('fe80:') || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('ff')) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 export function clearAdminElevationSession() {
   sessionStorage.removeItem(ELEV_TOKEN_KEY);
   sessionStorage.removeItem(ELEV_EXP_KEY);
@@ -317,7 +345,9 @@ function renderVaultLockScreen(container, status) {
             <span class="adm-vault-pill ${hasPin ? 'is-ok' : 'is-warn'}">
               ${hasPin ? 'Đã thiết lập Mã PIN (BCrypt)' : 'Chưa đặt Mã PIN — dùng Mật khẩu để vào & tạo PIN'}
             </span>
-            <span class="adm-vault-pill">IP: <strong class="adm-mono">${esc(status?.clientIp || '127.0.0.1')}</strong></span>
+            <span class="adm-vault-pill ${status?.isPublicIp ? 'is-ok' : ''}" title="${status?.socketIp && status.socketIp !== status.clientIp ? `Kết nối nội bộ: ${esc(status.socketIp)}` : ''}">
+              ${status?.isPublicIp ? 'IP Public:' : 'IP:'} <strong class="adm-mono">${esc(status?.clientIp || '127.0.0.1')}</strong>
+            </span>
             <span class="adm-vault-pill is-ok">HMAC Secret Key Active</span>
           </div>
 
@@ -422,6 +452,8 @@ function renderVaultLockScreen(container, status) {
         unlocked: true,
         expiresAt: data.data.expiresAt,
         clientIp: status?.clientIp,
+        isPublicIp: status?.isPublicIp,
+        socketIp: status?.socketIp,
         policy: data.data.policy || policy
       };
       toast(data.message || 'Đã mở khóa Trung tâm Quản trị Admin!', 'success');
@@ -482,7 +514,9 @@ function renderCommandCenterShell(container) {
             <span class="adm-badge ${policy.pinConfigured ? 'is-ok' : 'is-warn'}">
               ${policy.pinConfigured ? 'PIN: Đang bật' : 'Chưa đặt PIN riêng'}
             </span>
-            <span class="adm-badge is-muted">IP: <span class="adm-mono">${esc(_securityState?.clientIp || '127.0.0.1')}</span></span>
+            <span class="adm-badge ${_securityState?.isPublicIp ? 'is-ok' : 'is-muted'}" title="${_securityState?.socketIp && _securityState.socketIp !== _securityState.clientIp ? `Socket nội bộ: ${esc(_securityState.socketIp)}` : ''}">
+              ${_securityState?.isPublicIp ? 'IP Public:' : 'IP:'} <span class="adm-mono">${esc(_securityState?.clientIp || '127.0.0.1')}</span>
+            </span>
           </div>
         </div>
         <div class="adm-sec-actions">
@@ -1060,14 +1094,16 @@ async function renderSecurityTab(panel) {
       <div class="adm-grid-2">
         <div class="adm-card">
           <div class="adm-card-head">
-            <h3 class="adm-card-title">Chặn Địa chỉ IP (IP Ban Firewall)</h3>
-            <span class="adm-badge is-ok">IP Admin hiện tại: <span class="adm-mono">${esc(bansData.currentAdminIp)}</span></span>
+            <h3 class="adm-card-title">Chặn Địa chỉ IP Public (IP Ban Firewall)</h3>
+            <span class="adm-badge is-ok" title="${bansData.socketIp && bansData.socketIp !== bansData.currentAdminIp ? `Socket nội bộ: ${esc(bansData.socketIp)}` : ''}">
+              ${bansData.isPublicIp ? 'IP Public Admin:' : 'IP Admin:'} <span class="adm-mono">${esc(bansData.currentAdminIp)}</span>
+            </span>
           </div>
           <form id="admBanIpForm" class="adm-card-body">
             <div class="adm-grid-2">
               <div class="adm-field">
-                <label for="admBanIpAddr">Địa chỉ IPv4 / IPv6 cần chặn *</label>
-                <input id="admBanIpAddr" class="adm-input adm-mono" placeholder="VD: 203.113.152.45" required>
+                <label for="admBanIpAddr">Địa chỉ IP Public (IPv4 / IPv6) cần chặn *</label>
+                <input id="admBanIpAddr" class="adm-input adm-mono" placeholder="VD: 113.161.72.18 hoặc 203.113.152.45" required>
               </div>
               <div class="adm-field">
                 <label for="admBanIpDur">Thời hạn chặn</label>
@@ -1085,8 +1121,8 @@ async function renderSecurityTab(panel) {
               <input id="admBanIpReason" class="adm-input" placeholder="VD: Dò mật khẩu bất thường / Truy cập trái phép">
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-              <span class="adm-hint">Hệ thống tự động bảo vệ chống tự chặn IP 127.0.0.1 và IP của chính Admin.</span>
-              <button type="submit" class="btn btn-primary">Chặn IP ngay</button>
+              <span class="adm-hint">Chỉ cho phép chặn <strong>IP Public</strong> (tự động từ chối IP nội bộ 127.0.0.1, 10.x, 172.16-31.x, 192.168.x và IP Public của chính Admin).</span>
+              <button type="submit" class="btn btn-primary">Chặn IP Public</button>
             </div>
           </form>
         </div>
@@ -1149,12 +1185,12 @@ async function renderSecurityTab(panel) {
       const durationHours = Number(document.getElementById('admBanIpDur')?.value || 0);
       const reason = (document.getElementById('admBanIpReason')?.value || '').trim();
 
-      if (!/^([0-9a-fA-F:.]{3,45})$/.test(ipAddress)) {
-        toast('Địa chỉ IP không đúng định dạng IPv4/IPv6.', 'warning');
+      if (!isPublicIpClient(ipAddress)) {
+        toast('Chỉ cho phép chặn địa chỉ IP Public hợp lệ (không chấp nhận IP nội bộ 127.0.0.1, 10.x.x.x, 172.16-31.x.x, 192.168.x.x).', 'warning');
         return;
       }
-      if (ipAddress === '127.0.0.1' || ipAddress === bansData.currentAdminIp) {
-        toast('Không thể tự chặn IP 127.0.0.1 hoặc IP hiện tại của Admin.', 'error');
+      if (ipAddress.toLowerCase() === String(bansData.currentAdminIp || '').toLowerCase()) {
+        toast(`Không thể tự chặn IP Public hiện tại của chính Admin (${bansData.currentAdminIp}).`, 'error');
         return;
       }
 
@@ -1529,79 +1565,172 @@ async function renderBrandingTab(panel) {
 }
 
 // =============================================================================
-// TAB 5: PAGES VISIBILITY, MAINTENANCE MODE & SIDEBAR MENU ORDER
+// TAB 5: PAGES VISIBILITY, MAINTENANCE MODE & SIDEBAR MENU ORDER (LIVE API)
 // =============================================================================
 async function renderNavigationTab(panel) {
-  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải cấu hình danh mục &amp; trang...</span></div>';
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải cấu hình danh mục &amp; thứ tự menu từ máy chủ...</span></div>';
   try {
-    const pub = await loadAndApplyPlatformConfig();
-    const nav = pub?.navigation || {};
-    const defaultIds = SIDEBAR_GROUP_CATALOG.map(g => g.id);
-    const savedOrder = Array.isArray(nav.groupOrder) && nav.groupOrder.length ? nav.groupOrder : defaultIds;
-    let groupOrder = [...new Set([...savedOrder.filter(id => defaultIds.includes(id)), ...defaultIds])];
-    const hiddenSet = new Set((nav.hiddenTabs || []).map(x => String(x).toLowerCase()));
-    const maintSet = new Set((nav.maintenanceTabs || []).map(x => String(x).toLowerCase()));
-    let maintMsg = nav.maintenanceMessage || 'Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.';
+    const res = await adminRequest('/api/admin/navigation');
+    const data = res?.data || {};
+    let nav = data.navigation || {};
+    const defaultGroups = Array.isArray(data.defaultGroups) && data.defaultGroups.length ? data.defaultGroups : SIDEBAR_GROUP_CATALOG;
+    const defaultPages = Array.isArray(data.defaultPages) && data.defaultPages.length
+      ? data.defaultPages
+      : MANAGED_PAGES_CATALOG.map(p => ({ tab: p.tab, label: p.label, groupId: SIDEBAR_GROUP_CATALOG.find(g => g.label === p.group)?.id || 'overview', groupLabel: p.group }));
+
+    let selectedGroupFilter = 'ALL';
+    let pageSearchQ = '';
+    let updatedMeta = data.updatedAt ? `${fmtDateTime(data.updatedAt)} · @${data.updatedBy || 'admin'}` : 'Mặc định hệ thống';
+
+    const syncLocalAndSidebar = async (savedNav, msg) => {
+      nav = savedNav || nav;
+      updatedMeta = `${fmtDateTime(new Date().toISOString())} · vừa lưu`;
+      const freshPub = await loadAndApplyPlatformConfig();
+      if (freshPub) {
+        applyPlatformConfig({ ...freshPub, navigation: nav });
+      }
+      applyChromeRbac();
+      if (msg) toast(msg, 'success');
+    };
+
+    const getOrderedGroupIds = () => {
+      const defIds = defaultGroups.map(g => g.id);
+      const raw = Array.isArray(nav.groupOrder) && nav.groupOrder.length ? nav.groupOrder : defIds;
+      return [...new Set([...raw.filter(id => defIds.includes(id)), ...defIds])];
+    };
+
+    const getOrderedPagesForGroup = (gid) => {
+      const groupPages = defaultPages.filter(p => p.groupId === gid);
+      const customOrder = nav.itemOrder?.[gid];
+      if (!Array.isArray(customOrder) || !customOrder.length) return groupPages;
+      const byTab = new Map(groupPages.map(p => [p.tab, p]));
+      const out = [];
+      customOrder.forEach(t => { if (byTab.has(t)) { out.push(byTab.get(t)); byTab.delete(t); } });
+      byTab.forEach(p => out.push(p));
+      return out;
+    };
 
     const draw = () => {
-      const groupLabel = (id) => SIDEBAR_GROUP_CATALOG.find(g => g.id === id)?.label || id;
+      const groupOrder = getOrderedGroupIds();
+      const hiddenGroups = new Set((nav.hiddenGroups || []).map(x => String(x).toLowerCase()));
+      const hiddenTabs = new Set((nav.hiddenTabs || []).map(x => String(x).toLowerCase()));
+      const maintTabs = new Set((nav.maintenanceTabs || []).map(x => String(x).toLowerCase()));
+      const groupLabels = nav.groupLabels || {};
+      const pageLabels = nav.pageLabels || {};
+      const maintMsg = nav.maintenanceMessage || 'Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.';
+
+      const defaultGroupLabel = (gid) => defaultGroups.find(g => g.id === gid)?.label || gid;
+
+      // Build ordered page list respecting BOTH group order & item order inside each group
+      const q = pageSearchQ.trim().toLowerCase();
+      const visibleGroupsForPages = selectedGroupFilter === 'ALL' ? groupOrder : [selectedGroupFilter];
+      const pageRows = [];
+      visibleGroupsForPages.forEach(gid => {
+        const gPages = getOrderedPagesForGroup(gid);
+        gPages.forEach((p, pIdx) => {
+          const curLabel = pageLabels[p.tab] || p.label;
+          if (q && !curLabel.toLowerCase().includes(q) && !p.tab.toLowerCase().includes(q) && !defaultGroupLabel(gid).toLowerCase().includes(q)) {
+            return;
+          }
+          pageRows.push({ ...p, gid, gLabel: groupLabels[gid] || defaultGroupLabel(gid), curLabel, pIdx, groupLen: gPages.length });
+        });
+      });
+
       panel.innerHTML = `
         <div class="adm-grid-2">
+          <!-- LEFT: SIDEBAR GROUP ORDER, RENAME & HIDE -->
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3 class="adm-card-title">1. Thứ tự Danh mục Sidebar</h3>
-              <button type="button" class="adm-btn-xs" id="admResetOrderBtn">Mặc định</button>
+              <div>
+                <h3 class="adm-card-title">1. Thứ tự &amp; Nhóm Danh mục Sidebar</h3>
+                <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Lưu tức thì qua API · Cập nhật: ${esc(updatedMeta)}</div>
+              </div>
+              <button type="button" class="adm-btn-xs is-danger" id="admResetNavApiBtn">Khôi phục mặc định</button>
             </div>
             <div class="adm-card-body">
-              <div class="adm-hint">Dùng nút Lên / Xuống để sắp xếp thứ tự các nhóm trên thanh điều hướng. Mục <strong>QUẢN TRỊ ADMIN</strong> luôn cố định ở cuối dưới <strong>HỆ THỐNG</strong>.</div>
-              <div class="adm-order-list">
-                ${groupOrder.map((gid, idx) => `
-                  <div class="adm-order-row">
-                    <div style="display:flex; align-items:center; gap:9px;">
-                      <span class="adm-order-idx">${idx + 1}</span>
-                      <strong style="font-size:12.5px;">${esc(groupLabel(gid))}</strong>
+              <div class="adm-hint">Kéo-thả hoặc bấm <strong>↑ / ↓</strong> để đổi thứ tự nhóm trên thanh menu trái (tự động gọi API lưu vào PostgreSQL &amp; cập nhật Sidebar ngay). Nhóm <strong>QUẢN TRỊ ADMIN</strong> luôn cố định ở cuối.</div>
+
+              <div class="adm-order-list" id="admGroupOrderList">
+                ${groupOrder.map((gid, idx) => {
+                  const isHid = hiddenGroups.has(gid);
+                  const curName = groupLabels[gid] || defaultGroupLabel(gid);
+                  return `
+                    <div class="adm-order-row" draggable="true" data-drag-group="${esc(gid)}" data-drag-idx="${idx}">
+                      <div style="display:flex; align-items:center; gap:7px; min-width:0; flex:1;">
+                        <span class="adm-drag-handle" title="Kéo thả để đổi vị trí">⋮⋮</span>
+                        <span class="adm-order-idx">${idx + 1}</span>
+                        <input type="text" class="adm-inline-label-input" data-group-label="${esc(gid)}" value="${esc(curName)}" maxlength="40" title="Sửa tên nhóm menu (Enter hoặc rời ô để lưu)">
+                        ${isHid ? '<span class="adm-badge is-muted">Đang ẩn</span>' : ''}
+                      </div>
+                      <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+                        <label class="adm-toggle-label" style="font-size:11px;" title="Ẩn toàn bộ nhóm này với người dùng thường">
+                          <input type="checkbox" data-hide-group="${esc(gid)}" ${isHid ? 'checked' : ''}> Ẩn
+                        </label>
+                        <button type="button" class="adm-btn-xs" data-mv-up="${idx}" ${idx === 0 ? 'disabled' : ''} title="Đưa lên">↑</button>
+                        <button type="button" class="adm-btn-xs" data-mv-dn="${idx}" ${idx === groupOrder.length - 1 ? 'disabled' : ''} title="Đưa xuống">↓</button>
+                      </div>
                     </div>
-                    <div style="display:flex; gap:4px;">
-                      <button type="button" class="adm-btn-xs" data-mv-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑ Lên</button>
-                      <button type="button" class="adm-btn-xs" data-mv-dn="${idx}" ${idx === groupOrder.length - 1 ? 'disabled' : ''}>↓ Xuống</button>
-                    </div>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
               </div>
-              <div class="adm-field" style="margin-top:8px;">
-                <label for="admMaintMsgInput">Nội dung hiển thị khi trang ở chế độ Bảo trì</label>
-                <textarea id="admMaintMsgInput" class="adm-textarea">${esc(maintMsg)}</textarea>
-              </div>
-              <div style="display:flex; justify-content:flex-end;">
-                <button type="button" class="btn btn-primary" id="admSaveNavBtn">Lưu Thứ tự Menu &amp; Trạng thái Trang</button>
+
+              <div class="adm-field" style="margin-top:8px; padding-top:10px; border-top:1px solid var(--border-color);">
+                <label for="admMaintMsgInput">Thông báo hiển thị khi người dùng vào trang đang Bảo trì (FE + API 503)</label>
+                <textarea id="admMaintMsgInput" class="adm-textarea" maxlength="300">${esc(maintMsg)}</textarea>
+                <div style="display:flex; justify-content:flex-end; margin-top:4px;">
+                  <button type="button" class="btn btn-primary" id="admSaveNavFullBtn">Lưu Thông báo Bảo trì &amp; Đồng bộ Toàn bộ</button>
+                </div>
               </div>
             </div>
           </div>
 
+          <!-- RIGHT: PER-PAGE ORDERING, RENAME, HIDE & MAINTENANCE (503) -->
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3 class="adm-card-title">2. Quản lý Ẩn / Bảo trì từng Trang (${MANAGED_PAGES_CATALOG.length})</h3>
-              <span class="adm-badge is-muted">Admin luôn có quyền truy cập mọi trang</span>
+              <h3 class="adm-card-title">2. Quản lý Trang con &amp; Thứ tự trong Nhóm (${pageRows.length})</h3>
+              <div class="adm-filter-bar">
+                <select id="admNavGroupFilter" class="adm-select" style="min-width:140px;">
+                  <option value="ALL" ${selectedGroupFilter === 'ALL' ? 'selected' : ''}>Tất cả nhóm (${defaultPages.length})</option>
+                  ${groupOrder.map(gid => `<option value="${esc(gid)}" ${selectedGroupFilter === gid ? 'selected' : ''}>${esc(groupLabels[gid] || defaultGroupLabel(gid))}</option>`).join('')}
+                </select>
+                <input type="text" id="admNavPageSearch" class="adm-input" style="min-width:140px;" placeholder="Tìm tên trang, /route..." value="${esc(pageSearchQ)}">
+              </div>
             </div>
-            <div class="adm-table-wrap" style="max-height:560px; overflow:auto;">
+            <div style="padding:8px 14px; font-size:11.5px; color:var(--text-muted); border-bottom:1px solid var(--border-color); background:var(--bg-subtle);">
+              Bật <strong>Ẩn</strong> sẽ ẩn trang khỏi menu user thường; bật <strong>Bảo trì</strong> sẽ chặn cả giao diện lẫn API Backend (<code>HTTP 503</code>). Admin luôn thấy huy hiệu <code>Ẩn</code> / <code>BT</code> trên Sidebar để theo dõi.
+            </div>
+            <div class="adm-table-wrap" style="max-height:610px; overflow:auto;">
               <table class="adm-table">
-                <thead><tr><th>Trang / Phân hệ</th><th>Nhóm</th><th style="text-align:center;">Ẩn Menu</th><th style="text-align:center;">Bảo trì</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Trang &amp; Nhãn hiển thị</th>
+                    <th style="text-align:center;">Thứ tự</th>
+                    <th style="text-align:center;">Ẩn</th>
+                    <th style="text-align:center;">Bảo trì</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  ${MANAGED_PAGES_CATALOG.map(p => `
+                  ${pageRows.length ? pageRows.map(p => `
                     <tr>
                       <td>
-                        <strong>${esc(p.label)}</strong>
-                        <div class="adm-mono" style="font-size:11px; color:var(--text-muted);">/${esc(p.tab)}</div>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <input type="text" class="adm-inline-label-input" style="max-width:210px;" data-page-label="${esc(p.tab)}" value="${esc(p.curLabel)}" maxlength="50" title="Nhấn Enter hoặc rời ô để lưu tên mới">
+                          <span class="adm-badge is-muted" style="font-size:10px;">${esc(p.gLabel)}</span>
+                        </div>
+                        <div class="adm-mono" style="font-size:11px; color:var(--text-muted); margin-top:2px;">/${esc(p.tab)}</div>
                       </td>
-                      <td style="font-size:11.5px; color:var(--text-muted);">${esc(p.group)}</td>
-                      <td style="text-align:center;">
-                        <input type="checkbox" data-hide-tab="${esc(p.tab)}" ${hiddenSet.has(p.tab) ? 'checked' : ''} style="width:15px; height:15px; accent-color:var(--brand-primary);">
+                      <td style="text-align:center; white-space:nowrap;">
+                        <button type="button" class="adm-btn-xs" data-pmv-up="${esc(p.gid)}:${p.pIdx}" ${p.pIdx === 0 ? 'disabled' : ''} title="Đưa trang lên trong nhóm">↑</button>
+                        <button type="button" class="adm-btn-xs" data-pmv-dn="${esc(p.gid)}:${p.pIdx}" ${p.pIdx >= p.groupLen - 1 ? 'disabled' : ''} title="Đưa trang xuống trong nhóm">↓</button>
                       </td>
                       <td style="text-align:center;">
-                        <input type="checkbox" data-maint-tab="${esc(p.tab)}" ${maintSet.has(p.tab) ? 'checked' : ''} style="width:15px; height:15px; accent-color:#6d28d9;">
+                        <input type="checkbox" data-hide-tab="${esc(p.tab)}" ${hiddenTabs.has(p.tab) ? 'checked' : ''} style="width:15px; height:15px; accent-color:var(--brand-primary); cursor:pointer;">
+                      </td>
+                      <td style="text-align:center;">
+                        <input type="checkbox" data-maint-tab="${esc(p.tab)}" ${maintTabs.has(p.tab) ? 'checked' : ''} style="width:15px; height:15px; accent-color:#6d28d9; cursor:pointer;">
                       </td>
                     </tr>
-                  `).join('')}
+                  `).join('') : '<tr><td colspan="4" class="adm-empty">Không có trang nào khớp từ khóa lọc.</td></tr>'}
                 </tbody>
               </table>
             </div>
@@ -1609,12 +1738,26 @@ async function renderNavigationTab(panel) {
         </div>
       `;
 
+      // Helper to save group order immediately via PATCH /api/admin/navigation/order
+      const saveGroupOrderNow = async (nextOrder) => {
+        const out = await adminRequest('/api/admin/navigation/order', {
+          method: 'PATCH',
+          body: JSON.stringify({ groupOrder: nextOrder })
+        });
+        if (!out?.cancelled && out?.data) {
+          await syncLocalAndSidebar(out.data, 'Đã lưu thứ tự nhóm menu!');
+          draw();
+        }
+      };
+
+      // Up / Down buttons for groups -> live API call
       panel.querySelectorAll('[data-mv-up]').forEach(btn => {
         btn.addEventListener('click', () => {
           const i = Number(btn.getAttribute('data-mv-up'));
+          const next = [...groupOrder];
           if (i > 0) {
-            [groupOrder[i - 1], groupOrder[i]] = [groupOrder[i], groupOrder[i - 1]];
-            draw();
+            [next[i - 1], next[i]] = [next[i], next[i - 1]];
+            saveGroupOrderNow(next);
           }
         });
       });
@@ -1622,50 +1765,205 @@ async function renderNavigationTab(panel) {
       panel.querySelectorAll('[data-mv-dn]').forEach(btn => {
         btn.addEventListener('click', () => {
           const i = Number(btn.getAttribute('data-mv-dn'));
-          if (i < groupOrder.length - 1) {
-            [groupOrder[i + 1], groupOrder[i]] = [groupOrder[i], groupOrder[i + 1]];
+          const next = [...groupOrder];
+          if (i < next.length - 1) {
+            [next[i + 1], next[i]] = [next[i], next[i + 1]];
+            saveGroupOrderNow(next);
+          }
+        });
+      });
+
+      // HTML5 Drag & Drop reordering for groups -> live API call
+      let dragFromIdx = -1;
+      panel.querySelectorAll('[data-drag-group]').forEach(row => {
+        row.addEventListener('dragstart', (e) => {
+          if (e.target && e.target.tagName === 'INPUT') { e.preventDefault(); return; }
+          dragFromIdx = Number(row.getAttribute('data-drag-idx'));
+          row.classList.add('is-dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        row.addEventListener('dragend', () => {
+          row.classList.remove('is-dragging');
+          panel.querySelectorAll('.is-drop-over').forEach(el => el.classList.remove('is-drop-over'));
+        });
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          row.classList.add('is-drop-over');
+        });
+        row.addEventListener('dragleave', () => row.classList.remove('is-drop-over'));
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          row.classList.remove('is-drop-over');
+          const toIdx = Number(row.getAttribute('data-drag-idx'));
+          if (dragFromIdx >= 0 && toIdx >= 0 && dragFromIdx !== toIdx) {
+            const next = [...groupOrder];
+            const [moved] = next.splice(dragFromIdx, 1);
+            next.splice(toIdx, 0, moved);
+            saveGroupOrderNow(next);
+          }
+          dragFromIdx = -1;
+        });
+      });
+
+      // Rename group -> PATCH /api/admin/navigation/group
+      panel.querySelectorAll('[data-group-label]').forEach(inp => {
+        const gid = inp.getAttribute('data-group-label');
+        const initialVal = inp.value;
+        const commitLabel = async () => {
+          const nextVal = inp.value.trim();
+          if (nextVal === initialVal) return;
+          const out = await adminRequest('/api/admin/navigation/group', {
+            method: 'PATCH',
+            body: JSON.stringify({ groupId: gid, label: nextVal === defaultGroupLabel(gid) ? '' : nextVal })
+          });
+          if (!out?.cancelled && out?.data) {
+            await syncLocalAndSidebar(out.data, `Đã đổi tên nhóm "${nextVal || defaultGroupLabel(gid)}"!`);
+            draw();
+          }
+        };
+        inp.addEventListener('blur', commitLabel);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+      });
+
+      // Hide/show group -> PATCH /api/admin/navigation/group
+      panel.querySelectorAll('[data-hide-group]').forEach(cb => {
+        cb.addEventListener('change', async () => {
+          const gid = cb.getAttribute('data-hide-group');
+          const out = await adminRequest('/api/admin/navigation/group', {
+            method: 'PATCH',
+            body: JSON.stringify({ groupId: gid, hidden: cb.checked })
+          });
+          if (!out?.cancelled && out?.data) {
+            await syncLocalAndSidebar(out.data, cb.checked ? `Đã ẩn nhóm "${defaultGroupLabel(gid)}" với user thường.` : `Đã hiển thị lại nhóm "${defaultGroupLabel(gid)}".`);
             draw();
           }
         });
       });
 
-      document.getElementById('admResetOrderBtn')?.addEventListener('click', () => {
-        groupOrder = [...defaultIds];
+      // Reorder individual pages inside their group -> PATCH /api/admin/navigation/order
+      const movePageInGroup = async (gid, fromIdx, delta) => {
+        const pagesInGrp = getOrderedPagesForGroup(gid).map(p => p.tab);
+        const toIdx = fromIdx + delta;
+        if (toIdx < 0 || toIdx >= pagesInGrp.length) return;
+        [pagesInGrp[fromIdx], pagesInGrp[toIdx]] = [pagesInGrp[toIdx], pagesInGrp[fromIdx]];
+        const out = await adminRequest('/api/admin/navigation/order', {
+          method: 'PATCH',
+          body: JSON.stringify({ itemOrder: { [gid]: pagesInGrp } })
+        });
+        if (!out?.cancelled && out?.data) {
+          await syncLocalAndSidebar(out.data, 'Đã cập nhật thứ tự trang con!');
+          draw();
+        }
+      };
+
+      panel.querySelectorAll('[data-pmv-up]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [gid, idxStr] = btn.getAttribute('data-pmv-up').split(':');
+          movePageInGroup(gid, Number(idxStr), -1);
+        });
+      });
+      panel.querySelectorAll('[data-pmv-dn]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [gid, idxStr] = btn.getAttribute('data-pmv-dn').split(':');
+          movePageInGroup(gid, Number(idxStr), 1);
+        });
+      });
+
+      // Rename page -> PATCH /api/admin/navigation/page
+      panel.querySelectorAll('[data-page-label]').forEach(inp => {
+        const tab = inp.getAttribute('data-page-label');
+        const initialVal = inp.value;
+        const defPageLbl = defaultPages.find(p => p.tab === tab)?.label || tab;
+        const commitPageLabel = async () => {
+          const nextVal = inp.value.trim();
+          if (nextVal === initialVal) return;
+          const out = await adminRequest('/api/admin/navigation/page', {
+            method: 'PATCH',
+            body: JSON.stringify({ tab, label: nextVal === defPageLbl ? '' : nextVal })
+          });
+          if (!out?.cancelled && out?.data) {
+            await syncLocalAndSidebar(out.data, `Đã đổi tên trang "/${tab}"!`);
+            draw();
+          }
+        };
+        inp.addEventListener('blur', commitPageLabel);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+      });
+
+      // Instant Toggle Hide Page -> PATCH /api/admin/navigation/page
+      panel.querySelectorAll('[data-hide-tab]').forEach(cb => {
+        cb.addEventListener('change', async () => {
+          const tab = cb.getAttribute('data-hide-tab');
+          const out = await adminRequest('/api/admin/navigation/page', {
+            method: 'PATCH',
+            body: JSON.stringify({ tab, hidden: cb.checked })
+          });
+          if (!out?.cancelled && out?.data) {
+            await syncLocalAndSidebar(out.data, cb.checked ? `Đã ẩn trang "/${tab}" khỏi menu user thường.` : `Đã hiển thị lại trang "/${tab}".`);
+            draw();
+          }
+        });
+      });
+
+      // Instant Toggle Maintenance Page (FE + BE 503) -> PATCH /api/admin/navigation/page
+      panel.querySelectorAll('[data-maint-tab]').forEach(cb => {
+        cb.addEventListener('change', async () => {
+          const tab = cb.getAttribute('data-maint-tab');
+          const out = await adminRequest('/api/admin/navigation/page', {
+            method: 'PATCH',
+            body: JSON.stringify({ tab, maintenance: cb.checked })
+          });
+          if (!out?.cancelled && out?.data) {
+            await syncLocalAndSidebar(out.data, cb.checked ? `Đã bật Bảo trì (chặn API 503) cho "/${tab}".` : `Đã mở lại hoạt động cho "/${tab}".`);
+            draw();
+          }
+        });
+      });
+
+      // Filters
+      document.getElementById('admNavGroupFilter')?.addEventListener('change', (e) => {
+        selectedGroupFilter = e.target.value;
         draw();
       });
-
-      panel.querySelectorAll('[data-hide-tab]').forEach(cb => {
-        cb.addEventListener('change', () => {
-          const t = cb.getAttribute('data-hide-tab');
-          if (cb.checked) hiddenSet.add(t); else hiddenSet.delete(t);
-        });
+      document.getElementById('admNavPageSearch')?.addEventListener('input', (e) => {
+        pageSearchQ = e.target.value;
+        draw();
+        const el = document.getElementById('admNavPageSearch');
+        el?.focus();
+        el?.setSelectionRange(pageSearchQ.length, pageSearchQ.length);
       });
 
-      panel.querySelectorAll('[data-maint-tab]').forEach(cb => {
-        cb.addEventListener('change', () => {
-          const t = cb.getAttribute('data-maint-tab');
-          if (cb.checked) maintSet.add(t); else maintSet.delete(t);
-        });
-      });
-
-      document.getElementById('admMaintMsgInput')?.addEventListener('input', (e) => {
-        maintMsg = e.target.value;
-      });
-
-      document.getElementById('admSaveNavBtn')?.addEventListener('click', async () => {
+      // Full Save (Maintenance message + full sync) -> PUT /api/admin/navigation
+      document.getElementById('admSaveNavFullBtn')?.addEventListener('click', async () => {
+        const nextMsg = (document.getElementById('admMaintMsgInput')?.value || '').trim();
         const out = await adminRequest('/api/admin/navigation', {
           method: 'PUT',
           body: JSON.stringify({
+            ...nav,
             groupOrder,
-            hiddenTabs: Array.from(hiddenSet),
-            maintenanceTabs: Array.from(maintSet),
-            maintenanceMessage: maintMsg
+            maintenanceMessage: nextMsg
           })
         });
-        if (!out?.cancelled) {
-          toast(out.message, 'success');
-          await loadAndApplyPlatformConfig();
-          applyChromeRbac();
+        if (!out?.cancelled && out?.data) {
+          await syncLocalAndSidebar(out.data, out.message || 'Đã lưu toàn bộ cấu hình menu & trang!');
+          draw();
+        }
+      });
+
+      // Reset to Factory Defaults -> POST /api/admin/navigation/reset
+      document.getElementById('admResetNavApiBtn')?.addEventListener('click', async () => {
+        const ok = await showConfirm({
+          title: 'Khôi phục Menu Mặc định',
+          message: 'Đặt lại toàn bộ thứ tự nhóm, thứ tự trang con, nhãn tùy chỉnh, trạng thái ẩn và chế độ bảo trì về mặc định?',
+          type: 'warning',
+          confirmText: 'Khôi phục ngay',
+          cancelText: 'Hủy'
+        });
+        if (!ok) return;
+        const out = await adminRequest('/api/admin/navigation/reset', { method: 'POST' });
+        if (!out?.cancelled && out?.data) {
+          await syncLocalAndSidebar(out.data, out.message);
+          draw();
         }
       });
     };
