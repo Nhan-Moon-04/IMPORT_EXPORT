@@ -1,96 +1,126 @@
 # Kiến Trúc & Hướng Dẫn Deploy Toàn Diện VPS Ubuntu 24.04 (All-in-One)
 
-Tài liệu thiết kế & triển khai trọn gói **5 thành phần** chạy chung trên 1 VPS Ubuntu 24.04 LTS (`hieploivn.duckdns.org` · `180.93.193.212` · 25 GB LVM + 2 GB swap) — **0 xung đột port, 1 PostgreSQL chung tiết kiệm RAM/ổ đĩa, giữ nguyên IP Public thật & bảo mật chuẩn Production**:
+Tài liệu thiết kế & triển khai trọn gói **5 thành phần** chạy chung trên 1 VPS Ubuntu 24.04 LTS (`hieploivn.duckdns.org` · `180.93.193.212` · 25 GiB LVM (bao gồm swapfile 2 GiB)) — **một PostgreSQL chung, phân luồng port 443 và kiểm tra bảo mật theo từng bước**:
 
 1. **Restore backup cũ** (`vps_backup_2026-04-16_16-09-25.tar.gz`) an toàn.
 2. **IMEX N (XNK — .NET 8)** từ `Nhan-Moon-04/IMPORT_EXPORT` → **`https://hieploivn.duckdns.org`** (Port **443**).
 3. **Hiệp Lợi HR (FastAPI + React)** từ `Nhan-Moon-04/HIEPLOI` → **`https://hieploivn.duckdns.org:444`** (Port **444**).
-4. **3x-ui (Xray VPN vượt tường lửa)** dùng chung chính **Port 443** với XNK.
+4. **3x-ui (Xray VPN)** dùng chung chính **Port 443** với XNK.
 5. **AdGuard Home (Chặn quảng cáo DNS)** chạy **DoH qua Port 443** + **DoT qua Port 853** (không hở Open DNS Port 53).
 
 ---
 
-## 1. Đề Xuất Kiến Trúc Chia Cổng 443 & Dùng Chung PostgreSQL (Giải Quyết Xung Đột)
+## 1. Kiến trúc thực tế và quy hoạch cổng
 
-Trên Linux chỉ có **1 tiến trình duy nhất** được phép lắng nghe trên `0.0.0.0:443`. Nếu cả Nginx và 3x-ui cùng chiếm port 443 sẽ báo lỗi `Address already in use`.
-
-### So sánh 2 phương án dùng chung Port 443 cho Web + 3x-ui + AdGuard
-
-| Tiêu chí | 🏆 Phương án A — Nginx trên 443 + 3x-ui `VLESS+WS` + AdGuard `DoH/DoT` **(KHUYÊN DÙNG)** | Phương án B — Xray `VLESS+REALITY` / Nginx `stream` SNI trên 443 |
-|---|---|---|
-| **Độ ổn định & dễ cài** | Cực cao, dùng chung **1 chứng chỉ SSL Let's Encrypt** cho XNK + Hiệp Lợi (444) + VPN + AdGuard. | Phức tạp hơn (phải cấu hình `ngx_stream_ssl_preread` + `PROXY protocol`). |
-| **Giữ nguyên IP Public thật cho IMEX N** | **100% nguyên bản** (`X-Real-IP` / `X-Forwarded-For` trực tiếp từ Nginx → IP Ban & Audit Log chuẩn xác). | Phải bật `proxy_protocol` trong cả Xray và Nginx, sai 1 dòng là mất IP thật. |
-| **Vượt tường lửa / Khả năng ẩn danh** | Lưu lượng VPN đi qua path bí mật WebSocket trong HTTPS TLS 1.3 thật của `hieploivn.duckdns.org` (hỗ trợ luôn Cloudflare CDN nếu sau này gắn domain). | Stealth cao hơn khi không có domain riêng (giả mạo SNI Microsoft/Google). |
-
-### Sơ đồ Kiến trúc Đề xuất (Phương án A — Chuẩn & Sạch nhất)
+**Phương án chính: giữ VLESS + TCP + REALITY đã restore, dùng Nginx Stream/SNI trên 443.** Không chuyển Inbound sang WS. Phương án WS chỉ là lựa chọn thay thế nếu triển khai mới; không áp dụng đồng thời trên cùng Inbound.
 
 ```text
-                           INTERNET
-                               │
-       ┌───────────────────────┼───────────────────────┐
-       ▼                       ▼                       ▼
-  Port 443 (HTTPS)        Port 444 (HTTPS)        Port 853 (TLS)
-       │                       │                       │
-  ┌────┴───────────────────────┴─────┐           ┌─────┴───────────┐
-  │   NGINX (TLS 1.3 · Let's Encrypt)│           │  AdGuard Home   │
-  │   Chứng chỉ chung: hieploivn...  │           │  DoT (Android   │
-  └───┬──────────┬──────────┬────────┘           │  Private DNS)   │
-      │          │          │                    └─────────────────┘
-      │ / &      │ /vpn-... │ /dns-query         (Web Admin AdGuard:
-      │ /api/*   │ (WS)     │ (DoH)               127.0.0.1:3080 —
-      ▼          ▼          ▼                     chặn UFW từ ngoài!)
-┌───────────┐ ┌────────┐ ┌──────────────┐
-│ IMEX N    │ │ 3x-ui  │ │ AdGuard DoH  │       ┌───────────────────┐
-│ .NET 8    │ │ Xray   │ │ 127.0.0.1    │       │ Hiệp Lợi HR (:444)│
-│ :5100     │ │ :10000 │ │ :3080        │       │ FastAPI :8000     │
-└─────┬─────┘ └────────┘ └──────────────┘       └─────────┬─────────┘
-      │       (3x-ui Panel: 127.0.0.1:20530)              │
-      └───────────────────────┬───────────────────────────┘
-                              ▼
-             ┌─────────────────────────────────┐
-             │  PostgreSQL 16 Native (DUY NHẤT)│
-             │  127.0.0.1:5432 (KHÔNG PUBLIC!) │
-             │  • DB 1: xnk_db     (xnk_admin) │
-             │  • DB 2: hieploi_hr (hieploi)   │
-             └─────────────────────────────────┘
+Internet :443 → Nginx stream (TLS preread)
+  SNI www.google.com → 127.0.0.1:10000 (Xray REALITY)
+  SNI website / mặc định → 127.0.0.1:8443 (Nginx HTTPS)
+      / → IMEX N frontend
+      /api/ → 127.0.0.1:5100
+      /dns-query → 127.0.0.1:3080 (AdGuard, nếu đã cài)
+Internet :444 → Nginx HTTPS → HR frontend / API :8000
+PostgreSQL 16 → 127.0.0.1:5432 (xnk_db + hieploi_hr)
 ```
 
-### Bảng quy hoạch Port toàn VPS (0 trùng lặp)
+| Dịch vụ | Public | Nội bộ / ghi chú |
+|---|---|---|
+| SSH | 22/tcp | Giữ quyền truy cập quản trị |
+| HTTP | 80/tcp | Redirect và ACME HTTP-01 |
+| IMEX N | 443/tcp | Nginx HTTPS 127.0.0.1:8443, API :5100 |
+| Xray REALITY | 443/tcp | 127.0.0.1:10000, PROXY protocol |
+| HR | 444/tcp | API 127.0.0.1:8000 |
+| X-UI Panel | 52455/tcp hiện tại | Chưa chuyển sang 443 |
+| Subscription | 2096/tcp hiện tại | Chưa chuyển sang 443 |
+| PostgreSQL | Không mở | 127.0.0.1:5432 |
+| AdGuard | 443 DoH / 853 DoT (dự kiến) | :3080 / :5353; chưa xác nhận cài đặt |
 
-| Dịch vụ | Port ngoài (UFW mở) | Port nội bộ (`127.0.0.1`) | Ghi chú |
-|---|---|---|---|
-| **SSH** | `22/tcp` | — | Quản trị máy chủ |
-| **Nginx HTTP → HTTPS** | `80/tcp` | — | Tự chuyển hướng 301 sang `443` + gia hạn SSL Certbot |
-| **IMEX N (XNK)** | **`443/tcp`** | `127.0.0.1:5100` | `https://hieploivn.duckdns.org` |
-| **Hiệp Lợi HR** | **`444/tcp`** | `127.0.0.1:8000` | `https://hieploivn.duckdns.org:444` *(mẹo: có thể tạo thêm domain DuckDNS miễn phí thứ 2 như `hieploihr.duckdns.org` để chạy luôn port 443 khỏi gõ `:444`)* |
-| **3x-ui Xray (VLESS+WS)** | **Chung `443/tcp`** | `127.0.0.1:10000` | Đi qua path bí mật Nginx `/vpn-ray-8f3k2m` (đổi chuỗi riêng của bạn). **Lưu ý**: nếu 3x-ui đang có Inbound chiếm trực tiếp port `443`, phải đổi sang `127.0.0.1:10000` thì Nginx mới chạy được trên `443`! |
-| **3x-ui Web Panel & Sub** | Tùy chọn `52455` / `2096` (hoặc SSH Tunnel) | Panel hiện tại của bạn đang dùng HTTPS SSL trên `:52455` & Sub `:2096` | Nếu vào trực tiếp bằng trình duyệt cần mở `ufw allow 52455/tcp` & `ufw allow 2096/tcp`; bảo mật hơn thì khóa UFW và dùng `ssh -L 52455:127.0.0.1:52455 root@hieploivn.duckdns.org` |
-| **AdGuard Home (DoH + DoT)** | **Chung `443`** + **`853/tcp`** | `127.0.0.1:3080` | DoH: `https://hieploivn.duckdns.org/dns-query` · DoT: `hieploivn.duckdns.org` (Android Private DNS). **Không mở port 53 công khai** để tránh bị tấn công DNS Amplification! |
-| **PostgreSQL 16 chung** | **Đóng ở UFW** | `127.0.0.1:5432` | Chứa riêng 2 DB `xnk_db` + `hieploi_hr` với 2 user tách quyền |
-| **App cũ `attendance_web`** *(nếu restore)* | Đóng mặc định | `5000` (web), `127.0.0.1:5435` (db) | Script restore đã tự đổi host port DB `5432 → 5435` để không đụng PostgreSQL chung |
+### 1.1. Trạng thái xác nhận ngày 07/12/2026
 
----
+Ubuntu 24.04, 1 vCPU, RAM 1.9 GiB. X-UI 3.12.0 và Xray 26.11.9 đã chạy. Sau chuyển Nginx Stream, IMEX N web, API branding và HR đều trả HTTP 200; cả bốn service active. VPN cần thử bằng client thực tế, IP thật cần kiểm tra trong audit log. Không coi AdGuard hoặc Panel/Sub qua 443 là đã hoàn thành.
 
-## 2. Bước 1 — Push & Restore File Backup Cũ An Toàn
+## 2. Restore riêng X-UI từ backup cũ (không restore toàn hệ thống)
 
-Từ **PowerShell trên Windows**:
+### 2.1. Upload và kiểm tra
+
+Trên Windows dùng WinSCP (SFTP, port 22, root) hoặc PowerShell:
+
 ```powershell
-scp "C:\Users\Admin\Downloads\vps_backup_2026-04-16_16-09-25.tar.gz" root@hieploivn.duckdns.org:/root/
-scp "D:\CODE\XNK\deploy\restore-old-backup.sh" root@hieploivn.duckdns.org:/root/
+ssh root@hieploivn.duckdns.org "mkdir -p /backup"
+scp "C:\Users\Admin\Downloads\vps_backup_2026-04-16_16-09-25.tar.gz" root@hieploivn.duckdns.org:/backup/
 ```
 
-Trên **SSH VPS**:
+Nếu SSH báo sai tài khoản, ghi rõ `root@`. Chỉ khi host key thay đổi do đổi VPS, xác minh fingerprint mới qua console nhà cung cấp rồi dùng `ssh-keygen -R hieploivn.duckdns.org`. Không xóa SSL web để xử lý SSH.
+
 ```bash
-bash /root/restore-old-backup.sh /root/vps_backup_2026-04-16_16-09-25.tar.gz
+cd /backup
+ls -lh
+df -h /
+tar -tzf vps_backup_2026-04-16_16-09-25.tar.gz | head -80
+mkdir -p /backup/x-ui-restore
+tar -xOzf vps_backup_2026-04-16_16-09-25.tar.gz \
+  2026-04-16_16-09-25/system/etc.tar.gz | \
+  tar -xzf - -C /backup/x-ui-restore etc/x-ui/x-ui.db
+ls -lh /backup/x-ui-restore/etc/x-ui/x-ui.db
+```
 
-# Kiểm tra container cũ & xem lại crontab/nginx cũ (KHÔNG tự ghi đè /etc):
-docker ps
-cat /root/restored_sys_review/old_crontab_root.txt
+File database thực tế 64 KB. Backup còn có Docker, SQL, `/etc`, nhưng không cần restore chúng. Không giải nén toàn bộ vào `/`.
 
-# Xóa file backup tạm ngay sau khi xác nhận OK để giải phóng ~2.5 GB trên ổ 16.6 GB:
-rm -rf /root/restore_staging /root/vps_backup_2026-04-16_16-09-25.tar.gz
+### 2.2. Cài 3X-UI và đưa database cũ vào
+
+Kiểm tra nhánh/phiên bản tương thích trước; bản đã dùng thành công là 3.12.0. Tải script chính thức, đọc trước khi chạy root:
+
+```bash
+curl -fL https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh -o /root/install-x-ui.sh
+less /root/install-x-ui.sh
+bash /root/install-x-ui.sh
+```
+
+Thiết lập tạm khi cài, cấp SSL cho domain mới nếu cần. Sau khi service hoạt động:
+
+```bash
+(
+set -e
+umask 077
+systemctl stop x-ui
+cp -a /etc/x-ui /backup/x-ui-fresh-$(date +%s)
+rm -f /etc/x-ui/x-ui.db-wal /etc/x-ui/x-ui.db-shm
+cp /backup/x-ui-restore/etc/x-ui/x-ui.db /etc/x-ui/x-ui.db
+chmod 600 /etc/x-ui/x-ui.db
+systemctl start x-ui
+)
+systemctl status x-ui --no-pager
+journalctl -u x-ui -n 30 --no-pager -l
+```
+
+### 2.3. Sửa SSL sau restore
+
+Database cũ trỏ đến chứng chỉ `nhanserver.duckdns.org`, khiến panel và subscription rơi về HTTP. Không cấp lại SSL nếu chứng chỉ mới còn dùng được. Chạy `x-ui` → **20 → 5 → 1** → chọn `hieploivn.duckdns.org`. Nếu nhập thủ công, chọn 2 và dùng:
+
+- `/root/cert/hieploivn.duckdns.org/fullchain.pem`
+- `/root/cert/hieploivn.duckdns.org/privkey.pem`
+
+```bash
+x-ui restart
+x-ui settings
+journalctl -u x-ui -n 20 --no-pager -l
+```
+
+Kỳ vọng HTTPS trên 52455 và 2096. Dùng WebBasePath hiện tại do `x-ui settings` trả về; không đưa đường dẫn bí mật, token hoặc mật khẩu vào tài liệu công khai. Lỗi `install socat failed` khi chọn mục cấp SSL mới không cần xử lý nếu chỉ gán chứng chỉ có sẵn.
+
+### 2.4. Dọn backup
+
+Chỉ xóa archive sau khi xác nhận còn bản gốc ngoài VPS và X-UI hoạt động:
+
+```bash
+du -ah /backup | sort -rh | head -20
+rm -f /backup/vps_backup_2026-04-16_16-09-25.tar.gz
 df -h /
 ```
+
+Giữ database restore và bản sao trước khi sửa. Không xóa cả `/backup`.
 
 ---
 
@@ -120,7 +150,7 @@ bash /opt/imex-n/repo/deploy/setup-vps-imexn.sh hieploivn.duckdns.org
 certbot --nginx -d hieploivn.duckdns.org --redirect
 ```
 
-*(Nếu repo là Private: thay URL clone bằng `https://<GITHUB_READONLY_TOKEN>@github.com/Nhan-Moon-04/IMPORT_EXPORT.git`.)*
+*(Nếu repo Private: dùng SSH deploy key chỉ đọc hoặc credential helper; không nhúng token vào URL hoặc lịch sử shell.)*
 
 ---
 
@@ -146,48 +176,159 @@ sudo -u hieploi bash -c 'cd /opt/hieploi/backend && set -a && source /opt/hieplo
 
 ---
 
-## 5. Bước 4 — Đồng Bộ 3x-ui Hiện Có (Vượt VPN Chung Port 443) Không Đụng Nginx
+## 5. Bước 4 — Dùng chung 443 với Xray REALITY (quy trình đã áp dụng)
 
-> [!WARNING]
-> **Xử lý lỗi `nginx.service failed` do 3x-ui đang chiếm Port `443`**:
-> Nếu `ss -tulpn | grep :443` báo `xray-linux-amd64` đang giữ port `443`, Nginx sẽ không bind được `443`. Hãy mở 3x-ui Panel để chuyển Inbound đó sang `127.0.0.1:10000` (WS) rồi khởi động lại Nginx!
+> Chỉ áp dụng sau khi hai web đã chạy và Certbot đã cấp chứng chỉ. Không chạy lại script chuyển đổi nếu hệ thống đã ở trạng thái cuối. Giữ SSH mở, tạo snapshot và backup trước khi sửa. Có gián đoạn ngắn khi restart Nginx/X-UI.
 
-### 5.1 — Mở 3x-ui Panel hiện tại của bạn (`52455` / Sub `2096`)
-- **Cách 1 (An toàn nhất — không mở port Panel ra ngoài)**: chạy từ PowerShell Windows:
-  ```powershell
-  ssh -L 52455:127.0.0.1:52455 root@hieploivn.duckdns.org
-  ```
-  Sau đó mở: `https://127.0.0.1:52455/<webBasePath>/` (bỏ qua cảnh báo tự ký do truy cập qua IP `127.0.0.1`).
-- **Cách 2 (Mở trực tiếp trên UFW vì Panel của bạn đã có SSL & đã đổi mật khẩu)**: chạy trên SSH VPS:
-  ```bash
-  ufw allow 52455/tcp comment '3x-ui Panel SSL'
-  ufw allow 2096/tcp comment '3x-ui Sub Server SSL'
-  ```
+### 5.1. Kiểm tra ban đầu
 
-### 5.2 — Tạo / Chuyển Inbound VPN sang VLESS + WebSocket (`127.0.0.1:10000`)
-Trong 3x-ui Panel → **Inbounds**:
-- Tắt (hoặc đổi port) mọi Inbound cũ đang chiếm trực tiếp `0.0.0.0:443` / `[::]:443`.
-- Tạo/sửa Inbound:
-  - **Protocol**: `VLESS`
-  - **Listen IP**: `127.0.0.1`
-  - **Port**: `10000`
-  - **Transmission**: `WS` (WebSocket)
-  - **Path**: `/vpn-ray-8f3k2m` *(đổi sang chuỗi bí mật riêng của bạn và sửa giống hệt trong `/etc/nginx/sites-available/imex-n`)*
-  - **Security (TLS)**: `None` *(vì Nginx đã bọc TLS 1.3 trên Port `443`!)*
-- Lưu Inbound → trên SSH VPS chạy:
-  ```bash
-  nginx -t && systemctl restart nginx
-  ss -tulpn | grep -E ':443|:444|:10000'
-  ```
+```bash
+nginx -T 2>&1 | grep -E 'configuration file|listen |server_name |location |proxy_pass '
+ss -tulpn
+nginx -V 2>&1 | tr ' ' '\n' | grep -E 'stream|realip'
+python3 - <<'PY2'
+import sqlite3,json
+with sqlite3.connect('/etc/x-ui/x-ui.db') as db:
+    for i,n,p,proto,raw in db.execute('SELECT id,remark,port,protocol,stream_settings FROM inbounds'):
+        s=json.loads(raw); r=s.get('realitySettings') or {}
+        print(i,n,p,proto,s.get('network'),s.get('security'),r.get('serverNames'),r.get('target') or r.get('dest'))
+PY2
+```
 
-### 5.3 — Cấu hình trên app VPN (v2rayNG / Shadowrocket / Streisand / Hiddify)
-- **Address**: `hieploivn.duckdns.org` · **Port**: `443`
-- **Network**: `ws` · **Path**: `/vpn-ray-8f3k2m` · **Host / SNI**: `hieploivn.duckdns.org`
-- **TLS**: `tls` (ALPN: `http/1.1`)
+Kết quả thực tế: ID 1, `vless-reality`, port 10000, VLESS TCP REALITY, SNI `www.google.com`. Nếu khác thì không chạy nguyên lệnh bên dưới.
 
-> **Phương án B (Nếu bạn bắt buộc muốn giữ `VLESS + REALITY` thuần trên `443`)**:
-> 1. Trong `/etc/nginx/sites-available/imex-n`, đổi `listen 443 ssl;` → `listen 127.0.0.1:8443 ssl proxy_protocol;`, thêm `set_real_ip_from 127.0.0.1; real_ip_header proxy_protocol;`.
-> 2. Trong 3x-ui Inbound Reality port `443`, cấu hình **Fallback / Dest**: chuyển SNI `hieploivn.duckdns.org` về `127.0.0.1:8443` với `xver: 1` (PROXY protocol v1) để giữ nguyên IP Public thật cho IMEX N!
+### 5.2. Cài module và backup
+
+```bash
+apt install -y libnginx-mod-stream
+nginx -t
+umask 077
+B=/backup/before-port443
+# Không ghi đè bản backup gốc nếu đã tồn tại.
+mkdir -p "$B"
+[ -e "$B/nginx" ] || cp -a /etc/nginx "$B/"
+python3 - <<'PY2'
+import sqlite3, pathlib
+p=pathlib.Path('/backup/before-port443/x-ui.db')
+if not p.exists():
+    with sqlite3.connect('/etc/x-ui/x-ui.db') as src, sqlite3.connect(p) as dst:
+        src.backup(dst)
+PY2
+chmod 700 "$B"
+ss -tulpn | grep -E ':8443|:10000'
+```
+
+### 5.3. Chuyển HTTPS web sang 8443 và tạo Stream
+
+Cấu hình dưới đây dựa trên file IMEX N ban đầu do Certbot quản lý. Kiểm tra đúng hai dòng listen trước khi sửa. Giữ nguyên SSL, API, static files và HR 444.
+
+```bash
+(
+set -e
+F=/etc/nginx/sites-available/imex-n
+grep -F 'listen [::]:443 ssl ipv6only=on;' "$F"
+grep -F 'listen 443 ssl;' "$F"
+sed -i -e 's/listen \[::\]:443 ssl ipv6only=on;/listen 127.0.0.1:8443 ssl proxy_protocol;/' \
+  -e '/listen 443 ssl;/d' "$F"
+sed -i '/root \/opt\/imex-n\/frontend;/i\    set_real_ip_from 127.0.0.1;\n    real_ip_header proxy_protocol;' "$F"
+mkdir -p /etc/nginx/stream.d
+cat > /etc/nginx/stream.d/shared-443.conf <<'EOF'
+map $ssl_preread_server_name $tls_backend {
+    www.google.com 127.0.0.1:10000;
+    default        127.0.0.1:8443;
+}
+server {
+    listen 443;
+    listen [::]:443;
+    ssl_preread on;
+    proxy_pass $tls_backend;
+    proxy_protocol on;
+    proxy_connect_timeout 10s;
+    proxy_timeout 1h;
+    tcp_nodelay on;
+}
+EOF
+if ! grep -Fq 'include /etc/nginx/stream.d/' /etc/nginx/nginx.conf; then
+cat >> /etc/nginx/nginx.conf <<'EOF'
+stream {
+    include /etc/nginx/stream.d/*.conf;
+}
+EOF
+fi
+nginx -t
+)
+```
+
+Chưa restart Nginx cho tới khi bước sau hoàn tất. Location WebSocket `/vpn-ray-8f3k2m` cũ không dùng cho REALITY; nên bỏ block này khi rà soát cấu hình. Không đổi port Inbound thành 443.
+
+### 5.4. Bật PROXY protocol và bind Xray vào loopback
+
+```bash
+(
+set -e
+systemctl stop x-ui
+python3 - <<'PY2'
+import sqlite3,json
+with sqlite3.connect('/etc/x-ui/x-ui.db') as db:
+    row=db.execute('SELECT id,stream_settings FROM inbounds WHERE id=1 AND port=10000').fetchone()
+    if not row: raise RuntimeError('Inbound not found')
+    s=json.loads(row[1])
+    assert s.get('network')=='tcp' and s.get('security')=='reality'
+    s.setdefault('tcpSettings',{})['acceptProxyProtocol']=True
+    db.execute('UPDATE inbounds SET stream_settings=?,listen=? WHERE id=?',(json.dumps(s),'127.0.0.1',row[0]))
+PY2
+systemctl start x-ui
+)
+ss -tulpn | grep ':10000'
+journalctl -u x-ui -n 20 --no-pager -l
+```
+
+Kỳ vọng `127.0.0.1:10000` và log `accepting PROXY protocol`. Nếu lỗi, không restart Nginx; khôi phục theo mục 5.7. Giữ UUID, flow và khóa hiện có.
+
+### 5.5. Kích hoạt và kiểm tra
+
+```bash
+nginx -t && systemctl restart nginx
+systemctl is-active nginx x-ui imex-n hieploi
+ss -tulpn | grep -E ':443|:444|:8443|:10000'
+for u in https://hieploivn.duckdns.org/ https://hieploivn.duckdns.org/api/admin/public/branding https://hieploivn.duckdns.org:444/login; do
+  curl -sS --max-time 15 -o /dev/null -w '%{http_code} %{url_effective}\n' "$u"
+done
+```
+
+Đã quan sát: cả 4 service active; cả 3 URL trả 200; Nginx nghe 443/444 và loopback 8443; Xray loopback 10000. Kiểm tra client từ mạng ngoài và IP thật trong log/audit; HTTP 200 không chứng minh VPN đã hoạt động.
+
+### 5.6. Client và quản trị
+
+Client giữ cấu hình REALITY cũ, đổi địa chỉ thành `hieploivn.duckdns.org`, port ngoài 443. Transport TCP, SNI `www.google.com`, giữ UUID/public key/short ID/flow. Link subscription tự sinh có thể vẫn quảng cáo port 10000: cần chỉnh cấu hình xuất link theo phiên bản panel trước khi phân phối. Chưa xác nhận bước này.
+
+Panel và Subscription hiện vẫn ở 52455/2096. Có thể quản trị qua SSH tunnel; không đóng cổng public đang dùng trước khi xác nhận đường truy cập thay thế. Đưa Panel/Sub vào 443 qua HTTP reverse proxy là bước tùy chọn chưa thực hiện; cần kiểm tra base path và subscription path không trùng SPA/API, SSL upstream và redirect trước khi áp dụng.
+
+### 5.7. Rollback khi lỗi
+
+Khôi phục cả hai nhánh, không chỉ Nginx. Bản database backup sẽ đưa cấu hình X-UI về thời điểm chụp (có thể mất các thay đổi mới hơn), nên sao lưu hiện tại trước.
+
+```bash
+(
+set -e
+B=/backup/before-port443
+test -s "$B/nginx/nginx.conf"
+test -s "$B/nginx/sites-available/imex-n"
+test -s "$B/x-ui.db"
+cp -a "$B/nginx/nginx.conf" /etc/nginx/nginx.conf
+cp -a "$B/nginx/sites-available/imex-n" /etc/nginx/sites-available/imex-n
+nginx -t
+systemctl restart nginx
+systemctl stop x-ui
+cp -a /etc/x-ui /backup/x-ui-before-rollback-$(date +%s)
+rm -f /etc/x-ui/x-ui.db-wal /etc/x-ui/x-ui.db-shm
+cp "$B/x-ui.db" /etc/x-ui/x-ui.db
+chmod 600 /etc/x-ui/x-ui.db
+systemctl start x-ui
+)
+```
+
+Sau rollback kiểm tra web và VPN cổng cũ. Không xóa snapshot trước khi test xong.
 
 ---
 
@@ -195,22 +336,26 @@ Trong 3x-ui Panel → **Inbounds**:
 
 Trên máy Windows (khi Docker Desktop đang chạy):
 ```powershell
-docker exec xnk_postgres pg_dump -U xnk_admin -d xnk_db --clean --if-exists --no-owner | gzip > D:\CODE\XNK\xnk_local_dump.sql.gz
-scp D:\CODE\XNK\xnk_local_dump.sql.gz root@hieploivn.duckdns.org:/root/
+docker exec xnk_postgres pg_dump -U xnk_admin -d xnk_db --clean --if-exists --no-owner -f /tmp/xnk_local_dump.sql
+docker cp xnk_postgres:/tmp/xnk_local_dump.sql D:\CODE\XNK\xnk_local_dump.sql
+docker exec xnk_postgres rm -f /tmp/xnk_local_dump.sql
+scp D:\CODE\XNK\xnk_local_dump.sql root@hieploivn.duckdns.org:/root/
 ```
 
 Trên SSH VPS (restore vào PostgreSQL 16 native `127.0.0.1:5432`):
 ```bash
 systemctl stop imex-n.service
-gunzip -c /root/xnk_local_dump.sql.gz | sudo -u postgres psql -d xnk_db
+sudo -u postgres pg_dump -Fc -d xnk_db > /root/xnk_before_import.dump
+# Restore sẽ ghi đè dữ liệu: kiểm tra dump và backup trước.
+sudo -u postgres psql -v ON_ERROR_STOP=1 --single-transaction -d xnk_db < /root/xnk_local_dump.sql
 sudo -u postgres psql -d xnk_db -c "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO xnk_admin; GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO xnk_admin;"
-rm -f /root/xnk_local_dump.sql.gz
+# Giữ dump đến khi xác nhận restore thành công.
 systemctl start imex-n.service
 ```
 
 ---
 
-## 6. Bước 5 — Cài AdGuard Home (Chặn Quảng Cáo DoH Port 443 + DoT Port 853)
+## 6. Bước 5 (tùy chọn, chưa xác nhận) — Cài AdGuard Home (Chặn Quảng Cáo DoH Port 443 + DoT Port 853)
 
 > [!IMPORTANT]
 > Vì hệ thống cũ của bạn trong backup từng có `/opt/AdGuardHome`, bạn có thể cài mới bản sạch trên Ubuntu 24 hoặc chép lại filter list cũ. **KHÔNG mở port 53 UDP/TCP trên UFW** để tránh biến VPS thành Open DNS Resolver bị tấn công DDoS!
@@ -230,7 +375,7 @@ curl -s -S -L https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/s
 3. Vào **Settings → Encryption Settings** trên AdGuard Home (`http://127.0.0.1:3080`):
    - Bật **Enable Encryption**.
    - **Server name**: `hieploivn.duckdns.org`
-   - **HTTPS port**: `0` *(vì Nginx đã nhận DoH qua `https://hieploivn.duckdns.org/dns-query` → `127.0.0.1:3080/dns-query`!)*
+   - **HTTPS port**: `0` (kiểm tra phiên bản hỗ trợ DoH không mã hóa phía upstream; có thể cần bật `allow_unencrypted_doh`) *(vì Nginx đã nhận DoH qua `https://hieploivn.duckdns.org/dns-query` → `127.0.0.1:3080/dns-query`!)*
    - **DNS-over-TLS (DoT) port**: **`853`**
    - **Certificates path**:
      - Certificate: `/etc/letsencrypt/live/hieploivn.duckdns.org/fullchain.pem`
@@ -256,16 +401,17 @@ curl -s -S -L https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/s
 ### Cập nhật code về sau
 ```bash
 # Cập nhật IMEX N (XNK):
+# Kiểm tra script không ghi đè kiến trúc Stream/SNI trước khi chạy.
 bash /opt/imex-n/repo/deploy/update-imexn.sh
 
 # Cập nhật Hiệp Lợi HR:
 bash /opt/imex-n/repo/deploy/setup-vps-hieploi.sh hieploivn.duckdns.org
 ```
 
-### Checklist xác minh an toàn 100% trên VPS
+### Checklist xác minh sau deploy
 ```bash
 # 1. Xác nhận DB (5432), XNK (5100), HiepLoi (8000), Xray (10000), AdGuard (3080) CHỈ nghe 127.0.0.1:
-ss -tulpn | grep -E '5432|5100|8000|10000|3080|20530|443|444|853'
+ss -tulpn | grep -E '5432|5100|8000|10000|3080|52455|2096|8443|443|444|853'
 
 # 2. Kiểm tra tường lửa UFW (chỉ 22, 80, 443, 444, 853):
 ufw status
@@ -273,15 +419,145 @@ ufw status
 # 3. Kiểm tra cả 2 Web + Swagger bị tắt + DoH:
 curl -I https://hieploivn.duckdns.org
 curl -I https://hieploivn.duckdns.org:444
-curl -o /dev/null -s -w "XNK Swagger (phai la 404): %{http_code}\n" https://hieploivn.duckdns.org/swagger/index.html
+curl -o /dev/null -s -w "XNK Swagger (kiem tra status va content): %{http_code}\n" https://hieploivn.duckdns.org/swagger/index.html
 
 # 4. Kiểm tra 2 Database tách biệt trên cùng PostgreSQL 16:
 sudo -u postgres psql -c "\l"
 
-# 5. Kiểm tra dung lượng ổ đĩa 16.6 GB & RAM:
+# 5. Kiểm tra dung lượng ổ đĩa 25 GiB & RAM:
 df -h / && free -h
 ```
 
 > **Đừng quên sau khi vào lần đầu**:
 > - Vào `https://hieploivn.duckdns.org` → đổi mật khẩu `admin` → mở **QUẢN TRỊ ADMIN → Lịch Backup & Mã PIN** đặt Mã PIN 6–8 số & bật lịch backup tự động (sẽ tự dùng `pg_dump` native trên `127.0.0.1:5432`!).
 > - Kiểm tra mục **IP Public Admin** trong Trung tâm Quản trị đã hiển thị đúng IP Public thật của bạn khi truy cập từ bên ngoài.
+
+
+---
+
+## 8. Tối ưu ổ đĩa VPS 25 GiB: thu hồi 6 GiB từ SWAP
+
+**Đã thực hiện thành công trên VPS này. Không chạy lại các lệnh chuyển đổi.** Trước: sda2 swap 8 GiB, sda3 LVM 17 GiB. Sau: sda2 + sda3 cùng vg0, LV 24.99 GiB, swapfile 2 GiB, `df` còn 18 GiB tại thời điểm chuyển đổi. Đây không phải tăng dung lượng vật lý.
+
+Trên VPS khác phải kiểm tra lại tên phân vùng, snapshot và backup ngoài VPS trước. Tuyệt đối không chạy pvcreate lên phân vùng chứa dữ liệu.
+
+```bash
+lsblk; pvs; vgs; lvs; free -h; swapon --show
+cat /etc/fstab
+fdisk -l /dev/sda
+```
+
+Chỉ với đúng sơ đồ cũ và RAM khả dụng đủ để swapoff:
+
+```bash
+(
+set -e
+test ! -e /swapfile
+fallocate -l 2G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+swapoff /dev/sda2
+swapon --show
+cp -a /etc/fstab /etc/fstab.bak
+sed -i '\|c674e71b-ec09-4f1c-a8e9-c0420d6798e7|d' /etc/fstab
+printf '/swapfile none swap sw 0 0\n' >> /etc/fstab
+systemctl daemon-reload
+findmnt --verify
+)
+```
+
+Xác nhận chỉ còn swapfile. Sau snapshot và xác nhận sda2 đúng là swap cũ:
+
+```bash
+(
+set -e
+if swapon --noheadings --show=NAME | grep -Fxq /dev/sda2; then exit 1; fi
+vgcfgbackup vg0
+pvcreate /dev/sda2
+vgextend vg0 /dev/sda2
+lvextend -r -l +100%FREE /dev/vg0/lv-0
+)
+df -h /; swapon --show; pvs; lvs; findmnt --verify
+```
+
+Không thể hoàn tác đơn giản bằng cách xóa sda2 sau khi LV đã mở rộng. Cần snapshot để phục hồi nếu lỗi. Chưa kiểm chứng reboot trong log đã gửi.
+
+## 9. Xử lý CPU 100% trên VPS 1 core
+
+```bash
+ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -15
+top -b -n 2 -d 2 | tail -25
+free -h
+```
+
+Trường hợp đã gặp: `unattended-upgr` 94.2%, X-UI 2.4%, Xray 1%. Không phải lỗi VPN. Xem `tail -30 /var/log/unattended-upgrades/unattended-upgrades.log`. Có thể giảm ưu tiên bằng `renice -n 19 -p PID` (thay PID thực tế), hoặc đặt quota tạm cho `apt-daily-upgrade.service` nếu đúng service đang chạy. Không kill apt/dpkg, không tắt cập nhật bảo mật.
+
+## 10. Khắc phục 401 Unauthorized / reset admin hai hệ thống
+
+API trả 401 không có nghĩa domain hỏng. Kiểm tra Response trong DevTools và log backend. VPS này không dùng Docker: `imex-n.service`, `hieploi.service` và PostgreSQL native.
+
+```bash
+systemctl is-active imex-n hieploi postgresql@16-main
+sudo -u postgres psql -P pager=off -c '\l'
+sudo -u postgres psql -d xnk_db -P pager=off -c 'SELECT "Username","IsActive","IsDeleted",LEFT("PasswordHash",7) FROM "Users";'
+sudo -u postgres psql -d hieploi_hr -P pager=off -c "SELECT id,username,is_active,login_attempts,locked_until,LEFT(password_hash,7) FROM app_users WHERE username='admin';"
+```
+
+IMEX N dùng BCrypt; tài khoản admin có hash `$2a$11$`, code dùng cost 12. HR dùng `$2b$12$`. Không đọc được mật khẩu gốc từ hash. Dùng mật khẩu mới mạnh và riêng biệt cho từng hệ thống; không lưu mật khẩu mặc định trong tài liệu. Trước khi reset, sao lưu bảng vào root (file chứa hash nhạy cảm).
+
+### 10.1. IMEX N — PostgreSQL pgcrypto
+
+```bash
+umask 077
+sudo -u postgres pg_dump -d xnk_db -t 'public."Users"' > /root/xnk_users_backup_$(date +%s).sql
+sudo -u postgres psql -d xnk_db -v ON_ERROR_STOP=1
+```
+
+Trong psql (thay mật khẩu mẫu bằng mật khẩu mới mạnh; chú ý lịch sử psql và log SQL có thể ghi lại mật khẩu):
+
+```sql
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+UPDATE "Users" SET "PasswordHash"=crypt('REPLACE_WITH_NEW_PASSWORD',gen_salt('bf',12)),
+ "UpdatedAt"=NOW(), "RefreshToken"=NULL, "RefreshTokenExpiryTime"=NULL,
+ "TokenVersion"="TokenVersion"+1 WHERE "Username"='admin';
+COMMIT;
+```
+
+Kỳ vọng UPDATE 1. Thoát `\q`, test login. Cách pgcrypto đã giúp người dùng đăng nhập IMEX N; restart `systemctl restart imex-n` nếu cần. Không sửa các bảng nghiệp vụ.
+
+### 10.2. HR — giữ đúng BCrypt Python
+
+```bash
+umask 077
+sudo -u postgres pg_dump -d hieploi_hr -t public.app_users > /root/hr_users_backup_$(date +%s).sql
+/opt/hieploi/backend/venv/bin/python -c 'import bcrypt; print(bcrypt.__version__)'
+```
+
+Nếu import thành công, tạo hash bằng venv của HR, nhập mật khẩu ẩn, rồi cập nhật đúng ID 1. Không truyền mật khẩu thô qua tham số shell.
+
+```bash
+HASH=$(/opt/hieploi/backend/venv/bin/python -c 'import bcrypt,getpass; print(bcrypt.hashpw(getpass.getpass("New HR password: ").encode(),bcrypt.gensalt(rounds=12)).decode())')
+if [ ${#HASH} -eq 60 ]; then
+sudo -u postgres psql -d hieploi_hr -v ON_ERROR_STOP=1 -v hash="$HASH" <<'SQL'
+BEGIN;
+UPDATE public.app_users SET password_hash=:'hash', login_attempts=0,
+ locked_until=NULL,updated_at=NOW() WHERE id=1 AND username='admin';
+COMMIT;
+SQL
+fi
+unset HASH
+```
+
+Test đăng nhập `https://hieploivn.duckdns.org:444/login`. Kiểm tra session cũ và thu hồi qua chức năng quản trị nếu cần. Kết quả reset HR chưa được xác nhận bằng log đăng nhập. Không tự ý xóa toàn bộ session của người dùng.
+
+## 11. Vận hành sau khi chuyển port 443
+
+- Không chạy lại `certbot --nginx` hay script deploy ghi đè Nginx một cách mù quáng: có thể đưa HTTPS HTTP server về port 443, gây xung đột Stream. Kiểm tra diff trước và sau update.
+- Kiểm tra `certbot renew --dry-run`; ưu tiên duy trì HTTP-01 webroot port 80 phù hợp cấu hình thực tế hoặc DNS-01. Certbot và chứng chỉ X-UI trong `/root/cert` là hai bộ riêng nếu chưa đồng bộ.
+- Giữ IP thật: Nginx HTTP chỉ tin PROXY header từ 127.0.0.1; backend chỉ tin forwarded headers từ proxy đáng tin. Kiểm tra IP trong audit log từ mạng ngoài.
+- Swagger HTTP 200 có thể là SPA fallback. Kiểm tra Content-Type/body và thử trực tiếp backend với Host đúng; không suy ra Swagger đang bật/tắt chỉ từ status.
+- Firewall: kiểm tra `ufw status verbose`; giữ SSH trước khi thay đổi. Không mở 5432, 5100, 8000, 8443, 10000. Panel/Sub cần chính sách riêng theo nhu cầu. Không mở DNS 53 ra Internet.
+- AdGuard chưa xác nhận đã cài; DoH/DoT công khai vẫn có thể bị lạm dụng dù không mở port 53. Dùng access control/client ID hoặc giới hạn phù hợp; kiểm thử DNS thực tế trước khi công bố.
+- Định kỳ backup database, cấu hình Nginx, X-UI, chứng chỉ và dữ liệu app ra ngoài VPS; không lưu bí mật trong Git. Giữ quyền đọc hạn chế và kiểm tra restore thử.

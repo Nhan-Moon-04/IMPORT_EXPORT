@@ -101,6 +101,7 @@ if [[ ! -x "venv/bin/pip" ]]; then
 fi
 ./venv/bin/pip install --upgrade pip
 ./venv/bin/pip install -r requirements.txt
+./venv/bin/pip install xlrd
 
 echo "=== [5/7] Build Frontend React/Vite ==="
 cd "$APP_DIR/frontend"
@@ -111,6 +112,11 @@ npm cache clean --force || true
 
 chown -R hieploi:hieploi "$APP_DIR"
 chown -R www-data:www-data "$APP_DIR/frontend/dist"
+
+echo "=== [5b/7] Khoi tao bang du lieu PostgreSQL (Base.metadata.create_all) ==="
+sudo -u hieploi bash -c 'cd /opt/hieploi/backend && set -a && source /opt/hieploi/.env && set +a && ./venv/bin/python -c "import asyncio; from app.database import engine, Base; import app.models; async def init():
+    async with engine.begin() as c: await c.run_sync(Base.metadata.create_all)
+asyncio.run(init())"'
 
 echo "=== [6/7] Cai systemd service hieploi.service (127.0.0.1:8000) ==="
 cat > /etc/systemd/system/hieploi.service <<EOF
@@ -126,7 +132,7 @@ Group=hieploi
 WorkingDirectory=/opt/hieploi/backend
 EnvironmentFile=/opt/hieploi/.env
 Environment="PATH=/opt/hieploi/backend/venv/bin"
-ExecStart=/opt/hieploi/backend/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2
+ExecStart=/opt/hieploi/backend/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
