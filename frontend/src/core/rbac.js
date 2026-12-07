@@ -9,6 +9,7 @@
  */
 import { auth } from './auth.js';
 import { api } from './api.js';
+import { getHiddenNavTabs } from './platformConfig.js';
 
 export const ROLE_META = {
   Admin:        { vi: 'Quản trị viên',   en: 'Administrator',   shortVi: 'Admin',          pill: 'is-admin',      order: 0 },
@@ -102,6 +103,9 @@ export const ROUTE_PERMISSIONS = {
   'settings':             { module: 'System',    action: 'canView' },
   'system-settings':      { module: 'System',    action: 'canView' },
 
+  // Trung tâm Quản trị Toàn quyền (CHỈ ADMIN — kiểm tra cả FE + BE + PIN/Secret Key)
+  'admin-center':         { adminOnly: true },
+
   // Tự phục vụ cá nhân (mọi người dùng đã đăng nhập đều truy cập được)
   'profile':              null,
   'user-profile':         null,
@@ -180,12 +184,20 @@ export function can(moduleName, action = 'canView') {
 export function canAccessTab(tab, param = null) {
   const user = auth.getUser();
   if (!user) return false;
+  const key = String(tab || '').toLowerCase();
+  const rule = (key in ROUTE_PERMISSIONS) ? ROUTE_PERMISSIONS[key] : undefined;
+
+  if (rule?.adminOnly) {
+    return isAdminUser();
+  }
   if (isAdminUser()) return true;
 
-  const key = String(tab || '').toLowerCase();
   if (!(key in ROUTE_PERMISSIONS)) return true;
-  const rule = ROUTE_PERMISSIONS[key];
   if (!rule) return true;
+
+  // Ẩn các trang đã bị Quản trị viên tắt hiển thị đối với người dùng thường
+  const adminHidden = getHiddenNavTabs().map(x => String(x).toLowerCase());
+  if (adminHidden.includes(key)) return false;
 
   // Worker ở phân hệ Chứng từ chỉ xem Packing List / Phiếu đóng gói phục vụ kho xưởng (chặn Invoice & Hợp đồng tài chính)
   if (String(user.roleName || '') === 'Worker' && (key === 'invoices' || key === 'sales-contracts' || key === 'export-docs' || key === 'orders')) {
@@ -225,6 +237,13 @@ export async function syncMyPermissions() {
 }
 
 export function applyChromeRbac() {
+  const adminFlag = isAdminUser();
+
+  // 0. Ẩn toàn bộ thành phần chỉ dành riêng cho Super Admin đối với tài khoản khác
+  document.querySelectorAll('[data-admin-only="true"]').forEach(el => {
+    el.style.display = adminFlag ? '' : 'none';
+  });
+
   // 1. Ẩn các mục Sidebar không thuộc phạm vi phân quyền
   document.querySelectorAll('.amis-sidebar .nav-item[data-tab]').forEach(item => {
     const tab = item.getAttribute('data-tab');
@@ -234,6 +253,10 @@ export function applyChromeRbac() {
 
   // Ẩn các nhóm Sidebar rỗng
   document.querySelectorAll('.amis-sidebar .nav-group').forEach(group => {
+    if (group.getAttribute('data-admin-only') === 'true' && !adminFlag) {
+      group.style.display = 'none';
+      return;
+    }
     const visibleItems = Array.from(group.querySelectorAll('.nav-item[data-tab]'))
       .filter(el => el.style.display !== 'none');
     group.style.display = visibleItems.length > 0 ? '' : 'none';

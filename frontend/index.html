@@ -24,7 +24,7 @@
 
   <!-- Module Stylesheets -->
   <link rel="stylesheet" href="/src/styles/header.css?v=5">
-  <link rel="stylesheet" href="/src/styles/sidebar.css?v=7">
+  <link rel="stylesheet" href="/src/styles/sidebar.css?v=8">
   <link rel="stylesheet" href="/src/styles/dashboard.css?v=8">
   <link rel="stylesheet" href="/src/styles/shipments.css">
   <link rel="stylesheet" href="/src/styles/shipments-import.css?v=7">
@@ -51,7 +51,8 @@
   <link rel="stylesheet" href="/src/styles/export-pack.css?v=8">
   <link rel="stylesheet" href="/src/styles/search.css?v=1">
   <link rel="stylesheet" href="/src/styles/reports.css?v=2">
-  <link rel="stylesheet" href="/src/styles/login.css?v=15">
+  <link rel="stylesheet" href="/src/styles/login.css?v=16">
+  <link rel="stylesheet" href="/src/styles/admin-center.css?v=1">
 
   <!-- Unified Enterprise Harmonization & Command Palette Layer -->
   <link rel="stylesheet" href="/src/styles/enterprise-ui.css?v=10">
@@ -809,6 +810,88 @@
             </div>
           </div>
         </div>
+
+        <!-- 12. QUẢN TRỊ ADMIN (CHỈ HIỂN THỊ CHO TÀI KHOẢN ADMIN TOÀN QUYỀN) -->
+        <div class="nav-group open" data-group="admin" data-admin-only="true" style="display:none;">
+          <div class="nav-group-header">
+            <span class="group-title">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+              QUẢN TRỊ ADMIN
+              <span class="nav-admin-shield-tag">PIN</span>
+            </span>
+            <svg class="group-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </div>
+          <div class="nav-group-body">
+            <div class="nav-group-inner">
+              <a href="/admin-center/overview" class="nav-item" data-tab="admin-center" data-sub="overview">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <path d="M3 3v18h18"></path>
+                  <path d="M18 17V9"></path>
+                  <path d="M13 17V5"></path>
+                  <path d="M8 17v-3"></path>
+                </svg>
+                <span class="nav-text">Tổng quan &amp; Doanh thu</span>
+              </a>
+              <a href="/admin-center/users" class="nav-item" data-tab="admin-center" data-sub="users">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="8.5" cy="7" r="4"></circle>
+                  <line x1="18" y1="8" x2="23" y2="13"></line>
+                  <line x1="23" y1="8" x2="18" y2="13"></line>
+                </svg>
+                <span class="nav-text">Quản trị User (Khóa/Ẩn)</span>
+              </a>
+              <a href="/admin-center/security" class="nav-item" data-tab="admin-center" data-sub="security">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <line x1="9" y1="9" x2="15" y2="15"></line>
+                  <line x1="15" y1="9" x2="9" y2="15"></line>
+                </svg>
+                <span class="nav-text">Ban IP &amp; Nhật ký Admin</span>
+              </a>
+              <a href="/admin-center/branding" class="nav-item" data-tab="admin-center" data-sub="branding">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <circle cx="13.5" cy="6.5" r="2.5"></circle>
+                  <circle cx="17.5" cy="10.5" r="2.5"></circle>
+                  <circle cx="8.5" cy="7.5" r="2.5"></circle>
+                  <circle cx="6.5" cy="12.5" r="2.5"></circle>
+                  <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+                </svg>
+                <span class="nav-text">Logo, Login &amp; Màu Navbar</span>
+              </a>
+              <a href="/admin-center/navigation" class="nav-item" data-tab="admin-center" data-sub="navigation">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <line x1="8" y1="6" x2="21" y2="6"></line>
+                  <line x1="8" y1="12" x2="21" y2="12"></line>
+                  <line x1="8" y1="18" x2="21" y2="18"></line>
+                  <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                  <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                  <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                </svg>
+                <span class="nav-text">Trang &amp; Thứ tự Menu</span>
+              </a>
+              <a href="/admin-center/announcements" class="nav-item" data-tab="admin-center" data-sub="announcements">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <path d="M3 11l18-5v12L3 13v-2z"></path>
+                  <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path>
+                </svg>
+                <span class="nav-text">Đẩy Thông báo Hệ thống</span>
+              </a>
+              <a href="/admin-center/backup" class="nav-item" data-tab="admin-center" data-sub="backup">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                <span class="nav-text">Lịch Backup &amp; Mã PIN</span>
+              </a>
+            </div>
+          </div>
+        </div>
       </nav>
 
       <!-- Footer Collapse Toggle -->
@@ -1016,6 +1099,19 @@
                 <div class="user-menu-divider"></div>
                 <div class="user-menu-group-title">Hệ thống &amp; Quản trị</div>
 
+                <button type="button" class="user-menu-item" id="menu-user-admin-center" data-admin-only="true" style="display:none;">
+                  <span class="user-menu-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                      <path d="M9 12l2 2 4-4"></path>
+                    </svg>
+                  </span>
+                  <div class="user-menu-text">
+                    <span class="user-menu-title">Trung tâm Quản trị Admin</span>
+                    <span class="user-menu-sub">Bảo mật PIN, Ban IP, Theme Navbar &amp; Lịch Backup</span>
+                  </div>
+                </button>
+
                 <button type="button" class="user-menu-item" id="menu-user-settings">
                   <span class="user-menu-icon">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1112,6 +1208,7 @@
 
       <!-- VÙNG LÀM VIỆC CHÍNH -->
       <main class="amis-main">
+        <div id="xnk-announcement-bar" class="xnk-ann-bar" style="display:none;" role="region" aria-label="Thông báo từ Quản trị viên"></div>
         <div id="main-content">
           <!-- Dynamic feature views rendered here -->
         </div>

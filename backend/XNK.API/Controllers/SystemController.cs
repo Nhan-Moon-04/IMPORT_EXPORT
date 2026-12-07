@@ -160,9 +160,11 @@ public class SystemController : ControllerBase
     [HttpGet("users")]
     public async Task<IActionResult> GetUsers([FromQuery] string? search, [FromQuery] Guid? roleId, [FromQuery] bool? isActive)
     {
+        var isAdminCaller = string.Equals(User.FindFirstValue(ClaimTypes.Role), "Admin", StringComparison.OrdinalIgnoreCase);
         var query = _db.Users
             .Include(u => u.Role)
             .AsNoTracking()
+            .Where(u => isAdminCaller || !u.IsHidden)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))

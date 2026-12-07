@@ -1,0 +1,2075 @@
+/**
+ * IMEX N — Super Admin Command Center (FE + BE Strict Validation, PIN / Secret Key Step-Up Gate)
+ * Exclusive to verified Admin accounts. Zero secrets hardcoded in frontend.
+ */
+import { API_BASE, getToken, toast, openModal, closeModal, showConfirm, validateUploadFile } from '../../core/api.js';
+import { isAdminUser, applyChromeRbac, renderAccessDenied, getRoleDisplayLabel } from '../../core/rbac.js';
+import {
+  NAVBAR_THEMES,
+  SIDEBAR_GROUP_CATALOG,
+  MANAGED_PAGES_CATALOG,
+  applyPlatformConfig,
+  loadAndApplyPlatformConfig,
+  loadAndRenderAnnouncements,
+  resolveBrandingAssetUrl
+} from '../../core/platformConfig.js';
+
+const ELEV_TOKEN_KEY = 'xnk_admin_elev_token';
+const ELEV_EXP_KEY = 'xnk_admin_elev_exp';
+
+const ADMIN_TABS = [
+  { id: 'overview',      label: 'Tổng quan & Doanh thu' },
+  { id: 'users',         label: 'Quản trị User' },
+  { id: 'security',      label: 'Ban IP & Nhật ký' },
+  { id: 'branding',      label: 'Logo, Login & Navbar' },
+  { id: 'navigation',    label: 'Trang & Thứ tự Menu' },
+  { id: 'announcements', label: 'Đẩy Thông báo' },
+  { id: 'backup',        label: 'Lịch Backup & Mã PIN' }
+];
+
+let _activeTab = 'overview';
+let _containerRef = null;
+let _securityState = null;
+let _countdownTimer = null;
+let _revenueChart = null;
+
+function esc(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtUsd(n) {
+  return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtVnd(n) {
+  return Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 0 }) + ' ₫';
+}
+
+function fmtKg(n) {
+  return Number(n || 0).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' kg';
+}
+
+function fmtBytes(bytes) {
+  const b = Number(bytes || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function fmtDateTime(dt) {
+  if (!dt) return '—';
+  try {
+    return new Date(dt).toLocaleString('vi-VN', { hour12: false });
+  } catch {
+    return String(dt);
+  }
+}
+
+export function clearAdminElevationSession() {
+  sessionStorage.removeItem(ELEV_TOKEN_KEY);
+  sessionStorage.removeItem(ELEV_EXP_KEY);
+  _securityState = null;
+  if (_countdownTimer) {
+    clearInterval(_countdownTimer);
+    _countdownTimer = null;
+  }
+}
+
+function getElevationToken() {
+  const tok = sessionStorage.getItem(ELEV_TOKEN_KEY);
+  const exp = Number(sessionStorage.getItem(ELEV_EXP_KEY) || 0);
+  if (!tok || (exp && Date.now() >= exp)) {
+    sessionStorage.removeItem(ELEV_TOKEN_KEY);
+    sessionStorage.removeItem(ELEV_EXP_KEY);
+    return null;
+  }
+  return tok;
+}
+
+function setElevationSession(token, expiresAtIso) {
+  if (!token) return;
+  const expMs = expiresAtIso ? new Date(expiresAtIso).getTime() : (Date.now() + 15 * 60 * 1000);
+  sessionStorage.setItem(ELEV_TOKEN_KEY, token);
+  sessionStorage.setItem(ELEV_EXP_KEY, String(expMs));
+}
+
+// ── Per-Action PIN / Password Re-Confirmation Dialog ─────────────────────────
+function promptCriticalConfirmation(actionDesc) {
+  return new Promise((resolve) => {
+    const hasPin = Boolean(_securityState?.policy?.pinConfigured);
+    const bodyHtml = `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div style="padding:10px 12px; border-radius:8px; background:rgba(217,119,6,0.1); border:1px solid rgba(217,119,6,0.28); font-size:12.5px; color:var(--text-main);">
+          <strong>Thao tác bảo mật cấp cao:</strong> ${esc(actionDesc || 'Thao tác yêu cầu xác thực lại Quản trị viên.')}
+        </div>
+        <div class="adm-field">
+          <label for="admConfirmSecretInput">${hasPin ? 'Nhập Mã PIN Quản trị (hoặc Mật khẩu Admin)' : 'Nhập Mật khẩu tài khoản Admin để xác nhận'}</label>
+          <input type="password" id="admConfirmSecretInput" class="adm-input ${hasPin ? 'is-pin' : ''}" placeholder="${hasPin ? '••••••' : 'Nhập mật khẩu Admin'}" autocomplete="off">
+          <span class="adm-hint">Hệ thống kiểm tra trực tiếp trên máy chủ (BCrypt) và ghi Audit Log thao tác này.</span>
+        </div>
+        <div id="admConfirmSecretErr" class="adm-vault-error"></div>
+      </div>
+    `;
+    const footerHtml = `
+      <button type="button" class="btn btn-default" id="admConfirmCancelBtn">Hủy bỏ</button>
+      <button type="button" class="btn btn-primary" id="admConfirmOkBtn">Xác nhận thực hiện</button>
+    `;
+
+    openModal('Xác Thực Bảo Mật Admin', bodyHtml, footerHtml, { width: '440px', staticBackdrop: true });
+
+    const inp = document.getElementById('admConfirmSecretInput');
+    const errEl = document.getElementById('admConfirmSecretErr');
+    const btnCancel = document.getElementById('admConfirmCancelBtn');
+    const btnOk = document.getElementById('admConfirmOkBtn');
+    const closeBtn = document.getElementById('modalCloseBtn');
+
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      closeModal();
+      resolve(val);
+    };
+
+    const submit = () => {
+      const val = (inp?.value || '').trim();
+      if (!val) {
+        if (errEl) {
+          errEl.textContent = 'Vui lòng nhập mã PIN hoặc mật khẩu Admin để xác nhận.';
+          errEl.style.display = 'block';
+        }
+        inp?.focus();
+        return;
+      }
+      finish(val);
+    };
+
+    btnOk?.addEventListener('click', submit);
+    btnCancel?.addEventListener('click', () => finish(null));
+    closeBtn?.addEventListener('click', () => finish(null), { once: true });
+    inp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submit();
+      }
+    });
+    setTimeout(() => inp?.focus(), 60);
+  });
+}
+
+// ── Authenticated + Elevated Admin API Wrapper (Zero Secrets in FE) ──────────
+async function adminRequest(path, options = {}, { confirmCritical = false, actionDesc = '', silent = false } = {}) {
+  if (!isAdminUser()) {
+    throw new Error('Chỉ Quản trị viên (Admin) mới được phép thực hiện thao tác này.');
+  }
+
+  let confirmSecret = null;
+  if (confirmCritical && (_securityState?.policy?.requirePinOnCritical !== false)) {
+    confirmSecret = await promptCriticalConfirmation(actionDesc);
+    if (!confirmSecret) {
+      return { cancelled: true };
+    }
+  }
+
+  const execute = async (secretHeaderVal) => {
+    const token = getToken();
+    const elevToken = getElevationToken();
+    const isForm = options.body instanceof FormData;
+    const headers = {
+      ...(isForm ? {} : { 'Content-Type': 'application/json' }),
+      ...(options.headers || {})
+    };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (elevToken) headers['X-Admin-Elevation-Token'] = elevToken;
+    if (secretHeaderVal) headers['X-Admin-Confirm-Secret'] = secretHeaderVal;
+
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers
+    });
+
+    if (res.status === 401) {
+      window.dispatchEvent(new CustomEvent('xnk:session-expired'));
+      throw new Error('Phiên đăng nhập đã hết hạn.');
+    }
+
+    let data = {};
+    try { data = await res.json(); } catch {}
+
+    if (res.status === 423 || data?.code === 'ADMIN_ELEVATION_REQUIRED') {
+      clearAdminElevationSession();
+      if (!silent) toast(data?.message || 'Phiên bảo mật Admin đã hết hạn. Vui lòng mở khóa lại.', 'warning', 'Yêu cầu mở khóa');
+      if (_containerRef) renderAdminCenter(_containerRef, _activeTab);
+      throw new Error('ADMIN_ELEVATION_REQUIRED');
+    }
+
+    if (res.status === 428 || data?.code === 'ADMIN_CONFIRM_REQUIRED') {
+      const retrySecret = await promptCriticalConfirmation(actionDesc || 'Máy chủ yêu cầu xác nhận lại Mã PIN / Mật khẩu Admin.');
+      if (!retrySecret) return { cancelled: true };
+      return execute(retrySecret);
+    }
+
+    if (!res.ok || data?.success === false) {
+      const msg = data?.message || `Yêu cầu thất bại (HTTP ${res.status}).`;
+      if (!silent) toast(msg, 'error', 'Lỗi Quản trị Admin');
+      throw new Error(msg);
+    }
+
+    return data;
+  };
+
+  return execute(confirmSecret);
+}
+
+// ── Main Entry Point ─────────────────────────────────────────────────────────
+export async function renderAdminCenter(container, subTab = 'overview') {
+  _containerRef = container;
+  _activeTab = ADMIN_TABS.some(t => t.id === subTab) ? subTab : 'overview';
+
+  if (!isAdminUser()) {
+    renderAccessDenied(container, 'admin-center');
+    return;
+  }
+
+  container.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang kiểm tra trạng thái bảo mật Quản trị viên...</span></div>';
+
+  try {
+    const token = getToken();
+    const elevToken = getElevationToken();
+    const headers = { Authorization: `Bearer ${token}` };
+    if (elevToken) headers['X-Admin-Elevation-Token'] = elevToken;
+
+    const res = await fetch(`${API_BASE}/api/admin/security/status`, { headers, cache: 'no-store' });
+    if (res.status === 401) {
+      window.dispatchEvent(new CustomEvent('xnk:session-expired'));
+      return;
+    }
+    if (res.status === 403) {
+      renderAccessDenied(container, 'admin-center');
+      return;
+    }
+    const json = await res.json();
+    _securityState = json?.data || null;
+
+    if (!_securityState || !_securityState.isAdmin) {
+      renderAccessDenied(container, 'admin-center');
+      return;
+    }
+
+    if (!_securityState.unlocked) {
+      clearAdminElevationSession();
+      _securityState = json.data;
+      renderVaultLockScreen(container, _securityState);
+      return;
+    }
+
+    if (_securityState.expiresAt) {
+      sessionStorage.setItem(ELEV_EXP_KEY, String(new Date(_securityState.expiresAt).getTime()));
+    }
+
+    renderCommandCenterShell(container);
+  } catch (err) {
+    container.innerHTML = `
+      <div class="adm-maint-screen">
+        <div class="adm-maint-card">
+          <h2>Không thể kết nối máy chủ bảo mật Admin</h2>
+          <p>${esc(err.message || 'Vui lòng kiểm tra kết nối tới backend API.')}</p>
+          <button type="button" class="btn btn-primary" id="admRetryBootBtn">Thử lại</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('admRetryBootBtn')?.addEventListener('click', () => renderAdminCenter(container, _activeTab));
+  }
+}
+
+// ── Step-Up Security Vault Gate (PIN / Password / Server Secret Key) ─────────
+function renderVaultLockScreen(container, status) {
+  const policy = status?.policy || {};
+  const hasPin = Boolean(policy.pinConfigured);
+  const needSecretKey = Boolean(policy.requireSecretKey && policy.serverSecretKeyConfigured);
+  let mode = hasPin ? 'pin' : 'password';
+
+  container.innerHTML = `
+    <div class="adm-vault-wrap">
+      <div class="adm-vault-card">
+        <div class="adm-vault-head">
+          <div class="adm-vault-shield">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <rect x="9" y="10" width="6" height="5" rx="1"></rect>
+              <path d="M10 10V8a2 2 0 1 1 4 0v2"></path>
+            </svg>
+          </div>
+          <div>
+            <h2>Cổng Bảo Mật Super Admin</h2>
+            <p>Xác thực lớp 2 bằng Mã PIN Quản trị hoặc Mật khẩu Admin. Mọi phiên quản trị được ký HMAC-SHA256 gắn theo IP &amp; lưu Audit Log.</p>
+          </div>
+        </div>
+
+        <form id="admVaultForm" class="adm-vault-body">
+          <div class="adm-vault-badges">
+            <span class="adm-vault-pill ${hasPin ? 'is-ok' : 'is-warn'}">
+              ${hasPin ? 'Đã thiết lập Mã PIN (BCrypt)' : 'Chưa đặt Mã PIN — dùng Mật khẩu để vào & tạo PIN'}
+            </span>
+            <span class="adm-vault-pill">IP: <strong class="adm-mono">${esc(status?.clientIp || '127.0.0.1')}</strong></span>
+            <span class="adm-vault-pill is-ok">HMAC Secret Key Active</span>
+          </div>
+
+          <div class="adm-mode-switch" role="tablist">
+            <button type="button" class="adm-mode-btn ${mode === 'pin' ? 'active' : ''}" data-vault-mode="pin" ${hasPin ? '' : 'disabled title="Chưa tạo Mã PIN"'}>Mã PIN Quản trị</button>
+            <button type="button" class="adm-mode-btn ${mode === 'password' ? 'active' : ''}" data-vault-mode="password">Mật khẩu Admin</button>
+          </div>
+
+          <div class="adm-field">
+            <label for="admVaultCred" id="admVaultCredLabel">${mode === 'pin' ? 'Mã PIN Quản trị (6–8 chữ số)' : 'Mật khẩu tài khoản Admin'}</label>
+            <input type="password" id="admVaultCred" class="adm-input ${mode === 'pin' ? 'is-pin' : ''}"
+              placeholder="${mode === 'pin' ? '••••••' : 'Nhập mật khẩu tài khoản Admin'}"
+              autocomplete="off" required>
+            <span class="adm-hint">Phiên nâng quyền tự động khóa sau <strong>${Number(policy.elevationTimeoutMinutes || 15)} phút</strong> hoặc khi đăng xuất.</span>
+          </div>
+
+          ${needSecretKey ? `
+            <div class="adm-field">
+              <label for="admVaultSecretKey">Secret Key Máy chủ (Bắt buộc)</label>
+              <input type="password" id="admVaultSecretKey" class="adm-input" placeholder="Nhập Master Secret Key cấu hình trên máy chủ" autocomplete="off" required>
+            </div>
+          ` : ''}
+
+          <div id="admVaultError" class="adm-vault-error" role="alert"></div>
+
+          <button type="submit" id="admVaultSubmitBtn" class="btn btn-primary" style="height:40px; font-weight:700;">
+            Mở khóa Trung tâm Quản trị
+          </button>
+        </form>
+      </div>
+    </div>
+  `;
+
+  const credInput = document.getElementById('admVaultCred');
+  const credLabel = document.getElementById('admVaultCredLabel');
+  const errBox = document.getElementById('admVaultError');
+  const submitBtn = document.getElementById('admVaultSubmitBtn');
+
+  container.querySelectorAll('[data-vault-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      mode = btn.getAttribute('data-vault-mode');
+      container.querySelectorAll('[data-vault-mode]').forEach(b => b.classList.toggle('active', b === btn));
+      if (credLabel) credLabel.textContent = mode === 'pin' ? 'Mã PIN Quản trị (6–8 chữ số)' : 'Mật khẩu tài khoản Admin';
+      if (credInput) {
+        credInput.classList.toggle('is-pin', mode === 'pin');
+        credInput.placeholder = mode === 'pin' ? '••••••' : 'Nhập mật khẩu tài khoản Admin';
+        credInput.value = '';
+        credInput.focus();
+      }
+      if (errBox) errBox.style.display = 'none';
+    });
+  });
+
+  document.getElementById('admVaultForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const credential = (credInput?.value || '').trim();
+    const secretKey = (document.getElementById('admVaultSecretKey')?.value || '').trim();
+
+    if (mode === 'pin' && !/^\d{6,8}$/.test(credential)) {
+      errBox.textContent = 'Mã PIN quản trị phải gồm đúng 6 đến 8 chữ số (0-9).';
+      errBox.style.display = 'block';
+      credInput?.focus();
+      return;
+    }
+    if (!credential) {
+      errBox.textContent = 'Vui lòng nhập thông tin xác thực.';
+      errBox.style.display = 'block';
+      return;
+    }
+
+    errBox.style.display = 'none';
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Đang xác thực BCrypt & ký khóa HMAC...';
+
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/security/unlock`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getToken()}`
+        },
+        body: JSON.stringify({ credential, mode, secretKey: secretKey || null })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        errBox.textContent = data?.message || 'Thử quá nhiều lần. Vui lòng chờ 1 phút rồi thử lại.';
+        errBox.style.display = 'block';
+        return;
+      }
+      if (!res.ok || !data?.success) {
+        errBox.textContent = data?.message || 'Xác thực không thành công.';
+        errBox.style.display = 'block';
+        credInput?.select();
+        return;
+      }
+
+      setElevationSession(data.data.elevatedToken, data.data.expiresAt);
+      _securityState = {
+        isAdmin: true,
+        unlocked: true,
+        expiresAt: data.data.expiresAt,
+        clientIp: status?.clientIp,
+        policy: data.data.policy || policy
+      };
+      toast(data.message || 'Đã mở khóa Trung tâm Quản trị Admin!', 'success');
+      renderCommandCenterShell(container);
+    } catch {
+      errBox.textContent = 'Không thể kết nối máy chủ xác thực.';
+      errBox.style.display = 'block';
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Mở khóa Trung tâm Quản trị';
+    }
+  });
+
+  setTimeout(() => credInput?.focus(), 60);
+}
+
+// ── Command Center Shell & Countdown Timer ───────────────────────────────────
+function startElevationCountdown() {
+  if (_countdownTimer) clearInterval(_countdownTimer);
+  const tick = () => {
+    const el = document.getElementById('admCountdownVal');
+    const exp = Number(sessionStorage.getItem(ELEV_EXP_KEY) || 0);
+    if (!exp) return;
+    const remSec = Math.max(0, Math.floor((exp - Date.now()) / 1000));
+    if (el) {
+      const m = String(Math.floor(remSec / 60)).padStart(2, '0');
+      const s = String(remSec % 60).padStart(2, '0');
+      el.textContent = `${m}:${s}`;
+    }
+    if (remSec <= 0) {
+      clearAdminElevationSession();
+      toast('Phiên nâng quyền Admin đã hết hạn. Vui lòng mở khóa lại.', 'warning');
+      if (_containerRef) renderAdminCenter(_containerRef, _activeTab);
+    }
+  };
+  tick();
+  _countdownTimer = setInterval(tick, 1000);
+}
+
+function renderCommandCenterShell(container) {
+  const policy = _securityState?.policy || {};
+  container.innerHTML = `
+    <div class="adm-shell">
+      <div class="adm-sec-bar">
+        <div class="adm-sec-left">
+          <div class="adm-sec-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color:var(--brand-primary);">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+            <span>Trung Tâm Quản Trị Toàn Quyền (Super Admin)</span>
+          </div>
+          <div class="adm-sec-meta">
+            <span class="adm-timer-chip" title="Thời gian còn lại của phiên bảo mật Admin">
+              <span>Phiên bảo mật:</span>
+              <span id="admCountdownVal">--:--</span>
+            </span>
+            <span class="adm-badge ${policy.pinConfigured ? 'is-ok' : 'is-warn'}">
+              ${policy.pinConfigured ? 'PIN: Đang bật' : 'Chưa đặt PIN riêng'}
+            </span>
+            <span class="adm-badge is-muted">IP: <span class="adm-mono">${esc(_securityState?.clientIp || '127.0.0.1')}</span></span>
+          </div>
+        </div>
+        <div class="adm-sec-actions">
+          ${!policy.pinConfigured ? `<button type="button" class="btn btn-default" id="admQuickPinSetupBtn">Thiết lập Mã PIN ngay</button>` : ''}
+          <button type="button" class="btn btn-default" id="admLockVaultBtn">Khóa phiên Admin</button>
+        </div>
+      </div>
+
+      <div class="adm-tabs" role="tablist">
+        ${ADMIN_TABS.map(t => `
+          <button type="button" class="adm-tab-btn ${t.id === _activeTab ? 'active' : ''}" data-adm-tab="${t.id}">
+            ${esc(t.label)}
+          </button>
+        `).join('')}
+      </div>
+
+      <div id="admTabPanel"></div>
+    </div>
+  `;
+
+  startElevationCountdown();
+
+  document.getElementById('admQuickPinSetupBtn')?.addEventListener('click', () => {
+    window.appNavigateTo?.('admin-center', 'backup');
+  });
+
+  document.getElementById('admLockVaultBtn')?.addEventListener('click', async () => {
+    try {
+      await fetch(`${API_BASE}/api/admin/security/lock`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${getToken()}`,
+          'X-Admin-Elevation-Token': getElevationToken() || ''
+        }
+      });
+    } catch {}
+    clearAdminElevationSession();
+    toast('Đã khóa Trung tâm Quản trị Admin.', 'info');
+    renderAdminCenter(container, _activeTab);
+  });
+
+  container.querySelectorAll('[data-adm-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = btn.getAttribute('data-adm-tab');
+      if (next && next !== _activeTab) {
+        window.appNavigateTo?.('admin-center', next);
+      }
+    });
+  });
+
+  loadActiveAdminTab();
+}
+
+function loadActiveAdminTab() {
+  const panel = document.getElementById('admTabPanel');
+  if (!panel) return;
+  if (_revenueChart) {
+    try { _revenueChart.dispose(); } catch {}
+    _revenueChart = null;
+  }
+
+  switch (_activeTab) {
+    case 'overview':      return renderOverviewTab(panel);
+    case 'users':         return renderUsersTab(panel);
+    case 'security':      return renderSecurityTab(panel);
+    case 'branding':      return renderBrandingTab(panel);
+    case 'navigation':    return renderNavigationTab(panel);
+    case 'announcements': return renderAnnouncementsTab(panel);
+    case 'backup':        return renderBackupAndPolicyTab(panel);
+    default:              return renderOverviewTab(panel);
+  }
+}
+
+// =============================================================================
+// TAB 1: REVENUE, TRADE & USER ANALYTICS
+// =============================================================================
+async function renderOverviewTab(panel, year = new Date().getFullYear()) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tổng hợp báo cáo doanh thu, người dùng &amp; hệ thống...</span></div>';
+  try {
+    const res = await adminRequest(`/api/admin/analytics/overview?year=${year}`);
+    const d = res?.data;
+    if (!d) return;
+
+    const r = d.revenue || {};
+    const u = d.users || {};
+    const sys = d.system || {};
+    const balance = Number(r.tradeBalanceUsd || 0);
+    const curYear = new Date().getFullYear();
+    const years = [curYear - 2, curYear - 1, curYear, curYear + 1];
+
+    panel.innerHTML = `
+      <div class="adm-kpi-grid">
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-lbl">Tổng Kim ngạch Nhập khẩu</div>
+          <div class="adm-kpi-val is-blue">${fmtUsd(r.totalImportUsd)}</div>
+          <div class="adm-kpi-sub">${r.importShipments || 0} lô · ${fmtKg(r.totalImportKg)} ${r.totalImportVnd ? `· ${fmtVnd(r.totalImportVnd)}` : ''}</div>
+        </div>
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-lbl">Tổng Doanh thu Xuất khẩu</div>
+          <div class="adm-kpi-val is-green">${fmtUsd(r.totalExportUsd)}</div>
+          <div class="adm-kpi-sub">${r.exportShipments || 0} lô · ${fmtKg(r.totalExportKg)} ${r.totalExportVnd ? `· ${fmtVnd(r.totalExportVnd)}` : ''}</div>
+        </div>
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-lbl">Cán cân Thương mại (USD)</div>
+          <div class="adm-kpi-val ${balance >= 0 ? 'is-green' : 'is-red'}">${balance >= 0 ? '+' : ''}${fmtUsd(balance)}</div>
+          <div class="adm-kpi-sub">Tổng ${r.totalShipments || 0} lô hàng · ${r.totalCustomsDeclarations || 0} tờ khai HQ</div>
+        </div>
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-lbl">Tài khoản &amp; Hoạt động</div>
+          <div class="adm-kpi-val">${u.active || 0} / ${u.total || 0}</div>
+          <div class="adm-kpi-sub">Khóa: ${u.blocked || 0} · Ẩn: ${u.hidden || 0} · ${u.logins7d || 0} lượt login / 7 ngày</div>
+        </div>
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-lbl">An ninh &amp; Hạ tầng DB</div>
+          <div class="adm-kpi-val is-amber">${fmtBytes(sys.dbSizeBytes)}</div>
+          <div class="adm-kpi-sub">${u.actions24h || 0} thao tác 24h · ${sys.activeBansCount || 0} IP đang chặn · ${sys.activeAnnouncementsCount || 0} TB</div>
+        </div>
+      </div>
+
+      <div class="adm-card" style="margin-top:14px;">
+        <div class="adm-card-head">
+          <h3 class="adm-card-title">Biểu đồ Doanh thu Xuất khẩu &amp; Kim ngạch Nhập khẩu 12 Tháng (USD)</h3>
+          <div class="adm-filter-bar">
+            <select id="admYearSelect" class="adm-select">
+              ${years.map(y => `<option value="${y}" ${y === d.year ? 'selected' : ''}>Năm ${y}</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-default" id="admRefreshOverviewBtn">Làm mới</button>
+          </div>
+        </div>
+        <div class="adm-card-body">
+          <div id="admRevenueChart" class="adm-chart-box"></div>
+        </div>
+      </div>
+
+      <div class="adm-grid-3" style="margin-top:14px;">
+        <div class="adm-card">
+          <div class="adm-card-head"><h3 class="adm-card-title">Top Khách hàng Xuất khẩu</h3></div>
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead><tr><th>Khách hàng</th><th style="text-align:right;">Lô</th><th style="text-align:right;">Doanh thu USD</th></tr></thead>
+              <tbody>
+                ${(d.topCustomers || []).length ? d.topCustomers.map(c => `
+                  <tr>
+                    <td>${esc(c.name)}</td>
+                    <td style="text-align:right;" class="adm-mono">${c.count}</td>
+                    <td style="text-align:right;" class="adm-mono"><strong>${fmtUsd(c.usd)}</strong></td>
+                  </tr>
+                `).join('') : '<tr><td colspan="3" class="adm-empty">Chưa có dữ liệu xuất khẩu.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head"><h3 class="adm-card-title">Top Nhà cung cấp Nhập khẩu</h3></div>
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead><tr><th>Nhà cung cấp</th><th style="text-align:right;">Lô</th><th style="text-align:right;">Kim ngạch USD</th></tr></thead>
+              <tbody>
+                ${(d.topSuppliers || []).length ? d.topSuppliers.map(s => `
+                  <tr>
+                    <td>${esc(s.name)}</td>
+                    <td style="text-align:right;" class="adm-mono">${s.count}</td>
+                    <td style="text-align:right;" class="adm-mono"><strong>${fmtUsd(s.usd)}</strong></td>
+                  </tr>
+                `).join('') : '<tr><td colspan="3" class="adm-empty">Chưa có dữ liệu nhập khẩu.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head"><h3 class="adm-card-title">Phân bổ Tài khoản theo Vai trò</h3></div>
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead><tr><th>Vai trò</th><th style="text-align:right;">Tổng</th><th style="text-align:right;">Hoạt động</th><th style="text-align:right;">Ẩn</th></tr></thead>
+              <tbody>
+                ${(u.roleBreakdown || []).map(rb => `
+                  <tr>
+                    <td><strong>${esc(getRoleDisplayLabel(rb.role))}</strong></td>
+                    <td style="text-align:right;" class="adm-mono">${rb.count}</td>
+                    <td style="text-align:right;" class="adm-mono">${rb.active}</td>
+                    <td style="text-align:right;" class="adm-mono">${rb.hidden}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('admYearSelect')?.addEventListener('change', (e) => {
+      renderOverviewTab(panel, Number(e.target.value));
+    });
+    document.getElementById('admRefreshOverviewBtn')?.addEventListener('click', () => {
+      renderOverviewTab(panel, d.year);
+    });
+
+    // Render ECharts 12-month bar chart
+    const chartEl = document.getElementById('admRevenueChart');
+    if (chartEl && window.echarts) {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const txtColor = isDark ? '#cbd5e1' : '#475569';
+      const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)';
+      _revenueChart = window.echarts.init(chartEl);
+      const monthly = d.monthly || [];
+      _revenueChart.setOption({
+        tooltip: { trigger: 'axis' },
+        legend: { top: 0, textStyle: { color: txtColor } },
+        grid: { left: 56, right: 20, top: 36, bottom: 28 },
+        xAxis: {
+          type: 'category',
+          data: monthly.map(m => `T${m.month}`),
+          axisLabel: { color: txtColor }
+        },
+        yAxis: {
+          type: 'value',
+          axisLabel: { color: txtColor, formatter: (v) => `$${Number(v).toLocaleString()}` },
+          splitLine: { lineStyle: { color: gridColor } }
+        },
+        series: [
+          {
+            name: 'Nhập khẩu (USD)',
+            type: 'bar',
+            barMaxWidth: 22,
+            itemStyle: { color: '#2563eb', borderRadius: [4, 4, 0, 0] },
+            data: monthly.map(m => m.importUsd)
+          },
+          {
+            name: 'Xuất khẩu (USD)',
+            type: 'bar',
+            barMaxWidth: 22,
+            itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] },
+            data: monthly.map(m => m.exportUsd)
+          }
+        ]
+      });
+    }
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Không thể tải báo cáo tổng quan: ${esc(err.message)}</div>`;
+    }
+  }
+}
+
+// =============================================================================
+// TAB 2: ADVANCED USER CONTROL (EDIT, BLOCK, HIDE, FORCE LOGOUT, RESET PWD, ACTIVITY)
+// =============================================================================
+async function renderUsersTab(panel) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải danh sách tài khoản toàn hệ thống...</span></div>';
+  try {
+    const res = await adminRequest('/api/admin/users');
+    const allUsers = res?.data?.users || [];
+    const roles = res?.data?.roles || [];
+    let filterMode = 'all';
+    let searchQ = '';
+
+    const draw = () => {
+      const q = searchQ.trim().toLowerCase();
+      const filtered = allUsers.filter(u => {
+        if (filterMode === 'active' && !u.isActive) return false;
+        if (filterMode === 'blocked' && u.isActive) return false;
+        if (filterMode === 'hidden' && !u.isHidden) return false;
+        if (!q) return true;
+        return (u.username || '').toLowerCase().includes(q) ||
+          (u.fullName || '').toLowerCase().includes(q) ||
+          (u.email || '').toLowerCase().includes(q) ||
+          (u.roleName || '').toLowerCase().includes(q);
+      });
+
+      panel.innerHTML = `
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h3 class="adm-card-title">Quản trị Tài khoản Toàn quyền (${filtered.length} / ${allUsers.length})</h3>
+            <div class="adm-filter-bar">
+              <input type="text" id="admUserSearch" class="adm-input" placeholder="Tìm username, họ tên, email..." value="${esc(searchQ)}">
+              <select id="admUserFilter" class="adm-select">
+                <option value="all" ${filterMode === 'all' ? 'selected' : ''}>Tất cả trạng thái</option>
+                <option value="active" ${filterMode === 'active' ? 'selected' : ''}>Đang hoạt động</option>
+                <option value="blocked" ${filterMode === 'blocked' ? 'selected' : ''}>Đang bị khóa (Block)</option>
+                <option value="hidden" ${filterMode === 'hidden' ? 'selected' : ''}>Đang ẩn (Hide)</option>
+              </select>
+              <button type="button" class="btn btn-default" id="admReloadUsersBtn">Làm mới</button>
+            </div>
+          </div>
+          <div class="adm-table-wrap">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Tài khoản</th>
+                  <th>Vai trò</th>
+                  <th>Trạng thái</th>
+                  <th>Hoạt động &amp; IP cuối</th>
+                  <th>Đăng nhập cuối</th>
+                  <th style="text-align:right;">Thao tác Admin</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.length ? filtered.map(u => `
+                  <tr>
+                    <td>
+                      <div><strong>@${esc(u.username)}</strong> — ${esc(u.fullName || 'Chưa đặt tên')}</div>
+                      <div style="font-size:11.5px; color:var(--text-muted);">${esc(u.email || '—')} ${u.department ? `· ${esc(u.department)}` : ''}</div>
+                    </td>
+                    <td><span class="adm-badge is-info">${esc(getRoleDisplayLabel(u.roleName))}</span></td>
+                    <td>
+                      <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                        ${u.isActive ? '<span class="adm-badge is-ok">Hoạt động</span>' : '<span class="adm-badge is-danger">Đã khóa</span>'}
+                        ${u.isHidden ? '<span class="adm-badge is-purple">Đã ẩn</span>' : ''}
+                      </div>
+                    </td>
+                    <td>
+                      <div class="adm-mono" style="font-size:12px;">${u.loginCount || 0} login · ${u.totalActions || 0} thao tác</div>
+                      <div style="font-size:11px; color:var(--text-muted);">IP: <span class="adm-mono">${esc(u.lastIp || '—')}</span></div>
+                    </td>
+                    <td style="font-size:12px; white-space:nowrap;">${fmtDateTime(u.lastLoginAt)}</td>
+                    <td style="text-align:right;">
+                      <div class="adm-row-actions">
+                        <button type="button" class="adm-btn-xs" data-u-edit="${esc(u.id)}">Sửa</button>
+                        <button type="button" class="adm-btn-xs ${u.isActive ? 'is-danger' : ''}" data-u-block="${esc(u.id)}" data-u-next="${u.isActive ? '1' : '0'}">${u.isActive ? 'Khóa' : 'Mở khóa'}</button>
+                        <button type="button" class="adm-btn-xs is-warn" data-u-hide="${esc(u.id)}" data-u-next="${u.isHidden ? '0' : '1'}">${u.isHidden ? 'Hiện' : 'Ẩn'}</button>
+                        <button type="button" class="adm-btn-xs is-warn" data-u-kick="${esc(u.id)}" title="Thu hồi toàn bộ token đăng nhập ngay lập tức">Đá phiên</button>
+                        <button type="button" class="adm-btn-xs" data-u-pwd="${esc(u.id)}">Đổi MK</button>
+                        <button type="button" class="adm-btn-xs" data-u-log="${esc(u.id)}">Lịch sử</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('') : '<tr><td colspan="6" class="adm-empty">Không tìm thấy tài khoản phù hợp.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('admUserSearch')?.addEventListener('input', (e) => {
+        searchQ = e.target.value;
+        draw();
+        const el = document.getElementById('admUserSearch');
+        el?.focus();
+        el?.setSelectionRange(searchQ.length, searchQ.length);
+      });
+      document.getElementById('admUserFilter')?.addEventListener('change', (e) => {
+        filterMode = e.target.value;
+        draw();
+      });
+      document.getElementById('admReloadUsersBtn')?.addEventListener('click', () => renderUsersTab(panel));
+
+      const byId = (id) => allUsers.find(x => String(x.id) === String(id));
+
+      // Edit User
+      panel.querySelectorAll('[data-u-edit]').forEach(btn => {
+        btn.addEventListener('click', () => openEditUserModal(byId(btn.getAttribute('data-u-edit')), roles, () => renderUsersTab(panel)));
+      });
+
+      // Block / Unblock
+      panel.querySelectorAll('[data-u-block]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const u = byId(btn.getAttribute('data-u-block'));
+          const shouldBlock = btn.getAttribute('data-u-next') === '1';
+          const out = await adminRequest(`/api/admin/users/${u.id}/block`, {
+            method: 'PATCH',
+            body: JSON.stringify({ value: shouldBlock })
+          }, {
+            confirmCritical: true,
+            actionDesc: `${shouldBlock ? 'Khóa (Block) & đá phiên' : 'Mở khóa'} tài khoản @${u.username}`
+          });
+          if (!out?.cancelled) {
+            toast(out.message, 'success');
+            renderUsersTab(panel);
+          }
+        });
+      });
+
+      // Hide / Unhide
+      panel.querySelectorAll('[data-u-hide]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const u = byId(btn.getAttribute('data-u-hide'));
+          const nextHide = btn.getAttribute('data-u-next') === '1';
+          const out = await adminRequest(`/api/admin/users/${u.id}/visibility`, {
+            method: 'PATCH',
+            body: JSON.stringify({ value: nextHide })
+          });
+          if (!out?.cancelled) {
+            toast(out.message, 'success');
+            renderUsersTab(panel);
+          }
+        });
+      });
+
+      // Force Logout
+      panel.querySelectorAll('[data-u-kick]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const u = byId(btn.getAttribute('data-u-kick'));
+          const out = await adminRequest(`/api/admin/users/${u.id}/force-logout`, {
+            method: 'POST'
+          }, {
+            confirmCritical: true,
+            actionDesc: `Đăng xuất bắt buộc (Force Logout) tài khoản @${u.username} trên mọi thiết bị`
+          });
+          if (!out?.cancelled) {
+            toast(out.message, 'success');
+            renderUsersTab(panel);
+          }
+        });
+      });
+
+      // Reset Password
+      panel.querySelectorAll('[data-u-pwd]').forEach(btn => {
+        btn.addEventListener('click', () => openResetPasswordModal(byId(btn.getAttribute('data-u-pwd')), () => renderUsersTab(panel)));
+      });
+
+      // User Activity Report
+      panel.querySelectorAll('[data-u-log]').forEach(btn => {
+        btn.addEventListener('click', () => openUserActivityModal(byId(btn.getAttribute('data-u-log'))));
+      });
+    };
+
+    draw();
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Lỗi tải danh sách tài khoản: ${esc(err.message)}</div>`;
+    }
+  }
+}
+
+function openEditUserModal(user, roles, onSaved) {
+  if (!user) return;
+  const bodyHtml = `
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+      <div class="adm-field">
+        <label>Họ và tên *</label>
+        <input id="admEuFullName" class="adm-input" value="${esc(user.fullName || '')}">
+      </div>
+      <div class="adm-field">
+        <label>Email *</label>
+        <input id="admEuEmail" class="adm-input" type="email" value="${esc(user.email || '')}">
+      </div>
+      <div class="adm-field">
+        <label>Số điện thoại</label>
+        <input id="admEuPhone" class="adm-input" value="${esc(user.phone || '')}">
+      </div>
+      <div class="adm-field">
+        <label>Vai trò hệ thống *</label>
+        <select id="admEuRole" class="adm-select">
+          ${roles.map(r => `<option value="${esc(r.id)}" ${String(r.id) === String(user.roleId) ? 'selected' : ''}>${esc(getRoleDisplayLabel(r.name, true))}</option>`).join('')}
+        </select>
+      </div>
+      <div class="adm-field">
+        <label>Phòng ban</label>
+        <input id="admEuDept" class="adm-input" value="${esc(user.department || '')}">
+      </div>
+      <div class="adm-field">
+        <label>Chức vụ</label>
+        <input id="admEuPos" class="adm-input" value="${esc(user.position || '')}">
+      </div>
+    </div>
+    <div style="display:flex; gap:18px; margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color);">
+      <label class="adm-toggle-label"><input type="checkbox" id="admEuActive" ${user.isActive ? 'checked' : ''}> Cho phép hoạt động (Bỏ tích = Khóa)</label>
+      <label class="adm-toggle-label"><input type="checkbox" id="admEuHidden" ${user.isHidden ? 'checked' : ''}> Ẩn tài khoản khỏi danh sách thường</label>
+    </div>
+  `;
+  const footerHtml = `
+    <button type="button" class="btn btn-default" onclick="window.closeGlobalModal()">Đóng</button>
+    <button type="button" class="btn btn-primary" id="admEuSaveBtn">Lưu thay đổi</button>
+  `;
+  openModal(`Chỉnh sửa Tài khoản @${esc(user.username)}`, bodyHtml, footerHtml, { width: '580px', staticBackdrop: true });
+
+  document.getElementById('admEuSaveBtn')?.addEventListener('click', async () => {
+    const payload = {
+      fullName: (document.getElementById('admEuFullName')?.value || '').trim(),
+      email: (document.getElementById('admEuEmail')?.value || '').trim(),
+      phone: (document.getElementById('admEuPhone')?.value || '').trim() || null,
+      department: (document.getElementById('admEuDept')?.value || '').trim() || null,
+      position: (document.getElementById('admEuPos')?.value || '').trim() || null,
+      roleId: document.getElementById('admEuRole')?.value,
+      isActive: Boolean(document.getElementById('admEuActive')?.checked),
+      isHidden: Boolean(document.getElementById('admEuHidden')?.checked)
+    };
+    if (!payload.fullName || !payload.email) {
+      toast('Vui lòng nhập đầy đủ Họ tên và Email.', 'warning');
+      return;
+    }
+    closeModal();
+    const out = await adminRequest(`/api/admin/users/${user.id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }, { confirmCritical: true, actionDesc: `Cập nhật thông tin & quyền hạn tài khoản @${user.username}` });
+    if (!out?.cancelled) {
+      toast(out.message, 'success');
+      onSaved?.();
+    }
+  });
+}
+
+function openResetPasswordModal(user, onDone) {
+  if (!user) return;
+  const bodyHtml = `
+    <div class="adm-field">
+      <label>Mật khẩu mới cho @${esc(user.username)} (tối thiểu 8 ký tự)</label>
+      <input type="password" id="admRpInput" class="adm-input" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
+      <span class="adm-hint">Mật khẩu sẽ được băm bằng BCrypt (cost 12) trên máy chủ và đá toàn bộ phiên cũ của tài khoản này.</span>
+    </div>
+  `;
+  const footerHtml = `
+    <button type="button" class="btn btn-default" onclick="window.closeGlobalModal()">Hủy</button>
+    <button type="button" class="btn btn-primary" id="admRpSaveBtn">Đặt lại mật khẩu</button>
+  `;
+  openModal(`Đặt lại Mật khẩu — @${esc(user.username)}`, bodyHtml, footerHtml, { width: '440px', staticBackdrop: true });
+
+  document.getElementById('admRpSaveBtn')?.addEventListener('click', async () => {
+    const newPassword = (document.getElementById('admRpInput')?.value || '').trim();
+    if (newPassword.length < 8) {
+      toast('Mật khẩu mới phải có ít nhất 8 ký tự.', 'warning');
+      return;
+    }
+    closeModal();
+    const out = await adminRequest(`/api/admin/users/${user.id}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword })
+    }, { confirmCritical: true, actionDesc: `Đặt lại mật khẩu & thu hồi phiên của @${user.username}` });
+    if (!out?.cancelled) {
+      toast(out.message, 'success');
+      onDone?.();
+    }
+  });
+}
+
+async function openUserActivityModal(user) {
+  if (!user) return;
+  openModal(`Báo cáo Hoạt động — @${esc(user.username)}`, '<div class="adm-empty">Đang tải nhật ký thao tác...</div>', '<button type="button" class="btn btn-default" onclick="window.closeGlobalModal()">Đóng</button>', { width: '760px' });
+  try {
+    const res = await adminRequest(`/api/admin/users/${user.id}/activity?limit=80`);
+    const logs = res?.data?.logs || [];
+    const bodyEl = document.getElementById('modalBody');
+    if (!bodyEl) return;
+    bodyEl.innerHTML = `
+      <div class="adm-table-wrap" style="max-height:420px; overflow:auto;">
+        <table class="adm-table">
+          <thead><tr><th>Thời gian</th><th>Hành động</th><th>Phân hệ</th><th>IP</th><th>Chi tiết</th></tr></thead>
+          <tbody>
+            ${logs.length ? logs.map(l => `
+              <tr>
+                <td style="white-space:nowrap; font-size:11.5px;">${fmtDateTime(l.timestamp)}</td>
+                <td><span class="adm-badge is-info">${esc(l.action)}</span></td>
+                <td>${esc(l.module || '—')}</td>
+                <td class="adm-mono" style="font-size:11.5px;">${esc(l.ipAddress || '—')}</td>
+                <td>${esc(l.description || '—')}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="5" class="adm-empty">Tài khoản này chưa có lịch sử thao tác nào.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch {}
+}
+
+// =============================================================================
+// TAB 3: IP BAN FIREWALL & GLOBAL AUDIT LOGS
+// =============================================================================
+async function renderSecurityTab(panel) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải tường lửa IP &amp; nhật ký hệ thống...</span></div>';
+
+  try {
+    const [bansRes, logsRes] = await Promise.all([
+      adminRequest('/api/admin/ip-bans'),
+      adminRequest('/api/admin/audit-logs?page=1&pageSize=25')
+    ]);
+    const bansData = bansRes?.data || { currentAdminIp: '127.0.0.1', items: [] };
+    let logPage = 1;
+    let logSearch = '';
+    let logAction = 'ALL';
+
+    panel.innerHTML = `
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h3 class="adm-card-title">Chặn Địa chỉ IP (IP Ban Firewall)</h3>
+            <span class="adm-badge is-ok">IP Admin hiện tại: <span class="adm-mono">${esc(bansData.currentAdminIp)}</span></span>
+          </div>
+          <form id="admBanIpForm" class="adm-card-body">
+            <div class="adm-grid-2">
+              <div class="adm-field">
+                <label for="admBanIpAddr">Địa chỉ IPv4 / IPv6 cần chặn *</label>
+                <input id="admBanIpAddr" class="adm-input adm-mono" placeholder="VD: 203.113.152.45" required>
+              </div>
+              <div class="adm-field">
+                <label for="admBanIpDur">Thời hạn chặn</label>
+                <select id="admBanIpDur" class="adm-select">
+                  <option value="1">1 giờ</option>
+                  <option value="24" selected>24 giờ</option>
+                  <option value="168">7 ngày</option>
+                  <option value="720">30 ngày</option>
+                  <option value="0">Vĩnh viễn</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-field">
+              <label for="admBanIpReason">Lý do chặn</label>
+              <input id="admBanIpReason" class="adm-input" placeholder="VD: Dò mật khẩu bất thường / Truy cập trái phép">
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+              <span class="adm-hint">Hệ thống tự động bảo vệ chống tự chặn IP 127.0.0.1 và IP của chính Admin.</span>
+              <button type="submit" class="btn btn-primary">Chặn IP ngay</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h3 class="adm-card-title">Danh sách IP đang bị chặn (${(bansData.items || []).filter(x => x.isActive).length})</h3>
+          </div>
+          <div class="adm-table-wrap" style="max-height:260px; overflow:auto;">
+            <table class="adm-table">
+              <thead><tr><th>IP</th><th>Lý do / Người chặn</th><th>Hết hạn</th><th>Hits</th><th></th></tr></thead>
+              <tbody>
+                ${(bansData.items || []).length ? bansData.items.map(b => `
+                  <tr>
+                    <td>
+                      <strong class="adm-mono">${esc(b.ipAddress)}</strong>
+                      <div>${b.isActive ? '<span class="adm-badge is-danger">Đang chặn</span>' : '<span class="adm-badge is-muted">Hết hạn</span>'}</div>
+                    </td>
+                    <td>
+                      <div>${esc(b.reason || '—')}</div>
+                      <div style="font-size:11px; color:var(--text-muted);">Bởi @${esc(b.bannedBy)} · ${fmtDateTime(b.bannedAt)}</div>
+                    </td>
+                    <td style="font-size:11.5px; white-space:nowrap;">${b.expiresAt ? fmtDateTime(b.expiresAt) : '<strong>Vĩnh viễn</strong>'}</td>
+                    <td class="adm-mono">${b.hitCount || 0}</td>
+                    <td style="text-align:right;">
+                      <button type="button" class="adm-btn-xs" data-unban-id="${esc(b.id)}" data-unban-ip="${esc(b.ipAddress)}">Gỡ chặn</button>
+                    </td>
+                  </tr>
+                `).join('') : '<tr><td colspan="5" class="adm-empty">Chưa có địa chỉ IP nào bị chặn.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-card" style="margin-top:14px;">
+        <div class="adm-card-head">
+          <h3 class="adm-card-title">Nhật ký Toàn Hệ thống &amp; Hành động Người dùng (Audit Log)</h3>
+          <div class="adm-filter-bar">
+            <input type="text" id="admLogSearch" class="adm-input" placeholder="Tìm user, IP, mô tả, module...">
+            <select id="admLogAction" class="adm-select">
+              <option value="ALL">Mọi hành động</option>
+              <option value="Login">Login</option>
+              <option value="Logout">Logout</option>
+              <option value="Create">Create</option>
+              <option value="Update">Update</option>
+              <option value="Delete">Delete</option>
+              <option value="Export">Export</option>
+            </select>
+            <button type="button" class="btn btn-primary" id="admLogSearchBtn">Lọc</button>
+          </div>
+        </div>
+        <div id="admAuditLogHost"></div>
+      </div>
+    `;
+
+    document.getElementById('admBanIpForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ipAddress = (document.getElementById('admBanIpAddr')?.value || '').trim();
+      const durationHours = Number(document.getElementById('admBanIpDur')?.value || 0);
+      const reason = (document.getElementById('admBanIpReason')?.value || '').trim();
+
+      if (!/^([0-9a-fA-F:.]{3,45})$/.test(ipAddress)) {
+        toast('Địa chỉ IP không đúng định dạng IPv4/IPv6.', 'warning');
+        return;
+      }
+      if (ipAddress === '127.0.0.1' || ipAddress === bansData.currentAdminIp) {
+        toast('Không thể tự chặn IP 127.0.0.1 hoặc IP hiện tại của Admin.', 'error');
+        return;
+      }
+
+      const out = await adminRequest('/api/admin/ip-bans', {
+        method: 'POST',
+        body: JSON.stringify({ ipAddress, durationHours: durationHours > 0 ? durationHours : null, reason })
+      }, { confirmCritical: true, actionDesc: `Ban IP ${ipAddress} trên Tường lửa hệ thống` });
+      if (!out?.cancelled) {
+        toast(out.message, 'success');
+        renderSecurityTab(panel);
+      }
+    });
+
+    panel.querySelectorAll('[data-unban-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-unban-id');
+        const ip = btn.getAttribute('data-unban-ip');
+        const out = await adminRequest(`/api/admin/ip-bans/${id}`, { method: 'DELETE' }, {
+          confirmCritical: true,
+          actionDesc: `Gỡ chặn (Unban) địa chỉ IP ${ip}`
+        });
+        if (!out?.cancelled) {
+          toast(out.message, 'success');
+          renderSecurityTab(panel);
+        }
+      });
+    });
+
+    const renderAuditRows = (payload) => {
+      const host = document.getElementById('admAuditLogHost');
+      if (!host) return;
+      const items = payload?.items || [];
+      const total = payload?.total || 0;
+      const maxPage = Math.max(1, Math.ceil(total / 25));
+
+      host.innerHTML = `
+        <div class="adm-table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Phân hệ</th><th>IP</th><th>Mô tả chi tiết</th><th>Diff</th></tr>
+            </thead>
+            <tbody>
+              ${items.length ? items.map((l, idx) => `
+                <tr>
+                  <td style="white-space:nowrap; font-size:11.5px;">${fmtDateTime(l.timestamp)}</td>
+                  <td><strong>@${esc(l.userName || 'system')}</strong></td>
+                  <td><span class="adm-badge ${l.action === 'Delete' ? 'is-danger' : l.action === 'Login' ? 'is-ok' : 'is-info'}">${esc(l.action)}</span></td>
+                  <td>${esc(l.module || '—')}</td>
+                  <td class="adm-mono" style="font-size:11.5px;">${esc(l.ipAddress || '—')}</td>
+                  <td>${esc(l.description || '—')}</td>
+                  <td>${(l.oldValues || l.newValues) ? `<button type="button" class="adm-btn-xs" data-diff-idx="${idx}">JSON</button>` : '—'}</td>
+                </tr>
+              `).join('') : '<tr><td colspan="7" class="adm-empty">Không có bản ghi nhật ký nào.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--text-muted);">
+          <span>Tổng cộng <strong>${total}</strong> bản ghi · Trang ${logPage} / ${maxPage}</span>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="adm-btn-xs" id="admLogPrev" ${logPage <= 1 ? 'disabled' : ''}>← Trước</button>
+            <button type="button" class="adm-btn-xs" id="admLogNext" ${logPage >= maxPage ? 'disabled' : ''}>Tiếp →</button>
+          </div>
+        </div>
+      `;
+
+      host.querySelectorAll('[data-diff-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = items[Number(btn.getAttribute('data-diff-idx'))];
+          openModal('Chi tiết JSON Diff — Audit Log', `
+            <div class="adm-grid-2">
+              <div><strong>Giá trị cũ:</strong><pre style="max-height:300px; overflow:auto; font-size:11.5px; background:var(--bg-subtle); padding:10px; border-radius:6px;">${esc(item.oldValues || 'null')}</pre></div>
+              <div><strong>Giá trị mới:</strong><pre style="max-height:300px; overflow:auto; font-size:11.5px; background:var(--bg-subtle); padding:10px; border-radius:6px;">${esc(item.newValues || 'null')}</pre></div>
+            </div>
+          `, '<button type="button" class="btn btn-default" onclick="window.closeGlobalModal()">Đóng</button>', { width: '780px' });
+        });
+      });
+
+      document.getElementById('admLogPrev')?.addEventListener('click', () => loadLogsPage(logPage - 1));
+      document.getElementById('admLogNext')?.addEventListener('click', () => loadLogsPage(logPage + 1));
+    };
+
+    const loadLogsPage = async (page) => {
+      logPage = Math.max(1, page);
+      const q = new URLSearchParams({ page: String(logPage), pageSize: '25' });
+      if (logSearch) q.set('search', logSearch);
+      if (logAction !== 'ALL') q.set('action', logAction);
+      const r = await adminRequest(`/api/admin/audit-logs?${q.toString()}`);
+      renderAuditRows(r?.data);
+    };
+
+    renderAuditRows(logsRes?.data);
+
+    const triggerFilter = () => {
+      logSearch = (document.getElementById('admLogSearch')?.value || '').trim();
+      logAction = document.getElementById('admLogAction')?.value || 'ALL';
+      loadLogsPage(1);
+    };
+    document.getElementById('admLogSearchBtn')?.addEventListener('click', triggerFilter);
+    document.getElementById('admLogAction')?.addEventListener('change', triggerFilter);
+    document.getElementById('admLogSearch')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') triggerFilter(); });
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Lỗi tải phân hệ bảo mật: ${esc(err.message)}</div>`;
+    }
+  }
+}
+
+// =============================================================================
+// TAB 4: BRANDING, HOME LOGO, LOGIN BACKGROUND & NAVBAR THEME STUDIO
+// =============================================================================
+async function renderBrandingTab(panel) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải cấu hình giao diện, logo &amp; theme Navbar...</span></div>';
+  try {
+    const pub = await loadAndApplyPlatformConfig();
+    const b = { ...(pub?.branding || {}) };
+    let selectedTheme = b.navbarThemeId || 'navy-default';
+
+    const syncLivePreview = () => {
+      const draft = {
+        ...b,
+        navbarThemeId: selectedTheme,
+        customSidebarBg: document.getElementById('admColBg')?.value || b.customSidebarBg,
+        customSidebarText: document.getElementById('admColText')?.value || b.customSidebarText,
+        customSidebarMuted: document.getElementById('admColMuted')?.value || b.customSidebarMuted,
+        customSidebarAccent: document.getElementById('admColAccent')?.value || b.customSidebarAccent,
+        customSidebarBorder: document.getElementById('admColBorder')?.value || b.customSidebarBorder,
+        customBrandPrimary: document.getElementById('admColBrand')?.value || ''
+      };
+      applyPlatformConfig({ branding: draft, navigation: pub?.navigation || {} });
+    };
+
+    panel.innerHTML = `
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <h3 class="adm-card-title">1. Chọn Theme Màu Thanh Điều Hướng (Navbar / Sidebar)</h3>
+          <span class="adm-badge is-info">Xem trước trực tiếp ngay trên Sidebar bên trái</span>
+        </div>
+        <div class="adm-card-body">
+          <div class="adm-theme-grid" id="admNavbarThemeGrid">
+            ${NAVBAR_THEMES.map(t => `
+              <button type="button" class="adm-theme-card ${selectedTheme === t.id ? 'active' : ''}" data-theme-id="${t.id}">
+                <div class="adm-theme-swatches">
+                  <span style="background:${t.preview[0]};"></span>
+                  <span style="background:${t.preview[1]};"></span>
+                  <span style="background:${t.preview[2]};"></span>
+                </div>
+                <div class="adm-theme-name">${esc(t.name)}</div>
+              </button>
+            `).join('')}
+          </div>
+
+          <div id="admCustomColorPanel" class="adm-color-grid" style="${selectedTheme === 'custom' ? '' : 'display:none;'}">
+            ${[
+              { id: 'admColBg',     label: 'Nền Sidebar',    val: b.customSidebarBg || '#ffffff' },
+              { id: 'admColText',   label: 'Chữ Menu',       val: b.customSidebarText || '#334155' },
+              { id: 'admColMuted',  label: 'Chữ Phụ / Icon', val: b.customSidebarMuted || '#64748b' },
+              { id: 'admColAccent', label: 'Màu Điểm nhấn',  val: b.customSidebarAccent || '#1565c0' },
+              { id: 'admColBorder', label: 'Đường viền',     val: b.customSidebarBorder || '#e2e8f0' }
+            ].map(c => `
+              <div class="adm-color-item">
+                <label>${c.label}</label>
+                <div class="adm-color-row">
+                  <input type="color" data-pick-for="${c.id}" value="${esc(c.val)}">
+                  <input type="text" id="${c.id}" value="${esc(c.val)}" maxlength="7">
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-grid-2" style="margin-top:14px;">
+        <div class="adm-card">
+          <div class="adm-card-head"><h3 class="adm-card-title">2. Thông tin Thương hiệu, Công ty &amp; Tiêu đề</h3></div>
+          <form id="admBrandingForm" class="adm-card-body">
+            <div class="adm-grid-2">
+              <div class="adm-field">
+                <label for="admBrAppName">Tên Hệ thống (Logo Home)</label>
+                <input id="admBrAppName" class="adm-input" maxlength="40" value="${esc(b.appName || 'IMEX N')}" required>
+              </div>
+              <div class="adm-field">
+                <label for="admBrAppSub">Dòng phụ dưới Logo</label>
+                <input id="admBrAppSub" class="adm-input" maxlength="60" value="${esc(b.appSubtitle || 'Quản lý xuất nhập khẩu')}">
+              </div>
+            </div>
+            <div class="adm-field">
+              <label for="admBrCompany">Tên Công ty hiển thị pháp lý &amp; Login</label>
+              <input id="admBrCompany" class="adm-input" maxlength="160" value="${esc(b.companyName || 'CÔNG TY TNHH HIỆP LỢI')}" required>
+            </div>
+            <div class="adm-field">
+              <label for="admBrTitle">Tiêu đề Tab Trình duyệt (Browser Title)</label>
+              <input id="admBrTitle" class="adm-input" maxlength="120" value="${esc(b.browserTitle || 'IMEX N — Hệ Thống Quản Lý Xuất Nhập Khẩu')}" required>
+            </div>
+            <div class="adm-field">
+              <label for="admBrHeadline">Tiêu đề lớn trang Đăng nhập</label>
+              <input id="admBrHeadline" class="adm-input" maxlength="180" value="${esc(b.loginHeadline || '')}">
+            </div>
+            <div class="adm-field">
+              <label for="admBrDesc">Mô tả ngắn trang Đăng nhập</label>
+              <textarea id="admBrDesc" class="adm-textarea" maxlength="420">${esc(b.loginDescription || '')}</textarea>
+            </div>
+            <div class="adm-grid-2">
+              <div class="adm-field">
+                <label for="admColBrand">Màu chủ đạo toàn App (tùy chọn #RRGGBB)</label>
+                <div class="adm-color-row">
+                  <input type="color" id="admColBrandPicker" value="${esc(b.customBrandPrimary || '#17508a')}">
+                  <input type="text" id="admColBrand" value="${esc(b.customBrandPrimary || '')}" placeholder="Để trống = mặc định" maxlength="7">
+                </div>
+              </div>
+              <div class="adm-field">
+                <label for="admBrOverlay">Độ phủ tối nền Login: <strong id="admOverlayVal">${Number(b.loginBgOverlay ?? 32)}%</strong></label>
+                <input type="range" id="admBrOverlay" min="0" max="85" value="${Number(b.loginBgOverlay ?? 32)}" style="margin-top:8px;">
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+              <button type="submit" class="btn btn-primary">Lưu Thương hiệu &amp; Theme Navbar</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head"><h3 class="adm-card-title">3. Đổi Logo Home &amp; Hình nền Trang Đăng nhập</h3></div>
+          <div class="adm-card-body">
+            <div>
+              <label style="font-size:12.5px; font-weight:700; display:block; margin-bottom:6px;">Logo Trang chủ (Sidebar &amp; Login — tối đa 5MB · PNG/JPG/WEBP)</label>
+              <div class="adm-asset-box">
+                <div class="adm-asset-thumb" id="admLogoPreview">
+                  ${b.logoUrl ? `<img src="${esc(resolveBrandingAssetUrl(b.logoUrl))}" alt="Logo">` : 'Mặc định'}
+                </div>
+                <div style="display:flex; flex-direction:column; gap:7px; flex:1;">
+                  <input type="file" id="admLogoFile" accept=".png,.jpg,.jpeg,.webp" style="font-size:12px;">
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary" id="admUploadLogoBtn">Tải Logo lên</button>
+                    ${b.logoUrl ? '<button type="button" class="btn btn-default" id="admResetLogoBtn">Khôi phục mặc định</button>' : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:6px;">
+              <label style="font-size:12.5px; font-weight:700; display:block; margin-bottom:6px;">Hình nền Trang Đăng nhập (tối đa 15MB · PNG/JPG/WEBP)</label>
+              <div class="adm-asset-box">
+                <div class="adm-asset-thumb is-wide" id="admBgPreview">
+                  ${b.loginBgUrl ? `<img src="${esc(resolveBrandingAssetUrl(b.loginBgUrl))}" alt="Login Background">` : 'Nền mặc định'}
+                </div>
+                <div style="display:flex; flex-direction:column; gap:7px; flex:1;">
+                  <input type="file" id="admBgFile" accept=".png,.jpg,.jpeg,.webp" style="font-size:12px;">
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary" id="admUploadBgBtn">Tải Hình nền lên</button>
+                    ${b.loginBgUrl ? '<button type="button" class="btn btn-default" id="admResetBgBtn">Khôi phục mặc định</button>' : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Swatch clicks -> live sidebar preview
+    panel.querySelectorAll('[data-theme-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedTheme = btn.getAttribute('data-theme-id');
+        panel.querySelectorAll('[data-theme-id]').forEach(el => el.classList.toggle('active', el === btn));
+        const customBox = document.getElementById('admCustomColorPanel');
+        if (customBox) customBox.style.display = selectedTheme === 'custom' ? '' : 'none';
+        syncLivePreview();
+      });
+    });
+
+    // Color picker <-> Hex sync
+    panel.querySelectorAll('[data-pick-for]').forEach(picker => {
+      const targetId = picker.getAttribute('data-pick-for');
+      const txt = document.getElementById(targetId);
+      picker.addEventListener('input', () => {
+        if (txt) txt.value = picker.value;
+        syncLivePreview();
+      });
+      txt?.addEventListener('input', () => {
+        if (/^#[0-9a-fA-F]{6}$/.test(txt.value)) {
+          picker.value = txt.value;
+          syncLivePreview();
+        }
+      });
+    });
+
+    const brandPicker = document.getElementById('admColBrandPicker');
+    const brandInput = document.getElementById('admColBrand');
+    brandPicker?.addEventListener('input', () => {
+      if (brandInput) brandInput.value = brandPicker.value;
+      syncLivePreview();
+    });
+    brandInput?.addEventListener('input', () => syncLivePreview());
+
+    const overlaySlider = document.getElementById('admBrOverlay');
+    const overlayLbl = document.getElementById('admOverlayVal');
+    overlaySlider?.addEventListener('input', () => {
+      if (overlayLbl) overlayLbl.textContent = `${overlaySlider.value}%`;
+    });
+
+    // Save branding form
+    document.getElementById('admBrandingForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        appName: (document.getElementById('admBrAppName')?.value || '').trim(),
+        appSubtitle: (document.getElementById('admBrAppSub')?.value || '').trim(),
+        companyName: (document.getElementById('admBrCompany')?.value || '').trim(),
+        browserTitle: (document.getElementById('admBrTitle')?.value || '').trim(),
+        loginHeadline: (document.getElementById('admBrHeadline')?.value || '').trim(),
+        loginDescription: (document.getElementById('admBrDesc')?.value || '').trim(),
+        loginBgOverlay: Number(overlaySlider?.value ?? 32),
+        navbarThemeId: selectedTheme,
+        customSidebarBg: selectedTheme === 'custom' ? (document.getElementById('admColBg')?.value || '').trim() : null,
+        customSidebarText: selectedTheme === 'custom' ? (document.getElementById('admColText')?.value || '').trim() : null,
+        customSidebarMuted: selectedTheme === 'custom' ? (document.getElementById('admColMuted')?.value || '').trim() : null,
+        customSidebarAccent: selectedTheme === 'custom' ? (document.getElementById('admColAccent')?.value || '').trim() : null,
+        customSidebarBorder: selectedTheme === 'custom' ? (document.getElementById('admColBorder')?.value || '').trim() : null,
+        customBrandPrimary: (brandInput?.value || '').trim() || null
+      };
+
+      const out = await adminRequest('/api/admin/branding', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      if (!out?.cancelled) {
+        toast(out.message, 'success');
+        await loadAndApplyPlatformConfig();
+      }
+    });
+
+    // Upload Logo / Login BG (validated strictly FE + BE)
+    const uploadAsset = async (target, inputId, maxMb) => {
+      const file = document.getElementById(inputId)?.files?.[0];
+      const check = validateUploadFile(file, ['.png', '.jpg', '.jpeg', '.webp']);
+      if (!check.ok) {
+        toast(check.message, 'warning');
+        return;
+      }
+      if (file.size > maxMb * 1024 * 1024) {
+        toast(`Ảnh vượt quá dung lượng tối đa ${maxMb}MB.`, 'warning');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('target', target);
+      fd.append('file', file);
+      const out = await adminRequest('/api/admin/branding/upload', { method: 'POST', body: fd });
+      if (!out?.cancelled) {
+        toast(out.message, 'success');
+        await loadAndApplyPlatformConfig();
+        renderBrandingTab(panel);
+      }
+    };
+
+    document.getElementById('admUploadLogoBtn')?.addEventListener('click', () => uploadAsset('logo', 'admLogoFile', 5));
+    document.getElementById('admUploadBgBtn')?.addEventListener('click', () => uploadAsset('loginBg', 'admBgFile', 15));
+
+    const resetAsset = async (target) => {
+      const out = await adminRequest(`/api/admin/branding/asset/${target}`, { method: 'DELETE' });
+      if (!out?.cancelled) {
+        toast(out.message, 'success');
+        await loadAndApplyPlatformConfig();
+        renderBrandingTab(panel);
+      }
+    };
+    document.getElementById('admResetLogoBtn')?.addEventListener('click', () => resetAsset('logo'));
+    document.getElementById('admResetBgBtn')?.addEventListener('click', () => resetAsset('loginBg'));
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Lỗi tải cấu hình thương hiệu: ${esc(err.message)}</div>`;
+    }
+  }
+}
+
+// =============================================================================
+// TAB 5: PAGES VISIBILITY, MAINTENANCE MODE & SIDEBAR MENU ORDER
+// =============================================================================
+async function renderNavigationTab(panel) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải cấu hình danh mục &amp; trang...</span></div>';
+  try {
+    const pub = await loadAndApplyPlatformConfig();
+    const nav = pub?.navigation || {};
+    const defaultIds = SIDEBAR_GROUP_CATALOG.map(g => g.id);
+    const savedOrder = Array.isArray(nav.groupOrder) && nav.groupOrder.length ? nav.groupOrder : defaultIds;
+    let groupOrder = [...new Set([...savedOrder.filter(id => defaultIds.includes(id)), ...defaultIds])];
+    const hiddenSet = new Set((nav.hiddenTabs || []).map(x => String(x).toLowerCase()));
+    const maintSet = new Set((nav.maintenanceTabs || []).map(x => String(x).toLowerCase()));
+    let maintMsg = nav.maintenanceMessage || 'Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.';
+
+    const draw = () => {
+      const groupLabel = (id) => SIDEBAR_GROUP_CATALOG.find(g => g.id === id)?.label || id;
+      panel.innerHTML = `
+        <div class="adm-grid-2">
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3 class="adm-card-title">1. Thứ tự Danh mục Sidebar</h3>
+              <button type="button" class="adm-btn-xs" id="admResetOrderBtn">Mặc định</button>
+            </div>
+            <div class="adm-card-body">
+              <div class="adm-hint">Dùng nút Lên / Xuống để sắp xếp thứ tự các nhóm trên thanh điều hướng. Mục <strong>QUẢN TRỊ ADMIN</strong> luôn cố định ở cuối dưới <strong>HỆ THỐNG</strong>.</div>
+              <div class="adm-order-list">
+                ${groupOrder.map((gid, idx) => `
+                  <div class="adm-order-row">
+                    <div style="display:flex; align-items:center; gap:9px;">
+                      <span class="adm-order-idx">${idx + 1}</span>
+                      <strong style="font-size:12.5px;">${esc(groupLabel(gid))}</strong>
+                    </div>
+                    <div style="display:flex; gap:4px;">
+                      <button type="button" class="adm-btn-xs" data-mv-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑ Lên</button>
+                      <button type="button" class="adm-btn-xs" data-mv-dn="${idx}" ${idx === groupOrder.length - 1 ? 'disabled' : ''}>↓ Xuống</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="adm-field" style="margin-top:8px;">
+                <label for="admMaintMsgInput">Nội dung hiển thị khi trang ở chế độ Bảo trì</label>
+                <textarea id="admMaintMsgInput" class="adm-textarea">${esc(maintMsg)}</textarea>
+              </div>
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-primary" id="admSaveNavBtn">Lưu Thứ tự Menu &amp; Trạng thái Trang</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3 class="adm-card-title">2. Quản lý Ẩn / Bảo trì từng Trang (${MANAGED_PAGES_CATALOG.length})</h3>
+              <span class="adm-badge is-muted">Admin luôn có quyền truy cập mọi trang</span>
+            </div>
+            <div class="adm-table-wrap" style="max-height:560px; overflow:auto;">
+              <table class="adm-table">
+                <thead><tr><th>Trang / Phân hệ</th><th>Nhóm</th><th style="text-align:center;">Ẩn Menu</th><th style="text-align:center;">Bảo trì</th></tr></thead>
+                <tbody>
+                  ${MANAGED_PAGES_CATALOG.map(p => `
+                    <tr>
+                      <td>
+                        <strong>${esc(p.label)}</strong>
+                        <div class="adm-mono" style="font-size:11px; color:var(--text-muted);">/${esc(p.tab)}</div>
+                      </td>
+                      <td style="font-size:11.5px; color:var(--text-muted);">${esc(p.group)}</td>
+                      <td style="text-align:center;">
+                        <input type="checkbox" data-hide-tab="${esc(p.tab)}" ${hiddenSet.has(p.tab) ? 'checked' : ''} style="width:15px; height:15px; accent-color:var(--brand-primary);">
+                      </td>
+                      <td style="text-align:center;">
+                        <input type="checkbox" data-maint-tab="${esc(p.tab)}" ${maintSet.has(p.tab) ? 'checked' : ''} style="width:15px; height:15px; accent-color:#6d28d9;">
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+
+      panel.querySelectorAll('[data-mv-up]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.getAttribute('data-mv-up'));
+          if (i > 0) {
+            [groupOrder[i - 1], groupOrder[i]] = [groupOrder[i], groupOrder[i - 1]];
+            draw();
+          }
+        });
+      });
+
+      panel.querySelectorAll('[data-mv-dn]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.getAttribute('data-mv-dn'));
+          if (i < groupOrder.length - 1) {
+            [groupOrder[i + 1], groupOrder[i]] = [groupOrder[i], groupOrder[i + 1]];
+            draw();
+          }
+        });
+      });
+
+      document.getElementById('admResetOrderBtn')?.addEventListener('click', () => {
+        groupOrder = [...defaultIds];
+        draw();
+      });
+
+      panel.querySelectorAll('[data-hide-tab]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const t = cb.getAttribute('data-hide-tab');
+          if (cb.checked) hiddenSet.add(t); else hiddenSet.delete(t);
+        });
+      });
+
+      panel.querySelectorAll('[data-maint-tab]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const t = cb.getAttribute('data-maint-tab');
+          if (cb.checked) maintSet.add(t); else maintSet.delete(t);
+        });
+      });
+
+      document.getElementById('admMaintMsgInput')?.addEventListener('input', (e) => {
+        maintMsg = e.target.value;
+      });
+
+      document.getElementById('admSaveNavBtn')?.addEventListener('click', async () => {
+        const out = await adminRequest('/api/admin/navigation', {
+          method: 'PUT',
+          body: JSON.stringify({
+            groupOrder,
+            hiddenTabs: Array.from(hiddenSet),
+            maintenanceTabs: Array.from(maintSet),
+            maintenanceMessage: maintMsg
+          })
+        });
+        if (!out?.cancelled) {
+          toast(out.message, 'success');
+          await loadAndApplyPlatformConfig();
+          applyChromeRbac();
+        }
+      });
+    };
+
+    draw();
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Lỗi tải cấu hình menu: ${esc(err.message)}</div>`;
+    }
+  }
+}
+
+// =============================================================================
+// TAB 6: PUSH BROADCAST ANNOUNCEMENTS
+// =============================================================================
+async function renderAnnouncementsTab(panel) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải danh sách thông báo đẩy...</span></div>';
+  try {
+    const res = await adminRequest('/api/admin/announcements');
+    const items = res?.data || [];
+
+    panel.innerHTML = `
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head"><h3 class="adm-card-title">Đẩy Thông báo Mới tới Người dùng (Push Broadcast)</h3></div>
+          <form id="admAnnForm" class="adm-card-body">
+            <div class="adm-field">
+              <label for="admAnnTitle">Tiêu đề thông báo *</label>
+              <input id="admAnnTitle" class="adm-input" maxlength="200" placeholder="VD: Thông báo nâng cấp hệ thống lúc 22:00 tối nay" required>
+            </div>
+            <div class="adm-grid-2">
+              <div class="adm-field">
+                <label for="admAnnSev">Mức độ hiển thị</label>
+                <select id="admAnnSev" class="adm-select">
+                  <option value="info">Thông báo (Xanh)</option>
+                  <option value="warning">Lưu ý (Vàng cam)</option>
+                  <option value="urgent">Khẩn cấp (Đỏ)</option>
+                  <option value="maintenance">Bảo trì (Tím)</option>
+                </select>
+              </div>
+              <div class="adm-field">
+                <label for="admAnnRole">Đối tượng nhận</label>
+                <select id="admAnnRole" class="adm-select">
+                  <option value="ALL">Toàn bộ người dùng</option>
+                  <option value="Accountant">Kế toán</option>
+                  <option value="ImportExport">Xuất nhập khẩu</option>
+                  <option value="Staff">Nhân viên</option>
+                  <option value="Worker">Người lao động</option>
+                  <option value="Admin">Chỉ Admin</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-field">
+              <label for="admAnnMsg">Nội dung chi tiết *</label>
+              <textarea id="admAnnMsg" class="adm-textarea" maxlength="2000" placeholder="Nhập nội dung thông báo sẽ hiển thị trên thanh đầu trang làm việc..." required></textarea>
+            </div>
+            <div class="adm-grid-2">
+              <div class="adm-field">
+                <label for="admAnnExp">Tự động ẩn sau (tùy chọn)</label>
+                <input type="datetime-local" id="admAnnExp" class="adm-input">
+              </div>
+              <div class="adm-field" style="justify-content:flex-end;">
+                <label class="adm-toggle-label" style="height:36px;">
+                  <input type="checkbox" id="admAnnPin"> Ghim cố định (không cho người dùng tắt)
+                </label>
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary">Đẩy Thông báo ngay</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head"><h3 class="adm-card-title">Lịch sử Thông báo Hệ thống (${items.length})</h3></div>
+          <div class="adm-table-wrap" style="max-height:460px; overflow:auto;">
+            <table class="adm-table">
+              <thead><tr><th>Tiêu đề &amp; Nội dung</th><th>Đối tượng</th><th>Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead>
+              <tbody>
+                ${items.length ? items.map(a => `
+                  <tr>
+                    <td>
+                      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span class="adm-badge ${a.severity === 'urgent' ? 'is-danger' : a.severity === 'warning' ? 'is-warn' : a.severity === 'maintenance' ? 'is-purple' : 'is-info'}">${esc(a.severity)}</span>
+                        <strong>${esc(a.title)}</strong>
+                        ${a.isPinned ? '<span class="adm-badge is-muted">Ghim</span>' : ''}
+                      </div>
+                      <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${esc(a.message)}</div>
+                    </td>
+                    <td style="white-space:nowrap;">${esc(a.targetRole === 'ALL' ? 'Tất cả' : getRoleDisplayLabel(a.targetRole))}</td>
+                    <td>${a.isActive ? '<span class="adm-badge is-ok">Đang phát</span>' : '<span class="adm-badge is-muted">Đã tắt</span>'}</td>
+                    <td style="text-align:right;">
+                      <div class="adm-row-actions">
+                        <button type="button" class="adm-btn-xs" data-ann-toggle="${esc(a.id)}">${a.isActive ? 'Tắt' : 'Bật'}</button>
+                        <button type="button" class="adm-btn-xs is-danger" data-ann-del="${esc(a.id)}">Xóa</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('') : '<tr><td colspan="4" class="adm-empty">Chưa có thông báo đẩy nào.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('admAnnForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = (document.getElementById('admAnnTitle')?.value || '').trim();
+      const message = (document.getElementById('admAnnMsg')?.value || '').trim();
+      const expRaw = document.getElementById('admAnnExp')?.value;
+      if (title.length < 3 || message.length < 5) {
+        toast('Tiêu đề (≥ 3 ký tự) và nội dung (≥ 5 ký tự) không được để trống.', 'warning');
+        return;
+      }
+      const out = await adminRequest('/api/admin/announcements', {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          message,
+          severity: document.getElementById('admAnnSev')?.value || 'info',
+          targetRole: document.getElementById('admAnnRole')?.value || 'ALL',
+          isPinned: Boolean(document.getElementById('admAnnPin')?.checked),
+          isActive: true,
+          expiresAt: expRaw ? new Date(expRaw).toISOString() : null
+        })
+      });
+      if (!out?.cancelled) {
+        toast(out.message, 'success');
+        await loadAndRenderAnnouncements();
+        renderAnnouncementsTab(panel);
+      }
+    });
+
+    panel.querySelectorAll('[data-ann-toggle]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const out = await adminRequest(`/api/admin/announcements/${btn.getAttribute('data-ann-toggle')}/toggle`, { method: 'PATCH' });
+        if (!out?.cancelled) {
+          toast(out.message, 'success');
+          await loadAndRenderAnnouncements();
+          renderAnnouncementsTab(panel);
+        }
+      });
+    });
+
+    panel.querySelectorAll('[data-ann-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const ok = await showConfirm({
+          title: 'Xóa thông báo hệ thống',
+          message: 'Bạn có chắc muốn xóa vĩnh viễn thông báo này?',
+          type: 'danger',
+          confirmText: 'Xóa',
+          cancelText: 'Hủy'
+        });
+        if (!ok) return;
+        const out = await adminRequest(`/api/admin/announcements/${btn.getAttribute('data-ann-del')}`, { method: 'DELETE' });
+        if (!out?.cancelled) {
+          toast(out.message, 'success');
+          await loadAndRenderAnnouncements();
+          renderAnnouncementsTab(panel);
+        }
+      });
+    });
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Lỗi tải thông báo: ${esc(err.message)}</div>`;
+    }
+  }
+}
+
+// =============================================================================
+// TAB 7: AUTOMATED BACKUP SCHEDULER & ADMIN PIN / SECURITY POLICY
+// =============================================================================
+async function renderBackupAndPolicyTab(panel) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải lịch sao lưu &amp; chính sách bảo mật Admin...</span></div>';
+  try {
+    const res = await adminRequest('/api/admin/backup-schedule');
+    const sch = res?.data?.schedule || {};
+    const files = res?.data?.recentBackups || [];
+    const policy = _securityState?.policy || {};
+
+    panel.innerHTML = `
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h3 class="adm-card-title">1. Tùy chỉnh Lịch Sao lưu PostgreSQL Tự động</h3>
+            <span class="adm-badge ${sch.enabled ? 'is-ok' : 'is-muted'}">${sch.enabled ? 'Đang bật tự động' : 'Đang tắt'}</span>
+          </div>
+          <form id="admBackupForm" class="adm-card-body">
+            <label class="adm-toggle-label">
+              <input type="checkbox" id="admBkEnabled" ${sch.enabled ? 'checked' : ''}>
+              <strong>Kích hoạt dịch vụ sao lưu tự động nền (ScheduledBackupService)</strong>
+            </label>
+
+            <div class="adm-grid-2">
+              <div class="adm-field">
+                <label for="admBkFreq">Tần suất chạy</label>
+                <select id="admBkFreq" class="adm-select">
+                  <option value="daily" ${sch.frequency === 'daily' ? 'selected' : ''}>Hàng ngày (Daily)</option>
+                  <option value="every_6h" ${sch.frequency === 'every_6h' ? 'selected' : ''}>Mỗi 6 giờ</option>
+                  <option value="every_12h" ${sch.frequency === 'every_12h' ? 'selected' : ''}>Mỗi 12 giờ</option>
+                  <option value="weekly" ${sch.frequency === 'weekly' ? 'selected' : ''}>Hàng tuần (Weekly)</option>
+                </select>
+              </div>
+              <div class="adm-field">
+                <label for="admBkTime">Giờ chạy (Giờ Việt Nam UTC+7)</label>
+                <input type="time" id="admBkTime" class="adm-input adm-mono" value="${esc(sch.timeOfDay || '02:00')}" required>
+              </div>
+            </div>
+
+            <div class="adm-grid-3">
+              <div class="adm-field">
+                <label for="admBkDow">Ngày chạy (nếu Hàng tuần)</label>
+                <select id="admBkDow" class="adm-select">
+                  <option value="0" ${Number(sch.dayOfWeek) === 0 ? 'selected' : ''}>Chủ nhật</option>
+                  <option value="1" ${Number(sch.dayOfWeek) === 1 ? 'selected' : ''}>Thứ 2</option>
+                  <option value="2" ${Number(sch.dayOfWeek) === 2 ? 'selected' : ''}>Thứ 3</option>
+                  <option value="3" ${Number(sch.dayOfWeek) === 3 ? 'selected' : ''}>Thứ 4</option>
+                  <option value="4" ${Number(sch.dayOfWeek) === 4 ? 'selected' : ''}>Thứ 5</option>
+                  <option value="5" ${Number(sch.dayOfWeek) === 5 ? 'selected' : ''}>Thứ 6</option>
+                  <option value="6" ${Number(sch.dayOfWeek) === 6 ? 'selected' : ''}>Thứ 7</option>
+                </select>
+              </div>
+              <div class="adm-field">
+                <label for="admBkRet">Lưu giữ (Ngày)</label>
+                <input type="number" id="admBkRet" class="adm-input adm-mono" min="1" max="365" value="${Number(sch.retentionDays || 30)}">
+              </div>
+              <div class="adm-field">
+                <label for="admBkMax">Tối đa (File)</label>
+                <input type="number" id="admBkMax" class="adm-input adm-mono" min="3" max="200" value="${Number(sch.maxFiles || 20)}">
+              </div>
+            </div>
+
+            <div style="font-size:12px; color:var(--text-muted); padding:8px 10px; border-radius:6px; background:var(--bg-subtle);">
+              Lần chạy tự động gần nhất: <strong>${fmtDateTime(sch.lastAutoRunAt)}</strong> · Trạng thái: <strong>${esc(sch.lastAutoStatus || 'Chưa chạy')}</strong>${sch.lastAutoFile ? ` · File: <span class="adm-mono">${esc(sch.lastAutoFile)}</span>` : ''}
+            </div>
+
+            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-default" id="admRunBackupNowBtn">Chạy Backup Ngay</button>
+              <button type="submit" class="btn btn-primary">Lưu Lịch Sao lưu</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h3 class="adm-card-title">2. Thiết lập Mã PIN &amp; Chính sách Bảo mật Admin</h3>
+            <span class="adm-badge ${policy.pinConfigured ? 'is-ok' : 'is-warn'}">${policy.pinConfigured ? 'Đã cài PIN' : 'Chưa cài PIN'}</span>
+          </div>
+          <form id="admPolicyForm" class="adm-card-body">
+            <div class="adm-grid-2">
+              <div class="adm-field">
+                <label for="admNewPin">Mã PIN Quản trị mới (6–8 chữ số)</label>
+                <input type="password" id="admNewPin" class="adm-input is-pin" maxlength="8" placeholder="Để trống nếu giữ PIN cũ" autocomplete="new-password">
+              </div>
+              <div class="adm-field">
+                <label for="admConfirmPin">Nhập lại Mã PIN mới</label>
+                <input type="password" id="admConfirmPin" class="adm-input is-pin" maxlength="8" placeholder="Xác nhận 6–8 số" autocomplete="new-password">
+              </div>
+            </div>
+
+            <div class="adm-field">
+              <label for="admTimeoutMin">Thời gian tự khóa phiên Admin (5–120 phút)</label>
+              <input type="number" id="admTimeoutMin" class="adm-input adm-mono" min="5" max="120" value="${Number(policy.elevationTimeoutMinutes || 15)}">
+            </div>
+
+            <label class="adm-toggle-label">
+              <input type="checkbox" id="admReqCritical" ${policy.requirePinOnCritical !== false ? 'checked' : ''}>
+              Bắt buộc xác nhận lại PIN / Mật khẩu cho thao tác nhạy cảm (Khóa User, Ban IP, Đổi MK, Đổi PIN)
+            </label>
+
+            <label class="adm-toggle-label">
+              <input type="checkbox" id="admReqSecretKey" ${policy.requireSecretKey ? 'checked' : ''} ${policy.serverSecretKeyConfigured ? '' : 'disabled'}>
+              Yêu cầu thêm Master Secret Key máy chủ khi mở khóa
+              ${policy.serverSecretKeyConfigured ? '<span class="adm-badge is-ok">Đã cấu hình env</span>' : '<span class="adm-badge is-muted">Đặt AdminSecurity__MasterPassphrase ở server</span>'}
+            </label>
+
+            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:4px;">
+              ${policy.pinConfigured ? '<button type="button" class="btn btn-default" id="admClearPinBtn">Gỡ Mã PIN riêng</button>' : '<span></span>'}
+              <button type="submit" class="btn btn-primary">Lưu Chính sách Bảo mật</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="adm-card" style="margin-top:14px;">
+        <div class="adm-card-head"><h3 class="adm-card-title">Bản sao lưu PostgreSQL gần đây (${files.length})</h3></div>
+        <div class="adm-table-wrap">
+          <table class="adm-table">
+            <thead><tr><th>Tên tệp sao lưu</th><th>Loại</th><th>Dung lượng</th><th>Thời gian tạo</th></tr></thead>
+            <tbody>
+              ${files.length ? files.map(f => `
+                <tr>
+                  <td class="adm-mono"><strong>${esc(f.fileName)}</strong></td>
+                  <td>${f.isAuto ? '<span class="adm-badge is-info">Tự động</span>' : '<span class="adm-badge is-muted">Thủ công</span>'}</td>
+                  <td class="adm-mono">${fmtBytes(f.sizeBytes)}</td>
+                  <td>${fmtDateTime(f.createdAt)}</td>
+                </tr>
+              `).join('') : '<tr><td colspan="4" class="adm-empty">Chưa có tệp sao lưu nào trong thư mục backups/.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    // Save backup schedule
+    document.getElementById('admBackupForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = await adminRequest('/api/admin/backup-schedule', {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: Boolean(document.getElementById('admBkEnabled')?.checked),
+          frequency: document.getElementById('admBkFreq')?.value || 'daily',
+          timeOfDay: document.getElementById('admBkTime')?.value || '02:00',
+          dayOfWeek: Number(document.getElementById('admBkDow')?.value || 0),
+          retentionDays: Number(document.getElementById('admBkRet')?.value || 30),
+          maxFiles: Number(document.getElementById('admBkMax')?.value || 20)
+        })
+      });
+      if (!out?.cancelled) {
+        toast(out.message, 'success');
+        renderBackupAndPolicyTab(panel);
+      }
+    });
+
+    // Trigger manual backup now
+    document.getElementById('admRunBackupNowBtn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Đang chạy pg_dump...';
+      try {
+        const out = await adminRequest('/api/admin/backup-schedule/run-now', { method: 'POST' });
+        if (!out?.cancelled) {
+          toast(out.message, 'success');
+          renderBackupAndPolicyTab(panel);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Chạy Backup Ngay';
+      }
+    });
+
+    // Save security policy & PIN
+    document.getElementById('admPolicyForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newPin = (document.getElementById('admNewPin')?.value || '').trim();
+      const confirmPin = (document.getElementById('admConfirmPin')?.value || '').trim();
+      if (newPin) {
+        if (!/^\d{6,8}$/.test(newPin)) {
+          toast('Mã PIN quản trị phải gồm đúng 6 đến 8 chữ số (0-9).', 'warning');
+          return;
+        }
+        if (newPin !== confirmPin) {
+          toast('Mã PIN xác nhận không khớp.', 'warning');
+          return;
+        }
+      }
+      const timeoutMin = Number(document.getElementById('admTimeoutMin')?.value || 15);
+      if (timeoutMin < 5 || timeoutMin > 120) {
+        toast('Thời gian tự khóa phải từ 5 đến 120 phút.', 'warning');
+        return;
+      }
+
+      const out = await adminRequest('/api/admin/security/policy', {
+        method: 'PUT',
+        body: JSON.stringify({
+          newPin: newPin || null,
+          clearPin: false,
+          requirePinOnEnter: true,
+          requirePinOnCritical: Boolean(document.getElementById('admReqCritical')?.checked),
+          requireSecretKey: Boolean(document.getElementById('admReqSecretKey')?.checked),
+          elevationTimeoutMinutes: timeoutMin
+        })
+      }, { confirmCritical: true, actionDesc: 'Cập nhật Mã PIN & Chính sách Bảo mật Super Admin' });
+
+      if (!out?.cancelled) {
+        if (_securityState) _securityState.policy = out.data;
+        toast(out.message, 'success');
+        renderCommandCenterShell(_containerRef);
+      }
+    });
+
+    document.getElementById('admClearPinBtn')?.addEventListener('click', async () => {
+      const out = await adminRequest('/api/admin/security/policy', {
+        method: 'PUT',
+        body: JSON.stringify({
+          newPin: null,
+          clearPin: true,
+          requirePinOnEnter: true,
+          requirePinOnCritical: Boolean(document.getElementById('admReqCritical')?.checked),
+          requireSecretKey: Boolean(document.getElementById('admReqSecretKey')?.checked),
+          elevationTimeoutMinutes: Number(document.getElementById('admTimeoutMin')?.value || 15)
+        })
+      }, { confirmCritical: true, actionDesc: 'Gỡ bỏ Mã PIN Quản trị (chuyển về mở khóa bằng Mật khẩu Admin)' });
+
+      if (!out?.cancelled) {
+        if (_securityState) _securityState.policy = out.data;
+        toast(out.message, 'success');
+        renderCommandCenterShell(_containerRef);
+      }
+    });
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Lỗi tải lịch sao lưu &amp; chính sách bảo mật: ${esc(err.message)}</div>`;
+    }
+  }
+}

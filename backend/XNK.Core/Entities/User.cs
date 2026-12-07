@@ -27,6 +27,10 @@ public class User : BaseEntity
 
     public bool IsActive { get; set; } = true;
 
+    public bool IsHidden { get; set; } = false;
+
+    public int TokenVersion { get; set; } = 1;
+
     public DateTime? LastLoginAt { get; set; }
 
     public string? RefreshToken { get; set; }

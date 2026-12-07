@@ -1,0 +1,1348 @@
+using System.Security.Claims;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using XNK.API.Security;
+using XNK.API.Services;
+using XNK.Core.DTOs;
+using XNK.Core.Entities;
+using XNK.Core.Enums;
+using XNK.Core.Security;
+using XNK.Infrastructure.Data;
+
+namespace XNK.API.Controllers;
+
+[ApiController]
+[Route("api/admin")]
+public class AdminController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly AdminSecurityService _security;
+    private readonly ScheduledBackupService _backupService;
+    private readonly IWebHostEnvironment _env;
+    private readonly ILogger<AdminController> _logger;
+
+    private const int BcryptWorkFactor = 12;
+    private static readonly Regex HexColorRegex = new(@"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", RegexOptions.Compiled);
+    private static readonly Regex PinDigitsRegex = new(@"^\d{6,8}$", RegexOptions.Compiled);
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
+    public AdminController(
+        AppDbContext db,
+        AdminSecurityService security,
+        ScheduledBackupService backupService,
+        IWebHostEnvironment env,
+        ILogger<AdminController> logger)
+    {
+        _db = db;
+        _security = security;
+        _backupService = backupService;
+        _env = env;
+        _logger = logger;
+    }
+
+    private string CurrentUsername => User.FindFirstValue(ClaimTypes.Name) ?? "admin";
+    private string? CurrentUserIdStr => User.FindFirstValue(ClaimTypes.NameIdentifier);
+    private Guid? CurrentUserId => Guid.TryParse(CurrentUserIdStr, out var g) ? g : null;
+    private string ClientIp => AdminSecurityService.NormalizeIp(HttpContext.Connection.RemoteIpAddress?.ToString());
+
+    private string BrandingAssetsDir
+    {
+        get
+        {
+            var dir = Path.Combine(_env.ContentRootPath, "uploads", "Branding");
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
+    // =========================================================================
+    // 1. PUBLIC RUNTIME BRANDING, ASSETS & ACTIVE USER PUSH ANNOUNCEMENTS
+    // =========================================================================
+
+    [AllowAnonymous]
+    [HttpGet("public/branding")]
+    public async Task<IActionResult> GetPublicBranding()
+    {
+        var branding = await LoadPlatformConfigAsync<AdminBrandingConfig>("branding") ?? new AdminBrandingConfig();
+        var navigation = await LoadPlatformConfigAsync<AdminNavigationConfig>("navigation") ?? new AdminNavigationConfig();
+        return Ok(ApiResponse<object>.Ok(new { branding, navigation }));
+    }
+
+    [AllowAnonymous]
+    [HttpGet("public/asset/{fileName}")]
+    public IActionResult GetBrandingAsset(string fileName)
+    {
+        var safeName = Path.GetFileName((fileName ?? string.Empty).Trim());
+        if (string.IsNullOrWhiteSpace(safeName) || safeName.Contains("..") || safeName.IndexOfAny(new[] { '/', '\\' }) >= 0)
+            return BadRequest();
+
+        var rootFull = Path.GetFullPath(BrandingAssetsDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(Path.Combine(rootFull, safeName));
+        if (!fullPath.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fullPath))
+            return NotFound();
+
+        var ext = Path.GetExtension(fullPath).ToLowerInvariant();
+        var contentType = ext switch
+        {
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".webp" => "image/webp",
+            _ => "application/octet-stream"
+        };
+
+        Response.Headers.CacheControl = "public, max-age=3600";
+        return PhysicalFile(fullPath, contentType);
+    }
+
+    [Authorize]
+    [HttpGet("announcements/active")]
+    public async Task<IActionResult> GetActiveAnnouncementsForUser()
+    {
+        var roleName = User.FindFirstValue(ClaimTypes.Role) ?? "Staff";
+        var conn = await OpenConnAsync();
+        var list = new List<object>();
+
+        await using var cmd = new NpgsqlCommand(@"
+            SELECT id, title, message, severity, target_role, is_pinned, starts_at, expires_at, created_by, created_at
+            FROM admin_announcements
+            WHERE is_active = true
+              AND (starts_at IS NULL OR starts_at <= NOW())
+              AND (expires_at IS NULL OR expires_at > NOW())
+              AND (UPPER(target_role) = 'ALL' OR LOWER(target_role) = LOWER(@role))
+            ORDER BY is_pinned DESC, created_at DESC
+            LIMIT 10;", conn);
+        cmd.Parameters.AddWithValue("role", roleName);
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            list.Add(new
+            {
+                id = r.GetGuid(0),
+                title = r.GetString(1),
+                message = r.GetString(2),
+                severity = r.GetString(3),
+                targetRole = r.GetString(4),
+                isPinned = r.GetBoolean(5),
+                startsAt = r.IsDBNull(6) ? (DateTime?)null : r.GetDateTime(6),
+                expiresAt = r.IsDBNull(7) ? (DateTime?)null : r.GetDateTime(7),
+                createdBy = r.IsDBNull(8) ? "admin" : r.GetString(8),
+                createdAt = r.GetDateTime(9)
+            });
+        }
+
+        return Ok(ApiResponse<object>.Ok(list));
+    }
+
+    // =========================================================================
+    // 2. ADMIN STEP-UP SECURITY GATE (PIN / PASSWORD / SECRET KEY + ELEVATION TOKEN)
+    // =========================================================================
+
+    [Authorize]
+    [HttpGet("security/status")]
+    public async Task<IActionResult> GetSecurityStatus()
+    {
+        Response.Headers.CacheControl = "no-store";
+        var dbAdmin = await VerifyAdminDbUserAsync();
+        if (dbAdmin == null)
+            return StatusCode(403, ApiResponse<object>.Error("Chỉ Quản trị viên (Admin) mới được phép truy cập."));
+
+        var (policy, _) = await _security.LoadPolicyAsync(_db);
+        var elevToken = Request.Headers["X-Admin-Elevation-Token"].FirstOrDefault();
+        var (valid, payload, _) = _security.ValidateElevationToken(elevToken, dbAdmin.Id, ClientIp);
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            isAdmin = true,
+            unlocked = valid,
+            expiresAt = valid && payload != null ? DateTimeOffset.FromUnixTimeSeconds(payload.Exp).UtcDateTime : (DateTime?)null,
+            clientIp = ClientIp,
+            policy
+        }));
+    }
+
+    [Authorize]
+    [EnableRateLimiting("LoginStrict")]
+    [HttpPost("security/unlock")]
+    public async Task<IActionResult> UnlockAdminVault([FromBody] AdminUnlockRequest dto)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var dbAdmin = await VerifyAdminDbUserAsync();
+        if (dbAdmin == null)
+            return StatusCode(403, ApiResponse<object>.Error("Chỉ Quản trị viên (Admin) mới có quyền mở khóa Trung tâm Quản trị."));
+
+        var (policy, pinHash) = await _security.LoadPolicyAsync(_db);
+        var credential = (dto?.Credential ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(credential))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập mã PIN quản trị hoặc mật khẩu tài khoản Admin."));
+
+        // Optional Server Master Secret Key verification (never stored on frontend)
+        if (policy.RequireSecretKey && policy.ServerSecretKeyConfigured)
+        {
+            if (!_security.VerifyMasterPassphrase(dto?.SecretKey))
+            {
+                await RecordAdminAuditAsync(AuditAction.Login, "AdminSecurity", "VaultUnlockFailed",
+                    $"Mở khóa Admin Vault thất bại: Secret Key không khớp (@{dbAdmin.Username} · IP {ClientIp})");
+                return StatusCode(403, ApiResponse<object>.Error("Secret Key quản trị không chính xác."));
+            }
+        }
+
+        var mode = (dto?.Mode ?? "auto").Trim().ToLowerInvariant();
+        bool verified = false;
+        string methodLabel;
+
+        if (mode == "pin")
+        {
+            if (string.IsNullOrWhiteSpace(pinHash))
+                return BadRequest(ApiResponse<object>.Error("Chưa thiết lập mã PIN quản trị. Hãy mở khóa bằng mật khẩu tài khoản để tạo mã PIN."));
+            verified = BCrypt.Net.BCrypt.Verify(credential, pinHash);
+            methodLabel = "PIN";
+        }
+        else if (mode == "password")
+        {
+            verified = BCrypt.Net.BCrypt.Verify(credential, dbAdmin.PasswordHash);
+            methodLabel = "Password";
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(pinHash) && BCrypt.Net.BCrypt.Verify(credential, pinHash))
+            {
+                verified = true;
+                methodLabel = "PIN";
+            }
+            else if (BCrypt.Net.BCrypt.Verify(credential, dbAdmin.PasswordHash))
+            {
+                verified = true;
+                methodLabel = "Password";
+            }
+            else
+            {
+                methodLabel = "Unknown";
+            }
+        }
+
+        if (!verified)
+        {
+            await RecordAdminAuditAsync(AuditAction.Login, "AdminSecurity", "VaultUnlockFailed",
+                $"Nhập sai mã PIN / mật khẩu khi mở khóa Admin Vault (@{dbAdmin.Username} · IP {ClientIp})");
+            return Unauthorized(ApiResponse<object>.Error("Mã PIN quản trị hoặc mật khẩu không chính xác."));
+        }
+
+        var (token, expiresAtUtc, _) = _security.IssueElevationToken(dbAdmin.Id, ClientIp, policy.ElevationTimeoutMinutes);
+        await RecordAdminAuditAsync(AuditAction.Login, "AdminSecurity", "VaultUnlocked",
+            $"Mở khóa Trung tâm Quản trị thành công bằng {methodLabel} (@{dbAdmin.Username} · IP {ClientIp} · Hạn {policy.ElevationTimeoutMinutes} phút)");
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            elevatedToken = token,
+            expiresAt = expiresAtUtc,
+            method = methodLabel,
+            policy
+        }, "Đã mở khóa phiên Quản trị viên bảo mật."));
+    }
+
+    [Authorize]
+    [HttpPost("security/lock")]
+    public async Task<IActionResult> LockAdminVault()
+    {
+        var elevToken = Request.Headers["X-Admin-Elevation-Token"].FirstOrDefault();
+        _security.RevokeElevationToken(elevToken);
+        await RecordAdminAuditAsync(AuditAction.Logout, "AdminSecurity", "VaultLocked",
+            $"Đã khóa thủ công Trung tâm Quản trị (@{CurrentUsername})");
+        return Ok(ApiResponse<object>.Ok(null!, "Đã khóa phiên Quản trị viên."));
+    }
+
+    [Authorize]
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpPut("security/policy")]
+    public async Task<IActionResult> UpdateSecurityPolicy([FromBody] AdminSecurityPolicyUpdateDto dto)
+    {
+        if (dto == null) return BadRequest(ApiResponse<object>.Error("Dữ liệu không hợp lệ."));
+
+        string? newPinHash = null;
+        if (!string.IsNullOrWhiteSpace(dto.NewPin))
+        {
+            var trimmedPin = dto.NewPin.Trim();
+            if (!PinDigitsRegex.IsMatch(trimmedPin))
+                return BadRequest(ApiResponse<object>.Error("Mã PIN quản trị phải gồm đúng 6 đến 8 chữ số (0-9)."));
+            newPinHash = BCrypt.Net.BCrypt.HashPassword(trimmedPin, workFactor: BcryptWorkFactor);
+        }
+
+        var timeout = Math.Clamp(dto.ElevationTimeoutMinutes <= 0 ? 15 : dto.ElevationTimeoutMinutes, 5, 120);
+        await _security.SavePolicyAsync(
+            _db,
+            newPinHash: newPinHash,
+            clearPin: dto.ClearPin,
+            requirePinOnEnter: dto.RequirePinOnEnter,
+            requirePinOnCritical: dto.RequirePinOnCritical,
+            requireSecretKey: dto.RequireSecretKey && _security.HasServerMasterPassphrase,
+            elevationTimeoutMinutes: timeout,
+            updatedBy: CurrentUsername);
+
+        var (updatedPolicy, _) = await _security.LoadPolicyAsync(_db);
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminSecurity", "SecurityPolicy",
+            $"Cập nhật chính sách bảo mật Admin (PIN={(newPinHash != null ? "Đổi mới" : dto.ClearPin ? "Gỡ bỏ" : "Giữ nguyên")}, Timeout={timeout}m, ConfirmCritical={dto.RequirePinOnCritical})");
+
+        return Ok(ApiResponse<AdminSecurityPolicyDto>.Ok(updatedPolicy, "Đã cập nhật chính sách bảo mật & mã PIN Quản trị viên."));
+    }
+
+    // =========================================================================
+    // 3. EXECUTIVE REVENUE, USER & SYSTEM ANALYTICS
+    // =========================================================================
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("analytics/overview")]
+    public async Task<IActionResult> GetAnalyticsOverview([FromQuery] int? year)
+    {
+        var targetYear = year ?? DateTime.UtcNow.Year;
+        var shipments = await _db.Shipments
+            .AsNoTracking()
+            .Include(s => s.Supplier)
+            .Include(s => s.Customer)
+            .Where(s => !s.IsDeleted && s.Status != ShipmentStatus.Cancelled)
+            .ToListAsync();
+
+        var customs = await _db.CustomsDeclarations
+            .AsNoTracking()
+            .Where(c => !c.IsDeleted)
+            .ToListAsync();
+
+        var users = await _db.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .Where(u => !u.IsDeleted)
+            .ToListAsync();
+
+        decimal totalImportUsd = 0, totalExportUsd = 0, totalImportVnd = 0, totalExportVnd = 0;
+        decimal totalImportKg = 0, totalExportKg = 0;
+        var monthlyImportUsd = new decimal[12];
+        var monthlyExportUsd = new decimal[12];
+        var monthlyImportKg = new decimal[12];
+        var monthlyExportKg = new decimal[12];
+
+        var topSuppliers = new Dictionary<string, (decimal Usd, decimal Kg, int Count)>(StringComparer.OrdinalIgnoreCase);
+        var topCustomers = new Dictionary<string, (decimal Usd, decimal Kg, int Count)>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var s in shipments)
+        {
+            var isExp = s.Type == ShipmentType.Export;
+            var isVnd = string.Equals(s.Currency, "VND", StringComparison.OrdinalIgnoreCase);
+            var val = s.TotalValue ?? 0m;
+            var kg = s.TotalQuantity ?? 0m;
+
+            if (isExp)
+            {
+                totalExportKg += kg;
+                if (isVnd) totalExportVnd += val;
+                else totalExportUsd += val;
+            }
+            else
+            {
+                totalImportKg += kg;
+                if (isVnd) totalImportVnd += val;
+                else totalImportUsd += val;
+            }
+
+            var dt = s.ExpectedDate ?? s.CreatedAt;
+            if (dt.Year == targetYear)
+            {
+                var idx = Math.Clamp(dt.Month - 1, 0, 11);
+                if (isExp)
+                {
+                    if (!isVnd) monthlyExportUsd[idx] += val;
+                    monthlyExportKg[idx] += kg;
+                }
+                else
+                {
+                    if (!isVnd) monthlyImportUsd[idx] += val;
+                    monthlyImportKg[idx] += kg;
+                }
+            }
+
+            if (isExp && !string.IsNullOrWhiteSpace(s.Customer?.CompanyName))
+            {
+                var k = s.Customer.CompanyName.Trim();
+                topCustomers.TryGetValue(k, out var cur);
+                topCustomers[k] = (cur.Usd + (isVnd ? 0 : val), cur.Kg + kg, cur.Count + 1);
+            }
+            else if (!isExp && !string.IsNullOrWhiteSpace(s.Supplier?.CompanyName))
+            {
+                var k = s.Supplier.CompanyName.Trim();
+                topSuppliers.TryGetValue(k, out var cur);
+                topSuppliers[k] = (cur.Usd + (isVnd ? 0 : val), cur.Kg + kg, cur.Count + 1);
+            }
+        }
+
+        // User & security telemetry
+        var since7d = DateTime.UtcNow.AddDays(-7);
+        var since24h = DateTime.UtcNow.AddHours(-24);
+        var logins7d = await _db.AuditLogs.CountAsync(a => a.Action == AuditAction.Login && a.Timestamp >= since7d);
+        var actions24h = await _db.AuditLogs.CountAsync(a => a.Timestamp >= since24h);
+
+        var conn = await OpenConnAsync();
+        long dbSizeBytes = 0;
+        int activeBansCount = 0;
+        int activeAnnouncementsCount = 0;
+
+        await using (var cmd = new NpgsqlCommand(@"
+            SELECT
+                pg_database_size(current_database()),
+                (SELECT COUNT(*)::int FROM admin_banned_ips WHERE is_active = true AND (expires_at IS NULL OR expires_at > NOW())),
+                (SELECT COUNT(*)::int FROM admin_announcements WHERE is_active = true AND (expires_at IS NULL OR expires_at > NOW()));", conn))
+        await using (var r = await cmd.ExecuteReaderAsync())
+        {
+            if (await r.ReadAsync())
+            {
+                dbSizeBytes = r.GetInt64(0);
+                activeBansCount = r.GetInt32(1);
+                activeAnnouncementsCount = r.GetInt32(2);
+            }
+        }
+
+        var roleBreakdown = users
+            .GroupBy(u => u.Role?.Name ?? "Staff")
+            .Select(g => new { role = g.Key, count = g.Count(), active = g.Count(x => x.IsActive), hidden = g.Count(x => x.IsHidden) })
+            .OrderByDescending(x => x.count)
+            .ToList();
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            year = targetYear,
+            revenue = new
+            {
+                totalImportUsd,
+                totalExportUsd,
+                tradeBalanceUsd = totalExportUsd - totalImportUsd,
+                totalImportVnd,
+                totalExportVnd,
+                totalImportKg,
+                totalExportKg,
+                totalShipments = shipments.Count,
+                importShipments = shipments.Count(s => s.Type == ShipmentType.Import),
+                exportShipments = shipments.Count(s => s.Type == ShipmentType.Export),
+                totalCustomsDeclarations = customs.Count
+            },
+            monthly = Enumerable.Range(0, 12).Select(i => new
+            {
+                month = i + 1,
+                importUsd = Math.Round(monthlyImportUsd[i], 2),
+                exportUsd = Math.Round(monthlyExportUsd[i], 2),
+                importKg = Math.Round(monthlyImportKg[i], 2),
+                exportKg = Math.Round(monthlyExportKg[i], 2)
+            }),
+            topCustomers = topCustomers.OrderByDescending(kv => kv.Value.Usd).Take(6)
+                .Select(kv => new { name = kv.Key, usd = Math.Round(kv.Value.Usd, 2), kg = Math.Round(kv.Value.Kg, 1), count = kv.Value.Count }),
+            topSuppliers = topSuppliers.OrderByDescending(kv => kv.Value.Usd).Take(6)
+                .Select(kv => new { name = kv.Key, usd = Math.Round(kv.Value.Usd, 2), kg = Math.Round(kv.Value.Kg, 1), count = kv.Value.Count }),
+            users = new
+            {
+                total = users.Count,
+                active = users.Count(u => u.IsActive),
+                blocked = users.Count(u => !u.IsActive),
+                hidden = users.Count(u => u.IsHidden),
+                loggedIn7d = users.Count(u => u.LastLoginAt >= since7d),
+                logins7d,
+                actions24h,
+                roleBreakdown
+            },
+            system = new
+            {
+                dbSizeBytes,
+                activeBansCount,
+                activeAnnouncementsCount,
+                serverTimeUtc = DateTime.UtcNow
+            }
+        }));
+    }
+
+    // =========================================================================
+    // 4. ADVANCED USER CONTROL (EDIT, BLOCK, HIDE/UNHIDE, FORCE LOGOUT, ACTIVITY)
+    // =========================================================================
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("users")]
+    public async Task<IActionResult> GetAllUsersForAdmin()
+    {
+        var users = await _db.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .Where(u => !u.IsDeleted)
+            .OrderBy(u => u.Username)
+            .ToListAsync();
+
+        var roles = await _db.Roles
+            .AsNoTracking()
+            .Where(r => !r.IsDeleted)
+            .OrderBy(r => r.Name)
+            .Select(r => new { r.Id, r.Name, r.Description })
+            .ToListAsync();
+
+        // Aggregate audit stats per username
+        var logStats = await _db.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.UserName != null)
+            .GroupBy(a => a.UserName!)
+            .Select(g => new
+            {
+                userName = g.Key,
+                totalActions = g.Count(),
+                loginCount = g.Count(x => x.Action == AuditAction.Login),
+                lastIp = g.OrderByDescending(x => x.Timestamp).Select(x => x.IpAddress).FirstOrDefault(),
+                lastActivityAt = g.Max(x => x.Timestamp)
+            })
+            .ToDictionaryAsync(x => x.userName, StringComparer.OrdinalIgnoreCase);
+
+        var items = users.Select(u =>
+        {
+            logStats.TryGetValue(u.Username, out var st);
+            return new
+            {
+                u.Id,
+                u.Username,
+                u.FullName,
+                u.Email,
+                u.Phone,
+                u.Department,
+                u.Position,
+                u.IsActive,
+                u.IsHidden,
+                u.TokenVersion,
+                u.RoleId,
+                roleName = u.Role?.Name ?? "Staff",
+                u.LastLoginAt,
+                u.CreatedAt,
+                totalActions = st?.totalActions ?? 0,
+                loginCount = st?.loginCount ?? 0,
+                lastIp = st?.lastIp,
+                lastActivityAt = st?.lastActivityAt
+            };
+        }).ToList();
+
+        return Ok(ApiResponse<object>.Ok(new { users = items, roles }));
+    }
+
+    [Authorize]
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpPut("users/{id:guid}")]
+    public async Task<IActionResult> AdminUpdateUser(Guid id, [FromBody] AdminEditUserDto dto)
+    {
+        var user = await _db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+        if (user == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tài khoản."));
+
+        if (CurrentUserId == id && !dto.IsActive)
+            return BadRequest(ApiResponse<object>.Error("Không thể tự khóa tài khoản Admin đang đăng nhập."));
+
+        var role = await _db.Roles.FindAsync(dto.RoleId);
+        if (role == null) return BadRequest(ApiResponse<object>.Error("Vai trò không tồn tại."));
+
+        if (CurrentUserId == id && !string.Equals(role.Name, "Admin", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(ApiResponse<object>.Error("Không thể tự hạ quyền tài khoản Admin của chính bạn."));
+
+        var emailNorm = (dto.Email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(emailNorm))
+            return BadRequest(ApiResponse<object>.Error("Email không được để trống."));
+        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == emailNorm && u.Id != id && !u.IsDeleted))
+            return BadRequest(ApiResponse<object>.Error("Email đã được sử dụng bởi tài khoản khác."));
+
+        var roleChanged = user.RoleId != role.Id;
+        var blockedNow = user.IsActive && !dto.IsActive;
+
+        user.FullName = (dto.FullName ?? user.FullName).Trim();
+        user.Email = dto.Email!.Trim();
+        user.Phone = dto.Phone?.Trim();
+        user.Department = dto.Department?.Trim();
+        user.Position = dto.Position?.Trim();
+        user.RoleId = role.Id;
+        user.IsActive = dto.IsActive;
+        user.IsHidden = dto.IsHidden;
+        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedBy = CurrentUsername;
+
+        if (blockedNow || roleChanged)
+        {
+            user.TokenVersion++;
+            if (blockedNow)
+            {
+                user.RefreshToken = null;
+                user.RefreshTokenExpiryTime = null;
+            }
+        }
+
+        await _db.SaveChangesAsync();
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminUsers", "User",
+            $"Admin cập nhật @{user.Username} (Role={role.Name}, Active={user.IsActive}, Hidden={user.IsHidden})", user.Id);
+
+        return Ok(ApiResponse<object>.Ok(new { user.Id, user.IsActive, user.IsHidden, roleName = role.Name },
+            $"Đã cập nhật tài khoản @{user.Username}."));
+    }
+
+    [Authorize]
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpPatch("users/{id:guid}/block")]
+    public async Task<IActionResult> ToggleBlockUser(Guid id, [FromBody] AdminToggleFlagDto? dto)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+        if (user == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tài khoản."));
+        if (CurrentUserId == id)
+            return BadRequest(ApiResponse<object>.Error("Không thể tự khóa tài khoản Admin đang đăng nhập."));
+
+        var nextBlocked = dto?.Value ?? user.IsActive; // true = block (IsActive=false)
+        user.IsActive = !nextBlocked;
+        user.TokenVersion++;
+        if (nextBlocked)
+        {
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
+        }
+        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedBy = CurrentUsername;
+        await _db.SaveChangesAsync();
+
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminUsers", "User",
+            nextBlocked ? $"Admin khóa (Block) tài khoản @{user.Username}" : $"Admin mở khóa tài khoản @{user.Username}", user.Id);
+
+        return Ok(ApiResponse<object>.Ok(new { user.Id, user.IsActive },
+            nextBlocked ? $"Đã khóa tài khoản @{user.Username} và thu hồi phiên đăng nhập." : $"Đã mở khóa tài khoản @{user.Username}."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPatch("users/{id:guid}/visibility")]
+    public async Task<IActionResult> ToggleHideUser(Guid id, [FromBody] AdminToggleFlagDto? dto)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+        if (user == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tài khoản."));
+
+        user.IsHidden = dto?.Value ?? !user.IsHidden;
+        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedBy = CurrentUsername;
+        await _db.SaveChangesAsync();
+
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminUsers", "User",
+            user.IsHidden ? $"Admin ẩn (Hide) tài khoản @{user.Username}" : $"Admin hiện lại tài khoản @{user.Username}", user.Id);
+
+        return Ok(ApiResponse<object>.Ok(new { user.Id, user.IsHidden },
+            user.IsHidden ? $"Đã ẩn tài khoản @{user.Username} khỏi danh sách thông thường." : $"Đã hiển thị lại tài khoản @{user.Username}."));
+    }
+
+    [Authorize]
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpPost("users/{id:guid}/force-logout")]
+    public async Task<IActionResult> ForceLogoutUser(Guid id)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+        if (user == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tài khoản."));
+
+        user.TokenVersion++;
+        user.RefreshToken = null;
+        user.RefreshTokenExpiryTime = null;
+        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedBy = CurrentUsername;
+        await _db.SaveChangesAsync();
+
+        await RecordAdminAuditAsync(AuditAction.Logout, "AdminUsers", "User",
+            $"Admin thu hồi toàn bộ phiên đăng nhập (Force Logout) của @{user.Username}", user.Id);
+
+        return Ok(ApiResponse<object>.Ok(new { user.Id, user.TokenVersion },
+            $"Đã đăng xuất bắt buộc tài khoản @{user.Username} trên mọi thiết bị."));
+    }
+
+    [Authorize]
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpPost("users/{id:guid}/reset-password")]
+    public async Task<IActionResult> AdminResetPassword(Guid id, [FromBody] ResetUserPasswordDto dto)
+    {
+        var pwd = (dto?.NewPassword ?? string.Empty).Trim();
+        if (pwd.Length < 8)
+            return BadRequest(ApiResponse<object>.Error("Mật khẩu mới phải có ít nhất 8 ký tự."));
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+        if (user == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tài khoản."));
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(pwd, workFactor: BcryptWorkFactor);
+        user.TokenVersion++;
+        user.RefreshToken = null;
+        user.RefreshTokenExpiryTime = null;
+        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedBy = CurrentUsername;
+        await _db.SaveChangesAsync();
+
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminUsers", "User",
+            $"Admin đặt lại mật khẩu & thu hồi phiên cũ của @{user.Username}", user.Id);
+
+        return Ok(ApiResponse<object>.Ok(null!, $"Đã đặt lại mật khẩu cho @{user.Username}."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("users/{id:guid}/activity")]
+    public async Task<IActionResult> GetUserActivity(Guid id, [FromQuery] int limit = 60)
+    {
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && !u.IsDeleted);
+        if (user == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy tài khoản."));
+
+        var safeLimit = Math.Clamp(limit, 10, 200);
+        var logs = await _db.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.UserName == user.Username || a.UserId == id.ToString())
+            .OrderByDescending(a => a.Timestamp)
+            .Take(safeLimit)
+            .Select(a => new
+            {
+                a.Id,
+                a.Timestamp,
+                action = a.Action.ToString(),
+                a.Module,
+                a.EntityType,
+                a.IpAddress,
+                a.Description
+            })
+            .ToListAsync();
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            user = new { user.Id, user.Username, user.FullName, user.Email, user.IsActive, user.IsHidden, user.LastLoginAt },
+            logs
+        }));
+    }
+
+    // =========================================================================
+    // 5. IP BAN FIREWALL & FULL AUDIT LOGS
+    // =========================================================================
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("ip-bans")]
+    public async Task<IActionResult> GetIpBans()
+    {
+        var conn = await OpenConnAsync();
+        var items = new List<object>();
+
+        await using var cmd = new NpgsqlCommand(@"
+            SELECT id, ip_address, reason, banned_by, banned_at, expires_at, is_active, hit_count
+            FROM admin_banned_ips
+            ORDER BY is_active DESC, banned_at DESC
+            LIMIT 200;", conn);
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var exp = r.IsDBNull(5) ? (DateTime?)null : r.GetDateTime(5);
+            var active = r.GetBoolean(6) && (!exp.HasValue || exp.Value > DateTime.UtcNow);
+            items.Add(new
+            {
+                id = r.GetGuid(0),
+                ipAddress = r.GetString(1),
+                reason = r.IsDBNull(2) ? string.Empty : r.GetString(2),
+                bannedBy = r.IsDBNull(3) ? "admin" : r.GetString(3),
+                bannedAt = r.GetDateTime(4),
+                expiresAt = exp,
+                isActive = active,
+                hitCount = r.GetInt32(7)
+            });
+        }
+
+        return Ok(ApiResponse<object>.Ok(new { currentAdminIp = ClientIp, items }));
+    }
+
+    [Authorize]
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpPost("ip-bans")]
+    public async Task<IActionResult> BanIpAddress([FromBody] AdminBanIpDto dto)
+    {
+        var ip = AdminSecurityService.NormalizeIp(dto?.IpAddress);
+        if (!AdminSecurityService.IsValidIpAddress(ip))
+            return BadRequest(ApiResponse<object>.Error("Địa chỉ IP không hợp lệ (hỗ trợ chuẩn IPv4 hoặc IPv6)."));
+
+        if (ip == "127.0.0.1" || string.Equals(ip, ClientIp, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(ApiResponse<object>.Error("Không thể tự chặn IP loopback (127.0.0.1) hoặc IP hiện tại của chính Admin."));
+
+        var reason = (dto?.Reason ?? "Chặn truy cập bởi Quản trị viên").Trim();
+        if (reason.Length > 450) reason = reason[..450];
+
+        DateTime? expiresAt = dto?.DurationHours is > 0
+            ? DateTime.UtcNow.AddHours(Math.Clamp(dto.DurationHours.Value, 1, 8760))
+            : null;
+
+        var id = Guid.NewGuid();
+        var conn = await OpenConnAsync();
+        await using (var cmd = new NpgsqlCommand(@"
+            INSERT INTO admin_banned_ips (id, ip_address, reason, banned_by, banned_at, expires_at, is_active, hit_count)
+            VALUES (@id, @ip, @reason, @by, NOW(), @exp, true, 0)
+            ON CONFLICT (ip_address) DO UPDATE SET
+                reason = EXCLUDED.reason,
+                banned_by = EXCLUDED.banned_by,
+                banned_at = NOW(),
+                expires_at = EXCLUDED.expires_at,
+                is_active = true;", conn))
+        {
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.Parameters.AddWithValue("ip", ip);
+            cmd.Parameters.AddWithValue("reason", reason);
+            cmd.Parameters.AddWithValue("by", CurrentUsername);
+            cmd.Parameters.AddWithValue("exp", (object?)expiresAt ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await _security.ReloadIpBanCacheInternalAsync(_db);
+        await RecordAdminAuditAsync(AuditAction.Create, "AdminSecurity", "IpBan",
+            $"Ban IP {ip} (Hạn: {(expiresAt.HasValue ? expiresAt.Value.ToString("dd/MM/yyyy HH:mm UTC") : "Vĩnh viễn")}) · Lý do: {reason}");
+
+        return Ok(ApiResponse<object>.Ok(new { ipAddress = ip, expiresAt }, $"Đã chặn truy cập từ IP {ip}."));
+    }
+
+    [Authorize]
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpDelete("ip-bans/{id:guid}")]
+    public async Task<IActionResult> UnbanIpAddress(Guid id)
+    {
+        var conn = await OpenConnAsync();
+        string? unbannedIp;
+        await using (var sel = new NpgsqlCommand("SELECT ip_address FROM admin_banned_ips WHERE id = @id;", conn))
+        {
+            sel.Parameters.AddWithValue("id", id);
+            unbannedIp = await sel.ExecuteScalarAsync() as string;
+        }
+        if (string.IsNullOrWhiteSpace(unbannedIp))
+            return NotFound(ApiResponse<object>.Error("Không tìm thấy bản ghi chặn IP."));
+
+        await using (var del = new NpgsqlCommand("DELETE FROM admin_banned_ips WHERE id = @id;", conn))
+        {
+            del.Parameters.AddWithValue("id", id);
+            await del.ExecuteNonQueryAsync();
+        }
+
+        await _security.ReloadIpBanCacheInternalAsync(_db);
+        await RecordAdminAuditAsync(AuditAction.Delete, "AdminSecurity", "IpBan", $"Gỡ chặn (Unban) IP {unbannedIp}");
+
+        return Ok(ApiResponse<object>.Ok(null!, $"Đã gỡ chặn IP {unbannedIp}."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("audit-logs")]
+    public async Task<IActionResult> GetAdminAuditLogs(
+        [FromQuery] string? search,
+        [FromQuery] string? module,
+        [FromQuery] string? action,
+        [FromQuery] string? userName,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 30)
+    {
+        var q = _db.AuditLogs.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            q = q.Where(a =>
+                (a.Description != null && a.Description.ToLower().Contains(s)) ||
+                (a.UserName != null && a.UserName.ToLower().Contains(s)) ||
+                (a.IpAddress != null && a.IpAddress.ToLower().Contains(s)) ||
+                (a.Module != null && a.Module.ToLower().Contains(s)));
+        }
+        if (!string.IsNullOrWhiteSpace(module) && module != "ALL")
+            q = q.Where(a => a.Module == module);
+        if (!string.IsNullOrWhiteSpace(userName) && userName != "ALL")
+            q = q.Where(a => a.UserName == userName);
+        if (!string.IsNullOrWhiteSpace(action) && action != "ALL" && Enum.TryParse<AuditAction>(action, true, out var actEnum))
+            q = q.Where(a => a.Action == actEnum);
+
+        var safePage = Math.Max(1, page);
+        var safeSize = Math.Clamp(pageSize, 10, 100);
+        var total = await q.CountAsync();
+        var items = await q
+            .OrderByDescending(a => a.Timestamp)
+            .Skip((safePage - 1) * safeSize)
+            .Take(safeSize)
+            .Select(a => new
+            {
+                a.Id,
+                a.Timestamp,
+                a.UserName,
+                action = a.Action.ToString(),
+                a.Module,
+                a.EntityType,
+                a.IpAddress,
+                a.Description,
+                a.OldValues,
+                a.NewValues
+            })
+            .ToListAsync();
+
+        return Ok(ApiResponse<object>.Ok(new { total, page = safePage, pageSize = safeSize, items }));
+    }
+
+    // =========================================================================
+    // 6. BRANDING, NAVBAR THEME, LOGO & LOGIN BACKGROUND STUDIO
+    // =========================================================================
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPut("branding")]
+    public async Task<IActionResult> SaveBranding([FromBody] AdminBrandingConfig dto)
+    {
+        if (dto == null) return BadRequest(ApiResponse<object>.Error("Dữ liệu giao diện không hợp lệ."));
+
+        // Validate hex colors strictly on server
+        foreach (var color in new[] { dto.CustomSidebarBg, dto.CustomSidebarText, dto.CustomSidebarMuted, dto.CustomSidebarAccent, dto.CustomSidebarBorder, dto.CustomBrandPrimary })
+        {
+            if (!string.IsNullOrWhiteSpace(color) && !HexColorRegex.IsMatch(color.Trim()))
+                return BadRequest(ApiResponse<object>.Error($"Mã màu '{color}' không hợp lệ (chỉ chấp nhận dạng #RRGGBB)."));
+        }
+
+        var existing = await LoadPlatformConfigAsync<AdminBrandingConfig>("branding") ?? new AdminBrandingConfig();
+        existing.AppName = ClampStr(dto.AppName, 40, "IMEX N");
+        existing.AppSubtitle = ClampStr(dto.AppSubtitle, 60, "Quản lý xuất nhập khẩu");
+        existing.CompanyName = ClampStr(dto.CompanyName, 160, "CÔNG TY TNHH HIỆP LỢI");
+        existing.BrowserTitle = ClampStr(dto.BrowserTitle, 120, "IMEX N — Hệ Thống Quản Lý Xuất Nhập Khẩu");
+        existing.LoginHeadline = ClampStr(dto.LoginHeadline, 180, "Nền tảng điều hành xuất nhập khẩu sợi & kế toán hải quan");
+        existing.LoginDescription = ClampStr(dto.LoginDescription, 420, existing.LoginDescription);
+        existing.LoginBgOverlay = Math.Clamp(dto.LoginBgOverlay, 0, 85);
+        existing.NavbarThemeId = ClampStr(dto.NavbarThemeId, 40, "navy-default");
+        existing.CustomSidebarBg = dto.CustomSidebarBg?.Trim();
+        existing.CustomSidebarText = dto.CustomSidebarText?.Trim();
+        existing.CustomSidebarMuted = dto.CustomSidebarMuted?.Trim();
+        existing.CustomSidebarAccent = dto.CustomSidebarAccent?.Trim();
+        existing.CustomSidebarBorder = dto.CustomSidebarBorder?.Trim();
+        existing.CustomBrandPrimary = dto.CustomBrandPrimary?.Trim();
+
+        await SavePlatformConfigAsync("branding", existing);
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminBranding", "Branding",
+            $"Cập nhật Thương hiệu & Theme Navbar ({existing.AppName} · Theme: {existing.NavbarThemeId})");
+
+        return Ok(ApiResponse<AdminBrandingConfig>.Ok(existing, "Đã lưu cấu hình thương hiệu, tiêu đề và màu Navbar."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [RequestSizeLimit(16 * 1024 * 1024)]
+    [HttpPost("branding/upload")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadBrandingAsset([FromForm] string target, [FromForm] IFormFile file)
+    {
+        var normTarget = (target ?? string.Empty).Trim().ToLowerInvariant();
+        if (normTarget is not ("logo" or "loginbg"))
+            return BadRequest(ApiResponse<object>.Error("Loại ảnh không hợp lệ (chỉ hỗ trợ 'logo' hoặc 'loginBg')."));
+
+        if (file == null || file.Length == 0)
+            return BadRequest(ApiResponse<object>.Error("Vui lòng chọn tệp ảnh hợp lệ."));
+
+        var maxBytes = normTarget == "logo" ? 5L * 1024 * 1024 : FileUploadValidator.MaxFileSizeBytes;
+        if (file.Length > maxBytes)
+            return BadRequest(ApiResponse<object>.Error($"Dung lượng ảnh vượt giới hạn tối đa {maxBytes / (1024 * 1024)}MB."));
+
+        await using var stream = file.OpenReadStream();
+        var (isValid, err, _, ext) = FileUploadValidator.ValidateDocument(stream, file.FileName, file.Length);
+        if (!isValid || ext is not (".png" or ".jpg" or ".jpeg" or ".webp"))
+            return BadRequest(ApiResponse<object>.Error(isValid ? "Chỉ chấp nhận ảnh định dạng PNG, JPG hoặc WEBP." : err));
+
+        var fileName = $"{normTarget}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
+        var fullPath = Path.Combine(BrandingAssetsDir, fileName);
+        if (stream.CanSeek) stream.Position = 0;
+        await using (var fs = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            await stream.CopyToAsync(fs);
+        }
+
+        var existing = await LoadPlatformConfigAsync<AdminBrandingConfig>("branding") ?? new AdminBrandingConfig();
+        var publicUrl = $"/api/admin/public/asset/{fileName}";
+        if (normTarget == "logo") existing.LogoUrl = publicUrl;
+        else existing.LoginBgUrl = publicUrl;
+
+        await SavePlatformConfigAsync("branding", existing);
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminBranding", "BrandingAsset",
+            $"Tải lên ảnh {(normTarget == "logo" ? "Logo trang chủ" : "Hình nền Đăng nhập")}: {fileName}");
+
+        return Ok(ApiResponse<object>.Ok(new { url = publicUrl, branding = existing },
+            normTarget == "logo" ? "Đã cập nhật Logo trang chủ thành công!" : "Đã cập nhật hình nền đăng nhập thành công!"));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpDelete("branding/asset/{target}")]
+    public async Task<IActionResult> ResetBrandingAsset(string target)
+    {
+        var normTarget = (target ?? string.Empty).Trim().ToLowerInvariant();
+        if (normTarget is not ("logo" or "loginbg"))
+            return BadRequest(ApiResponse<object>.Error("Loại ảnh không hợp lệ."));
+
+        var existing = await LoadPlatformConfigAsync<AdminBrandingConfig>("branding") ?? new AdminBrandingConfig();
+        if (normTarget == "logo") existing.LogoUrl = null;
+        else existing.LoginBgUrl = null;
+
+        await SavePlatformConfigAsync("branding", existing);
+        await RecordAdminAuditAsync(AuditAction.Delete, "AdminBranding", "BrandingAsset",
+            $"Khôi phục mặc định ảnh {(normTarget == "logo" ? "Logo trang chủ" : "Hình nền Đăng nhập")}");
+
+        return Ok(ApiResponse<AdminBrandingConfig>.Ok(existing, "Đã khôi phục ảnh mặc định."));
+    }
+
+    // =========================================================================
+    // 7. PAGES VISIBILITY, MAINTENANCE MODE & SIDEBAR ORDER MANAGER
+    // =========================================================================
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPut("navigation")]
+    public async Task<IActionResult> SaveNavigationConfig([FromBody] AdminNavigationConfig dto)
+    {
+        if (dto == null) return BadRequest(ApiResponse<object>.Error("Dữ liệu cấu hình menu không hợp lệ."));
+
+        var clean = new AdminNavigationConfig
+        {
+            GroupOrder = (dto.GroupOrder ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().ToList(),
+            HiddenTabs = (dto.HiddenTabs ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "admin-center").Select(x => x.Trim()).Distinct().ToList(),
+            MaintenanceTabs = (dto.MaintenanceTabs ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "admin-center").Select(x => x.Trim()).Distinct().ToList(),
+            MaintenanceMessage = ClampStr(dto.MaintenanceMessage, 300, "Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.")
+        };
+
+        await SavePlatformConfigAsync("navigation", clean);
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminNavigation", "NavigationConfig",
+            $"Cập nhật thứ tự danh mục & trạng thái trang (Ẩn: {clean.HiddenTabs.Count}, Bảo trì: {clean.MaintenanceTabs.Count})");
+
+        return Ok(ApiResponse<AdminNavigationConfig>.Ok(clean, "Đã lưu thứ tự danh mục và cấu hình hiển thị trang."));
+    }
+
+    // =========================================================================
+    // 8. PUSH BROADCAST ANNOUNCEMENTS
+    // =========================================================================
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("announcements")]
+    public async Task<IActionResult> GetAllAnnouncements()
+    {
+        var conn = await OpenConnAsync();
+        var list = new List<object>();
+        await using var cmd = new NpgsqlCommand(@"
+            SELECT id, title, message, severity, target_role, is_active, is_pinned, starts_at, expires_at, created_by, created_at
+            FROM admin_announcements
+            ORDER BY is_active DESC, is_pinned DESC, created_at DESC
+            LIMIT 100;", conn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            list.Add(new
+            {
+                id = r.GetGuid(0),
+                title = r.GetString(1),
+                message = r.GetString(2),
+                severity = r.GetString(3),
+                targetRole = r.GetString(4),
+                isActive = r.GetBoolean(5),
+                isPinned = r.GetBoolean(6),
+                startsAt = r.IsDBNull(7) ? (DateTime?)null : r.GetDateTime(7),
+                expiresAt = r.IsDBNull(8) ? (DateTime?)null : r.GetDateTime(8),
+                createdBy = r.IsDBNull(9) ? "admin" : r.GetString(9),
+                createdAt = r.GetDateTime(10)
+            });
+        }
+        return Ok(ApiResponse<object>.Ok(list));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPost("announcements")]
+    public async Task<IActionResult> CreateAnnouncement([FromBody] AdminAnnouncementDto dto)
+    {
+        var title = (dto?.Title ?? string.Empty).Trim();
+        var message = (dto?.Message ?? string.Empty).Trim();
+        if (title.Length < 3 || message.Length < 5)
+            return BadRequest(ApiResponse<object>.Error("Tiêu đề (≥ 3 ký tự) và nội dung thông báo (≥ 5 ký tự) không được để trống."));
+
+        var severity = (dto?.Severity ?? "info").Trim().ToLowerInvariant();
+        if (severity is not ("info" or "warning" or "urgent" or "maintenance")) severity = "info";
+        var targetRole = string.IsNullOrWhiteSpace(dto?.TargetRole) ? "ALL" : dto!.TargetRole.Trim();
+
+        var id = Guid.NewGuid();
+        var conn = await OpenConnAsync();
+        await using (var cmd = new NpgsqlCommand(@"
+            INSERT INTO admin_announcements (id, title, message, severity, target_role, is_active, is_pinned, starts_at, expires_at, created_by, created_at)
+            VALUES (@id, @title, @msg, @sev, @role, @act, @pin, NOW(), @exp, @by, NOW());", conn))
+        {
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.Parameters.AddWithValue("title", ClampStr(title, 200, title));
+            cmd.Parameters.AddWithValue("msg", ClampStr(message, 2000, message));
+            cmd.Parameters.AddWithValue("sev", severity);
+            cmd.Parameters.AddWithValue("role", targetRole);
+            cmd.Parameters.AddWithValue("act", dto?.IsActive ?? true);
+            cmd.Parameters.AddWithValue("pin", dto?.IsPinned ?? false);
+            cmd.Parameters.AddWithValue("exp", (object?)dto?.ExpiresAt?.ToUniversalTime() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("by", CurrentUsername);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await RecordAdminAuditAsync(AuditAction.Create, "AdminAnnouncement", "Announcement",
+            $"Đẩy thông báo [{severity.ToUpperInvariant()}] tới {targetRole}: {title}", id);
+
+        return Ok(ApiResponse<object>.Ok(new { id }, "Đã đẩy thông báo hệ thống thành công!"));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPatch("announcements/{id:guid}/toggle")]
+    public async Task<IActionResult> ToggleAnnouncement(Guid id)
+    {
+        var conn = await OpenConnAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE admin_announcements SET is_active = NOT is_active WHERE id = @id RETURNING is_active;", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        var res = await cmd.ExecuteScalarAsync();
+        if (res == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy thông báo."));
+        var nextActive = (bool)res;
+        await RecordAdminAuditAsync(AuditAction.Update, "AdminAnnouncement", "Announcement",
+            nextActive ? "Bật hiển thị thông báo hệ thống" : "Tắt thông báo hệ thống", id);
+        return Ok(ApiResponse<object>.Ok(new { id, isActive = nextActive }, nextActive ? "Đã bật thông báo." : "Đã tắt thông báo."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpDelete("announcements/{id:guid}")]
+    public async Task<IActionResult> DeleteAnnouncement(Guid id)
+    {
+        var conn = await OpenConnAsync();
+        await using var cmd = new NpgsqlCommand("DELETE FROM admin_announcements WHERE id = @id;", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        var affected = await cmd.ExecuteNonQueryAsync();
+        if (affected == 0) return NotFound(ApiResponse<object>.Error("Không tìm thấy thông báo."));
+        await RecordAdminAuditAsync(AuditAction.Delete, "AdminAnnouncement", "Announcement", "Xóa thông báo hệ thống", id);
+        return Ok(ApiResponse<object>.Ok(null!, "Đã xóa thông báo."));
+    }
+
+    // =========================================================================
+    // 9. AUTOMATED BACKUP SCHEDULER CONTROLS
+    // =========================================================================
+
+    [Authorize]
+    [AdminElevated]
+    [HttpGet("backup-schedule")]
+    public async Task<IActionResult> GetBackupSchedule()
+    {
+        var cfg = await ScheduledBackupService.LoadScheduleAsync(_db);
+        var files = new DirectoryInfo(_backupService.BackupDirectory)
+            .GetFiles("*.sql.gz")
+            .OrderByDescending(f => f.CreationTimeUtc)
+            .Take(20)
+            .Select(f => new
+            {
+                fileName = f.Name,
+                sizeBytes = f.Length,
+                createdAt = f.CreationTimeUtc,
+                isAuto = f.Name.StartsWith("xnk_auto_", StringComparison.OrdinalIgnoreCase)
+            })
+            .ToList();
+
+        return Ok(ApiResponse<object>.Ok(new { schedule = cfg, recentBackups = files }));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPut("backup-schedule")]
+    public async Task<IActionResult> UpdateBackupSchedule([FromBody] BackupScheduleConfig dto)
+    {
+        if (dto == null) return BadRequest(ApiResponse<object>.Error("Cấu hình lịch sao lưu không hợp lệ."));
+        var existing = await ScheduledBackupService.LoadScheduleAsync(_db);
+
+        var freq = (dto.Frequency ?? "daily").Trim().ToLowerInvariant();
+        if (freq is not ("daily" or "every_6h" or "every_12h" or "weekly")) freq = "daily";
+
+        existing.Enabled = dto.Enabled;
+        existing.Frequency = freq;
+        existing.TimeOfDay = Regex.IsMatch(dto.TimeOfDay ?? "", @"^\d{2}:\d{2}$") ? dto.TimeOfDay! : "02:00";
+        existing.DayOfWeek = Math.Clamp(dto.DayOfWeek, 0, 6);
+        existing.RetentionDays = Math.Clamp(dto.RetentionDays <= 0 ? 30 : dto.RetentionDays, 1, 365);
+        existing.MaxFiles = Math.Clamp(dto.MaxFiles <= 0 ? 20 : dto.MaxFiles, 3, 200);
+
+        await ScheduledBackupService.SaveScheduleAsync(_db, existing, CurrentUsername);
+        await RecordAdminAuditAsync(AuditAction.Update, "Backup", "BackupSchedule",
+            $"Cập nhật lịch sao lưu tự động (Bật={existing.Enabled}, Tần suất={existing.Frequency}, Giờ={existing.TimeOfDay}, Lưu={existing.RetentionDays} ngày)");
+
+        return Ok(ApiResponse<BackupScheduleConfig>.Ok(existing, "Đã lưu lịch sao lưu tự động PostgreSQL."));
+    }
+
+    [Authorize]
+    [AdminElevated]
+    [HttpPost("backup-schedule/run-now")]
+    public async Task<IActionResult> TriggerBackupNow()
+    {
+        var (ok, fileName, sizeBytes, _) = await _backupService.RunBackupNowAsync(_db, isAuto: false, triggeredBy: CurrentUsername);
+        if (!ok)
+            return StatusCode(500, ApiResponse<object>.Error("Không thể chạy sao lưu PostgreSQL lúc này. Vui lòng kiểm tra nhật ký máy chủ."));
+
+        return Ok(ApiResponse<object>.Ok(new { fileName, sizeBytes }, $"Đã tạo bản sao lưu {fileName} thành công!"));
+    }
+
+    // =========================================================================
+    // INTERNAL HELPERS
+    // =========================================================================
+
+    private async Task<User?> VerifyAdminDbUserAsync()
+    {
+        if (!CurrentUserId.HasValue) return null;
+        var user = await _db.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == CurrentUserId.Value && !u.IsDeleted);
+        if (user == null || !user.IsActive || !string.Equals(user.Role?.Name, "Admin", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return user;
+    }
+
+    private async Task<NpgsqlConnection> OpenConnAsync()
+    {
+        var conn = (NpgsqlConnection)_db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
+        return conn;
+    }
+
+    private async Task<T?> LoadPlatformConfigAsync<T>(string key) where T : class
+    {
+        var conn = await OpenConnAsync();
+        await using var cmd = new NpgsqlCommand("SELECT value::text FROM admin_platform_config WHERE key = @k;", conn);
+        cmd.Parameters.AddWithValue("k", key);
+        var raw = await cmd.ExecuteScalarAsync() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        try { return JsonSerializer.Deserialize<T>(raw, JsonOpts); }
+        catch { return null; }
+    }
+
+    private async Task SavePlatformConfigAsync<T>(string key, T value)
+    {
+        var conn = await OpenConnAsync();
+        var json = JsonSerializer.Serialize(value, JsonOpts);
+        await using var cmd = new NpgsqlCommand(@"
+            INSERT INTO admin_platform_config (key, value, updated_at, updated_by)
+            VALUES (@k, @val::jsonb, NOW(), @by)
+            ON CONFLICT (key) DO UPDATE SET
+                value = EXCLUDED.value,
+                updated_at = EXCLUDED.updated_at,
+                updated_by = EXCLUDED.updated_by;", conn);
+        cmd.Parameters.AddWithValue("k", key);
+        cmd.Parameters.AddWithValue("val", json);
+        cmd.Parameters.AddWithValue("by", CurrentUsername);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task RecordAdminAuditAsync(AuditAction action, string module, string entityType, string description, Guid? entityId = null)
+    {
+        try
+        {
+            _db.AuditLogs.Add(new AuditLog
+            {
+                UserId = CurrentUserIdStr,
+                UserName = CurrentUsername,
+                Timestamp = DateTime.UtcNow,
+                Action = action,
+                Module = module,
+                EntityType = entityType,
+                EntityId = entityId,
+                IpAddress = ClientIp,
+                Description = description
+            });
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist admin audit entry.");
+        }
+    }
+
+    private static string ClampStr(string? val, int maxLen, string fallback)
+    {
+        var s = (val ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(s)) return fallback;
+        return s.Length > maxLen ? s[..maxLen] : s;
+    }
+}
+
+// ─── Request / Config DTOs ───────────────────────────────────────────────────
+public class AdminUnlockRequest
+{
+    public string Credential { get; set; } = string.Empty;
+    public string Mode { get; set; } = "auto"; // auto | pin | password
+    public string? SecretKey { get; set; }
+}
+
+public class AdminSecurityPolicyUpdateDto
+{
+    public string? NewPin { get; set; }
+    public bool ClearPin { get; set; }
+    public bool RequirePinOnEnter { get; set; } = true;
+    public bool RequirePinOnCritical { get; set; } = true;
+    public bool RequireSecretKey { get; set; } = false;
+    public int ElevationTimeoutMinutes { get; set; } = 15;
+}
+
+public class AdminEditUserDto
+{
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string? Department { get; set; }
+    public string? Position { get; set; }
+    public Guid RoleId { get; set; }
+    public bool IsActive { get; set; } = true;
+    public bool IsHidden { get; set; } = false;
+}
+
+public class AdminToggleFlagDto
+{
+    public bool Value { get; set; }
+}
+
+public class AdminBanIpDto
+{
+    public string IpAddress { get; set; } = string.Empty;
+    public string? Reason { get; set; }
+    public int? DurationHours { get; set; } // null or <= 0 => permanent
+}
+
+public class AdminBrandingConfig
+{
+    public string AppName { get; set; } = "IMEX N";
+    public string AppSubtitle { get; set; } = "Quản lý xuất nhập khẩu";
+    public string CompanyName { get; set; } = "CÔNG TY TNHH HIỆP LỢI";
+    public string BrowserTitle { get; set; } = "IMEX N — Hệ Thống Quản Lý Xuất Nhập Khẩu";
+    public string LoginHeadline { get; set; } = "Nền tảng điều hành xuất nhập khẩu sợi & kế toán hải quan";
+    public string LoginDescription { get; set; } = "Quản lý xuyên suốt vòng đời lô hàng quốc tế từ Hợp đồng ngoại thương, Invoice, Packing List, Vận đơn đường biển B/L đến Tờ khai VNACCS và phân bổ giá vốn.";
+    public string? LogoUrl { get; set; }
+    public string? LoginBgUrl { get; set; }
+    public int LoginBgOverlay { get; set; } = 32;
+    public string NavbarThemeId { get; set; } = "navy-default";
+    public string? CustomSidebarBg { get; set; }
+    public string? CustomSidebarText { get; set; }
+    public string? CustomSidebarMuted { get; set; }
+    public string? CustomSidebarAccent { get; set; }
+    public string? CustomSidebarBorder { get; set; }
+    public string? CustomBrandPrimary { get; set; }
+}
+
+public class AdminNavigationConfig
+{
+    public List<string> GroupOrder { get; set; } = new();
+    public List<string> HiddenTabs { get; set; } = new();
+    public List<string> MaintenanceTabs { get; set; } = new();
+    public string MaintenanceMessage { get; set; } = "Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.";
+}
+
+public class AdminAnnouncementDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string Severity { get; set; } = "info"; // info | warning | urgent | maintenance
+    public string TargetRole { get; set; } = "ALL";
+    public bool IsActive { get; set; } = true;
+    public bool IsPinned { get; set; } = false;
+    public DateTime? ExpiresAt { get; set; }
+}

@@ -375,6 +375,34 @@
   background: linear-gradient(180deg, rgba(9, 19, 38, 0.26) 0%, rgba(9, 19, 38, 0.36) 55%, rgba(9, 19, 38, 0.48) 100%);
 }
 
+/* Admin-customized Login Background & Custom Home Logo */
+.login-auth-pane.has-custom-bg::before {
+  background-image: var(--custom-login-bg);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.login-auth-pane.has-custom-bg::after {
+  background: rgba(9, 19, 38, var(--custom-login-overlay, 0.32));
+}
+
+.login-brand-badge.has-custom-logo,
+.login-logo-box.has-custom-logo {
+  background: transparent;
+  overflow: hidden;
+  padding: 0;
+}
+
+.login-brand-badge.has-custom-logo img,
+.login-logo-box.has-custom-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+
 /* Soft horizontal feather blending left showcase into ocean panorama */
 .login-seam-blend {
   position: absolute;

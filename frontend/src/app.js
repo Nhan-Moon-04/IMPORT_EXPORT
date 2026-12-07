@@ -6,6 +6,7 @@ import { initI18n, toggleLang, applyI18nToTree } from './core/i18n.js';
 import {
   can,
   canAccessTab,
+  isAdminUser,
   getDefaultLandingTab,
   applyChromeRbac,
   syncMyPermissions,
@@ -13,6 +14,15 @@ import {
   renderAccessDenied,
   getRoleDisplayLabel
 } from './core/rbac.js';
+import {
+  loadAndApplyPlatformConfig,
+  loadAndRenderAnnouncements,
+  getTabMaintenanceInfo,
+  getPlatformAppName,
+  getPlatformBrowserTitle,
+  applyPlatformConfig,
+  getCachedPlatformConfig
+} from './core/platformConfig.js';
 
 import { renderDashboard } from './features/dashboard/dashboard.js';
 import { renderProducts } from './features/products/products.js';
@@ -42,6 +52,7 @@ import { renderFinance } from './features/finance/finance.js';
 import { renderReports } from './features/reports/reports.js';
 import { renderSystem, renderProfile, renderChangePassword, refreshNotificationBadge } from './features/system/system.js';
 import { renderSearchCenter } from './features/search/search.js';
+import { renderAdminCenter, clearAdminElevationSession } from './features/admin/adminCenter.js';
 
 let currentTab = 'dashboard';
 let currentParam = null;
@@ -100,7 +111,18 @@ const ROUTE_TITLES = {
   'search-customers': 'Tra Cứu Khách Hàng',
   'search-invoices': 'Tra Cứu Invoice & Hợp Đồng',
   'search-customs': 'Tra Cứu Tờ Khai Hải Quan',
-  'search-containers': 'Tra Cứu Container & Seal'
+  'search-containers': 'Tra Cứu Container & Seal',
+  'admin-center': 'Trung Tâm Quản Trị Admin Toàn Quyền'
+};
+
+const ADMIN_SUB_TITLES = {
+  overview: 'Tổng Quan & Báo Cáo Doanh Thu Admin',
+  users: 'Quản Trị Người Dùng (Khóa / Ẩn / Đá Phiên)',
+  security: 'Tường Lửa Ban IP & Nhật Ký Toàn Hệ Thống',
+  branding: 'Thương Hiệu, Hình Nền Login & Màu Navbar',
+  navigation: 'Quản Lý Trang & Thứ Tự Danh Mục Menu',
+  announcements: 'Đẩy Thông Báo Hệ Thống (Push Broadcast)',
+  backup: 'Lịch Sao Lưu Tự Động & Chính Sách Mã PIN'
 };
 
 // Command Palette Catalog (Ctrl + K)
@@ -132,7 +154,10 @@ const CMDK_COMMANDS = [
   { id: 'nav-search', section: 'Điều hướng phân hệ', title: 'Tra cứu Kế toán đa chiều', sub: 'Tìm theo Invoice, Tờ khai, KG, trị giá, NCC', badge: 'Tra cứu', tab: 'search' },
   { id: 'nav-users', section: 'Điều hướng phân hệ', title: 'Người dùng & Phân quyền', sub: 'Quản lý tài khoản & ma trận quyền hạn 8 phân hệ', badge: 'Hệ thống', tab: 'users' },
   { id: 'nav-audit', section: 'Điều hướng phân hệ', title: 'Nhật ký thao tác (Audit Log)', sub: 'Lịch sử thay đổi dữ liệu chi tiết JSON Diff', badge: 'Hệ thống', tab: 'audit-logs' },
-  { id: 'nav-backup', section: 'Điều hướng phân hệ', title: 'Sao lưu & Khôi phục PostgreSQL', sub: 'Quản lý bản sao lưu cơ sở dữ liệu an toàn', badge: 'Hệ thống', tab: 'backup' }
+  { id: 'nav-backup', section: 'Điều hướng phân hệ', title: 'Sao lưu & Khôi phục PostgreSQL', sub: 'Quản lý bản sao lưu cơ sở dữ liệu an toàn', badge: 'Hệ thống', tab: 'backup' },
+  { id: 'nav-admin-overview', section: 'Quản trị Admin (PIN)', title: 'Trung tâm Quản trị Admin Toàn quyền', sub: 'Báo cáo doanh thu, User, Ban IP, Theme Navbar & Lịch Backup', badge: 'Admin', tab: 'admin-center', param: 'overview' },
+  { id: 'nav-admin-branding', section: 'Quản trị Admin (PIN)', title: 'Đổi Logo, Nền Login & Theme Navbar', sub: 'Tùy biến màu thanh điều hướng sáng/tối, tên công ty & tiêu đề', badge: 'Admin', tab: 'admin-center', param: 'branding' },
+  { id: 'nav-admin-security', section: 'Quản trị Admin (PIN)', title: 'Ban IP & Bảo mật Mã PIN Admin', sub: 'Chặn IP vi phạm, xem log hoạt động & đổi mã PIN quản trị', badge: 'Admin', tab: 'admin-center', param: 'security' }
 ];
 
 // Application Bootstrap
@@ -140,6 +165,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initGlobalEvents();
   initCommandPalette();
   initI18n();
+  await loadAndApplyPlatformConfig();
 
   // Resolve initial route from URL
   const initial = parseCurrentUrl();
@@ -151,6 +177,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     showAppLayout();
     updateUserUI();
     applyChromeRbac();
+    loadAndRenderAnnouncements();
     refreshNotificationBadge(true);
     refreshShipmentStatusDots(true);
     const defaultTab = getDefaultLandingTab();
@@ -189,7 +216,7 @@ function showLoginScreen({ openForm = false, preserveReturnUrl = false } = {}) {
   if (window.location.pathname.toLowerCase() !== '/login' || window.location.search) {
     history.replaceState({ tab: 'login' }, '', '/login');
   }
-  document.title = 'Đăng nhập — IMEX N';
+  document.title = `Đăng nhập — ${getPlatformAppName()}`;
 
   const appEl = document.getElementById('app-layout');
   const loginEl = document.getElementById('login-screen');
@@ -221,7 +248,7 @@ function parseUrlString(fullUrl) {
   const idFromQuery = searchParams.get('id');
 
   const parts = path.split('/');
-  if (parts.length >= 2 && (parts[0] === 'shipments' || parts[0] === 'shipment-detail' || parts[0] === 'shipment-form')) {
+  if (parts.length >= 2 && (parts[0] === 'shipments' || parts[0] === 'shipment-detail' || parts[0] === 'shipment-form' || parts[0] === 'admin-center')) {
     return { tab: parts[0], param: parts[1] };
   }
 
@@ -251,9 +278,10 @@ function initGlobalEvents() {
     item.addEventListener('click', (e) => {
       e.preventDefault();
       const tab = item.getAttribute('data-tab');
+      const sub = item.getAttribute('data-sub') || null;
       document.querySelector('.amis-sidebar')?.classList.remove('mobile-open');
       document.getElementById('sidebar-mobile-backdrop')?.classList.remove('show');
-      if (tab) navigateTo(tab, true);
+      if (tab) navigateTo(tab, true, sub);
     });
   });
 
@@ -283,6 +311,7 @@ function initGlobalEvents() {
       return;
     }
     _handlingSessionExpired = true;
+    clearAdminElevationSession();
     auth.clearSession();
     showLoginScreen({ openForm: true, preserveReturnUrl: true });
     toast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'warning', 'Hết phiên làm việc');
@@ -291,6 +320,7 @@ function initGlobalEvents() {
 
   window.addEventListener('xnk:session-expired', handleSessionExpired);
   window.addEventListener('xnk:logged-out', () => {
+    clearAdminElevationSession();
     showLoginScreen({ openForm: false, preserveReturnUrl: false });
   });
 
@@ -490,6 +520,7 @@ function initGlobalEvents() {
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('theme', next);
     updateThemeIcon(next);
+    applyPlatformConfig(getCachedPlatformConfig());
     applyI18nToTree(document.getElementById('btn-login-theme-toggle'));
     toast(`Đã chuyển sang giao diện ${next === 'dark' ? 'Tối' : 'Sáng'}`, 'info');
   };
@@ -542,6 +573,7 @@ function initGlobalEvents() {
         showAppLayout();
         updateUserUI();
         applyChromeRbac();
+        loadAndRenderAnnouncements();
         refreshNotificationBadge(true);
         refreshShipmentStatusDots(true);
 
@@ -637,6 +669,11 @@ function initGlobalEvents() {
   document.getElementById('menu-user-password')?.addEventListener('click', () => {
     closeUserMenu();
     navigateTo('change-password', true);
+  });
+
+  document.getElementById('menu-user-admin-center')?.addEventListener('click', () => {
+    closeUserMenu();
+    navigateTo('admin-center', true, 'overview');
   });
 
   document.getElementById('menu-user-settings')?.addEventListener('click', () => {
@@ -1108,7 +1145,10 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   // Update active state in sidebar and expand parent group
   document.querySelectorAll('.nav-item').forEach(item => {
     const dTab = item.getAttribute('data-tab');
-    const isCur = dTab === tab || (tab === 'settings' && dTab === 'system-settings') || (tab === 'system-settings' && dTab === 'settings');
+    const dSub = item.getAttribute('data-sub');
+    const isCur = dTab === 'admin-center'
+      ? (tab === 'admin-center' && (dSub || 'overview') === (param || 'overview'))
+      : (dTab === tab || (tab === 'settings' && dTab === 'system-settings') || (tab === 'system-settings' && dTab === 'settings'));
     item.classList.toggle('active', isCur);
     if (isCur) {
       const parentGroup = item.closest('.nav-group');
@@ -1122,18 +1162,24 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   const mainContent = document.getElementById('main-content');
   if (!mainContent) return;
 
-  const displayTitle = ROUTE_TITLES[tab] || 'Hệ Thống XNK';
+  const displayTitle = tab === 'admin-center'
+    ? (ADMIN_SUB_TITLES[param || 'overview'] || ROUTE_TITLES['admin-center'])
+    : (ROUTE_TITLES[tab] || 'Hệ Thống XNK');
   if (breadcrumbCurrentNav) breadcrumbCurrentNav.textContent = displayTitle;
-  document.title = `${displayTitle} — IMEX N`;
+  document.title = tab === 'dashboard'
+    ? getPlatformBrowserTitle()
+    : `${displayTitle} — ${getPlatformAppName()}`;
 
   const activeNavItem = document.querySelector('.nav-item.active');
   if (activeNavItem && breadcrumbGroup) {
     const groupHeader = activeNavItem.closest('.nav-group')?.querySelector('.group-title');
     if (groupHeader) {
-      breadcrumbGroup.textContent = groupHeader.textContent.trim();
+      breadcrumbGroup.textContent = groupHeader.textContent.replace(/\bPIN\b/g, '').trim();
     }
   } else if (breadcrumbGroup) {
-    if (tab === 'profile' || tab === 'user-profile' || tab === 'change-password') {
+    if (tab === 'admin-center') {
+      breadcrumbGroup.textContent = 'QUẢN TRỊ ADMIN';
+    } else if (tab === 'profile' || tab === 'user-profile' || tab === 'change-password') {
       breadcrumbGroup.textContent = 'TÀI KHOẢN & CÁ NHÂN';
     } else if (tab.startsWith('shipment') || tab === 'orders' || tab === 'export-docs') {
       breadcrumbGroup.textContent = 'XUẤT NHẬP KHẨU';
@@ -1151,6 +1197,28 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   // Strict RBAC Route Guard
   if (!canAccessTab(tab, param)) {
     renderAccessDenied(mainContent, tab);
+    requestAnimationFrame(() => applyI18nToTree(mainContent));
+    return;
+  }
+
+  // Maintenance Mode Guard (non-Admin users blocked cleanly while Admin retains access)
+  const maint = getTabMaintenanceInfo(tab);
+  if (maint.inMaintenance) {
+    const safeMsg = String(maint.message || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    mainContent.innerHTML = `
+      <div class="adm-maint-screen">
+        <div class="adm-maint-card">
+          <div class="adm-maint-icon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+            </svg>
+          </div>
+          <h2>Phân hệ đang bảo trì định kỳ</h2>
+          <p>${safeMsg}</p>
+          <button type="button" class="btn btn-primary" onclick="window.appNavigateTo('${getDefaultLandingTab()}')">Quay về trang chính</button>
+        </div>
+      </div>
+    `;
     requestAnimationFrame(() => applyI18nToTree(mainContent));
     return;
   }
@@ -1318,6 +1386,10 @@ export function navigateTo(tab, updateHistory = true, param = null) {
       renderSearchCenter(mainContent, 'containers', param);
       break;
 
+    case 'admin-center':
+      renderAdminCenter(mainContent, param || 'overview');
+      break;
+
     default:
       renderDashboard(mainContent);
   }
@@ -1410,6 +1482,7 @@ async function handleLogout() {
   });
 
   if (confirmed) {
+    clearAdminElevationSession();
     auth.logout();
   }
 }

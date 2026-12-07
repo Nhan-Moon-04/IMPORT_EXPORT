@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using XNK.API.Filters;
+using XNK.API.Security;
+using XNK.API.Services;
 using XNK.Core.DTOs;
 using XNK.Core.Interfaces;
 using XNK.Infrastructure.Data;
@@ -100,6 +102,9 @@ builder.Services.AddSingleton<IFileService>(sp =>
         ?? Path.Combine(Directory.GetCurrentDirectory(), "uploads");
     return new FileService(uploadPath);
 });
+builder.Services.AddSingleton<AdminSecurityService>();
+builder.Services.AddSingleton<ScheduledBackupService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledBackupService>());
 
 // ========== JWT Authentication ==========
 builder.Services.AddAuthentication(options =>
@@ -205,6 +210,26 @@ if (!app.Environment.IsDevelopment())
 // ========== Security & Global Exception Middleware Pipeline ==========
 app.UseForwardedHeaders();
 
+// 0. Live IP Ban Firewall Middleware (enforced before auth & controllers)
+app.Use(async (context, next) =>
+{
+    var sec = context.RequestServices.GetRequiredService<AdminSecurityService>();
+    var remoteIp = context.Connection.RemoteIpAddress?.ToString();
+    var (isBanned, banEntry) = await sec.CheckIpBannedAsync(remoteIp, context.RequestServices);
+    if (isBanned && banEntry != null)
+    {
+        _ = sec.IncrementBanHitAsync(banEntry.Id, context.RequestServices);
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.ContentType = "application/json; charset=utf-8";
+        var payload = JsonSerializer.Serialize(
+            ApiResponse<object>.Error("Địa chỉ IP của bạn đã bị chặn truy cập bởi Quản trị viên hệ thống."),
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        await context.Response.WriteAsync(payload);
+        return;
+    }
+    await next();
+});
+
 // 1. Global sanitized exception handler (NEVER leak stack traces or SQL internals to clients)
 app.Use(async (context, next) =>
 {
@@ -243,7 +268,7 @@ app.Use(async (context, next) =>
 // 2. Hardened Security Headers (Browser & Clickjacking / XSS / MIME / Referrer Protection)
 var isDev = app.Environment.IsDevelopment();
 var cspHeader = isDev
-    ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' http://localhost:5000 http://localhost:4200 https:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+    ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: http://localhost:5000; connect-src 'self' http://localhost:5000 http://localhost:4200 https:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
     : "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests;";
 
 app.Use(async (context, next) =>
@@ -499,10 +524,61 @@ using (var scope = app.Services.CreateScope())
             ""IsDeleted"" boolean NOT NULL DEFAULT false
         );
         CREATE INDEX IF NOT EXISTS ""IX_ExportPackUploadHistories_PackDate"" ON ""ExportPackUploadHistories""(""ExportDocumentPackId"", ""UploadedAt"");
+
+        ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""IsHidden"" boolean NOT NULL DEFAULT false;
+        ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""TokenVersion"" integer NOT NULL DEFAULT 1;
+
+        CREATE TABLE IF NOT EXISTS admin_security_state (
+            id integer PRIMARY KEY DEFAULT 1,
+            admin_pin_hash text NULL,
+            require_pin_on_enter boolean NOT NULL DEFAULT true,
+            require_pin_on_critical boolean NOT NULL DEFAULT true,
+            require_secret_key boolean NOT NULL DEFAULT false,
+            elevation_timeout_minutes integer NOT NULL DEFAULT 15,
+            updated_at timestamp with time zone NULL,
+            updated_by varchar(100) NULL
+        );
+        INSERT INTO admin_security_state (id, require_pin_on_enter, require_pin_on_critical, require_secret_key, elevation_timeout_minutes)
+        VALUES (1, true, true, false, 15)
+        ON CONFLICT (id) DO NOTHING;
+
+        CREATE TABLE IF NOT EXISTS admin_banned_ips (
+            id uuid PRIMARY KEY,
+            ip_address varchar(64) NOT NULL UNIQUE,
+            reason varchar(500) NULL,
+            banned_by varchar(100) NULL,
+            banned_at timestamp with time zone NOT NULL DEFAULT NOW(),
+            expires_at timestamp with time zone NULL,
+            is_active boolean NOT NULL DEFAULT true,
+            hit_count integer NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS ix_admin_banned_ips_active ON admin_banned_ips(is_active, ip_address);
+
+        CREATE TABLE IF NOT EXISTS admin_announcements (
+            id uuid PRIMARY KEY,
+            title varchar(200) NOT NULL,
+            message text NOT NULL,
+            severity varchar(20) NOT NULL DEFAULT 'info',
+            target_role varchar(50) NOT NULL DEFAULT 'ALL',
+            is_active boolean NOT NULL DEFAULT true,
+            is_pinned boolean NOT NULL DEFAULT false,
+            starts_at timestamp with time zone NULL,
+            expires_at timestamp with time zone NULL,
+            created_by varchar(100) NULL,
+            created_at timestamp with time zone NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS admin_platform_config (
+            key varchar(64) PRIMARY KEY,
+            value jsonb NOT NULL,
+            updated_at timestamp with time zone NOT NULL DEFAULT NOW(),
+            updated_by varchar(100) NULL
+        );
     ");
     await DbInitializer.SeedAsync(db);
     await DbInitializer.SeedExportDefaultsAsync(db);
     await DbInitializer.SeedRbacRolesAsync(db);
+    await app.Services.GetRequiredService<AdminSecurityService>().ReloadIpBanCacheInternalAsync(db);
 }
 
 app.Run();

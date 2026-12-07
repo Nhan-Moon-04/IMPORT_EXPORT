@@ -1,6 +1,6 @@
 {
   "Version": 1,
-  "Hash": "bFRW6jH8s882I7DCSpy6uFE+RyWMKaR5PMs351IgxGE=",
+  "Hash": "NkqlvzH/FGRbWOrYBdU1ThZDyKhQkYDSJr0vpZNaGV0=",
   "Source": "XNK.API",
   "BasePath": "_content/XNK.API",
   "Mode": "Default",
@@ -10,7 +10,7 @@
     {
       "Name": "XNK.API\\wwwroot",
       "Source": "XNK.API",
-      "ContentRoot": "d:\\CODE\\XNK\\backend\\XNK.API\\wwwroot\\",
+      "ContentRoot": "D:\\CODE\\XNK\\backend\\XNK.API\\wwwroot\\",
       "BasePath": "_content/XNK.API",
       "Pattern": "**"
     }

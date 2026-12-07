@@ -64,6 +64,22 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
             return;
         }
 
+        // 2b. Kiểm tra TokenVersion (hiệu lực tức thì khi Admin đá phiên / đổi mật khẩu)
+        var verClaim = userPrincipal.FindFirstValue("ver");
+        if (int.TryParse(verClaim, out var tokenVer))
+        {
+            if (tokenVer != dbUser.TokenVersion)
+            {
+                context.Result = new UnauthorizedObjectResult(ApiResponse<object>.Error("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại."));
+                return;
+            }
+        }
+        else if (dbUser.TokenVersion > 1)
+        {
+            context.Result = new UnauthorizedObjectResult(ApiResponse<object>.Error("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại."));
+            return;
+        }
+
         // 3. Vai trò Admin có toàn quyền
         if (string.Equals(dbUser.Role?.Name, "Admin", StringComparison.OrdinalIgnoreCase))
         {
@@ -129,6 +145,11 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
             if (method == "GET" && path.EndsWith("/settings")) return true;
         }
 
+        if (controller.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            if (method == "GET" && path.EndsWith("/announcements/active")) return true;
+        }
+
         return false;
     }
 
@@ -167,6 +188,9 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
             "search" => (new[] { "Reports", "Shipments", "Products" }, "CanView", "Tra cứu dữ liệu"),
 
             "system" => (new[] { "System" }, actionKey, actionLabel),
+
+            // Toàn bộ API /api/admin/** chỉ dành riêng cho vai trò Admin (không có quyền mở cho role khác)
+            "admin" => (new[] { "__ADMIN_ONLY__" }, actionKey, "Quyền Quản trị viên tối cao"),
 
             _ => (new[] { "System" }, actionKey, actionLabel)
         };
