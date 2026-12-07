@@ -52,8 +52,8 @@
 
 /* ── 2. Purchase Prices Data Table Cells & Sticky Columns ─────────────────── */
 .pp-table {
-  width: 100%;
-  min-width: 780px;
+  width: max-content;
+  min-width: 100%;
 }
 
 .pp-col-stt {
@@ -118,9 +118,8 @@
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-main);
-  line-height: 1.42;
-  white-space: normal;
-  word-break: break-word;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .pp-sup-name {
@@ -128,8 +127,7 @@
   font-weight: 500;
   color: var(--text-main);
   line-height: 1.4;
-  white-space: normal;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .pp-origin-tag {
@@ -204,7 +202,7 @@
 }
 
 .pp-note-cell {
-  max-width: 135px;
+  max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

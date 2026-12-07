@@ -602,12 +602,12 @@ function renderPurchaseTable(items) {
             </td>
           `;
         case 'productName':
-          return `<td><div class="pp-prod-name">${esc(it.productName || '---')}</div></td>`;
+          return `<td><div class="pp-prod-name" title="${esc(it.productName || '')}">${esc(it.productName || '---')}</div></td>`;
         case 'supplierName':
           return `
             <td>
               ${it.supplierName
-                ? `<div class="pp-sup-name">${esc(it.supplierName)}</div>`
+                ? `<div class="pp-sup-name" title="${esc(it.supplierName)}">${esc(it.supplierName)}</div>`
                 : '<span class="uwx-muted-dash">—</span>'}
             </td>
           `;

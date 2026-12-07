@@ -731,12 +731,12 @@ function renderSaleTable(items) {
         case 'inputProductSku':
           return `<td><span class="slp-sku-in">${esc(it.inputProductSku || '---')}</span></td>`;
         case 'inputProductName':
-          return `<td><div class="slp-full-name">${esc(it.inputProductName || '---')}</div></td>`;
+          return `<td><div class="slp-full-name" title="${esc(it.inputProductName || '')}">${esc(it.inputProductName || '---')}</div></td>`;
         case 'inputSupplierName':
           return `
             <td>
               ${it.inputSupplierName
-                ? `<div class="slp-sup-name">${esc(it.inputSupplierName)}</div>`
+                ? `<div class="slp-sup-name" title="${esc(it.inputSupplierName)}">${esc(it.inputSupplierName)}</div>`
                 : '<span class="uwx-muted-dash">—</span>'}
             </td>
           `;
@@ -759,9 +759,9 @@ function renderSaleTable(items) {
             </td>
           `;
         case 'outputProductName':
-          return `<td><div class="slp-full-name">${esc(it.outputProductName || it.outputSku || '---')}</div></td>`;
+          return `<td><div class="slp-full-name" title="${esc(it.outputProductName || it.outputSku || '')}">${esc(it.outputProductName || it.outputSku || '---')}</div></td>`;
         case 'customerName':
-          return `<td><div class="slp-cust-name">${esc(it.customerName || '---')}</div></td>`;
+          return `<td><div class="slp-cust-name" title="${esc(it.customerName || '')}">${esc(it.customerName || '---')}</div></td>`;
         case 'customerFlow':
           return `
             <td>
@@ -789,7 +789,7 @@ function renderSaleTable(items) {
           return `
             <td>
               ${it.notes
-                ? `<div class="slp-note-cell">${esc(it.notes)}</div>`
+                ? `<div class="slp-note-cell" title="${esc(it.notes)}">${esc(it.notes)}</div>`
                 : '<span class="uwx-muted-dash">—</span>'}
             </td>
           `;

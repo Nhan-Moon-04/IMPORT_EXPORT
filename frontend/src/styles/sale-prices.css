@@ -18,8 +18,8 @@
 
 /* ── 2. Sale Prices Data Table Cells & Sticky Columns ─────────────────────── */
 .slp-table {
-  width: 100%;
-  min-width: 880px;
+  width: max-content;
+  min-width: 100%;
 }
 
 .slp-col-stt {
@@ -134,14 +134,13 @@
   color: var(--amis-green);
 }
 
-/* Full-Text Product, Supplier, Customer & Note Cells */
+/* Full-Text Single-Line Product, Supplier, Customer & Note Cells */
 .slp-full-name {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-main);
-  line-height: 1.42;
-  white-space: normal;
-  word-break: break-word;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .slp-sup-name {
@@ -149,26 +148,25 @@
   font-weight: 500;
   color: var(--text-main);
   line-height: 1.4;
-  white-space: normal;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .slp-note-cell {
   font-size: 12px;
   color: var(--text-secondary);
   line-height: 1.4;
-  white-space: normal;
-  word-break: break-word;
-  max-width: 240px;
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .slp-out-name {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-main);
-  line-height: 1.42;
-  white-space: normal;
-  word-break: break-word;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 /* Customer & Classification Tags */
@@ -177,8 +175,7 @@
   font-weight: 600;
   color: var(--text-main);
   line-height: 1.4;
-  white-space: normal;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .slp-cust-meta {

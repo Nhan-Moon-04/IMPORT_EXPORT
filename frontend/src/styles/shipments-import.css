@@ -107,8 +107,8 @@
 
 /* ── 2. Shipments Table & Sticky Freeze Columns (.shi-table) ─────────────── */
 .shi-table {
-  width: 100%;
-  min-width: 1180px;
+  width: max-content;
+  min-width: 100%;
 }
 
 .shi-table thead th,
@@ -261,7 +261,7 @@
   text-decoration: underline;
 }
 
-/* Supplier & Goods Cells — Disciplined truncation so all 12-13 cols fit 1920px cleanly */
+/* Supplier & Goods Cells — Full crisp single-line display (no multi-line clumping) */
 .shi-stack {
   display: flex;
   flex-direction: column;
@@ -270,35 +270,19 @@
 }
 
 .shi-col-partner-cell {
-  max-width: 184px;
-}
-
-.shi-col-partner-cell .shi-stack {
-  max-width: 168px;
+  white-space: nowrap;
 }
 
 .shi-col-products-cell {
-  max-width: 268px;
+  white-space: nowrap;
 }
 
-.shi-col-products-cell .shi-stack {
-  max-width: 252px;
-}
-
-.shi-table.is-all-mode .shi-col-partner-cell {
-  max-width: 168px;
-}
-
-.shi-table.is-all-mode .shi-col-partner-cell .shi-stack {
-  max-width: 152px;
-}
-
-.shi-table.is-all-mode .shi-col-products-cell {
-  max-width: 212px;
-}
-
-.shi-table.is-all-mode .shi-col-products-cell .shi-stack {
-  max-width: 196px;
+.shi-prod-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .shi-sup-name {
@@ -306,44 +290,35 @@
   font-weight: 600;
   color: var(--text-main);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
 }
 
 .shi-sup-meta {
   font-size: 11px;
   color: var(--text-muted);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .shi-prod-name {
-  font-size: 12.2px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-main);
   line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: normal;
-  word-break: break-word;
+  white-space: nowrap;
 }
 
 .shi-more-pill {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   width: fit-content;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 4px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 /* Document & Container Pills */
@@ -455,14 +430,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text-main);
-  max-width: 158px;
   white-space: nowrap;
 }
 

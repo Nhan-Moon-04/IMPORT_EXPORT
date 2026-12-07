@@ -77,16 +77,16 @@ function getDefaultColumnsForMode(mode) {
     cols.push({ key: 'flow', label: 'Loại hình', visible: true, sortable: true, width: '92px' });
   }
   cols.push(
-    { key: 'partner',      label: cfg.partnerLabel,        visible: true,  sortable: true,  width: isAll ? '168px' : '184px' },
-    { key: 'products',     label: cfg.productHeader,       visible: true,  sortable: true,  width: isAll ? '212px' : '268px' },
-    { key: 'quantity',     label: 'Khối lượng (KG)',       visible: true,  sortable: true,  width: '108px', right: true },
-    { key: 'invoices',     label: 'Số Invoice',            visible: true,  sortable: true,  width: '104px' },
-    { key: 'declarations', label: 'Tờ khai HQ',            visible: true,  sortable: true,  width: '116px' },
-    { key: 'containers',   label: 'Container',             visible: true,  sortable: true,  width: '92px' },
-    { key: 'etd',          label: 'ETD',                   visible: false, sortable: true,  width: '96px' },
-    { key: 'eta',          label: 'Ngày cập cảng (ETA)',   visible: true,  sortable: true,  width: '118px' },
-    { key: 'value',        label: 'Tổng giá trị',          visible: true,  sortable: true,  width: '112px', right: true },
-    { key: 'status',       label: 'Trạng thái',            visible: true,  sortable: true,  width: '126px' }
+    { key: 'partner',      label: cfg.partnerLabel,        visible: true,  sortable: true,  minWidth: isAll ? '200px' : '220px' },
+    { key: 'products',     label: cfg.productHeader,       visible: true,  sortable: true,  minWidth: isAll ? '280px' : '320px' },
+    { key: 'quantity',     label: 'Khối lượng (KG)',       visible: true,  sortable: true,  width: '116px', right: true },
+    { key: 'invoices',     label: 'Số Invoice',            visible: true,  sortable: true,  width: '112px' },
+    { key: 'declarations', label: 'Tờ khai HQ',            visible: true,  sortable: true,  width: '124px' },
+    { key: 'containers',   label: 'Container',             visible: true,  sortable: true,  width: '104px' },
+    { key: 'etd',          label: 'ETD',                   visible: false, sortable: true,  width: '104px' },
+    { key: 'eta',          label: 'Ngày cập cảng (ETA)',   visible: true,  sortable: true,  width: '126px' },
+    { key: 'value',        label: 'Tổng giá trị',          visible: true,  sortable: true,  width: '120px', right: true },
+    { key: 'status',       label: 'Trạng thái',            visible: true,  sortable: true,  minWidth: '150px' }
   );
   return cols;
 }
@@ -966,8 +966,8 @@ function renderTable(items) {
         case 'products':
           return `
             <td class="shi-col-products-cell">
-              <div class="shi-stack" title="${esc(prodTooltip)}">
-                <div class="shi-prod-name">${esc(primaryProd)}</div>
+              <div class="shi-prod-line" title="${esc(prodTooltip)}">
+                <span class="shi-prod-name">${esc(primaryProd)}</span>
                 ${extraProd > 0 ? `<span class="shi-more-pill">+${extraProd} mặt hàng</span>` : ''}
               </div>
             </td>
