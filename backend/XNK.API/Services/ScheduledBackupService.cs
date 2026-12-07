@@ -1,10 +1,9 @@
-using System.Diagnostics;
-using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using XNK.Core.Entities;
 using XNK.Core.Enums;
+using XNK.Core.Security;
 using XNK.Infrastructure.Data;
 
 namespace XNK.API.Services;
@@ -16,20 +15,20 @@ public class BackupScheduleConfig
     public string TimeOfDay { get; set; } = "02:00"; // HH:mm (Asia/Ho_Chi_Minh)
     public int DayOfWeek { get; set; } = 0; // 0 = Sunday .. 6 = Saturday (for weekly)
     public int RetentionDays { get; set; } = 30;
-    public int MaxFiles { get; set; } = 20;
+    public int MaxFiles { get; set; } = BackupManagerService.MaxTotalBackups;
     public DateTime? LastAutoRunAt { get; set; }
     public string? LastAutoStatus { get; set; }
     public string? LastAutoFile { get; set; }
 }
 
 /// <summary>
-/// Real server-side background scheduler for automatic PostgreSQL .sql.gz backups + retention pruning.
+/// Server-side background scheduler for automatic PostgreSQL .sql.gz backups.
+/// Delegates execution & 5-Cloud / 15-VPS tiered retention to BackupManagerService.
 /// </summary>
 public class ScheduledBackupService : BackgroundService
 {
     private readonly IServiceProvider _services;
-    private readonly IConfiguration _config;
-    private readonly IWebHostEnvironment _env;
+    private readonly BackupManagerService _backupManager;
     private readonly ILogger<ScheduledBackupService> _logger;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -40,29 +39,18 @@ public class ScheduledBackupService : BackgroundService
 
     public ScheduledBackupService(
         IServiceProvider services,
-        IConfiguration config,
-        IWebHostEnvironment env,
+        BackupManagerService backupManager,
         ILogger<ScheduledBackupService> logger)
     {
         _services = services;
-        _config = config;
-        _env = env;
+        _backupManager = backupManager;
         _logger = logger;
     }
 
-    public string BackupDirectory
-    {
-        get
-        {
-            var dir = Path.Combine(_env.ContentRootPath, "backups");
-            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            return dir;
-        }
-    }
+    public string BackupDirectory => _backupManager.BackupDirectory;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Wait 20s after startup before first check
         try { await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken); }
         catch (OperationCanceledException) { return; }
 
@@ -120,44 +108,34 @@ public class ScheduledBackupService : BackgroundService
 
         if (!isDue) return;
 
-        var (ok, fileName, _, error) = await RunBackupNowAsync(db, isAuto: true, triggeredBy: "AutoScheduler", ct);
-        cfg.LastAutoRunAt = DateTime.UtcNow;
-        cfg.LastAutoStatus = ok ? $"Thành công ({fileName})" : $"Lỗi: {(string.IsNullOrWhiteSpace(error) ? "pg_dump thất bại" : "Kiểm tra log máy chủ")}";
-        if (ok) cfg.LastAutoFile = fileName;
+        try
+        {
+            var (ok, fileName, _, error) = await RunBackupNowAsync(db, isAuto: true, triggeredBy: "AutoScheduler", ct);
+            cfg.LastAutoRunAt = DateTime.UtcNow;
+            cfg.LastAutoStatus = ok
+                ? $"Thành công ({fileName})"
+                : $"Lỗi: {(string.IsNullOrWhiteSpace(error) ? "pg_dump thất bại" : "Kiểm tra log máy chủ")}";
+            if (ok) cfg.LastAutoFile = fileName;
+        }
+        catch (StorageQuotaExceededException qex)
+        {
+            cfg.LastAutoRunAt = DateTime.UtcNow;
+            cfg.LastAutoStatus = $"Hết dung lượng R2 (9 GB): {qex.Message}";
+            _logger.LogWarning("Auto backup skipped due to 9 GB R2 quota: {Message}", qex.Message);
+        }
+
         await SaveScheduleAsync(db, cfg, "AutoScheduler");
     }
 
     public async Task<(bool Ok, string FileName, long SizeBytes, string Error)> RunBackupNowAsync(
         AppDbContext db, bool isAuto, string triggeredBy, CancellationToken ct = default)
     {
-        var cs = _config.GetConnectionString("DefaultConnection") ?? string.Empty;
-        var builder = new NpgsqlConnectionStringBuilder(cs);
-        var host = string.IsNullOrWhiteSpace(builder.Host) ? "localhost" : builder.Host;
-        var port = builder.Port > 0 ? builder.Port : 5432;
-        var database = string.IsNullOrWhiteSpace(builder.Database) ? "xnk_db" : builder.Database;
-        var username = string.IsNullOrWhiteSpace(builder.Username) ? "xnk_admin" : builder.Username;
-        var password = builder.Password ?? string.Empty;
-
-        var (ok, sqlBytes, err) = await ExecutePgDumpAsync(host, port, database, username, password, ct);
-        if (!ok || sqlBytes.Length == 0)
+        var prefix = isAuto ? "xnk_auto" : "xnk_admin";
+        var (ok, dto, err) = await _backupManager.CreateBackupAsync(db, prefix, triggeredBy, ct);
+        if (!ok || dto == null)
         {
-            _logger.LogError("ScheduledBackupService pg_dump failed: {Error}", err);
             return (false, string.Empty, 0, err);
         }
-
-        var prefix = isAuto ? "xnk_auto" : "xnk_admin";
-        var fileName = $"{prefix}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.sql.gz";
-        var destPath = Path.Combine(BackupDirectory, fileName);
-
-        await using (var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
-        await using (var gz = new GZipStream(fs, CompressionLevel.Optimal))
-        {
-            await gz.WriteAsync(sqlBytes, ct);
-        }
-
-        var fi = new FileInfo(destPath);
-        var schedule = await LoadScheduleAsync(db);
-        PruneOldBackups(schedule.RetentionDays, schedule.MaxFiles);
 
         db.AuditLogs.Add(new AuditLog
         {
@@ -168,36 +146,12 @@ public class ScheduledBackupService : BackgroundService
             Module = "Backup",
             EntityType = "DatabaseBackup",
             Description = isAuto
-                ? $"Sao lưu tự động PostgreSQL thành công: {fileName} ({fi.Length / 1024.0:F1} KB)"
-                : $"Admin sao lưu PostgreSQL thành công: {fileName} ({fi.Length / 1024.0:F1} KB)"
+                ? $"Sao lưu tự động PostgreSQL thành công ({dto.StorageLabel}): {dto.FileName} ({dto.SizeFormatted})"
+                : $"Admin sao lưu PostgreSQL thành công ({dto.StorageLabel}): {dto.FileName} ({dto.SizeFormatted})"
         });
         await db.SaveChangesAsync(ct);
 
-        return (true, fileName, fi.Length, string.Empty);
-    }
-
-    private void PruneOldBackups(int retentionDays, int maxFiles)
-    {
-        try
-        {
-            var safeDays = Math.Clamp(retentionDays, 1, 365);
-            var safeMax = Math.Clamp(maxFiles, 3, 200);
-            var cutoff = DateTime.UtcNow.AddDays(-safeDays);
-
-            var files = new DirectoryInfo(BackupDirectory)
-                .GetFiles("*.sql.gz")
-                .OrderByDescending(f => f.CreationTimeUtc)
-                .ToList();
-
-            for (int i = 0; i < files.Count; i++)
-            {
-                if (i >= safeMax || (i >= 3 && files[i].CreationTimeUtc < cutoff))
-                {
-                    try { files[i].Delete(); } catch { }
-                }
-            }
-        }
-        catch { }
+        return (true, dto.FileName, dto.SizeBytes, string.Empty);
     }
 
     public static async Task<BackupScheduleConfig> LoadScheduleAsync(AppDbContext db)
@@ -208,12 +162,21 @@ public class ScheduledBackupService : BackgroundService
             "SELECT value::text FROM admin_platform_config WHERE key = 'backup_schedule';", conn);
         var raw = await cmd.ExecuteScalarAsync() as string;
         if (string.IsNullOrWhiteSpace(raw)) return new BackupScheduleConfig();
-        try { return JsonSerializer.Deserialize<BackupScheduleConfig>(raw, JsonOpts) ?? new BackupScheduleConfig(); }
-        catch { return new BackupScheduleConfig(); }
+        try
+        {
+            var cfg = JsonSerializer.Deserialize<BackupScheduleConfig>(raw, JsonOpts) ?? new BackupScheduleConfig();
+            cfg.MaxFiles = BackupManagerService.MaxTotalBackups;
+            return cfg;
+        }
+        catch
+        {
+            return new BackupScheduleConfig();
+        }
     }
 
     public static async Task SaveScheduleAsync(AppDbContext db, BackupScheduleConfig cfg, string updatedBy)
     {
+        cfg.MaxFiles = BackupManagerService.MaxTotalBackups;
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
         var json = JsonSerializer.Serialize(cfg, JsonOpts);
@@ -228,87 +191,6 @@ public class ScheduledBackupService : BackgroundService
         cmd.Parameters.AddWithValue("ts", DateTime.UtcNow);
         cmd.Parameters.AddWithValue("by", updatedBy);
         await cmd.ExecuteNonQueryAsync();
-    }
-
-    private static async Task<(bool Ok, byte[] Data, string Error)> ExecutePgDumpAsync(
-        string host, int port, string database, string username, string password, CancellationToken ct)
-    {
-        // Primary: docker container xnk_postgres with ArgumentList (zero shell interpolation)
-        var dockerPsi = new ProcessStartInfo
-        {
-            FileName = "docker",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        dockerPsi.ArgumentList.Add("exec");
-        dockerPsi.ArgumentList.Add("-e");
-        dockerPsi.ArgumentList.Add($"PGPASSWORD={password}");
-        dockerPsi.ArgumentList.Add("xnk_postgres");
-        dockerPsi.ArgumentList.Add("pg_dump");
-        dockerPsi.ArgumentList.Add("-U");
-        dockerPsi.ArgumentList.Add(username);
-        dockerPsi.ArgumentList.Add("-d");
-        dockerPsi.ArgumentList.Add(database);
-        dockerPsi.ArgumentList.Add("--clean");
-        dockerPsi.ArgumentList.Add("--if-exists");
-        dockerPsi.ArgumentList.Add("--no-owner");
-
-        try
-        {
-            using var proc = Process.Start(dockerPsi);
-            if (proc != null)
-            {
-                using var ms = new MemoryStream();
-                var copyTask = proc.StandardOutput.BaseStream.CopyToAsync(ms, ct);
-                var errTask = proc.StandardError.ReadToEndAsync(ct);
-                await Task.WhenAll(copyTask, errTask);
-                await proc.WaitForExitAsync(ct);
-                if (proc.ExitCode == 0) return (true, ms.ToArray(), string.Empty);
-            }
-        }
-        catch { /* fallback to native pg_dump */ }
-
-        // Fallback: native pg_dump
-        var psi = new ProcessStartInfo
-        {
-            FileName = "pg_dump",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        psi.ArgumentList.Add("-h");
-        psi.ArgumentList.Add(host);
-        psi.ArgumentList.Add("-p");
-        psi.ArgumentList.Add(port.ToString());
-        psi.ArgumentList.Add("-U");
-        psi.ArgumentList.Add(username);
-        psi.ArgumentList.Add("-d");
-        psi.ArgumentList.Add(database);
-        psi.ArgumentList.Add("--clean");
-        psi.ArgumentList.Add("--if-exists");
-        psi.ArgumentList.Add("--no-owner");
-        psi.Environment["PGPASSWORD"] = password;
-
-        try
-        {
-            using var proc = Process.Start(psi);
-            if (proc == null) return (false, Array.Empty<byte>(), "Cannot start pg_dump.");
-            using var ms = new MemoryStream();
-            var copyTask = proc.StandardOutput.BaseStream.CopyToAsync(ms, ct);
-            var errTask = proc.StandardError.ReadToEndAsync(ct);
-            await Task.WhenAll(copyTask, errTask);
-            await proc.WaitForExitAsync(ct);
-            return proc.ExitCode == 0
-                ? (true, ms.ToArray(), string.Empty)
-                : (false, Array.Empty<byte>(), await errTask);
-        }
-        catch (Exception ex)
-        {
-            return (false, Array.Empty<byte>(), ex.Message);
-        }
     }
 
     private static bool IsTimeReached(DateTime nowVn, string? timeOfDay)

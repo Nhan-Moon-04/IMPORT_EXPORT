@@ -56,9 +56,10 @@ export async function renderBackupPage(container) {
     overview: null,
     auditEvents: [],
     selectedFiles: new Set(),
-    typeFilter: 'ALL',     // 'ALL' | 'manual' | 'auto'
+    tierFilter: 'ALL',     // 'ALL' | 'Cloud' | 'Vps'
+    typeFilter: 'ALL',     // 'ALL' | 'manual' | 'auto' | 'upload'
     keyword: '',
-    sortBy: 'createdAt:desc',
+    sortBy: 'rank:asc',
     page: 1,
     pageSize: getMisaPageSize('xnk_backup_page_size', 20),
     isBackingUp: false
@@ -105,6 +106,10 @@ export async function renderBackupPage(container) {
     const raw = state.overview?.backups || [];
     const kw = state.keyword.trim().toLowerCase();
     let list = raw.filter(b => {
+      const loc = b.storageLocation || 'Vps';
+      if (state.tierFilter === 'Cloud' && loc !== 'Cloud') return false;
+      if (state.tierFilter === 'Vps' && loc !== 'Vps') return false;
+
       const tLow = String(b.type || '').toLowerCase();
       const fLow = String(b.fileName || '').toLowerCase();
       const isUpload = tLow.includes('tải lên') || fLow.startsWith('upload_') || fLow.includes('_upload');
@@ -116,9 +121,10 @@ export async function renderBackupPage(container) {
       return true;
     });
 
-    const [col, dir] = String(state.sortBy || 'createdAt:desc').split(':');
+    const [col, dir] = String(state.sortBy || 'rank:asc').split(':');
     const mul = dir === 'desc' ? -1 : 1;
     list.sort((a, b) => {
+      if (col === 'rank') return (Number(a.rank || 999) - Number(b.rank || 999)) * mul;
       if (col === 'sizeBytes') return (Number(a.sizeBytes || 0) - Number(b.sizeBytes || 0)) * mul;
       if (col === 'fileName') return String(a.fileName || '').localeCompare(String(b.fileName || ''), 'vi') * mul;
       const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
@@ -142,6 +148,14 @@ export async function renderBackupPage(container) {
     const backups = o.backups || [];
     const latestFile = backups[0] || null;
     const totalBackupBytes = backups.reduce((s, b) => s + Number(b.sizeBytes || 0), 0);
+    const cloudCount = Number(o.cloudCount ?? backups.filter(b => b.storageLocation === 'Cloud').length);
+    const vpsVisibleCount = Number(o.vpsVisibleCount ?? backups.filter(b => b.storageLocation !== 'Cloud').length);
+    const maxCloud = Number(o.maxCloudBackups || 5);
+    const maxTotal = Number(o.maxTotalBackups || 15);
+    const maxVpsVisible = Math.max(0, maxTotal - maxCloud);
+    const r2 = o.cloudStorage || null;
+    const r2Pct = Math.min(100, Math.max(0, Number(r2?.usedPercent || 0)));
+    const r2Color = r2Pct >= 90 ? 'var(--amis-red, #dc2626)' : (r2Pct >= 75 ? '#d97706' : 'var(--brand-primary, #2563eb)');
 
     // 1. Health Telemetry Strip
     const healthEl = document.getElementById('bkpHealthStrip');
@@ -150,29 +164,43 @@ export async function renderBackupPage(container) {
         <div class="sysx-health-cell">
           <div class="sysx-health-icon ${o.connected ? 'is-green' : 'is-red'}"><i data-lucide="database"></i></div>
           <div class="sysx-health-body">
-            <span class="sysx-health-lbl">Hệ quản trị CSDL</span>
+            <span class="sysx-health-lbl">CSDL PostgreSQL · ${esc(o.databaseName)}</span>
             <span class="sysx-health-val">${esc(o.databaseEngine)} · <span class="${o.connected ? 'is-green' : 'is-red'}" style="font-size:12px;">${o.connected ? 'Hoạt động' : 'Mất kết nối'}</span></span>
+            <span style="font-size:11px; color:var(--text-muted);">${esc(o.databaseSizeFormatted)} · ${Number(o.totalRecords || 0).toLocaleString('vi-VN')} dòng · ${o.activeConnections} kết nối</span>
           </div>
         </div>
         <div class="sysx-health-cell">
-          <div class="sysx-health-icon"><i data-lucide="server"></i></div>
+          <div class="sysx-health-icon"><i data-lucide="cloud"></i></div>
           <div class="sysx-health-body">
-            <span class="sysx-health-lbl">Database &amp; Phiên kết nối</span>
-            <span class="sysx-health-val is-mono">${esc(o.databaseName)} <span style="font-weight:500; font-size:11.5px; color:var(--text-muted);">(${o.activeConnections} kết nối)</span></span>
+            <span class="sysx-health-lbl">Cloudflare R2 (Top ${maxCloud} mới nhất)</span>
+            <span class="sysx-health-val is-mono">${cloudCount} / ${maxCloud} <span style="font-weight:500; font-size:11.5px; color:var(--text-muted);">bản trên Cloud</span></span>
+            <span style="font-size:11px; color:var(--text-muted);">Bản #1–#${maxCloud} trên VPS tự động ẩn · Mã hóa AES-GCM</span>
           </div>
         </div>
         <div class="sysx-health-cell">
-          <div class="sysx-health-icon is-violet"><i data-lucide="hard-drive"></i></div>
+          <div class="sysx-health-icon is-amber"><i data-lucide="hard-drive"></i></div>
           <div class="sysx-health-body">
-            <span class="sysx-health-lbl">Dung lượng DB &amp; Bản ghi</span>
-            <span class="sysx-health-val is-mono">${esc(o.databaseSizeFormatted)} <span style="font-weight:500; font-size:11.5px; color:var(--text-muted);">· ${Number(o.totalRecords || 0).toLocaleString('vi-VN')} dòng</span></span>
+            <span class="sysx-health-lbl">VPS cục bộ (#${maxCloud + 1}–#${maxTotal}) · Tổng ${backups.length}/${maxTotal}</span>
+            <span class="sysx-health-val is-mono">${vpsVisibleCount} / ${maxVpsVisible} <span style="font-weight:500; font-size:11.5px; color:var(--text-muted);">bản hiển thị · ${fmtBytes(totalBackupBytes)}</span></span>
+            <span style="font-size:11px; color:var(--text-muted);">${latestFile ? `Mới nhất: ${esc(fmtRelativeVi(latestFile.createdAt) || fmtDateTimeVi(latestFile.createdAt))}` : 'Chưa có bản sao lưu'}</span>
           </div>
         </div>
-        <div class="sysx-health-cell">
-          <div class="sysx-health-icon is-amber"><i data-lucide="archive"></i></div>
-          <div class="sysx-health-body">
-            <span class="sysx-health-lbl">Kho sao lưu (${backups.length} tệp · ${fmtBytes(totalBackupBytes)})</span>
-            <span class="sysx-health-val" title="${latestFile ? esc(latestFile.fileName) : ''}">${latestFile ? esc(fmtRelativeVi(latestFile.createdAt) || fmtDateTimeVi(latestFile.createdAt)) : 'Chưa có bản sao lưu'}</span>
+        <div class="sysx-health-cell" title="${r2?.isConfigured ? `Chứng từ: ${r2.documentUsedFormatted} (${r2.documentObjectCount} tệp) · Sao lưu: ${r2.backupUsedFormatted} (${r2.backupObjectCount} tệp)` : 'Chưa cấu hình Cloudflare R2'}">
+          <div class="sysx-health-icon ${r2Pct >= 90 ? 'is-red' : 'is-violet'}"><i data-lucide="gauge"></i></div>
+          <div class="sysx-health-body" style="width:100%;">
+            <span class="sysx-health-lbl">Hạn mức Cloudflare R2 (Tối đa ${esc(r2?.quotaFormatted || '9.00 GB')})</span>
+            ${r2?.isConfigured ? `
+              <span class="sysx-health-val is-mono" style="font-size:12.5px;">
+                ${esc(r2.usedFormatted)} <span style="font-weight:500; color:var(--text-muted);">/ ${esc(r2.quotaFormatted)}</span>
+                <span style="font-size:11px; color:${r2Color}; margin-left:4px;">(${r2Pct.toFixed(1)}%)</span>
+              </span>
+              <div style="height:5px; border-radius:999px; background:var(--border-color); overflow:hidden; margin:4px 0 3px;">
+                <div style="height:100%; width:${Math.max(r2Pct, r2.usedBytes > 0 ? 2 : 0)}%; background:${r2Color}; transition:width .25s ease;"></div>
+              </div>
+              <span style="font-size:11px; color:var(--text-muted);">Còn trống <strong>${esc(r2.remainingFormatted)}</strong> · CT: ${esc(r2.documentUsedFormatted)} · BKP: ${esc(r2.backupUsedFormatted)}</span>
+            ` : `
+              <span class="sysx-health-val" style="font-size:12.5px; color:var(--text-muted);">Chưa cấu hình R2 (lưu cục bộ VPS)</span>
+            `}
           </div>
         </div>
       `;
@@ -208,17 +236,23 @@ export async function renderBackupPage(container) {
 
           <span class="sysx-tb-sep"></span>
 
-          <div class="uwx-seg" id="bkpTypeSeg">
-            <button type="button" class="uwx-seg-item ${state.typeFilter === 'ALL' ? 'active' : ''}" data-btype="ALL">Tất cả</button>
-            <button type="button" class="uwx-seg-item ${state.typeFilter === 'manual' ? 'active' : ''}" data-btype="manual">Thủ công</button>
-            <button type="button" class="uwx-seg-item ${state.typeFilter === 'auto' ? 'active' : ''}" data-btype="auto">Tự động</button>
-            <button type="button" class="uwx-seg-item ${state.typeFilter === 'upload' ? 'active' : ''}" data-btype="upload">Tải lên</button>
+          <div class="uwx-seg" id="bkpTierSeg">
+            <button type="button" class="uwx-seg-item ${state.tierFilter === 'ALL' ? 'active' : ''}" data-tier="ALL">Tất cả (${backups.length})</button>
+            <button type="button" class="uwx-seg-item ${state.tierFilter === 'Cloud' ? 'active' : ''}" data-tier="Cloud">Cloudflare R2 (${cloudCount}/${maxCloud})</button>
+            <button type="button" class="uwx-seg-item ${state.tierFilter === 'Vps' ? 'active' : ''}" data-tier="Vps">VPS #${maxCloud + 1}–#${maxTotal} (${vpsVisibleCount})</button>
           </div>
         </div>
 
         <div class="uwx-tb-right">
+          <select id="bkpTypeSel" class="uwx-select" title="Lọc theo phương thức tạo">
+            <option value="ALL" ${state.typeFilter === 'ALL' ? 'selected' : ''}>Mọi phương thức</option>
+            <option value="manual" ${state.typeFilter === 'manual' ? 'selected' : ''}>Thủ công (pg_dump)</option>
+            <option value="auto" ${state.typeFilter === 'auto' ? 'selected' : ''}>Tự động</option>
+            <option value="upload" ${state.typeFilter === 'upload' ? 'selected' : ''}>Tải lên</option>
+          </select>
+
           <select id="bkpSortSel" class="uwx-select" title="Sắp xếp bản sao lưu">
-            <option value="createdAt:desc" ${state.sortBy === 'createdAt:desc' ? 'selected' : ''}>Mới nhất trước</option>
+            <option value="rank:asc" ${state.sortBy === 'rank:asc' ? 'selected' : ''}>Thứ tự mới nhất (#1 → #15)</option>
             <option value="createdAt:asc" ${state.sortBy === 'createdAt:asc' ? 'selected' : ''}>Cũ nhất trước</option>
             <option value="sizeBytes:desc" ${state.sortBy === 'sizeBytes:desc' ? 'selected' : ''}>Dung lượng lớn → nhỏ</option>
             <option value="fileName:asc" ${state.sortBy === 'fileName:asc' ? 'selected' : ''}>Tên tệp A → Z</option>
@@ -249,15 +283,15 @@ export async function renderBackupPage(container) {
     const scrollEl = document.getElementById('bkpTableScroll');
     if (scrollEl) {
       scrollEl.innerHTML = `
-        <table class="uwx-table" style="min-width:920px;">
+        <table class="uwx-table" style="min-width:980px;">
           <thead>
             <tr>
               <th class="uwx-col-check"><input type="checkbox" id="bkpCheckAll" title="Chọn tất cả trang này"></th>
-              <th style="min-width:300px;">Tên tệp sao lưu (.sql.gz)</th>
-              <th style="width:125px;" class="uwx-th-right"><span class="uwx-th-content" style="justify-content:flex-end;">Dung lượng</span></th>
-              <th style="width:205px;">Thời điểm tạo</th>
-              <th style="width:160px;">Phương thức</th>
-              <th style="width:120px;">Trạng thái</th>
+              <th style="width:175px;">Vị trí lưu trữ</th>
+              <th style="min-width:280px;">Tên tệp sao lưu (.sql.gz)</th>
+              <th style="width:120px;" class="uwx-th-right"><span class="uwx-th-content" style="justify-content:flex-end;">Dung lượng</span></th>
+              <th style="width:190px;">Thời điểm tạo</th>
+              <th style="width:150px;">Phương thức</th>
               <th class="uwx-col-actions" style="width:136px;">Thao tác</th>
             </tr>
           </thead>
@@ -268,7 +302,7 @@ export async function renderBackupPage(container) {
                   <div class="uwx-empty-box">
                     <i data-lucide="database-backup" style="width:28px;height:28px;opacity:0.45;"></i>
                     <span class="uwx-empty-title">${backups.length === 0 ? 'Chưa có tệp sao lưu PostgreSQL nào' : 'Không tìm thấy tệp sao lưu khớp bộ lọc'}</span>
-                    <span class="uwx-empty-sub">Nhấn <strong>Tạo bản sao lưu ngay (pg_dump)</strong> để sao lưu toàn bộ cơ sở dữ liệu nén .sql.gz</span>
+                    <span class="uwx-empty-sub">Nhấn <strong>Tạo bản sao lưu ngay (pg_dump)</strong> — 5 bản mới nhất tự động đẩy lên Cloudflare R2, 10 bản cận kề lưu trên VPS</span>
                   </div>
                 </td>
               </tr>
@@ -276,11 +310,29 @@ export async function renderBackupPage(container) {
               const fnSafe = esc(b.fileName);
               const isSel = state.selectedFiles.has(b.fileName);
               const isLatest = b.fileName === latestName;
+              const isCloud = b.storageLocation === 'Cloud';
+              const rankNum = Number(b.rank || 0);
               const rel = fmtRelativeVi(b.createdAt);
               return `
                 <tr class="${isSel ? 'is-selected' : ''}">
                   <td class="uwx-col-check">
                     <input type="checkbox" class="bkp-row-chk" value="${fnSafe}" ${isSel ? 'checked' : ''}>
+                  </td>
+                  <td>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                      <span style="font-family:var(--font-mono); font-size:11px; font-weight:700; color:var(--text-muted);">#${rankNum || '—'}</span>
+                      ${isCloud ? `
+                        <span class="sysx-st-pill is-active" title="Bản sao lưu mã hóa trên Cloudflare R2 (bản sao cục bộ trên VPS được tự động ẩn)" style="background:rgba(37,99,235,0.12); color:var(--brand-primary); border-color:rgba(37,99,235,0.28);">
+                          <i data-lucide="cloud" style="width:12px;height:12px;"></i>
+                          <span>Cloudflare R2</span>
+                        </span>
+                      ` : `
+                        <span class="sysx-role-pill is-staff" title="Lưu cục bộ trên VPS (hạng #6–#15)">
+                          <i data-lucide="server" style="width:11px;height:11px;margin-right:3px;vertical-align:-1px;"></i>VPS cục bộ
+                        </span>
+                      `}
+                    </div>
+                    ${isCloud && b.mirroredOnVps ? '<div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">Đồng bộ VPS (ẩn trùng)</div>' : ''}
                   </td>
                   <td>
                     <span style="font-family:var(--font-mono); font-size:12.5px; font-weight:700; color:var(--brand-primary);">${fnSafe}</span>
@@ -292,7 +344,6 @@ export async function renderBackupPage(container) {
                     ${rel ? `<div style="font-size:11px; color:var(--text-muted);">${esc(rel)}</div>` : ''}
                   </td>
                   <td><span class="sysx-role-pill is-staff">${esc(b.type)}</span></td>
-                  <td><span class="sysx-st-pill is-active"><span class="sysx-st-dot"></span>Sẵn sàng</span></td>
                   <td class="uwx-col-actions">
                     <div class="uwx-action-group">
                       <button type="button" class="uwx-icon-btn" data-dl="${fnSafe}" title="Tải tệp sao lưu (.sql.gz)">
@@ -346,10 +397,11 @@ export async function renderBackupPage(container) {
       const filtBytes = filtered.reduce((s, b) => s + Number(b.sizeBytes || 0), 0);
       footEl.innerHTML = `
         <div class="uwx-ledger-metrics">
-          <span class="uwx-ledger-metric">Hiển thị: <strong>${filtered.length} bản sao lưu</strong></span>
+          <span class="uwx-ledger-metric">Hiển thị: <strong>${filtered.length} / ${maxTotal} bản</strong></span>
+          <span class="uwx-ledger-metric">Cloud R2: <strong>${cloudCount}/${maxCloud}</strong> · VPS: <strong>${vpsVisibleCount}/${maxVpsVisible}</strong></span>
           <span class="uwx-ledger-metric is-in">Tổng dung lượng: <strong>${fmtBytes(filtBytes)}</strong></span>
         </div>
-        <div style="font-size:11.5px; color:var(--text-muted);">Khuyến nghị tải tệp .sql.gz về máy cục bộ trước khi thực hiện khôi phục</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Chính sách tự động: Giữ tối đa 15 bản mới nhất (5 bản đầu lên Cloudflare R2, bản #6–#15 trên VPS, bản #16+ tự xóa)</div>
       `;
     }
 
@@ -430,6 +482,22 @@ export async function renderBackupPage(container) {
   };
 
   const openUploadBackupDrawer = () => {
+    const r2 = state.overview?.cloudStorage || null;
+    const r2Pct = Math.min(100, Math.max(0, Number(r2?.usedPercent || 0)));
+    const r2Color = r2Pct >= 90 ? 'var(--amis-red, #dc2626)' : (r2Pct >= 75 ? '#d97706' : 'var(--brand-primary, #2563eb)');
+    const quotaBoxHtml = r2?.isConfigured ? `
+      <div style="padding:10px 12px; border-radius:8px; background:var(--bg-subtle); border:1px solid var(--border-color); margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px;">
+          <strong style="color:var(--text-main);">Cloudflare R2 (Giới hạn an toàn ${esc(r2.quotaFormatted)})</strong>
+          <span style="font-family:var(--font-mono); font-weight:700; color:${r2Color};">${esc(r2.usedFormatted)} / ${esc(r2.quotaFormatted)}</span>
+        </div>
+        <div style="height:5px; border-radius:999px; background:var(--border-color); overflow:hidden; margin:6px 0 4px;">
+          <div style="height:100%; width:${Math.max(r2Pct, r2.usedBytes > 0 ? 2 : 0)}%; background:${r2Color};"></div>
+        </div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Còn trống <strong style="color:var(--text-main);">${esc(r2.remainingFormatted)}</strong> · Tệp mới sẽ lưu Cloud (#1) &amp; tự động xoay vòng 5 Cloud + 10 VPS</div>
+      </div>
+    ` : '';
+
     const titleHtml = `<span class="sdw-badge" style="background:var(--amis-blue-light); color:var(--brand-primary);">Upload SQL / Dump</span><span>Tải tệp sao lưu PostgreSQL lên</span>`;
     const bodyHtml = `
       <form id="formUploadBackup" class="sdw-form" autocomplete="off">
@@ -437,6 +505,7 @@ export async function renderBackupPage(container) {
           <div class="sdw-section-head">
             <span class="sdw-section-title">Chọn tệp sao lưu từ máy tính</span>
           </div>
+          ${quotaBoxHtml}
           <label for="bkpUploadInput" id="bkpDropZone" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:26px 16px; border:1.5px dashed var(--border-strong, var(--border-color)); border-radius:10px; background:var(--bg-subtle); cursor:pointer; text-align:center; transition:border-color .15s ease, background-color .15s ease;">
             <i data-lucide="upload-cloud" style="width:28px; height:28px; color:var(--brand-primary);"></i>
             <span style="font-size:13.5px; font-weight:600; color:var(--text-main);">Kéo thả tệp vào đây hoặc nhấn để chọn tệp</span>
@@ -507,7 +576,15 @@ export async function renderBackupPage(container) {
       }
       selectedFile = file;
       if (fnEl) fnEl.textContent = file.name;
-      if (metaEl) metaEl.textContent = `Dung lượng: ${fmtBytes(file.size)}`;
+      if (metaEl) {
+        const rem = Number(r2?.remainingBytes ?? -1);
+        if (r2?.isConfigured && rem >= 0) {
+          const afterRem = Math.max(0, rem - file.size);
+          metaEl.textContent = `Dung lượng: ${fmtBytes(file.size)} · Sau tải lên ước tính còn trống ${fmtBytes(afterRem)} trên R2`;
+        } else {
+          metaEl.textContent = `Dung lượng: ${fmtBytes(file.size)}`;
+        }
+      }
       if (prev) prev.style.display = 'flex';
       if (submitBtn) submitBtn.disabled = false;
     };
@@ -569,9 +646,9 @@ export async function renderBackupPage(container) {
             openRestoreConfirmDrawer(uploadedName);
           }
         } else {
-          const msg = xhr.status === 413
-            ? 'Tệp vượt quá giới hạn dung lượng máy chủ (kiểm tra client_max_body_size trên Nginx nếu tệp > 16 MB).'
-            : (json?.message || `Tải tệp sao lưu thất bại (HTTP ${xhr.status}).`);
+          const msg = json?.message || (xhr.status === 413
+            ? 'Tệp vượt quá giới hạn dung lượng máy chủ hoặc hạn mức lưu trữ 9 GB Cloudflare R2.'
+            : `Tải tệp sao lưu thất bại (HTTP ${xhr.status}).`);
           toast(msg, 'error');
           if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Tải lên kho sao lưu'; }
         }
@@ -629,12 +706,18 @@ export async function renderBackupPage(container) {
       } catch {}
     });
 
-    document.querySelectorAll('#bkpTypeSeg .uwx-seg-item').forEach(btn => {
+    document.querySelectorAll('#bkpTierSeg .uwx-seg-item').forEach(btn => {
       btn.addEventListener('click', () => {
-        state.typeFilter = btn.getAttribute('data-btype') || 'ALL';
+        state.tierFilter = btn.getAttribute('data-tier') || 'ALL';
         state.page = 1;
         render();
       });
+    });
+
+    document.getElementById('bkpTypeSel')?.addEventListener('change', (e) => {
+      state.typeFilter = e.target.value || 'ALL';
+      state.page = 1;
+      render();
     });
 
     document.getElementById('bkpSortSel')?.addEventListener('change', (e) => {

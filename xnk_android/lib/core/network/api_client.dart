@@ -192,7 +192,9 @@ class ApiClient {
     if (code == 403 && (data is! Map || data['message'] == null)) {
       return 'Bạn không có quyền thực hiện thao tác này.';
     }
-    if (code == 413) return 'Tệp vượt quá dung lượng cho phép (15 MB).';
+    if (code == 413 && (data is! Map || data['message'] == null)) {
+      return 'Tệp vượt quá dung lượng cho phép (15 MB).';
+    }
     if (code == 429) return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.';
     if (data is Map) {
       if (data['errors'] is Map) {

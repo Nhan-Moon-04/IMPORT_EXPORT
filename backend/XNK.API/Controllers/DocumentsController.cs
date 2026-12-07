@@ -19,13 +19,53 @@ public class DocumentsController : ControllerBase
 {
     private readonly IUnitOfWork _uow;
     private readonly IFileService _fileService;
+    private readonly ICloudStorageService _cloud;
     private readonly AppDbContext _context;
 
-    public DocumentsController(IUnitOfWork uow, IFileService fileService, AppDbContext context)
+    public DocumentsController(IUnitOfWork uow, IFileService fileService, ICloudStorageService cloud, AppDbContext context)
     {
         _uow = uow;
         _fileService = fileService;
+        _cloud = cloud;
         _context = context;
+    }
+
+    [HttpGet("storage-status")]
+    public async Task<IActionResult> GetStorageStatus([FromQuery] bool refresh = false)
+    {
+        var quota = await _cloud.GetQuotaStatusAsync(refresh, HttpContext.RequestAborted);
+        return Ok(ApiResponse<CloudStorageQuotaDto>.Ok(quota));
+    }
+
+    private async Task<Shipment?> ResolveLinkedShipmentAsync(Guid? shipmentId, string? entityType, Guid? entityId)
+    {
+        if (shipmentId.HasValue)
+        {
+            var direct = await _context.Shipments.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == shipmentId.Value && !s.IsDeleted);
+            if (direct != null) return direct;
+        }
+
+        if (!entityId.HasValue) return null;
+        var eid = entityId.Value;
+
+        if (string.Equals(entityType, "Shipment", StringComparison.OrdinalIgnoreCase))
+        {
+            var byEntity = await _context.Shipments.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == eid && !s.IsDeleted);
+            if (byEntity != null) return byEntity;
+        }
+
+        Guid? resolvedShipmentId =
+            await _context.Invoices.AsNoTracking().Where(x => x.Id == eid && !x.IsDeleted).Select(x => (Guid?)x.ShipmentId).FirstOrDefaultAsync()
+            ?? await _context.PackingLists.AsNoTracking().Where(x => x.Id == eid && !x.IsDeleted).Select(x => (Guid?)x.ShipmentId).FirstOrDefaultAsync()
+            ?? await _context.CustomsDeclarations.AsNoTracking().Where(x => x.Id == eid && !x.IsDeleted).Select(x => (Guid?)x.ShipmentId).FirstOrDefaultAsync()
+            ?? await _context.Bookings.AsNoTracking().Where(x => x.Id == eid && !x.IsDeleted).Select(x => (Guid?)x.ShipmentId).FirstOrDefaultAsync()
+            ?? await _context.ExportDocumentPacks.AsNoTracking().Where(x => x.Id == eid && !x.IsDeleted).Select(x => (Guid?)x.ShipmentId).FirstOrDefaultAsync();
+
+        if (!resolvedShipmentId.HasValue) return null;
+        return await _context.Shipments.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == resolvedShipmentId.Value && !s.IsDeleted);
     }
 
     [HttpGet]
@@ -57,21 +97,23 @@ public class DocumentsController : ControllerBase
         if (!isValid)
             return BadRequest(ApiResponse<object>.Error(validationError));
 
-        if (request.ShipmentId.HasValue)
-        {
-            var shp = await _uow.Shipments.GetByIdAsync(request.ShipmentId.Value);
-            if (shp?.Status == ShipmentStatus.Completed)
-                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể tải lên chứng từ mới."));
-        }
+        var linkedShipment = await ResolveLinkedShipmentAsync(request.ShipmentId, request.EntityType, request.EntityId);
+        if (linkedShipment?.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể tải lên chứng từ mới. Vui lòng mở khóa lô hàng trước khi thay đổi."));
 
         var cat = ParseDocumentCategory(request.Category, safeFileName, request.EntityType);
         if (uploadStream.CanSeek) uploadStream.Position = 0;
         var filePath = await _fileService.SaveFileAsync(uploadStream, safeFileName, cat.ToString());
 
+        var storedDisplayName = _cloud.IsEncryptedRef(filePath)
+            ? Path.GetFileName(_cloud.DecryptKey(filePath))
+            : Path.GetFileName(filePath);
+        if (storedDisplayName.Length > 200) storedDisplayName = storedDisplayName[..200];
+
         var doc = new Document
         {
-            FileName = Path.GetFileName(filePath),
-            OriginalFileName = safeFileName,
+            FileName = storedDisplayName,
+            OriginalFileName = safeFileName.Length > 200 ? safeFileName[..200] : safeFileName,
             FilePath = filePath,
             FileType = ext.TrimStart('.'),
             FileSize = file.Length,
@@ -266,12 +308,10 @@ public class DocumentsController : ControllerBase
         var doc = await _uow.Documents.GetByIdAsync(id);
         if (doc != null)
         {
-            if (doc.ShipmentId.HasValue)
-            {
-                var shp = await _uow.Shipments.GetByIdAsync(doc.ShipmentId.Value);
-                if (shp?.Status == ShipmentStatus.Completed)
-                    return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tệp đính kèm."));
-            }
+            var linkedShipment = await ResolveLinkedShipmentAsync(doc.ShipmentId, doc.EntityType, doc.EntityId);
+            if (linkedShipment?.Status == ShipmentStatus.Completed)
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tệp đính kèm. Vui lòng mở khóa lô hàng trước khi xóa."));
+
             await _fileService.DeleteFileAsync(doc.FilePath);
             await _uow.Documents.DeleteAsync(id);
             await _uow.SaveChangesAsync();

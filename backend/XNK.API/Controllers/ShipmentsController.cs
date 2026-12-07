@@ -88,7 +88,7 @@ public class ShipmentsController : ControllerBase
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
 
         if (entity.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa thông tin."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa thông tin. Vui lòng mở khóa (đổi trạng thái) trước khi sửa."));
 
         if (await _uow.Shipments.CodeExistsAsync(dto.ShipmentCode, id))
             return BadRequest(ApiResponse<object>.Error("Mã lô hàng đã tồn tại"));
@@ -160,7 +160,7 @@ public class ShipmentsController : ControllerBase
         var entity = await _uow.Shipments.GetByIdAsync(id);
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
         if (entity.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thay đổi tuỳ chọn C/O."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thay đổi tuỳ chọn C/O. Vui lòng mở khóa lô hàng trước khi sửa."));
 
         entity.RequireCO = dto.RequireCO;
         entity.UpdatedBy = User.Identity?.Name;
@@ -265,6 +265,13 @@ public class ShipmentsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(Guid id)
     {
+        var entity = await _uow.Shipments.GetByIdAsync(id);
+        if (entity == null)
+            return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
+
+        if (entity.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa. Vui lòng mở khóa (chuyển khỏi trạng thái Hoàn thành) trước khi xóa."));
+
         await _uow.Shipments.DeleteAsync(id);
         await _uow.SaveChangesAsync();
         return Ok(ApiResponse<object>.Ok(null!, "Xóa lô hàng thành công"));
@@ -286,7 +293,7 @@ public class ShipmentsController : ControllerBase
         if (entity == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng"));
 
         if (entity.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm hoặc sửa hàng hóa."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm hoặc sửa hàng hóa. Vui lòng mở khóa lô hàng trước khi sửa."));
 
         // Remove old items
         _context.Set<ShipmentItem>().RemoveRange(entity.Items);

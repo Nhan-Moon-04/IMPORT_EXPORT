@@ -389,7 +389,12 @@ export async function request(endpoint, options = {}) {
       }
 
       if (res.status === 413) {
-        throw new Error(`Dung lượng tệp tải lên vượt quá giới hạn tối đa ${MAX_UPLOAD_SIZE_MB}MB.`);
+        let msg = `Dung lượng tệp tải lên vượt quá giới hạn tối đa ${MAX_UPLOAD_SIZE_MB}MB.`;
+        try {
+          const j = await res.json();
+          if (j?.message) msg = j.message;
+        } catch {}
+        throw new Error(msg);
       }
 
       if (options.isBlob) {

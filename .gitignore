@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+api.md
+backend/XNK.API/appsettings.Local.json
 backend/XNK.API/appsettings.Production.Local.json
 backend/XNK.API/appsettings.Development.Local.json
 

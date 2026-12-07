@@ -95,7 +95,7 @@ public class CustomsDeclarationsController : ControllerBase
         if (linkedShipment == null)
             return BadRequest(ApiResponse<object>.Error("Lô hàng liên kết không tồn tại"));
         if (linkedShipment.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm tờ khai hải quan."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm tờ khai hải quan. Vui lòng mở khóa lô hàng trước khi thay đổi."));
 
         if (await _uow.CustomsDeclarations.DeclarationNumberExistsAsync(declNumber))
             return BadRequest(ApiResponse<object>.Error($"Số tờ khai \"{declNumber}\" đã tồn tại"));
@@ -156,7 +156,16 @@ public class CustomsDeclarationsController : ControllerBase
 
         var linkedShipment = await _db.Shipments.FirstOrDefaultAsync(s => s.Id == entity.ShipmentId && !s.IsDeleted);
         if (linkedShipment?.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa tờ khai."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa tờ khai. Vui lòng mở khóa lô hàng trước khi sửa."));
+
+        if (dto.ShipmentId != entity.ShipmentId)
+        {
+            var targetShipment = await _db.Shipments.FirstOrDefaultAsync(s => s.Id == dto.ShipmentId && !s.IsDeleted);
+            if (targetShipment == null)
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đích liên kết không tồn tại"));
+            if (targetShipment.Status == ShipmentStatus.Completed)
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đích đã hoàn thành (đã chốt sổ), không thể gắn tờ khai vào lô hàng này. Vui lòng mở khóa lô hàng trước."));
+        }
 
         var declNumber = (dto.DeclarationNumber ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(declNumber))
@@ -218,7 +227,7 @@ public class CustomsDeclarationsController : ControllerBase
 
         var linkedShipment = await _db.Shipments.FirstOrDefaultAsync(s => s.Id == entity.ShipmentId && !s.IsDeleted);
         if (linkedShipment?.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tờ khai."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa tờ khai. Vui lòng mở khóa lô hàng trước khi xóa."));
 
         await _uow.CustomsDeclarations.DeleteAsync(id);
         await _uow.SaveChangesAsync();

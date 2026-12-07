@@ -1060,6 +1060,14 @@ function setupShipmentEvents() {
   });
   document.getElementById("btnShipmentDelete")?.addEventListener("click", async () => {
     const ids = Array.from(selectedIds);
+    const lockedItems = ids
+      .map(id => shipmentsList.find(x => x.id === id))
+      .filter(s => s && (s.status === 'Completed' || String(s.status) === '8'));
+    if (lockedItems.length > 0) {
+      const codes = lockedItems.map(s => s.shipmentCode).filter(Boolean).join(', ');
+      showToast(`Lô hàng đã hoàn thành (đã chốt sổ) không thể xóa: ${codes}. Vui lòng mở khóa trước khi xóa.`, "warning");
+      return;
+    }
     if (ids.length === 1) {
       deleteShipment(ids[0]);
     } else if (ids.length > 1) {
@@ -1489,6 +1497,10 @@ window.xnkToggleRowActionMenu = function (event, id, isCompleted) {
 window.xnkDeleteShipment = deleteShipment;
 async function deleteShipment(id) {
   const s = shipmentsList.find(x => x.id === id);
+  if (s && (s.status === 'Completed' || String(s.status) === '8')) {
+    showToast(`Lô hàng ${s.shipmentCode || ''} đã hoàn thành (đã chốt sổ), không thể xóa. Vui lòng mở khóa trước khi xóa.`, "warning");
+    return;
+  }
   const confirmed = await showConfirm({
     title: 'Xóa Lô Hàng',
     message: 'Bạn có chắc chắn muốn xóa lô hàng này không? Hành động này không thể hoàn tác.',

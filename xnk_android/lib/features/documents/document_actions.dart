@@ -1376,14 +1376,19 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
   String? _shipmentId;
   String? _shipmentCode;
   DateTime? _issueDate;
+  Map<String, dynamic>? _r2Quota;
   bool _uploading = false;
 
   @override
   void initState() {
     super.initState();
     _shipmentId = widget.shipmentId;
+    final api = ref.read(apiClientProvider);
+    api.get('/api/documents/storage-status', forceRefresh: true).then((r) {
+      if (mounted) setState(() => _r2Quota = extractMap(r));
+    }).catchError((_) {});
     if (_shipmentId != null) {
-      ref.read(apiClientProvider).get('/api/shipments/$_shipmentId').then((r) {
+      api.get('/api/shipments/$_shipmentId').then((r) {
         if (mounted) setState(() => _shipmentCode = safeStr(extractMap(r)['shipmentCode']));
       }).catchError((_) {});
     }
@@ -1410,6 +1415,17 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
     if (_file == null || _file!.path == null) {
       showSnack(context, 'Vui lòng chọn tệp cần tải lên', error: true);
       return;
+    }
+    if (_r2Quota?['isConfigured'] == true) {
+      final rem = safeInt(_r2Quota?['remainingBytes'], -1);
+      if (rem >= 0 && _file!.size > rem) {
+        showSnack(
+          context,
+          'Tệp (${fmtFileSize(_file!.size)}) vượt dung lượng trống Cloudflare R2 (${safeStr(_r2Quota?['remainingFormatted'])} / 9.00 GB)',
+          error: true,
+        );
+        return;
+      }
     }
     setState(() => _uploading = true);
     try {
@@ -1449,6 +1465,10 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 20), children: [
+          if (_r2Quota?['isConfigured'] == true) ...[
+            _R2QuotaBanner(quota: _r2Quota!, incomingBytes: _file?.size ?? 0),
+            const SizedBox(height: 12),
+          ],
           XCard(
             onTap: _uploading ? null : _pickFile,
             color: _file != null ? c.primarySoft : c.subtle,
@@ -1555,6 +1575,7 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
   DateTime _issueDate = DateTime.now();
   String? _shipmentId;
   String? _shipmentCode;
+  Map<String, dynamic>? _r2Quota;
   bool _requireCo = false;
   bool _uploading = false;
 
@@ -1563,8 +1584,12 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
     super.initState();
     _shipmentId = widget.shipmentId;
     _requireCo = widget.shipmentRequireCo ?? false;
+    final api = ref.read(apiClientProvider);
+    api.get('/api/documents/storage-status', forceRefresh: true).then((r) {
+      if (mounted) setState(() => _r2Quota = extractMap(r));
+    }).catchError((_) {});
     if (_shipmentId != null) {
-      ref.read(apiClientProvider).get('/api/shipments/$_shipmentId').then((r) {
+      api.get('/api/shipments/$_shipmentId').then((r) {
         final s = extractMap(r);
         if (!mounted) return;
         setState(() {
@@ -1590,6 +1615,17 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
     if (_file == null || _file!.path == null) {
       showSnack(context, 'Vui lòng chọn tệp C/O', error: true);
       return;
+    }
+    if (_r2Quota?['isConfigured'] == true) {
+      final rem = safeInt(_r2Quota?['remainingBytes'], -1);
+      if (rem >= 0 && _file!.size > rem) {
+        showSnack(
+          context,
+          'Tệp C/O (${fmtFileSize(_file!.size)}) vượt dung lượng trống Cloudflare R2 (${safeStr(_r2Quota?['remainingFormatted'])} / 9.00 GB)',
+          error: true,
+        );
+        return;
+      }
     }
     setState(() => _uploading = true);
     try {
@@ -1633,6 +1669,10 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 20), children: [
+          if (_r2Quota?['isConfigured'] == true) ...[
+            _R2QuotaBanner(quota: _r2Quota!, incomingBytes: _file?.size ?? 0),
+            const SizedBox(height: 12),
+          ],
           XCard(
             onTap: _uploading
                 ? null
@@ -1695,5 +1735,65 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
         XButton(label: 'Lưu C/O', icon: LucideIcons.upload, loading: _uploading, onPressed: _submit),
       ]),
     ]);
+  }
+}
+
+class _R2QuotaBanner extends StatelessWidget {
+  final Map<String, dynamic> quota;
+  final int incomingBytes;
+  const _R2QuotaBanner({required this.quota, required this.incomingBytes});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final used = safeInt(quota['usedBytes']);
+    final cap = safeInt(quota['quotaBytes'], 9000000000);
+    final rem = (cap - used).clamp(0, cap);
+    final exceeds = incomingBytes > rem;
+    final projectedPct = cap > 0 ? ((used + incomingBytes) / cap * 100).clamp(0.0, 100.0) : 0.0;
+    final barColor = (exceeds || projectedPct >= 90)
+        ? c.danger
+        : (projectedPct >= 75 ? c.warn : c.primary);
+
+    return XCard(
+      accent: barColor,
+      color: exceeds ? c.dangerSoft : c.subtle,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(LucideIcons.cloud, size: 16, color: barColor),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Cloudflare R2 (${safeStr(quota['quotaFormatted'], '9.00 GB')})',
+              style: context.tt.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          Text(
+            '${safeStr(quota['usedFormatted'], '0 B')} / ${safeStr(quota['quotaFormatted'], '9.00 GB')}',
+            style: context.tt.labelSmall?.copyWith(color: barColor, fontWeight: FontWeight.w700),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: (projectedPct / 100).clamp(0.0, 1.0),
+            minHeight: 5,
+            backgroundColor: c.border,
+            valueColor: AlwaysStoppedAnimation<Color>(barColor),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          exceeds
+              ? 'Vượt hạn mức 9 GB! Còn trống ${safeStr(quota['remainingFormatted'])}, tệp chọn ${fmtFileSize(incomingBytes)}.'
+              : 'Còn trống ${safeStr(quota['remainingFormatted'])}${incomingBytes > 0 ? ' · Tệp này chiếm ${fmtFileSize(incomingBytes)} (sau tải còn ${fmtFileSize((rem - incomingBytes).clamp(0, cap))})' : ''}',
+          style: context.tt.bodySmall?.copyWith(
+            color: exceeds ? c.danger : c.textSub,
+            fontWeight: exceeds ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ]),
+    );
   }
 }

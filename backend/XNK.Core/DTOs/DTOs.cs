@@ -1125,6 +1125,28 @@ public class AuditLogDto
     public string? Description { get; set; }
 }
 
+public class CloudStorageQuotaDto
+{
+    public bool IsConfigured { get; set; }
+    public string Provider { get; set; } = "Cloudflare R2";
+    public string Bucket { get; set; } = string.Empty;
+    public long UsedBytes { get; set; }
+    public string UsedFormatted { get; set; } = "0 B";
+    public long QuotaBytes { get; set; } = 9_000_000_000L;
+    public string QuotaFormatted { get; set; } = "9.00 GB";
+    public long RemainingBytes { get; set; } = 9_000_000_000L;
+    public string RemainingFormatted { get; set; } = "9.00 GB";
+    public double UsedPercent { get; set; }
+    public int ObjectCount { get; set; }
+    public long DocumentUsedBytes { get; set; }
+    public string DocumentUsedFormatted { get; set; } = "0 B";
+    public int DocumentObjectCount { get; set; }
+    public long BackupUsedBytes { get; set; }
+    public string BackupUsedFormatted { get; set; } = "0 B";
+    public int BackupObjectCount { get; set; }
+    public DateTime CheckedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
 public class BackupFileDto
 {
     public string FileName { get; set; } = string.Empty;
@@ -1133,6 +1155,11 @@ public class BackupFileDto
     public DateTime CreatedAt { get; set; }
     public string Type { get; set; } = "Manual";
     public string Status { get; set; } = "Success";
+    public int Rank { get; set; }
+    public string StorageLocation { get; set; } = "Vps"; // "Cloud" (1-5) | "Vps" (6-15)
+    public string StorageLabel { get; set; } = "VPS";
+    public bool MirroredOnVps { get; set; }
+    public bool HasEncryptedRef { get; set; }
 }
 
 public class BackupOverviewDto
@@ -1144,5 +1171,11 @@ public class BackupOverviewDto
     public int ActiveConnections { get; set; }
     public long TotalRecords { get; set; }
     public bool Connected { get; set; }
+    public int CloudCount { get; set; }
+    public int VpsVisibleCount { get; set; }
+    public int TotalStoredOnVps { get; set; }
+    public int MaxCloudBackups { get; set; } = 5;
+    public int MaxTotalBackups { get; set; } = 15;
+    public CloudStorageQuotaDto? CloudStorage { get; set; }
     public List<BackupFileDto> Backups { get; set; } = new();
 }

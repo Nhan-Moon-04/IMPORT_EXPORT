@@ -43,7 +43,7 @@ public class InvoicesController : ControllerBase
         if (shp == null)
             return BadRequest(ApiResponse<object>.Error("Lô hàng liên kết không tồn tại"));
         if (shp.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm chứng từ mới."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể thêm chứng từ mới. Vui lòng mở khóa lô hàng trước khi thay đổi."));
 
         var it = Enum.TryParse<InvoiceType>(dto.Type, true, out var parsedType) ? parsedType : InvoiceType.CommercialInvoice;
 
@@ -88,7 +88,7 @@ public class InvoicesController : ControllerBase
         {
             var shp = await _uow.Shipments.GetByIdAsync(existing.ShipmentId);
             if (shp?.Status == ShipmentStatus.Completed)
-                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa chứng từ."));
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa chứng từ. Vui lòng mở khóa lô hàng trước khi xóa."));
         }
         await _uow.Invoices.DeleteAsync(id);
         await _uow.SaveChangesAsync();
@@ -151,7 +151,7 @@ public class PackingListsController : ControllerBase
         if (shp == null)
             return BadRequest(ApiResponse<object>.Error("Lô hàng liên kết không tồn tại"));
         if (shp.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể lập Packing List mới."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể lập Packing List mới. Vui lòng mở khóa lô hàng trước khi thay đổi."));
 
         var entity = new PackingList
         {
@@ -188,7 +188,7 @@ public class PackingListsController : ControllerBase
         {
             var shp = await _uow.Shipments.GetByIdAsync(existing.ShipmentId);
             if (shp?.Status == ShipmentStatus.Completed)
-                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa Packing List."));
+                return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể xóa Packing List. Vui lòng mở khóa lô hàng trước khi xóa."));
         }
         await _uow.PackingLists.DeleteAsync(id);
         await _uow.SaveChangesAsync();

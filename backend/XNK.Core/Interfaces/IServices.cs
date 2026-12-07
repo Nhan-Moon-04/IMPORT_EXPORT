@@ -27,6 +27,28 @@ public interface ISearchService
     Task<List<SearchResultDto>> SearchAsync(SearchQueryDto query);
 }
 
+public class R2ObjectInfo
+{
+    public string Key { get; set; } = string.Empty;
+    public long SizeBytes { get; set; }
+    public DateTime LastModifiedUtc { get; set; }
+}
+
+public interface ICloudStorageService
+{
+    bool IsConfigured { get; }
+    long QuotaBytes { get; }
+    bool IsEncryptedRef(string? path);
+    string EncryptKey(string objectKey);
+    string DecryptKey(string encryptedRef);
+    Task<CloudStorageQuotaDto> GetQuotaStatusAsync(bool forceRefresh = false, CancellationToken ct = default);
+    Task<CloudStorageQuotaDto> EnsureQuotaForUploadAsync(long incomingBytes, long bytesBeingFreed = 0, CancellationToken ct = default);
+    Task<string> UploadAsync(Stream content, string objectKey, string contentType, long bytesBeingFreed = 0, CancellationToken ct = default);
+    Task<(Stream Stream, string ContentType, long ContentLength)> DownloadAsync(string refOrKey, CancellationToken ct = default);
+    Task DeleteAsync(string refOrKey, CancellationToken ct = default);
+    Task<List<R2ObjectInfo>> ListObjectsAsync(string? prefix = null, CancellationToken ct = default);
+}
+
 public interface IFileService
 {
     Task<string> SaveFileAsync(Stream fileStream, string fileName, string category);

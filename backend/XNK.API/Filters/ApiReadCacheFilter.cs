@@ -115,7 +115,8 @@ public sealed class ApiReadCacheFilter : IAsyncActionFilter
             lowerPath.Contains("/export") ||
             lowerPath.Contains("/xlsm") ||
             lowerPath.Contains("/pdf") ||
-            lowerPath.Contains("/preview"))
+            lowerPath.Contains("/preview") ||
+            lowerPath.Contains("/storage-status"))
         {
             return false;
         }

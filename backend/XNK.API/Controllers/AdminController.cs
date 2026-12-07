@@ -23,6 +23,7 @@ public class AdminController : ControllerBase
     private readonly AppDbContext _db;
     private readonly AdminSecurityService _security;
     private readonly ScheduledBackupService _backupService;
+    private readonly BackupManagerService _backupManager;
     private readonly IWebHostEnvironment _env;
     private readonly ILogger<AdminController> _logger;
 
@@ -40,12 +41,14 @@ public class AdminController : ControllerBase
         AppDbContext db,
         AdminSecurityService security,
         ScheduledBackupService backupService,
+        BackupManagerService backupManager,
         IWebHostEnvironment env,
         ILogger<AdminController> logger)
     {
         _db = db;
         _security = security;
         _backupService = backupService;
+        _backupManager = backupManager;
         _env = env;
         _logger = logger;
     }
@@ -1431,20 +1434,30 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> GetBackupSchedule()
     {
         var cfg = await ScheduledBackupService.LoadScheduleAsync(_db);
-        var files = new DirectoryInfo(_backupService.BackupDirectory)
-            .GetFiles("*.sql.gz")
-            .OrderByDescending(f => f.CreationTimeUtc)
-            .Take(20)
+        var overview = await _backupManager.GetOverviewAsync(_db, forceRefreshQuota: false, HttpContext.RequestAborted);
+        var files = overview.Backups
             .Select(f => new
             {
-                fileName = f.Name,
-                sizeBytes = f.Length,
-                createdAt = f.CreationTimeUtc,
-                isAuto = f.Name.StartsWith("xnk_auto_", StringComparison.OrdinalIgnoreCase)
+                fileName = f.FileName,
+                sizeBytes = f.SizeBytes,
+                createdAt = f.CreatedAt,
+                rank = f.Rank,
+                storageLocation = f.StorageLocation,
+                storageLabel = f.StorageLabel,
+                isAuto = f.FileName.StartsWith("xnk_auto_", StringComparison.OrdinalIgnoreCase)
             })
             .ToList();
 
-        return Ok(ApiResponse<object>.Ok(new { schedule = cfg, recentBackups = files }));
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            schedule = cfg,
+            recentBackups = files,
+            cloudCount = overview.CloudCount,
+            vpsVisibleCount = overview.VpsVisibleCount,
+            maxCloudBackups = overview.MaxCloudBackups,
+            maxTotalBackups = overview.MaxTotalBackups,
+            cloudStorage = overview.CloudStorage
+        }));
     }
 
     [Authorize]
@@ -1463,13 +1476,13 @@ public class AdminController : ControllerBase
         existing.TimeOfDay = Regex.IsMatch(dto.TimeOfDay ?? "", @"^\d{2}:\d{2}$") ? dto.TimeOfDay! : "02:00";
         existing.DayOfWeek = Math.Clamp(dto.DayOfWeek, 0, 6);
         existing.RetentionDays = Math.Clamp(dto.RetentionDays <= 0 ? 30 : dto.RetentionDays, 1, 365);
-        existing.MaxFiles = Math.Clamp(dto.MaxFiles <= 0 ? 20 : dto.MaxFiles, 3, 200);
+        existing.MaxFiles = BackupManagerService.MaxTotalBackups;
 
         await ScheduledBackupService.SaveScheduleAsync(_db, existing, CurrentUsername);
         await RecordAdminAuditAsync(AuditAction.Update, "Backup", "BackupSchedule",
-            $"Cập nhật lịch sao lưu tự động (Bật={existing.Enabled}, Tần suất={existing.Frequency}, Giờ={existing.TimeOfDay}, Lưu={existing.RetentionDays} ngày)");
+            $"Cập nhật lịch sao lưu tự động (Bật={existing.Enabled}, Tần suất={existing.Frequency}, Giờ={existing.TimeOfDay}, Tối đa 5 Cloud + 10 VPS)");
 
-        return Ok(ApiResponse<BackupScheduleConfig>.Ok(existing, "Đã lưu lịch sao lưu tự động PostgreSQL."));
+        return Ok(ApiResponse<BackupScheduleConfig>.Ok(existing, "Đã lưu lịch sao lưu tự động PostgreSQL (5 bản mới nhất trên Cloudflare R2 + 10 bản cận kề trên VPS)."));
     }
 
     [Authorize]

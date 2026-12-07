@@ -15,11 +15,13 @@ using XNK.API.Security;
 using XNK.API.Services;
 using XNK.Core.DTOs;
 using XNK.Core.Interfaces;
+using XNK.Core.Security;
 using XNK.Infrastructure.Data;
 using XNK.Infrastructure.Repositories;
 using XNK.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
 // ========== Kestrel & Upload Limits Hardening ==========
 builder.WebHost.ConfigureKestrel(options =>
@@ -113,13 +115,19 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ISearchService, SearchService>();
 builder.Services.AddScoped<IExportPackExcelService, ExportPackExcelService>();
+builder.Services.AddSingleton<ICloudStorageService>(sp =>
+    new CloudflareR2Service(
+        builder.Configuration,
+        builder.Environment.ContentRootPath,
+        sp.GetRequiredService<ILogger<CloudflareR2Service>>()));
 builder.Services.AddSingleton<IFileService>(sp =>
 {
     var uploadPath = builder.Configuration["FileStorage:UploadPath"]
         ?? Path.Combine(Directory.GetCurrentDirectory(), "uploads");
-    return new FileService(uploadPath);
+    return new FileService(uploadPath, sp.GetRequiredService<ICloudStorageService>());
 });
 builder.Services.AddSingleton<AdminSecurityService>();
+builder.Services.AddSingleton<BackupManagerService>();
 builder.Services.AddSingleton<ScheduledBackupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledBackupService>());
 
@@ -259,6 +267,18 @@ app.Use(async (context, next) =>
     try
     {
         await next();
+    }
+    catch (StorageQuotaExceededException ex)
+    {
+        if (!context.Response.HasStarted)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            var payload = JsonSerializer.Serialize(
+                ApiResponse<object>.Error(ex.Message),
+                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            await context.Response.WriteAsync(payload);
+        }
     }
     catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
     {

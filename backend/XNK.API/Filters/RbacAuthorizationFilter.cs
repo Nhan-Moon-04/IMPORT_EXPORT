@@ -162,7 +162,12 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
         if (controller.Equals("System", StringComparison.OrdinalIgnoreCase))
         {
             if (path.Contains("/notifications")) return true;
-            if (method == "GET" && path.EndsWith("/settings")) return true;
+            if (method == "GET" && (path.EndsWith("/settings") || path.EndsWith("/storage-status"))) return true;
+        }
+
+        if (controller.Equals("Documents", StringComparison.OrdinalIgnoreCase))
+        {
+            if (method == "GET" && path.EndsWith("/storage-status")) return true;
         }
 
         if (controller.Equals("Admin", StringComparison.OrdinalIgnoreCase))

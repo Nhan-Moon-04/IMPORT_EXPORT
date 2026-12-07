@@ -872,7 +872,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     }
   }
 
-  Future<void> _uploadBackup() async {
+  Future<void> _uploadBackup({int? remainingR2Bytes}) async {
     final res = await FilePicker.platform.pickFiles(type: FileType.any);
     final f = res?.files.single;
     if (f == null || f.path == null || !mounted) return;
@@ -881,11 +881,23 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       showSnack(context, 'Chỉ chấp nhận tệp .sql, .sql.gz, .gz hoặc .dump', error: true);
       return;
     }
+    if (f.size > 100 * 1024 * 1024) {
+      showSnack(context, 'Dung lượng tệp sao lưu vượt quá giới hạn 100 MB', error: true);
+      return;
+    }
+    if (remainingR2Bytes != null && remainingR2Bytes >= 0 && f.size > remainingR2Bytes) {
+      showSnack(
+        context,
+        'Tệp (${fmtFileSize(f.size)}) vượt dung lượng trống Cloudflare R2 (${fmtFileSize(remainingR2Bytes)} / 9.00 GB)',
+        error: true,
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       await ref.read(apiClientProvider).uploadFile('/api/system/backups/upload', filePath: f.path!, fileName: f.name);
       if (mounted) {
-        showSnack(context, 'Đã tải bản sao lưu lên máy chủ');
+        showSnack(context, 'Đã tải bản sao lưu lên Cloudflare R2 & VPS');
         setState(() {
           _busy = false;
           _key++;
@@ -962,6 +974,52 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           final c = ctx.c;
           final backups = listOf(d['backups']);
           final ok = d['connected'] == true;
+          final cloudBackups = backups.where((b) => safeStr(b['storageLocation']) == 'Cloud').toList();
+          final vpsBackups = backups.where((b) => safeStr(b['storageLocation']) != 'Cloud').toList();
+          final maxCloud = safeInt(d['maxCloudBackups'], 5);
+          final maxTotal = safeInt(d['maxTotalBackups'], 15);
+          final maxVps = (maxTotal - maxCloud).clamp(0, maxTotal);
+
+          final r2 = d['cloudStorage'] is Map ? Map<String, dynamic>.from(d['cloudStorage'] as Map) : null;
+          final r2Ok = r2?['isConfigured'] == true;
+          final r2Pct = safeNum(r2?['usedPercent']).clamp(0, 100).toDouble();
+          final r2RemBytes = r2Ok ? safeInt(r2?['remainingBytes'], -1) : null;
+          final r2Color = r2Pct >= 90 ? c.danger : (r2Pct >= 75 ? c.warn : c.primary);
+
+          Widget buildBackupRow(Map<String, dynamic> b, {required bool isCloud}) {
+            final fn = safeStr(b['fileName']);
+            final rank = safeInt(b['rank']);
+            return XListRow(
+              icon: isCloud ? LucideIcons.cloud : LucideIcons.hardDrive,
+              iconColor: isCloud ? c.primary : c.muted,
+              title: fn,
+              subtitle: '#$rank · ${safeStr(b['sizeFormatted'])} · ${fmtDateTime(b['createdAt'])}${isCloud ? ' · Ẩn trùng VPS' : ''}',
+              trailing: StatusChip(isCloud ? 'R2 #$rank' : 'VPS #$rank', tone: isCloud ? Tone.primary : Tone.neutral, dense: true),
+              onTap: () async {
+                final act = await showActionSheet<String>(
+                  ctx,
+                  title: fn,
+                  actions: [
+                    if (auth.can(Mod.system, Act.download))
+                      const SheetAction('dl', 'Tải & chia sẻ tệp', LucideIcons.download),
+                    if (auth.can(Mod.system, Act.edit))
+                      const SheetAction('restore', 'Khôi phục từ bản này', LucideIcons.rotateCcw, danger: true),
+                    if (auth.can(Mod.system, Act.delete))
+                      const SheetAction('del', 'Xoá tệp sao lưu', LucideIcons.trash2, danger: true),
+                  ],
+                );
+                if (!ctx.mounted || act == null) return;
+                if (act == 'dl') {
+                  await downloadAndOpen(ctx, api, '/api/system/backups/$fn/download', fileName: fn, share: true);
+                } else if (act == 'restore') {
+                  await _restore(fn);
+                } else if (act == 'del') {
+                  await _delete(fn);
+                }
+              },
+            );
+          }
+
           return RefreshIndicator(
             onRefresh: reload,
             child: ListView(padding: Sp.page, children: [
@@ -972,10 +1030,52 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   tone: ok ? Tone.export : Tone.danger,
                   sub: safeStr(d['databaseName']),
                 ),
-                MetricTile(label: 'Dung lượng', value: safeStr(d['databaseSizeFormatted'], '—')),
-                MetricTile(label: 'Tổng bản ghi', value: fmtNum(d['totalRecords'], maxDec: 0)),
-                MetricTile(label: 'Bản sao lưu', value: '${backups.length} tệp'),
+                MetricTile(label: 'Dung lượng DB', value: safeStr(d['databaseSizeFormatted'], '—')),
+                MetricTile(label: 'Cloud R2', value: '${cloudBackups.length}/$maxCloud', tone: Tone.primary, sub: '5 bản mới nhất'),
+                MetricTile(label: 'VPS (#6–#15)', value: '${vpsBackups.length}/$maxVps', sub: 'Tổng ${backups.length}/$maxTotal bản'),
               ]),
+              if (r2Ok) ...[
+                const SizedBox(height: 12),
+                XCard(
+                  accent: r2Color,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(LucideIcons.cloud, size: 18, color: r2Color),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Cloudflare R2 · Giới hạn ${safeStr(r2?['quotaFormatted'], '9.00 GB')}',
+                          style: ctx.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Text(
+                        '${r2Pct.toStringAsFixed(1)}%',
+                        style: ctx.tt.labelLarge?.copyWith(color: r2Color, fontWeight: FontWeight.w700),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: (r2Pct / 100).clamp(0.0, 1.0),
+                        minHeight: 7,
+                        backgroundColor: c.subtle,
+                        valueColor: AlwaysStoppedAnimation<Color>(r2Color),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Đã dùng ${safeStr(r2?['usedFormatted'], '0 B')} · Còn trống ${safeStr(r2?['remainingFormatted'], '9.00 GB')}',
+                      style: ctx.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Chứng từ: ${safeStr(r2?['documentUsedFormatted'], '0 B')} (${safeInt(r2?['documentObjectCount'])}) · Sao lưu: ${safeStr(r2?['backupUsedFormatted'], '0 B')} (${safeInt(r2?['backupObjectCount'])})',
+                      style: ctx.tt.bodySmall?.copyWith(color: c.muted),
+                    ),
+                  ]),
+                ),
+              ],
               const SizedBox(height: 14),
               Row(children: [
                 if (auth.can(Mod.system, Act.create))
@@ -994,48 +1094,32 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                       label: 'Tải lên .sql.gz',
                       icon: LucideIcons.upload,
                       outlined: true,
-                      onPressed: _busy ? null : _uploadBackup,
+                      onPressed: _busy ? null : () => _uploadBackup(remainingR2Bytes: r2RemBytes),
                     ),
                   ),
                 ],
               ]),
               XSection(
-                title: 'Danh sách tệp sao lưu (${backups.length})',
-                boxed: backups.isNotEmpty,
-                child: backups.isEmpty
-                    ? const XEmpty(icon: LucideIcons.hardDrive, title: 'Chưa có tệp sao lưu nào')
-                    : InfoList([
-                        for (final b in backups)
-                          XListRow(
-                            icon: LucideIcons.fileArchive,
-                            iconColor: c.primary,
-                            title: safeStr(b['fileName']),
-                            subtitle: '${safeStr(b['sizeFormatted'])} · ${fmtDateTime(b['createdAt'])}',
-                            onTap: () async {
-                              final fn = safeStr(b['fileName']);
-                              final act = await showActionSheet<String>(
-                                ctx,
-                                title: fn,
-                                actions: [
-                                  if (auth.can(Mod.system, Act.download))
-                                    const SheetAction('dl', 'Tải & chia sẻ tệp', LucideIcons.download),
-                                  if (auth.can(Mod.system, Act.edit))
-                                    const SheetAction('restore', 'Khôi phục từ bản này', LucideIcons.rotateCcw, danger: true),
-                                  if (auth.can(Mod.system, Act.delete))
-                                    const SheetAction('del', 'Xoá tệp sao lưu', LucideIcons.trash2, danger: true),
-                                ],
-                              );
-                              if (!ctx.mounted || act == null) return;
-                              if (act == 'dl') {
-                                await downloadAndOpen(ctx, api, '/api/system/backups/$fn/download', fileName: fn, share: true);
-                              } else if (act == 'restore') {
-                                await _restore(fn);
-                              } else if (act == 'del') {
-                                await _delete(fn);
-                              }
-                            },
-                          ),
-                      ]),
+                title: 'Cloudflare R2 · $maxCloud bản mới nhất (${cloudBackups.length}/$maxCloud)',
+                boxed: cloudBackups.isNotEmpty,
+                child: cloudBackups.isEmpty
+                    ? const XEmpty(
+                        icon: LucideIcons.cloud,
+                        title: 'Chưa có bản sao lưu trên Cloudflare R2',
+                        message: '5 bản sao lưu mới nhất sẽ tự động lưu mã hóa lên R2 (ẩn bản trùng trên VPS).',
+                      )
+                    : InfoList([for (final b in cloudBackups) buildBackupRow(b, isCloud: true)]),
+              ),
+              XSection(
+                title: 'VPS cục bộ · $maxVps bản cận kề #${maxCloud + 1}–#$maxTotal (${vpsBackups.length}/$maxVps)',
+                boxed: vpsBackups.isNotEmpty,
+                child: vpsBackups.isEmpty
+                    ? const XEmpty(
+                        icon: LucideIcons.hardDrive,
+                        title: 'Chưa có bản sao lưu tầng VPS (#6–#15)',
+                        message: 'Bản sao lưu từ hạng #6 đến #15 sẽ hiển thị tại đây; bản cũ hơn #15 tự động xoá.',
+                      )
+                    : InfoList([for (final b in vpsBackups) buildBackupRow(b, isCloud: false)]),
               ),
             ]),
           );

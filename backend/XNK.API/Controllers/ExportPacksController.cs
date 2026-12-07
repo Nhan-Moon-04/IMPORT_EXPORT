@@ -215,7 +215,7 @@ public class ExportPacksController : ControllerBase
             return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng."));
 
         if (shipment.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã chốt sổ (Hoàn thành), không thể chỉnh sửa bộ chứng từ."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa bộ chứng từ. Vui lòng mở khóa lô hàng trước khi sửa."));
 
         var pack = await LoadPackFullAsync(shipmentId);
         if (pack == null)
@@ -406,7 +406,7 @@ public class ExportPacksController : ControllerBase
             return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng."));
 
         if (shipment.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã chốt sổ (Hoàn thành), không thể ghi đè từ Excel."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể ghi đè từ Excel. Vui lòng mở khóa lô hàng trước khi sửa."));
 
         var pack = await LoadPackFullAsync(shipmentId);
         if (pack == null)
@@ -582,7 +582,7 @@ public class ExportPacksController : ControllerBase
         var shipment = await LoadShipmentFullAsync(shipmentId);
         if (shipment == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng."));
         if (shipment.Status == ShipmentStatus.Completed)
-            return BadRequest(ApiResponse<object>.Error("Lô hàng đã chốt sổ, không thể khôi phục."));
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể khôi phục bộ chứng từ. Vui lòng mở khóa lô hàng trước khi sửa."));
 
         var hist = await _context.ExportPackUploadHistories
             .Include(h => h.ExportDocumentPack)
@@ -644,6 +644,8 @@ public class ExportPacksController : ControllerBase
     {
         var shipment = await LoadShipmentFullAsync(shipmentId);
         if (shipment == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng."));
+        if (shipment.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể đồng bộ chỉnh sửa bộ chứng từ. Vui lòng mở khóa lô hàng trước khi sửa."));
         if (shipment.Customer == null) return BadRequest(ApiResponse<object>.Error("Lô hàng chưa gắn Khách hàng (Bên B)."));
 
         var pack = await LoadPackFullAsync(shipmentId);
@@ -670,6 +672,8 @@ public class ExportPacksController : ControllerBase
     {
         var shipment = await LoadShipmentFullAsync(shipmentId);
         if (shipment == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng."));
+        if (shipment.Status == ShipmentStatus.Completed)
+            return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể đồng bộ chỉnh sửa bộ chứng từ. Vui lòng mở khóa lô hàng trước khi sửa."));
         var pack = await LoadPackFullAsync(shipmentId);
         if (pack == null)
         {

@@ -1888,6 +1888,8 @@ export async function openUploadDocumentModal(defaultShipmentId = null, onUpload
         </div>
       </div>
 
+      <div id="dcvR2QuotaHost" style="display:none; padding:10px 12px; border-radius:8px; background:var(--bg-subtle); border:1px solid var(--border-color); margin-bottom:12px;"></div>
+
       <!-- 1. DRAG & DROP MULTI-FILE ZONE -->
       <div class="dcv-section">
         <div class="dcv-section-head">
@@ -2003,8 +2005,46 @@ export async function openUploadDocumentModal(defaultShipmentId = null, onUpload
 
   let queuedFiles = [];
   let hasAutoSuggested = false;
+  let r2Quota = null;
+
+  const renderR2QuotaBanner = () => {
+    const host = document.getElementById('dcvR2QuotaHost');
+    if (!host || !r2Quota?.isConfigured) return;
+    const queuedBytes = queuedFiles.reduce((s, f) => s + Number(f.size || 0), 0);
+    const used = Number(r2Quota.usedBytes || 0);
+    const cap = Number(r2Quota.quotaBytes || 9_000_000_000);
+    const rem = Math.max(0, cap - used);
+    const willExceed = queuedBytes > rem;
+    const projectedPct = Math.min(100, ((used + queuedBytes) / cap) * 100);
+    const barColor = willExceed || projectedPct >= 90
+      ? 'var(--amis-red, #dc2626)'
+      : (projectedPct >= 75 ? '#d97706' : 'var(--brand-primary, #2563eb)');
+
+    host.style.display = 'block';
+    host.style.borderColor = willExceed ? 'rgba(220,38,38,0.45)' : 'var(--border-color)';
+    host.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px;">
+        <span style="font-weight:600; color:var(--text-main);">Cloudflare R2 · Giới hạn an toàn ${esc(r2Quota.quotaFormatted)}</span>
+        <span style="font-family:var(--font-mono); font-weight:700; color:${barColor};">${esc(r2Quota.usedFormatted)} / ${esc(r2Quota.quotaFormatted)}</span>
+      </div>
+      <div style="height:5px; border-radius:999px; background:var(--border-color); overflow:hidden; margin:6px 0 4px;">
+        <div style="height:100%; width:${Math.max(projectedPct, used + queuedBytes > 0 ? 2 : 0)}%; background:${barColor}; transition:width .2s ease;"></div>
+      </div>
+      <div style="font-size:11.5px; color:${willExceed ? 'var(--amis-red, #dc2626)' : 'var(--text-muted)'};">
+        ${willExceed
+          ? `Vượt hạn mức 9 GB! Còn trống <strong>${esc(r2Quota.remainingFormatted)}</strong>, các tệp đang chọn chiếm <strong>${formatBytes(queuedBytes)}</strong>.`
+          : `Còn trống <strong>${esc(r2Quota.remainingFormatted)}</strong>${queuedBytes > 0 ? ` · Đang chọn <strong>${formatBytes(queuedBytes)}</strong> (sau tải còn <strong>${formatBytes(Math.max(0, rem - queuedBytes))}</strong>)` : ''}.`}
+      </div>
+    `;
+  };
+
+  api.get('/api/documents/storage-status').then(res => {
+    r2Quota = res?.data || null;
+    renderR2QuotaBanner();
+  }).catch(() => {});
 
   const renderPickedQueue = () => {
+    renderR2QuotaBanner();
     if (!pickedList) return;
     if (queuedFiles.length === 0) {
       pickedList.innerHTML = '';
@@ -2130,6 +2170,14 @@ export async function openUploadDocumentModal(defaultShipmentId = null, onUpload
     if (queuedFiles.length === 0) {
       notify('Vui lòng chọn ít nhất 1 tệp chứng từ bổ trợ để tải lên', 'warning');
       return;
+    }
+
+    if (r2Quota?.isConfigured) {
+      const queuedBytes = queuedFiles.reduce((s, f) => s + Number(f.size || 0), 0);
+      if (queuedBytes > Number(r2Quota.remainingBytes || 0)) {
+        notify(`Tổng dung lượng tải lên (${formatBytes(queuedBytes)}) vượt dung lượng trống còn lại trên Cloudflare R2 (${r2Quota.remainingFormatted} / 9.00 GB).`, 'error');
+        return;
+      }
     }
 
     const subCode = subTypeSelect?.value || 'INS_POLICY';
