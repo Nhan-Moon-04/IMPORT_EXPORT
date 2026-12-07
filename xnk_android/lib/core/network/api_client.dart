@@ -38,13 +38,13 @@ class TokenStore {
 }
 
 class ApiClient {
-  final Ref _ref;
   late final Dio _dio;
   bool _refreshing = false;
   VoidCallback? onUnauthorized;
 
-  ApiClient(this._ref) {
+  ApiClient() {
     _dio = Dio(BaseOptions(
+      baseUrl: kProductionServerUrl,
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
       sendTimeout: const Duration(seconds: 30),
@@ -56,7 +56,6 @@ class ApiClient {
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
-        options.baseUrl = _ref.read(serverConfigProvider);
         final token = await TokenStore.getAccessToken();
         if (token != null && token.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $token';
@@ -98,8 +97,7 @@ class ApiClient {
     try {
       final refreshToken = await TokenStore.getRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) return false;
-      final baseUrl = _ref.read(serverConfigProvider);
-      final bare = Dio(BaseOptions(baseUrl: baseUrl));
+      final bare = Dio(BaseOptions(baseUrl: kProductionServerUrl));
       final res = await bare.post(
         '/api/auth/refresh-token',
         data: {'refreshToken': refreshToken},
@@ -144,7 +142,7 @@ class ApiClient {
       case DioExceptionType.sendTimeout:
         return 'Quá thời gian phản hồi máy chủ. Kiểm tra lại kết nối mạng.';
       case DioExceptionType.connectionError:
-        return 'Không thể kết nối máy chủ (${_ref.read(serverConfigProvider)}). Kiểm tra cấu hình Server.';
+        return 'Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.';
       default:
         return 'Lỗi hệ thống (HTTP ${e.response?.statusCode ?? "?"})';
     }
@@ -245,4 +243,4 @@ class ApiClient {
   }
 }
 
-final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(ref));
+final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());

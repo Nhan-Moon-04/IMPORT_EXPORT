@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/config/server_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../auth/auth_provider.dart';
@@ -18,7 +17,6 @@ class MoreHubScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
-    final serverUrl = ref.watch(serverConfigProvider);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
 
@@ -265,23 +263,12 @@ class MoreHubScreen extends ConsumerWidget {
         ),
 
         const SizedBox(height: 18),
-        _sectionLabel(context, 'ỨNG DỤNG & KẾT NỐI'),
+        _sectionLabel(context, 'ỨNG DỤNG'),
         const SizedBox(height: 7),
         XnkCard(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              _row(
-                context,
-                icon: LucideIcons.server,
-                color: AppColors.ocean,
-                title: 'Máy chủ API',
-                trailingText: serverUrl
-                    .replaceFirst('http://', '')
-                    .replaceFirst('https://', ''),
-                onTap: () => showServerConfigSheet(context, ref),
-              ),
-              _divider(context),
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 6),

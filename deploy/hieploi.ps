@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# hieploi.ps — Global 1-Command Updater for Hiep Loi HR on Ubuntu 24.04 VPS
+# Run from ANY directory: hieploi.ps  (or: hieploi.ps --force)
+# Safe with Nginx Stream/SNI & Port 444: NEVER touches Nginx/X-UI/.env/uploads
+# ==============================================================================
+set -euo pipefail
+
+if [[ "$(id -u)" -ne 0 ]]; then
+  exec sudo -E "$0" "$@"
+fi
+
+FORCE=0
+for arg in "$@"; do
+  case "$arg" in
+    -f|--force) FORCE=1 ;;
+    -h|--help)
+      echo "Usage: hieploi.ps [--force]"
+      echo "  Pull code moi tu GitHub, tu dong cai thu vien/build FE va kiem tra Hiep Loi HR."
+      echo "  --force, -f   Ep cai lai pip, build lai React/Vite va restart hieploi.service."
+      exit 0
+      ;;
+    *)
+      echo "[ERROR] Tham so khong hop le: $arg (dung --help)"
+      exit 1
+      ;;
+  esac
+done
+
+exec 9>/var/lock/hieploi-update.lock
+if ! flock -n 9; then
+  echo "[ERROR] Mot tien trinh hieploi.ps khac dang chay. Vui long doi hoan tat."
+  exit 1
+fi
+
+APP_DIR="/opt/hieploi"
+VENV_DIR="/opt/hieploi-venv"
+SERVICE_FILE="/etc/systemd/system/hieploi.service"
+DOMAIN="${XNK_DOMAIN:-hieploivn.duckdns.org}"
+
+if [[ ! -d "$APP_DIR/.git" ]]; then
+  echo "[ERROR] Khong tim thay git repo tai $APP_DIR"
+  exit 1
+fi
+
+if ! git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "$APP_DIR"; then
+  git config --global --add safe.directory "$APP_DIR"
+fi
+
+# Tach rieng Python venv Linux ra /opt/hieploi-venv (tranh xung dot git voi backend/venv Windows)
+VENV_MIGRATED=0
+if [[ ! -x "$VENV_DIR/bin/uvicorn" ]]; then
+  echo "=== [HIEP LOI] Khoi tao moi truong Python venv rieng tai $VENV_DIR ==="
+  rm -rf "$VENV_DIR"
+  python3 -m venv "$VENV_DIR"
+  "$VENV_DIR/bin/pip" install --no-cache-dir --upgrade pip
+  "$VENV_DIR/bin/pip" install --no-cache-dir -r "$APP_DIR/backend/requirements.txt" xlrd
+  chown -R hieploi:hieploi "$VENV_DIR"
+  if [[ -f "$SERVICE_FILE" ]] && grep -Fq "/opt/hieploi/backend/venv" "$SERVICE_FILE"; then
+    sed -i "s|/opt/hieploi/backend/venv|${VENV_DIR}|g" "$SERVICE_FILE"
+    systemctl daemon-reload
+  fi
+  VENV_MIGRATED=1
+fi
+
+echo "=== [HIEP LOI] [1/4] Pull code moi nhat tu GitHub ==="
+# Don xung dot file runtime/Windows venv trong repo truoc khi pull (GIU NGUYEN .env va uploads!)
+git -C "$APP_DIR" clean -fd -- backend/venv >/dev/null 2>&1 || true
+git -C "$APP_DIR" checkout -- backend/venv backend/hieploi_hr.db >/dev/null 2>&1 || true
+
+OLD_REV="$(git -C "$APP_DIR" rev-parse HEAD)"
+git -C "$APP_DIR" fetch --all --prune
+git -C "$APP_DIR" pull --ff-only
+NEW_REV="$(git -C "$APP_DIR" rev-parse HEAD)"
+SHORT_OLD="${OLD_REV:0:7}"
+SHORT_NEW="${NEW_REV:0:7}"
+
+CHANGED=""
+if [[ "$OLD_REV" != "$NEW_REV" ]]; then
+  CHANGED="$(git -C "$APP_DIR" diff --name-only "$OLD_REV" "$NEW_REV")"
+  echo "[OK] Da cap nhat commit: ${SHORT_OLD} -> ${SHORT_NEW}"
+else
+  echo "[INFO] Code da o ban moi nhat (${SHORT_NEW})."
+fi
+
+NEED_PIP=0
+NEED_BE=0
+NEED_FE=0
+NEED_NPM=0
+
+if [[ "$FORCE" -eq 1 ]]; then
+  NEED_PIP=1; NEED_BE=1; NEED_FE=1; NEED_NPM=1
+else
+  if grep -qE '^backend/requirements\.txt$' <<< "$CHANGED"; then
+    NEED_PIP=1; NEED_BE=1
+  fi
+  if awk '/^backend\// && !/^backend\/venv\// { found=1; exit } END { exit !found }' <<< "$CHANGED"; then
+    NEED_BE=1
+  fi
+  if [[ "$VENV_MIGRATED" -eq 1 ]]; then
+    NEED_BE=1
+  fi
+  if grep -qE '^frontend/' <<< "$CHANGED" || [[ ! -f "$APP_DIR/frontend/dist/index.html" ]]; then
+    NEED_FE=1
+  fi
+  if grep -qE '^frontend/package(-lock)?\.json$' <<< "$CHANGED" || [[ ! -d "$APP_DIR/frontend/node_modules" ]]; then
+    NEED_NPM=1
+  fi
+fi
+
+if [[ "$NEED_PIP" -eq 0 && "$NEED_BE" -eq 0 && "$NEED_FE" -eq 0 ]]; then
+  echo "=== [HIEP LOI] Khong co thay doi Backend/Frontend can build (dung 'hieploi.ps --force' de ep build lai) ==="
+else
+  if [[ "$NEED_PIP" -eq 1 ]]; then
+    echo "=== [HIEP LOI] [2/4] Cap nhat thu vien Python ($VENV_DIR) ==="
+    "$VENV_DIR/bin/pip" install --no-cache-dir -r "$APP_DIR/backend/requirements.txt" xlrd
+    chown -R hieploi:hieploi "$VENV_DIR"
+  else
+    echo "=== [HIEP LOI] [2/4] requirements.txt khong doi -> bo qua pip install ==="
+  fi
+
+  if [[ "$NEED_FE" -eq 1 ]]; then
+    echo "=== [HIEP LOI] [3/4] Build Frontend React/Vite ==="
+    cd "$APP_DIR/frontend"
+    if [[ "$NEED_NPM" -eq 1 ]]; then
+      npm install --no-audit --no-fund
+    fi
+    NODE_OPTIONS=--max-old-space-size=1024 npm run build
+    npm cache clean --force >/dev/null 2>&1 || true
+  else
+    echo "=== [HIEP LOI] [3/4] Frontend khong doi -> bo qua npm build ==="
+  fi
+
+  # Dam bao phan quyen chuan sau khi git pull / npm build bang root
+  chown -R hieploi:hieploi "$APP_DIR"
+  if [[ -f "$APP_DIR/.env" ]]; then
+    chown root:hieploi "$APP_DIR/.env"
+    chmod 640 "$APP_DIR/.env"
+  fi
+  if [[ -d "$APP_DIR/frontend/dist" ]]; then
+    chown -R www-data:www-data "$APP_DIR/frontend/dist"
+  fi
+
+  if [[ "$NEED_BE" -eq 1 ]]; then
+    echo "=== [HIEP LOI] [4/4] Khoi dong lai hieploi.service ==="
+    systemctl restart hieploi.service
+  else
+    echo "=== [HIEP LOI] [4/4] Chi doi Frontend -> khong can restart backend ==="
+  fi
+fi
+
+# Kiem tra suc khoe he thong (cho toi da 15s cho Uvicorn san sang)
+OK_LOCAL=0
+for _ in $(seq 1 15); do
+  if systemctl is-active --quiet hieploi.service && \
+     curl -fsS --max-time 3 http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+    OK_LOCAL=1
+    break
+  fi
+  sleep 1
+done
+
+if [[ "$OK_LOCAL" -ne 1 ]]; then
+  echo "[ERROR] hieploi.service chua phan hoi sau 15s! Log gan nhat:"
+  journalctl -u hieploi.service -n 25 --no-pager -l
+  exit 1
+fi
+
+HTTPS_CODE="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "https://${DOMAIN}:444/login" || echo "000")"
+echo "[OK] hieploi.service: ACTIVE | Local API :8000: OK | https://${DOMAIN}:444/login -> HTTP ${HTTPS_CODE}"
+df -h / | awk 'NR==2 {print "[DISK] Used: "$3" / "$2" ("$5") | Free: "$4}'

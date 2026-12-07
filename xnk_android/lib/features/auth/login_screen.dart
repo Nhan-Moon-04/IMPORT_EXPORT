@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/config/server_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'auth_provider.dart';
@@ -157,14 +156,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
-    final serverUrl = ref.watch(serverConfigProvider);
-    final isLocal = serverUrl.contains('127.0.0.1') ||
-        serverUrl.contains('10.0.2.2') ||
-        serverUrl.contains('192.168.') ||
-        serverUrl.contains('localhost');
-    final shortHost = serverUrl
-        .replaceFirst('http://', '')
-        .replaceFirst('https://', '');
 
     return Scaffold(
       backgroundColor: AppColors.canvas(context),
@@ -196,70 +187,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       SafeArea(
                         bottom: false,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 56),
+                          padding: const EdgeInsets.fromLTRB(20, 32, 20, 56),
                           child: Column(
                             children: [
-                              // Top Row: Environment Server Switcher
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Material(
-                                    color: Colors.white.withValues(alpha: 0.09),
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(999),
-                                      onTap: () =>
-                                          showServerConfigSheet(context, ref),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 11, vertical: 6.5),
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          border: Border.all(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.16),
-                                            width: 0.8,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              width: 7,
-                                              height: 7,
-                                              decoration: BoxDecoration(
-                                                color: isLocal
-                                                    ? AppColors.darkTeal
-                                                    : AppColors.darkOcean,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              isLocal
-                                                  ? 'Local Server'
-                                                  : 'VPS Cloud',
-                                              style: const TextStyle(
-                                                fontSize: 11.8,
-                                                fontWeight: FontWeight.w600,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 5),
-                                            const Icon(
-                                              LucideIcons.slidersHorizontal,
-                                              size: 12.5,
-                                              color: Color(0xFF93B3D6),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 22),
                               const XnkBrandMark(size: 54, darkSurface: true)
                                   .animate()
                                   .fadeIn(duration: 260.ms)
@@ -587,44 +517,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
 
-                // Footer Server Status & Version
+                // Footer Version
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  child: Column(
-                    children: [
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => showServerConfigSheet(context, ref),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(LucideIcons.server,
-                                  size: 13, color: AppColors.muted(context)),
-                              const SizedBox(width: 6),
-                              Text(
-                                shortHost,
-                                style: AppTheme.mono(
-                                  size: 11.5,
-                                  weight: FontWeight.w500,
-                                  color: AppColors.muted(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '© 2026 IMEX N · Precision Harbor ERP',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.muted(context),
-                        ),
-                      ),
-                    ],
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                  child: Text(
+                    '© 2026 IMEX N · Precision Harbor ERP',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.muted(context),
+                    ),
                   ),
                 ),
               ],
