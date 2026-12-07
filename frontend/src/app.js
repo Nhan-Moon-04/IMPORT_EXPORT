@@ -371,33 +371,57 @@ function initGlobalEvents() {
 
   initLoginLegalBindings();
 
-  // Sidebar toggle (supports desktop mini-rail persistence & mobile overlay drawer)
+  // Sidebar toggle (supports desktop mini-rail persistence & tablet/mobile overlay drawer <= 1120px)
+  const SIDEBAR_DRAWER_BP = 1120;
   const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
   const btnFooterCollapse = document.getElementById('btn-sidebar-collapse-footer');
   const sidebarBackdrop = document.getElementById('sidebar-mobile-backdrop');
   const sidebar = document.querySelector('.amis-sidebar');
 
+  const closeMobileSidebar = () => {
+    sidebar?.classList.remove('mobile-open');
+    sidebarBackdrop?.classList.remove('show');
+  };
+
   const toggleSidebarHandler = () => {
     if (!sidebar) return;
-    if (window.innerWidth <= 960) {
+    if (window.innerWidth <= SIDEBAR_DRAWER_BP) {
       const opening = !sidebar.classList.contains('mobile-open');
       sidebar.classList.toggle('mobile-open', opening);
       sidebarBackdrop?.classList.toggle('show', opening);
     } else {
       const isCollapsed = sidebar.classList.toggle('collapsed');
       localStorage.setItem('xnk_sidebar_collapsed', isCollapsed ? '1' : '0');
+      setTimeout(() => resizeActiveCharts(), 240);
     }
   };
 
-  if (sidebar && localStorage.getItem('xnk_sidebar_collapsed') === '1' && window.innerWidth > 960) {
+  const resizeActiveCharts = () => {
+    if (!window.echarts?.getInstanceByDom) return;
+    document.querySelectorAll('[_echarts_instance_]').forEach((el) => {
+      try { window.echarts.getInstanceByDom(el)?.resize(); } catch {}
+    });
+  };
+
+  if (sidebar && localStorage.getItem('xnk_sidebar_collapsed') === '1' && window.innerWidth > SIDEBAR_DRAWER_BP) {
     sidebar.classList.add('collapsed');
   }
 
   btnToggleSidebar?.addEventListener('click', toggleSidebarHandler);
   btnFooterCollapse?.addEventListener('click', toggleSidebarHandler);
-  sidebarBackdrop?.addEventListener('click', () => {
-    sidebar?.classList.remove('mobile-open');
-    sidebarBackdrop.classList.remove('show');
+  sidebarBackdrop?.addEventListener('click', closeMobileSidebar);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sidebar?.classList.contains('mobile-open')) {
+      closeMobileSidebar();
+    }
+  });
+
+  let _resizeTimer;
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > SIDEBAR_DRAWER_BP) closeMobileSidebar();
+    clearTimeout(_resizeTimer);
+    _resizeTimer = setTimeout(resizeActiveCharts, 140);
   });
 
   // Quick Create Dropdown toggle
@@ -937,11 +961,13 @@ function initCommandPalette() {
   });
 
   closeBtn?.addEventListener('click', closeCmdk);
-  triggerBtn?.addEventListener('click', (e) => {
+  const openCmdkClick = (e) => {
     e.preventDefault();
     e.stopPropagation();
     openCmdk();
-  });
+  };
+  triggerBtn?.addEventListener('click', openCmdkClick);
+  document.getElementById('btn-mobile-search')?.addEventListener('click', openCmdkClick);
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) closeCmdk();
   });
@@ -959,6 +985,8 @@ function initCommandPalette() {
 }
 
 let _lastDotsSyncAt = 0;
+let _lastDotsResult = null;
+let _pendingDotsPromise = null;
 
 function isIncompleteShipment(s) {
   const st = String(s?.status || '').trim();
@@ -982,50 +1010,61 @@ const LOGIN_STATUS_LABELS = {
 
 export async function refreshShipmentStatusDots(force = false, preloadedList = null) {
   const now = Date.now();
-  if (!preloadedList && !force && now - _lastDotsSyncAt < 12000) return null;
+  if (!preloadedList && !force && _lastDotsResult && now - _lastDotsSyncAt < 15000) return _lastDotsResult;
   if (!auth.isAuthenticated()) return null;
 
-  let list = Array.isArray(preloadedList) ? preloadedList : null;
-  if (!list) {
-    try {
-      const res = await api.get('/api/shipments?pageSize=250');
-      list = res?.data?.items || res?.data || [];
+  if (!preloadedList && _pendingDotsPromise) return _pendingDotsPromise;
+
+  const run = async () => {
+    let list = Array.isArray(preloadedList) ? preloadedList : null;
+    if (!list) {
+      try {
+        const res = await api.get('/api/shipments?pageSize=500');
+        list = res?.data?.items || res?.data || [];
+        _lastDotsSyncAt = Date.now();
+      } catch {
+        return null;
+      }
+    } else {
       _lastDotsSyncAt = Date.now();
-    } catch {
-      return null;
     }
-  } else {
-    _lastDotsSyncAt = Date.now();
-  }
 
-  const incomplete = list.filter(isIncompleteShipment);
-  const impPending = incomplete.filter(s => String(s.type || '').toLowerCase() === 'import');
-  const expPending = incomplete.filter(s => String(s.type || '').toLowerCase() === 'export');
+    const incomplete = list.filter(isIncompleteShipment);
+    const impPending = incomplete.filter(s => String(s.type || '').toLowerCase() === 'import');
+    const expPending = incomplete.filter(s => String(s.type || '').toLowerCase() === 'export');
 
-  const dotGroup = document.getElementById('navDotXnkGroup');
-  const dotImp = document.getElementById('navDotImport');
-  const dotExp = document.getElementById('navDotExport');
+    const dotGroup = document.getElementById('navDotXnkGroup');
+    const dotImp = document.getElementById('navDotImport');
+    const dotExp = document.getElementById('navDotExport');
 
-  if (dotGroup) {
-    dotGroup.style.display = incomplete.length > 0 ? 'inline-block' : 'none';
-    dotGroup.title = `${incomplete.length} lô hàng XNK chưa hoàn thành`;
-  }
-  if (dotImp) {
-    dotImp.style.display = impPending.length > 0 ? 'inline-block' : 'none';
-    dotImp.title = `${impPending.length} lô nhập khẩu chưa hoàn thành`;
-  }
-  if (dotExp) {
-    dotExp.style.display = expPending.length > 0 ? 'inline-block' : 'none';
-    dotExp.title = `${expPending.length} lô xuất khẩu chưa hoàn thành`;
-  }
+    if (dotGroup) {
+      dotGroup.style.display = incomplete.length > 0 ? 'inline-block' : 'none';
+      dotGroup.title = `${incomplete.length} lô hàng XNK chưa hoàn thành`;
+    }
+    if (dotImp) {
+      dotImp.style.display = impPending.length > 0 ? 'inline-block' : 'none';
+      dotImp.title = `${impPending.length} lô nhập khẩu chưa hoàn thành`;
+    }
+    if (dotExp) {
+      dotExp.style.display = expPending.length > 0 ? 'inline-block' : 'none';
+      dotExp.title = `${expPending.length} lô xuất khẩu chưa hoàn thành`;
+    }
 
-  return { incomplete, impPending, expPending };
+    _lastDotsResult = { incomplete, impPending, expPending };
+    return _lastDotsResult;
+  };
+
+  if (!preloadedList) {
+    _pendingDotsPromise = run().finally(() => { _pendingDotsPromise = null; });
+    return _pendingDotsPromise;
+  }
+  return run();
 }
 window.refreshShipmentStatusDots = refreshShipmentStatusDots;
 
 async function showIncompleteShipmentsLoginPopup() {
   if (!auth.isAuthenticated()) return;
-  const info = await refreshShipmentStatusDots(true);
+  const info = await refreshShipmentStatusDots(false);
   if (!info || !info.incomplete.length) return;
 
   const { incomplete, impPending, expPending } = info;

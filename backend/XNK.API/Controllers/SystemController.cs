@@ -716,8 +716,11 @@ public class SystemController : ControllerBase
     private List<BackupFileDto> ListBackupFiles()
     {
         var dir = BackupDirectory;
-        return Directory.GetFiles(dir, "*.sql*")
+        var allowedExts = new[] { ".sql", ".gz", ".dump" };
+        return Directory.GetFiles(dir)
             .Select(path => new FileInfo(path))
+            .Where(fi => allowedExts.Any(ext => fi.Name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) &&
+                         !fi.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(fi => fi.CreationTimeUtc)
             .Select(fi => new BackupFileDto
             {
@@ -725,7 +728,9 @@ public class SystemController : ControllerBase
                 SizeBytes = fi.Length,
                 SizeFormatted = FormatBytes(fi.Length),
                 CreatedAt = fi.CreationTimeUtc,
-                Type = fi.Name.Contains("_auto", StringComparison.OrdinalIgnoreCase) ? "Tự động" : "Thủ công (pg_dump)",
+                Type = fi.Name.Contains("_upload", StringComparison.OrdinalIgnoreCase) || fi.Name.StartsWith("upload_", StringComparison.OrdinalIgnoreCase)
+                    ? "Tải lên thủ công"
+                    : (fi.Name.Contains("_auto", StringComparison.OrdinalIgnoreCase) ? "Tự động" : "Thủ công (pg_dump)"),
                 Status = "Success"
             })
             .ToList();
@@ -825,6 +830,128 @@ public class SystemController : ControllerBase
         return Ok(ApiResponse<BackupFileDto>.Ok(dto, $"Đã tạo bản sao lưu {fileName}"));
     }
 
+    [HttpPost("backups/upload")]
+    [RequestSizeLimit(100_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 100_000_000)]
+    public async Task<IActionResult> UploadBackup(IFormFile? file)
+    {
+        if (file == null || file.Length <= 0)
+            return BadRequest(ApiResponse<object>.Error("Vui lòng chọn tệp sao lưu hợp lệ (.sql, .sql.gz hoặc .dump)."));
+
+        const long maxBytes = 100L * 1024 * 1024;
+        if (file.Length > maxBytes)
+            return StatusCode(413, ApiResponse<object>.Error("Dung lượng tệp sao lưu vượt quá giới hạn 100 MB."));
+
+        var origName = Path.GetFileName(file.FileName ?? string.Empty).Trim();
+        var lower = origName.ToLowerInvariant();
+        string ext;
+        if (lower.EndsWith(".sql.gz")) ext = ".sql.gz";
+        else if (lower.EndsWith(".sql")) ext = ".sql";
+        else if (lower.EndsWith(".dump")) ext = ".dump";
+        else if (lower.EndsWith(".gz")) ext = ".gz";
+        else
+            return BadRequest(ApiResponse<object>.Error("Chỉ chấp nhận tệp sao lưu PostgreSQL định dạng .sql, .sql.gz, .gz hoặc .dump."));
+
+        var rawStem = origName[..^ext.Length];
+        var safeStem = System.Text.RegularExpressions.Regex.Replace(rawStem, @"[^a-zA-Z0-9._-]+", "_").Trim('_', '.');
+        if (string.IsNullOrWhiteSpace(safeStem)) safeStem = "backup";
+        if (safeStem.Length > 64) safeStem = safeStem[..64];
+
+        var stamp = DateTime.UtcNow.AddHours(7).ToString("yyyyMMdd_HHmmss");
+        var finalName = safeStem.StartsWith("upload_", StringComparison.OrdinalIgnoreCase)
+            ? $"{safeStem}{ext}"
+            : $"upload_{safeStem}_{stamp}{ext}";
+        var rootFull = Path.GetFullPath(BackupDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var destPath = Path.GetFullPath(Path.Combine(rootFull, finalName));
+        if (!destPath.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(ApiResponse<object>.Error("Tên tệp sao lưu không hợp lệ."));
+        if (System.IO.File.Exists(destPath))
+        {
+            finalName = $"upload_{safeStem}_{stamp}_{Guid.NewGuid().ToString("N")[..4]}{ext}";
+            destPath = Path.GetFullPath(Path.Combine(rootFull, finalName));
+        }
+
+        // Validate file signature (Defense-in-Depth) before persisting
+        var headerBuf = new byte[Math.Min(4096, (int)file.Length)];
+        await using (var peek = file.OpenReadStream())
+        {
+            var read = await peek.ReadAsync(headerBuf);
+            if (read < 2)
+                return BadRequest(ApiResponse<object>.Error("Tệp sao lưu quá nhỏ hoặc bị hỏng."));
+
+            if (ext is ".sql.gz" or ".gz")
+            {
+                if (headerBuf[0] != 0x1F || headerBuf[1] != 0x8B)
+                    return BadRequest(ApiResponse<object>.Error("Tệp .gz không đúng chuẩn GZip (sai chữ ký đầu tệp)."));
+            }
+            else if (ext == ".dump")
+            {
+                var sig = System.Text.Encoding.ASCII.GetString(headerBuf, 0, Math.Min(5, read));
+                if (sig != "PGDMP")
+                    return BadRequest(ApiResponse<object>.Error("Tệp .dump không đúng định dạng PostgreSQL Custom Dump (PGDMP)."));
+            }
+            else
+            {
+                for (int i = 0; i < read; i++)
+                {
+                    if (headerBuf[i] == 0x00)
+                        return BadRequest(ApiResponse<object>.Error("Tệp .sql chứa dữ liệu nhị phân không hợp lệ."));
+                }
+            }
+        }
+
+        var tmpPath = destPath + ".tmp";
+        try
+        {
+            await using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                await file.CopyToAsync(fs);
+            }
+
+            if (ext is ".sql.gz" or ".gz")
+            {
+                await using var checkFs = new FileStream(tmpPath, FileMode.Open, FileAccess.Read);
+                await using var gz = new GZipStream(checkFs, CompressionMode.Decompress);
+                var testBuf = new byte[512];
+                var n = await gz.ReadAsync(testBuf);
+                if (n <= 0) throw new InvalidDataException("Empty gzip payload.");
+            }
+
+            System.IO.File.Move(tmpPath, destPath, overwrite: false);
+        }
+        catch (Exception ex)
+        {
+            if (System.IO.File.Exists(tmpPath)) System.IO.File.Delete(tmpPath);
+            _logger.LogWarning(ex, "Uploaded backup file failed validation: {FileName}", origName);
+            return BadRequest(ApiResponse<object>.Error("Tệp sao lưu bị lỗi nén hoặc không thể giải nén. Vui lòng kiểm tra lại tệp."));
+        }
+
+        var fi = new FileInfo(destPath);
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            UserName = CurrentUsername,
+            Timestamp = DateTime.UtcNow,
+            Action = AuditAction.Create,
+            Module = "Backup",
+            EntityType = "DatabaseBackup",
+            IpAddress = ClientIp,
+            Description = $"Tải tệp sao lưu PostgreSQL lên máy chủ: {finalName} (tệp gốc: {origName}, {FormatBytes(fi.Length)})"
+        });
+        await _db.SaveChangesAsync();
+
+        var dto = new BackupFileDto
+        {
+            FileName = fi.Name,
+            SizeBytes = fi.Length,
+            SizeFormatted = FormatBytes(fi.Length),
+            CreatedAt = fi.CreationTimeUtc,
+            Type = "Tải lên thủ công",
+            Status = "Success"
+        };
+        return Ok(ApiResponse<BackupFileDto>.Ok(dto, $"Đã tải lên bản sao lưu {finalName} ({FormatBytes(fi.Length)})"));
+    }
+
     [HttpGet("backups/{fileName}/download")]
     public IActionResult DownloadBackup(string fileName)
     {
@@ -845,25 +972,36 @@ public class SystemController : ControllerBase
         if (!System.IO.File.Exists(fullPath))
             return NotFound(ApiResponse<object>.Error("Không tìm thấy tệp sao lưu."));
 
-        byte[] sqlBytes;
-        if (safeName.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
+        var pg = ParsePgConnection();
+        bool ok;
+        string err;
+
+        if (safeName.EndsWith(".dump", StringComparison.OrdinalIgnoreCase))
         {
-            await using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read);
-            await using var gz = new GZipStream(fs, CompressionMode.Decompress);
-            using var ms = new MemoryStream();
-            await gz.CopyToAsync(ms);
-            sqlBytes = ms.ToArray();
+            var dumpBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
+            (ok, err) = await RunPgRestoreAsync(pg, dumpBytes);
         }
         else
         {
-            sqlBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
+            byte[] sqlBytes;
+            if (safeName.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
+            {
+                await using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read);
+                await using var gz = new GZipStream(fs, CompressionMode.Decompress);
+                using var ms = new MemoryStream();
+                await gz.CopyToAsync(ms);
+                sqlBytes = ms.ToArray();
+            }
+            else
+            {
+                sqlBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
+            }
+            (ok, err) = await RunPsqlRestoreAsync(pg, sqlBytes);
         }
 
-        var pg = ParsePgConnection();
-        var (ok, err) = await RunPsqlRestoreAsync(pg, sqlBytes);
         if (!ok)
         {
-            _logger.LogError("psql restore failed for backup {FileName}: {Error}", safeName, err);
+            _logger.LogError("Restore failed for backup {FileName}: {Error}", safeName, err);
             return StatusCode(500, ApiResponse<object>.Error("Khôi phục cơ sở dữ liệu thất bại. Vui lòng kiểm tra tệp sao lưu và nhật ký máy chủ."));
         }
 
@@ -1031,13 +1169,98 @@ public class SystemController : ControllerBase
                 await Task.WhenAll(outTask, errTask);
                 await proc.WaitForExitAsync();
                 if (proc.ExitCode == 0) return (true, string.Empty);
-                return (false, await errTask);
+                var dockerErr = await errTask;
+                var nativeRes = await RunNativePsqlRestoreAsync(pg, sqlBytes);
+                return nativeRes.Ok ? nativeRes : (false, dockerErr);
             }
+        }
+        catch { /* fallback to native psql on VPS */ }
+
+        return await RunNativePsqlRestoreAsync(pg, sqlBytes);
+    }
+
+    private static async Task<(bool Ok, string Error)> RunNativePsqlRestoreAsync((string Host, int Port, string Database, string Username, string Password) pg, byte[] sqlBytes)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "psql",
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-h");
+        psi.ArgumentList.Add(pg.Host);
+        psi.ArgumentList.Add("-p");
+        psi.ArgumentList.Add(pg.Port.ToString());
+        psi.ArgumentList.Add("-U");
+        psi.ArgumentList.Add(pg.Username);
+        psi.ArgumentList.Add("-d");
+        psi.ArgumentList.Add(pg.Database);
+        psi.ArgumentList.Add("-v");
+        psi.ArgumentList.Add("ON_ERROR_STOP=0");
+        psi.Environment["PGPASSWORD"] = pg.Password;
+
+        try
+        {
+            using var proc = Process.Start(psi);
+            if (proc == null) return (false, "Cannot start native psql.");
+            await proc.StandardInput.BaseStream.WriteAsync(sqlBytes);
+            await proc.StandardInput.BaseStream.FlushAsync();
+            proc.StandardInput.Close();
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            await Task.WhenAll(outTask, errTask);
+            await proc.WaitForExitAsync();
+            return proc.ExitCode == 0 ? (true, string.Empty) : (false, await errTask);
         }
         catch (Exception ex)
         {
             return (false, ex.Message);
         }
-        return (false, "Cannot start docker psql.");
+    }
+
+    private static async Task<(bool Ok, string Error)> RunPgRestoreAsync((string Host, int Port, string Database, string Username, string Password) pg, byte[] dumpBytes)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "pg_restore",
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-h");
+        psi.ArgumentList.Add(pg.Host);
+        psi.ArgumentList.Add("-p");
+        psi.ArgumentList.Add(pg.Port.ToString());
+        psi.ArgumentList.Add("-U");
+        psi.ArgumentList.Add(pg.Username);
+        psi.ArgumentList.Add("-d");
+        psi.ArgumentList.Add(pg.Database);
+        psi.ArgumentList.Add("--clean");
+        psi.ArgumentList.Add("--if-exists");
+        psi.ArgumentList.Add("--no-owner");
+        psi.Environment["PGPASSWORD"] = pg.Password;
+
+        try
+        {
+            using var proc = Process.Start(psi);
+            if (proc == null) return (false, "Cannot start pg_restore.");
+            await proc.StandardInput.BaseStream.WriteAsync(dumpBytes);
+            await proc.StandardInput.BaseStream.FlushAsync();
+            proc.StandardInput.Close();
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            await Task.WhenAll(outTask, errTask);
+            await proc.WaitForExitAsync();
+            return proc.ExitCode == 0 ? (true, string.Empty) : (false, await errTask);
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
     }
 }

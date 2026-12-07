@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using XNK.Core.DTOs;
 using XNK.Core.Enums;
-using XNK.Core.Interfaces;
+using XNK.Infrastructure.Data;
 
 namespace XNK.API.Controllers;
 
@@ -11,18 +12,38 @@ namespace XNK.API.Controllers;
 [Authorize]
 public class DashboardController : ControllerBase
 {
-    private readonly IUnitOfWork _uow;
+    private readonly AppDbContext _db;
 
-    public DashboardController(IUnitOfWork uow)
+    public DashboardController(AppDbContext db)
     {
-        _uow = uow;
+        _db = db;
     }
 
     [HttpGet]
     public async Task<IActionResult> GetDashboard()
     {
-        var shipments = (await _uow.Shipments.GetAllAsync()).ToList();
         var now = DateTime.UtcNow;
+
+        // Project only lightweight scalar columns (zero entity tracking & zero heavy child joins)
+        var shipments = await _db.Shipments
+            .AsNoTracking()
+            .Select(s => new
+            {
+                s.Id,
+                s.ShipmentCode,
+                s.Type,
+                s.Status,
+                s.TotalValue,
+                PartnerName = s.Supplier != null
+                    ? s.Supplier.CompanyName
+                    : (s.Customer != null ? s.Customer.CompanyName : null),
+                s.CreatedAt
+            })
+            .ToListAsync();
+
+        var totalProducts = await _db.Products.AsNoTracking().CountAsync();
+        var totalSuppliers = await _db.Suppliers.AsNoTracking().CountAsync();
+        var totalCustomers = await _db.Customers.AsNoTracking().CountAsync();
 
         var dashboard = new DashboardDto
         {
@@ -30,9 +51,9 @@ public class DashboardController : ControllerBase
             TotalExportShipments = shipments.Count(s => s.Type == ShipmentType.Export),
             TotalImportValue = shipments.Where(s => s.Type == ShipmentType.Import).Sum(s => s.TotalValue ?? 0),
             TotalExportValue = shipments.Where(s => s.Type == ShipmentType.Export).Sum(s => s.TotalValue ?? 0),
-            TotalProducts = await _uow.Products.CountAsync(),
-            TotalSuppliers = await _uow.Suppliers.CountAsync(),
-            TotalCustomers = await _uow.Customers.CountAsync(),
+            TotalProducts = totalProducts,
+            TotalSuppliers = totalSuppliers,
+            TotalCustomers = totalCustomers,
             PendingShipments = shipments.Count(s => s.Status != ShipmentStatus.Completed && s.Status != ShipmentStatus.Cancelled),
             MissingDocuments = 0,
             RecentShipments = shipments
@@ -45,7 +66,7 @@ public class DashboardController : ControllerBase
                     Type = s.Type.ToString(),
                     Status = s.Status.ToString(),
                     TotalValue = s.TotalValue,
-                    PartnerName = s.Supplier?.CompanyName ?? s.Customer?.CompanyName,
+                    PartnerName = s.PartnerName,
                     CreatedAt = s.CreatedAt
                 })
                 .ToList(),

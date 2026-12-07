@@ -10,4 +10,3 @@ D:\CODE\XNK\backend\XNK.Core\obj\Release\net8.0\XNK.Core.dll
 D:\CODE\XNK\backend\XNK.Core\obj\Release\net8.0\refint\XNK.Core.dll
 D:\CODE\XNK\backend\XNK.Core\obj\Release\net8.0\XNK.Core.pdb
 D:\CODE\XNK\backend\XNK.Core\obj\Release\net8.0\ref\XNK.Core.dll
-D:\CODE\XNK\backend\XNK.Core\obj\Release\net8.0\XNK.Core.csproj.Up2Date

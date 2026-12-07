@@ -25,7 +25,7 @@ public class OrdersController : ControllerBase
     [HttpGet("purchase")]
     public async Task<IActionResult> GetPurchaseOrders([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
-        var query = _db.PurchaseOrders.Include(po => po.Supplier).AsQueryable();
+        var query = _db.PurchaseOrders.AsNoTracking().Include(po => po.Supplier).AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
         {

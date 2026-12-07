@@ -118,7 +118,6 @@ D:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\refint\XNK.API.dll
 D:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\XNK.API.pdb
 D:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\XNK.API.genruntimeconfig.cache
 D:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\ref\XNK.API.dll
-d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\XNK.API.staticwebassets.endpoints.json
 d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\Templates\ExportTemplate.xlsm
 d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\ClosedXML.dll
 d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\ClosedXML.Parser.dll
@@ -128,11 +127,9 @@ d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\ExcelNumberFormat.dll
 d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\RBush.dll
 d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\SixLabors.Fonts.dll
 d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\System.IO.Packaging.dll
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\rpswa.dswa.cache.json
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\rjimswa.dswa.cache.json
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\rjsmrazor.dswa.cache.json
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\rjsmcshtml.dswa.cache.json
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\scopedcss\scopedcss.cache
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\staticwebassets.build.json.cache
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\staticwebassets.build.endpoints.json
-d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\swae.build.ex.cache
+d:\CODE\XNK\backend\XNK.API\bin\Release\net8.0\appsettings.Production.json
+d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\staticwebassets\msbuild.XNK.API.Microsoft.AspNetCore.StaticWebAssets.props
+d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\staticwebassets\msbuild.build.XNK.API.props
+d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\staticwebassets\msbuild.buildMultiTargeting.XNK.API.props
+d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\staticwebassets\msbuild.buildTransitive.XNK.API.props
+d:\CODE\XNK\backend\XNK.API\obj\Release\net8.0\staticwebassets.pack.json

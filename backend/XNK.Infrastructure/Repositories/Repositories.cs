@@ -12,17 +12,18 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 
     public async Task<PagedResultDto<Product>> GetPagedAsync(string? search, string? group, int page, int pageSize, string? sortBy, bool sortDesc)
     {
-        var query = _dbSet.Include(p => p.Specification).AsQueryable();
+        var baseQuery = _dbSet.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(p => p.Name.Contains(search) || p.SKU.Contains(search) || 
-                                     (p.NameEn != null && p.NameEn.Contains(search)) ||
-                                     (p.HSCode != null && p.HSCode.Contains(search)));
+            baseQuery = baseQuery.Where(p => p.Name.Contains(search) || p.SKU.Contains(search) ||
+                                             (p.NameEn != null && p.NameEn.Contains(search)) ||
+                                             (p.HSCode != null && p.HSCode.Contains(search)));
         if (!string.IsNullOrWhiteSpace(group))
-            query = query.Where(p => p.ProductGroup == group);
+            baseQuery = baseQuery.Where(p => p.ProductGroup == group);
 
-        var totalCount = await query.CountAsync();
+        var totalCount = await baseQuery.CountAsync();
 
+        var query = baseQuery.Include(p => p.Specification).AsQueryable();
         query = sortBy?.ToLower() switch
         {
             "name" => sortDesc ? query.OrderByDescending(p => p.Name) : query.OrderBy(p => p.Name),
@@ -36,10 +37,10 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
     }
 
     public async Task<Product?> GetBySkuAsync(string sku)
-        => await _dbSet.FirstOrDefaultAsync(p => p.SKU == sku);
+        => await _dbSet.AsNoTracking().FirstOrDefaultAsync(p => p.SKU == sku);
 
     public async Task<Product?> GetWithSpecificationAsync(Guid id)
-        => await _dbSet.Include(p => p.Specification).FirstOrDefaultAsync(p => p.Id == id);
+        => await _dbSet.AsNoTracking().Include(p => p.Specification).FirstOrDefaultAsync(p => p.Id == id);
 
     public async Task<bool> SkuExistsAsync(string sku, Guid? excludeId = null)
     {
@@ -80,6 +81,8 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
     {
         // 1. Fetch ShipmentItems with active (non-deleted) Shipment and Product only
         var shipmentQuery = _context.ShipmentItems
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(si => si.Product)
             .Include(si => si.Shipment).ThenInclude(s => s.Supplier)
             .Include(si => si.Shipment).ThenInclude(s => s.Customer)
@@ -269,7 +272,7 @@ public class SupplierRepository : GenericRepository<Supplier>, ISupplierReposito
 
     public async Task<PagedResultDto<Supplier>> GetPagedAsync(string? search, string? country, int page, int pageSize)
     {
-        var query = _dbSet.AsQueryable();
+        var query = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(s => s.CompanyName.Contains(search) || (s.TradeName != null && s.TradeName.Contains(search)) ||
                                      (s.ContactPerson != null && s.ContactPerson.Contains(search)));
@@ -283,10 +286,11 @@ public class SupplierRepository : GenericRepository<Supplier>, ISupplierReposito
 
     public async Task<SupplierHistoryDto?> GetHistoryAsync(Guid id)
     {
-        var supplier = await _dbSet.FirstOrDefaultAsync(s => s.Id == id);
+        var supplier = await _dbSet.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id);
         if (supplier == null) return null;
 
         var shipments = await _context.Shipments
+            .AsNoTracking()
             .Include(s => s.Invoices)
             .Where(s => s.SupplierId == id)
             .OrderByDescending(s => s.ExpectedDate ?? s.CreatedAt)
@@ -323,7 +327,7 @@ public class CustomerRepository : GenericRepository<Customer>, ICustomerReposito
 
     public async Task<PagedResultDto<Customer>> GetPagedAsync(string? search, string? country, int page, int pageSize)
     {
-        var query = _dbSet.AsQueryable();
+        var query = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(c => c.CompanyName.Contains(search) || (c.ContactPerson != null && c.ContactPerson.Contains(search)));
         if (!string.IsNullOrWhiteSpace(country))
@@ -341,7 +345,21 @@ public class ShipmentRepository : GenericRepository<Shipment>, IShipmentReposito
 
     public async Task<PagedResultDto<Shipment>> GetPagedAsync(string? search, string? type, string? status, int page, int pageSize, string? sortBy, bool sortDesc)
     {
-        var query = _dbSet
+        var baseQuery = _dbSet.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
+            baseQuery = baseQuery.Where(s => s.ShipmentCode.Contains(search) ||
+                                             (s.Supplier != null && s.Supplier.CompanyName.Contains(search)) ||
+                                             (s.Customer != null && s.Customer.CompanyName.Contains(search)));
+        if (!string.IsNullOrWhiteSpace(type) && Enum.TryParse<Core.Enums.ShipmentType>(type, true, out var shipType))
+            baseQuery = baseQuery.Where(s => s.Type == shipType);
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<Core.Enums.ShipmentStatus>(status, true, out var shipStatus))
+            baseQuery = baseQuery.Where(s => s.Status == shipStatus);
+
+        var totalCount = await baseQuery.CountAsync();
+
+        var query = baseQuery
+            .AsSplitQuery()
             .Include(s => s.Supplier)
             .Include(s => s.Customer)
             .Include(s => s.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt)).ThenInclude(i => i.Product)
@@ -350,17 +368,6 @@ public class ShipmentRepository : GenericRepository<Shipment>, IShipmentReposito
             .Include(s => s.CustomsDeclarations)
             .Include(s => s.Bookings)
             .AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(s => s.ShipmentCode.Contains(search) || 
-                                     (s.Supplier != null && s.Supplier.CompanyName.Contains(search)) ||
-                                     (s.Customer != null && s.Customer.CompanyName.Contains(search)));
-        if (!string.IsNullOrWhiteSpace(type) && Enum.TryParse<Core.Enums.ShipmentType>(type, true, out var shipType))
-            query = query.Where(s => s.Type == shipType);
-        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<Core.Enums.ShipmentStatus>(status, true, out var shipStatus))
-            query = query.Where(s => s.Status == shipStatus);
-
-        var totalCount = await query.CountAsync();
 
         query = sortBy?.ToLower() switch
         {
@@ -376,6 +383,8 @@ public class ShipmentRepository : GenericRepository<Shipment>, IShipmentReposito
 
     public async Task<Shipment?> GetWithDetailsAsync(Guid id)
         => await _dbSet
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(s => s.Supplier)
             .Include(s => s.Customer)
             .Include(s => s.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt)).ThenInclude(i => i.Product)
@@ -401,23 +410,28 @@ public class InvoiceRepository : GenericRepository<Invoice>, IInvoiceRepository
 
     public async Task<PagedResultDto<Invoice>> GetPagedAsync(string? search, Guid? shipmentId, int page, int pageSize)
     {
-        var query = _dbSet
+        var baseQuery = _dbSet.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+            baseQuery = baseQuery.Where(i => i.InvoiceNumber.Contains(search));
+        if (shipmentId.HasValue)
+            baseQuery = baseQuery.Where(i => i.ShipmentId == shipmentId.Value);
+
+        var totalCount = await baseQuery.CountAsync();
+        var items = await baseQuery
+            .AsSplitQuery()
             .Include(i => i.Items)
             .Include(i => i.Shipment).ThenInclude(s => s.Supplier)
             .Include(i => i.Shipment).ThenInclude(s => s.Customer)
-            .AsQueryable();
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(i => i.InvoiceNumber.Contains(search));
-        if (shipmentId.HasValue)
-            query = query.Where(i => i.ShipmentId == shipmentId.Value);
-
-        var totalCount = await query.CountAsync();
-        var items = await query.OrderByDescending(i => i.InvoiceDate).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            .OrderByDescending(i => i.InvoiceDate)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         return new PagedResultDto<Invoice> { Items = items, TotalCount = totalCount, Page = page, PageSize = pageSize };
     }
 
     public async Task<Invoice?> GetWithItemsAsync(Guid id)
-        => await _dbSet.Include(i => i.Items).ThenInclude(ii => ii.Product)
+        => await _dbSet.AsNoTracking().AsSplitQuery()
+                       .Include(i => i.Items).ThenInclude(ii => ii.Product)
                        .Include(i => i.Shipment).ThenInclude(s => s.Supplier)
                        .Include(i => i.Shipment).ThenInclude(s => s.Customer)
                        .FirstOrDefaultAsync(i => i.Id == id);
@@ -436,19 +450,26 @@ public class PackingListRepository : GenericRepository<PackingList>, IPackingLis
 
     public async Task<PagedResultDto<PackingList>> GetPagedAsync(string? search, Guid? shipmentId, int page, int pageSize)
     {
-        var query = _dbSet.Include(pl => pl.Shipment).Include(pl => pl.Invoice).AsQueryable();
+        var baseQuery = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(pl => pl.PackingListNumber.Contains(search));
+            baseQuery = baseQuery.Where(pl => pl.PackingListNumber.Contains(search));
         if (shipmentId.HasValue)
-            query = query.Where(pl => pl.ShipmentId == shipmentId.Value);
+            baseQuery = baseQuery.Where(pl => pl.ShipmentId == shipmentId.Value);
 
-        var totalCount = await query.CountAsync();
-        var items = await query.OrderByDescending(pl => pl.Date).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var totalCount = await baseQuery.CountAsync();
+        var items = await baseQuery
+            .Include(pl => pl.Shipment)
+            .Include(pl => pl.Invoice)
+            .OrderByDescending(pl => pl.Date)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         return new PagedResultDto<PackingList> { Items = items, TotalCount = totalCount, Page = page, PageSize = pageSize };
     }
 
     public async Task<PackingList?> GetWithItemsAsync(Guid id)
-        => await _dbSet.Include(pl => pl.Items).ThenInclude(pli => pli.Product)
+        => await _dbSet.AsNoTracking().AsSplitQuery()
+                       .Include(pl => pl.Items).ThenInclude(pli => pli.Product)
                        .Include(pl => pl.Shipment)
                        .Include(pl => pl.Invoice)
                        .FirstOrDefaultAsync(pl => pl.Id == id);
@@ -460,23 +481,28 @@ public class DocumentRepository : GenericRepository<Document>, IDocumentReposito
 
     public async Task<PagedResultDto<Document>> GetPagedAsync(string? search, string? category, Guid? shipmentId, string? entityType, Guid? entityId, int page, int pageSize)
     {
-        var query = _dbSet.Include(d => d.Shipment).AsQueryable();
+        var baseQuery = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(d => d.FileName.Contains(search) || (d.OriginalFileName != null && d.OriginalFileName.Contains(search)));
+            baseQuery = baseQuery.Where(d => d.FileName.Contains(search) || (d.OriginalFileName != null && d.OriginalFileName.Contains(search)));
         if (!string.IsNullOrWhiteSpace(category) && Enum.TryParse<Core.Enums.DocumentCategory>(category, true, out var cat))
-            query = query.Where(d => d.Category == cat);
+            baseQuery = baseQuery.Where(d => d.Category == cat);
         if (shipmentId.HasValue)
-            query = query.Where(d => d.ShipmentId == shipmentId.Value);
+            baseQuery = baseQuery.Where(d => d.ShipmentId == shipmentId.Value);
         if (!string.IsNullOrWhiteSpace(entityType) && entityId.HasValue)
-            query = query.Where(d => d.EntityType == entityType && d.EntityId == entityId.Value);
+            baseQuery = baseQuery.Where(d => d.EntityType == entityType && d.EntityId == entityId.Value);
 
-        var totalCount = await query.CountAsync();
-        var items = await query.OrderByDescending(d => d.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var totalCount = await baseQuery.CountAsync();
+        var items = await baseQuery
+            .Include(d => d.Shipment)
+            .OrderByDescending(d => d.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         return new PagedResultDto<Document> { Items = items, TotalCount = totalCount, Page = page, PageSize = pageSize };
     }
 
     public async Task<IEnumerable<Document>> GetByEntityAsync(string entityType, Guid entityId)
-        => await _dbSet.Where(d => d.EntityType == entityType && d.EntityId == entityId).OrderByDescending(d => d.CreatedAt).ToListAsync();
+        => await _dbSet.AsNoTracking().Where(d => d.EntityType == entityType && d.EntityId == entityId).OrderByDescending(d => d.CreatedAt).ToListAsync();
 }
 
 public class AuditLogRepository : IAuditLogRepository
@@ -492,7 +518,7 @@ public class AuditLogRepository : IAuditLogRepository
 
     public async Task<PagedResultDto<AuditLog>> GetPagedAsync(string? userId, string? module, DateTime? from, DateTime? to, int page, int pageSize)
     {
-        var query = _context.AuditLogs.AsQueryable();
+        var query = _context.AuditLogs.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(userId)) query = query.Where(a => a.UserId == userId);
         if (!string.IsNullOrWhiteSpace(module)) query = query.Where(a => a.Module == module);
         if (from.HasValue) query = query.Where(a => a.Timestamp >= from.Value);

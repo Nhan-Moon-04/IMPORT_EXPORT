@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using XNK.Core.Entities;
 using XNK.Infrastructure.Data;
 
 namespace XNK.API.Security;
@@ -36,6 +37,15 @@ public sealed record BannedIpCacheEntry(
     DateTime? ExpiresAt
 );
 
+public sealed record CachedRbacUser(
+    Guid Id,
+    bool IsActive,
+    int TokenVersion,
+    string RoleName,
+    IReadOnlyList<Permission> Permissions,
+    long ExpiresAtUnixMs
+);
+
 /// <summary>
 /// Centralized security engine for Super Admin Step-Up Authentication (BCrypt PIN/Password +
 /// HMAC-SHA256 Server-Secret Elevation Token + Revocation List + Real-Time IP Ban Firewall).
@@ -58,6 +68,15 @@ public class AdminSecurityService
     // Live Navigation Maintenance cache (enforced server-side by RbacAuthorizationFilter -> HTTP 503)
     private volatile HashSet<string> _maintenanceTabs = new(StringComparer.OrdinalIgnoreCase);
     private volatile string _maintenanceMessage = "Phân hệ này đang được Quản trị viên bảo trì định kỳ. Vui lòng quay lại sau.";
+
+    // High-speed in-memory RBAC user snapshot cache (30s TTL + instant invalidation via AppDbContext.RbacDataChanged)
+    private readonly ConcurrentDictionary<Guid, CachedRbacUser> _rbacUserCache = new();
+    private const long RbacCacheTtlMs = 30_000;
+
+    // Public branding & active announcements micro-cache (invalidated instantly on Admin updates)
+    private volatile object? _cachedPublicBranding;
+    private long _cachedPublicBrandingExpiresMs;
+    private readonly ConcurrentDictionary<string, (object Data, long ExpiresMs)> _announcementsCache = new(StringComparer.OrdinalIgnoreCase);
 
     // Cached Public WAN IP for local/private-network deployments (refreshed lazily every 15 min)
     private static readonly HttpClient PublicIpHttp = new() { Timeout = TimeSpan.FromMilliseconds(2500) };
@@ -87,7 +106,89 @@ public class AdminSecurityService
 
         var masterPass = config["AdminSecurity:MasterPassphrase"];
         _configuredMasterPassphrase = string.IsNullOrWhiteSpace(masterPass) ? null : masterPass.Trim();
+
+        AppDbContext.RbacDataChanged += InvalidateRbacCache;
     }
+
+    public void InvalidateRbacCache(Guid? userId = null)
+    {
+        if (userId.HasValue) _rbacUserCache.TryRemove(userId.Value, out _);
+        else _rbacUserCache.Clear();
+    }
+
+    public async Task<CachedRbacUser?> GetOrLoadRbacUserAsync(Guid userId, AppDbContext db)
+    {
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (_rbacUserCache.TryGetValue(userId, out var cached) && cached.ExpiresAtUnixMs > nowMs)
+            return cached;
+
+        var dbUser = await db.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+                .ThenInclude(r => r.Permissions)
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted);
+
+        if (dbUser == null)
+        {
+            _rbacUserCache.TryRemove(userId, out _);
+            return null;
+        }
+
+        var snapshot = new CachedRbacUser(
+            Id: dbUser.Id,
+            IsActive: dbUser.IsActive,
+            TokenVersion: dbUser.TokenVersion,
+            RoleName: dbUser.Role?.Name ?? string.Empty,
+            Permissions: dbUser.Role?.Permissions?.ToList() ?? new List<Permission>(),
+            ExpiresAtUnixMs: nowMs + RbacCacheTtlMs
+        );
+        _rbacUserCache[userId] = snapshot;
+        return snapshot;
+    }
+
+    public bool TryGetCachedPublicBranding(out object? payload)
+    {
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var data = _cachedPublicBranding;
+        if (data != null && Volatile.Read(ref _cachedPublicBrandingExpiresMs) > nowMs)
+        {
+            payload = data;
+            return true;
+        }
+        payload = null;
+        return false;
+    }
+
+    public void SetCachedPublicBranding(object payload)
+    {
+        _cachedPublicBranding = payload;
+        Volatile.Write(ref _cachedPublicBrandingExpiresMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
+    }
+
+    public void InvalidatePublicBrandingCache()
+    {
+        _cachedPublicBranding = null;
+        Volatile.Write(ref _cachedPublicBrandingExpiresMs, 0);
+    }
+
+    public bool TryGetCachedAnnouncements(string roleKey, out object? data)
+    {
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (_announcementsCache.TryGetValue(roleKey, out var entry) && entry.ExpiresMs > nowMs)
+        {
+            data = entry.Data;
+            return true;
+        }
+        data = null;
+        return false;
+    }
+
+    public void SetCachedAnnouncements(string roleKey, object data)
+    {
+        _announcementsCache[roleKey] = (data, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+    }
+
+    public void InvalidateAnnouncementsCache() => _announcementsCache.Clear();
 
     public bool HasServerMasterPassphrase => !string.IsNullOrEmpty(_configuredMasterPassphrase);
 

@@ -88,15 +88,12 @@ $sizeMB = [math]::Round($apkInfo.Length / 1MB, 2)
 $remoteFile = "imexn-v$newVer-b$newBuild.apk"
 Write-Host "      APK: $remoteFile ($sizeMB MB) | SHA256: $($sha256.Substring(0, 16))..." -ForegroundColor Gray
 
-# 3. Upload len /opt/imex-n/apk (ghi file .part roi mv nguyen tu)
-Write-Host "[3/4] Dang tai APK len ${VpsHost}:/opt/imex-n/apk/$remoteFile ..." -ForegroundColor Cyan
-ssh $VpsHost "mkdir -p /opt/imex-n/apk"
-if ($LASTEXITCODE -ne 0) { throw "Khong ket noi duoc SSH toi $VpsHost" }
-
-scp $ApkLocal "${VpsHost}:/opt/imex-n/apk/${remoteFile}.part"
+# 3. Upload len /tmp roi di chuyen nguyen tu vao /opt/imex-n/apk (giam bot 1 lan nhap mat khau SSH)
+Write-Host "[3/4] Dang tai APK len ${VpsHost}:/tmp/${remoteFile}.part ..." -ForegroundColor Cyan
+scp $ApkLocal "${VpsHost}:/tmp/${remoteFile}.part"
 if ($LASTEXITCODE -ne 0) { throw "SCP upload APK that bai" }
 
-# 4. Cap nhat releases.json + cat gon toi da 3 file .apk tren VPS
+# 4. Di chuyen nguyen tu, cap nhat releases.json + cat gon toi da 3 file .apk tren VPS
 Write-Host "[4/4] Dang cap nhat manifest & gioi han toi da 3 ban APK tren VPS..." -ForegroundColor Cyan
 $metaObj = @{
     versionName    = $newVer
@@ -109,9 +106,11 @@ $metaObj = @{
 }
 $metaB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($metaObj | ConvertTo-Json -Compress)))
 
-$remotePy = @"
+$remoteScript = @"
 set -euo pipefail
 APK_DIR="/opt/imex-n/apk"
+mkdir -p "`$APK_DIR"
+mv -f "/tmp/${remoteFile}.part" "`$APK_DIR/${remoteFile}.part"
 mv -f "`$APK_DIR/${remoteFile}.part" "`$APK_DIR/${remoteFile}"
 python3 - "$metaB64" <<'PY'
 import base64, json, os, sys
@@ -145,7 +144,6 @@ for old in existing[3:]:
     by_name.pop(old.name, None)
     print(f"[PRUNE] Da xoa ban APK cu: {old.name}")
 
-kept_names = {p.name for p in kept}
 final_records = [by_name[p.name] for p in kept if p.name in by_name]
 tmp = manifest.with_suffix(".json.tmp")
 tmp.write_text(json.dumps(final_records, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -162,8 +160,10 @@ if [ -d /opt/imex-n/api ] && [ ! -L /opt/imex-n/api/apk ]; then
 fi
 "@
 
-$remotePyUnix = $remotePy.Replace("`r`n", "`n")
-$remotePyUnix | ssh $VpsHost "bash -s"
+# Gui script dang Base64 de Windows PowerShell 5.1 khong bao gio chen \r\n vao cuoi stdin
+$remoteScriptUnix = $remoteScript.Replace("`r`n", "`n").Replace("`r", "`n") + "`n"
+$remoteScriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($remoteScriptUnix))
+ssh $VpsHost "printf '%s' '$remoteScriptB64' | base64 -d | bash -s"
 if ($LASTEXITCODE -ne 0) { throw "Loi cap nhat manifest tren VPS" }
 
 # Kiem tra API live sau khi phat hanh

@@ -36,6 +36,7 @@ export function getToken() {
 }
 
 export function setToken(token, persist = true) {
+  invalidateApiCache();
   if (!token) {
     localStorage.removeItem("xnk_token");
     sessionStorage.removeItem("xnk_token");
@@ -247,10 +248,66 @@ window.switchFormTab = function(tabId) {
 
 let _lastSessionExpiredDispatch = 0;
 
+// In-flight GET deduplication + short-TTL read cache (invalidated immediately on any mutation/auth change)
+const _inflightGets = new Map();
+const _getCache = new Map();
+const GET_CACHE_TTL_MS = 10_000;
+const NO_CACHE_PREFIXES = [
+  "/api/auth/",
+  "/api/admin/security",
+  "/api/system/backups",
+  "/api/system/audit-logs",
+  "/api/search"
+];
+
+export function invalidateApiCache(prefix = "") {
+  if (!prefix) {
+    _getCache.clear();
+    return;
+  }
+  for (const key of _getCache.keys()) {
+    if (key.includes(prefix)) _getCache.delete(key);
+  }
+}
+
+function shouldCacheGet(endpoint, options) {
+  if (options?.noCache || options?.isBlob) return false;
+  const ep = String(endpoint || "");
+  return !NO_CACHE_PREFIXES.some((p) => ep.startsWith(p));
+}
+
+function cloneJsonSafe(data) {
+  if (data === null || data === undefined || typeof data !== "object") return data;
+  try {
+    return typeof structuredClone === "function" ? structuredClone(data) : JSON.parse(JSON.stringify(data));
+  } catch {
+    return data;
+  }
+}
+
 // HTTP request helper
 export async function request(endpoint, options = {}) {
-  const headers = options.headers || {};
+  const method = String(options.method || "GET").toUpperCase();
   const token = getToken();
+  const cacheable = method === "GET" && shouldCacheGet(endpoint, options);
+  const cacheKey = cacheable ? `${token ? token.slice(-16) : "anon"}::${endpoint}` : null;
+
+  if (method !== "GET") {
+    _getCache.clear();
+  } else if (cacheKey) {
+    const hit = _getCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      return cloneJsonSafe(hit.data);
+    }
+    if (hit) _getCache.delete(cacheKey);
+
+    const inflight = _inflightGets.get(cacheKey);
+    if (inflight) {
+      return inflight.then(cloneJsonSafe);
+    }
+  }
+
+  const headers = { ...(options.headers || {}) };
 
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
@@ -262,91 +319,110 @@ export async function request(endpoint, options = {}) {
 
   const isLoginCall = String(endpoint || "").toLowerCase().includes("/api/auth/login");
 
-  try {
-    const res = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
-
-    if (res.status === 401) {
-      if (!isLoginCall) {
-        setToken(null);
-        localStorage.removeItem("xnk_user");
-        sessionStorage.removeItem("xnk_user");
-        const now = Date.now();
-        if (now - _lastSessionExpiredDispatch > 2000) {
-          _lastSessionExpiredDispatch = now;
-          window.dispatchEvent(new CustomEvent("xnk:session-expired"));
-        }
-        const err = new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-        err.isSessionExpired = true;
-        throw err;
-      }
-      let loginMsg = "Sai tên đăng nhập hoặc mật khẩu.";
-      try {
-        const j = await res.json();
-        if (j?.message) loginMsg = j.message;
-      } catch {}
-      throw new Error(loginMsg);
-    }
-
-    if (res.status === 429) {
-      let msg = "Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng chờ 1 phút rồi thử lại.";
-      try {
-        const j = await res.json();
-        if (j?.message) msg = j.message;
-      } catch {}
-      throw new Error(msg);
-    }
-
-    if (res.status === 413) {
-      throw new Error(`Dung lượng tệp tải lên vượt quá giới hạn tối đa ${MAX_UPLOAD_SIZE_MB}MB.`);
-    }
-
-    if (options.isBlob) {
-      if (!res.ok) throw new Error("Tải file thất bại");
-      return await res.blob();
-    }
-
-    // Xử lý response rỗng (204 No Content hoặc body trống)
-    const contentType = res.headers.get("content-type") || "";
-    const contentLength = res.headers.get("content-length");
-    const hasBody = contentType.includes("application/json") && contentLength !== "0";
-
-    if (!hasBody && res.status === 204) return null;
-
-    // Nếu không có body JSON thì không parse
-    const text = await res.text();
-    if (!text || text.trim() === "") {
-      if (!res.ok) throw new Error("Đã xảy ra lỗi khi gọi API.");
-      return null;
-    }
-
-    let json;
+  const execFetch = async () => {
     try {
-      json = JSON.parse(text);
-    } catch {
-      if (!res.ok) throw new Error("Đã xảy ra lỗi khi gọi API.");
-      return null;
-    }
+      const fetchOpts = { ...options, headers };
+      delete fetchOpts.noCache;
+      delete fetchOpts.isBlob;
 
-    if (!res.ok) {
-      throw new Error(json.message || "Đã xảy ra lỗi khi gọi API.");
+      const res = await fetch(`${API_BASE}${endpoint}`, fetchOpts);
+
+      if (res.status === 401) {
+        if (!isLoginCall) {
+          setToken(null);
+          localStorage.removeItem("xnk_user");
+          sessionStorage.removeItem("xnk_user");
+          const now = Date.now();
+          if (now - _lastSessionExpiredDispatch > 2000) {
+            _lastSessionExpiredDispatch = now;
+            window.dispatchEvent(new CustomEvent("xnk:session-expired"));
+          }
+          const err = new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+          err.isSessionExpired = true;
+          throw err;
+        }
+        let loginMsg = "Sai tên đăng nhập hoặc mật khẩu.";
+        try {
+          const j = await res.json();
+          if (j?.message) loginMsg = j.message;
+        } catch {}
+        throw new Error(loginMsg);
+      }
+
+      if (res.status === 429) {
+        let msg = "Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng chờ 1 phút rồi thử lại.";
+        try {
+          const j = await res.json();
+          if (j?.message) msg = j.message;
+        } catch {}
+        throw new Error(msg);
+      }
+
+      if (res.status === 413) {
+        throw new Error(`Dung lượng tệp tải lên vượt quá giới hạn tối đa ${MAX_UPLOAD_SIZE_MB}MB.`);
+      }
+
+      if (options.isBlob) {
+        if (!res.ok) throw new Error("Tải file thất bại");
+        return await res.blob();
+      }
+
+      // Xử lý response rỗng (204 No Content hoặc body trống)
+      const contentType = res.headers.get("content-type") || "";
+      const contentLength = res.headers.get("content-length");
+      const hasBody = contentType.includes("application/json") && contentLength !== "0";
+
+      if (!hasBody && res.status === 204) return null;
+
+      // Nếu không có body JSON thì không parse
+      const text = await res.text();
+      if (!text || text.trim() === "") {
+        if (!res.ok) throw new Error("Đã xảy ra lỗi khi gọi API.");
+        return null;
+      }
+
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        if (!res.ok) throw new Error("Đã xảy ra lỗi khi gọi API.");
+        return null;
+      }
+
+      if (!res.ok) {
+        throw new Error(json.message || "Đã xảy ra lỗi khi gọi API.");
+      }
+
+      if (cacheKey) {
+        if (_getCache.size > 120) _getCache.clear();
+        _getCache.set(cacheKey, { data: json, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+      }
+      return json;
+    } catch (err) {
+      if (!err?.isSessionExpired) {
+        toast(err.message, "error");
+      }
+      throw err;
     }
-    return json;
-  } catch (err) {
-    if (!err?.isSessionExpired) {
-      toast(err.message, "error");
-    }
-    throw err;
+  };
+
+  if (cacheKey) {
+    const promise = execFetch().finally(() => _inflightGets.delete(cacheKey));
+    _inflightGets.set(cacheKey, promise);
+    return promise.then(cloneJsonSafe);
   }
+  return execFetch();
 }
 
 export const api = {
-  get: (url) => request(url, { method: "GET" }),
+  get: (url, opts) => request(url, { method: "GET", ...(opts || {}) }),
   post: (url, body) => request(url, { method: "POST", body: JSON.stringify(body) }),
   put: (url, body) => request(url, { method: "PUT", body: JSON.stringify(body) }),
   patch: (url, body) => request(url, { method: "PATCH", body: JSON.stringify(body) }),
   delete: (url) => request(url, { method: "DELETE" }),
-  upload: (url, formData) => {
-    if (formData instanceof FormData) {
+  invalidateCache: invalidateApiCache,
+  upload: (url, formData, opts = {}) => {
+    if (!opts.skipDefaultValidation && formData instanceof FormData) {
       for (const [, val] of formData.entries()) {
         if (typeof File !== "undefined" && val instanceof File) {
           const check = validateUploadFile(val);

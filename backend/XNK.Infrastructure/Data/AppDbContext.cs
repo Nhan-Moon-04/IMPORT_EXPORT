@@ -17,14 +17,61 @@ public class AppDbContext : DbContext
         _httpContextAccessor = httpContextAccessor;
     }
 
+    /// <summary>
+    /// Raised immediately after SaveChangesAsync when User/Role/Permission RBAC state changes
+    /// (userId != null for single-user changes; null for Role/Permission changes -> clear all).
+    /// </summary>
+    public static event Action<Guid?>? RbacDataChanged;
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var rbacInvalidation = DetectRbacInvalidation();
         var auditEntries = BuildAuditLogs();
         if (auditEntries.Count > 0)
         {
             AuditLogs.AddRange(auditEntries);
         }
-        return await base.SaveChangesAsync(cancellationToken);
+        var affected = await base.SaveChangesAsync(cancellationToken);
+        if (rbacInvalidation.Changed)
+        {
+            RbacDataChanged?.Invoke(rbacInvalidation.UserId);
+        }
+        return affected;
+    }
+
+    private (bool Changed, Guid? UserId) DetectRbacInvalidation()
+    {
+        bool anyChange = false;
+        Guid? singleUserId = null;
+        bool clearAll = false;
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+                continue;
+
+            if (entry.Entity is Role or Permission)
+            {
+                anyChange = true;
+                clearAll = true;
+                break;
+            }
+
+            if (entry.Entity is User u)
+            {
+                if (entry.State == EntityState.Modified)
+                {
+                    var touchesRbac = entry.Properties.Any(p =>
+                        p.IsModified && p.Metadata.Name is not ("RefreshToken" or "RefreshTokenExpiryTime" or "LastLoginAt" or "UpdatedAt"));
+                    if (!touchesRbac) continue;
+                }
+                anyChange = true;
+                if (singleUserId == null) singleUserId = u.Id;
+                else if (singleUserId != u.Id) clearAll = true;
+            }
+        }
+
+        return (anyChange, clearAll ? null : singleUserId);
     }
 
     private List<AuditLog> BuildAuditLogs()

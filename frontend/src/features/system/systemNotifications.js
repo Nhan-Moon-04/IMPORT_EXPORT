@@ -10,7 +10,7 @@
  * Bảo toàn 100% exports (computeSystemNotifications, getNotificationRules,
  * refreshNotificationBadge, renderNotificationsPage) và toàn bộ khóa localStorage.
  */
-import { api, toast, openDrawer, closeModal } from '../../core/api.js';
+import { api, toast, openDrawer, closeModal, getToken } from '../../core/api.js';
 import { resolvePartnerInvoicePolicy, computeDualInvoiceComparison } from '../../core/tradeConfig.js';
 
 const READ_KEY = 'xnk_read_notif_ids';
@@ -145,18 +145,19 @@ function hasMatchedShipmentDoc(docs, entityIds, docNumbers, categories, shipment
 // 1. LIVE AUTO-SCANNER ENGINE (EXPORTED FOR DASHBOARD, HEADER BELL & PAGE)
 // ============================================================================
 export async function computeSystemNotifications(options = {}) {
-  if (!localStorage.getItem('xnk_token')) return [];
+  if (!getToken()) return [];
 
   const includeSnoozed = Boolean(options?.includeSnoozed);
+  const pre = options?.preloaded || null;
   const rules = getNotificationRules();
 
   const [shpRes, invRes, cdRes, docRes, supRes, custRes] = await Promise.all([
-    api.get('/api/shipments?pageSize=200').catch(() => ({ data: { items: [] } })),
-    api.get('/api/invoices?pageSize=500').catch(() => ({ data: { items: [] } })),
-    api.get('/api/customsDeclarations?pageSize=200').catch(() => ({ data: { items: [] } })),
-    api.get('/api/documents?pageSize=500').catch(() => ({ data: { items: [] } })),
-    api.get('/api/suppliers?pageSize=200').catch(() => ({ data: [] })),
-    api.get('/api/customers?pageSize=200').catch(() => ({ data: [] }))
+    pre?.shipments ? Promise.resolve({ data: { items: pre.shipments } }) : api.get('/api/shipments?pageSize=500').catch(() => ({ data: { items: [] } })),
+    pre?.invoices ? Promise.resolve({ data: { items: pre.invoices } }) : api.get('/api/invoices?pageSize=500').catch(() => ({ data: { items: [] } })),
+    pre?.customs ? Promise.resolve({ data: { items: pre.customs } }) : api.get('/api/customsDeclarations?pageSize=500').catch(() => ({ data: { items: [] } })),
+    pre?.documents ? Promise.resolve({ data: { items: pre.documents } }) : api.get('/api/documents?pageSize=500').catch(() => ({ data: { items: [] } })),
+    pre?.suppliers ? Promise.resolve({ data: pre.suppliers }) : api.get('/api/suppliers?pageSize=500').catch(() => ({ data: [] })),
+    pre?.customers ? Promise.resolve({ data: pre.customers }) : api.get('/api/customers?pageSize=500').catch(() => ({ data: [] }))
   ]);
 
   const shipments = shpRes?.data?.items || shpRes?.data || [];
@@ -480,32 +481,52 @@ export async function computeSystemNotifications(options = {}) {
 // 2. HEADER BELL BADGE UPDATER
 // ============================================================================
 let _lastNotifBadgeFetch = 0;
-export async function refreshNotificationBadge(force = false) {
+let _pendingNotifBadge = null;
+
+function applyNotifBadgeDom(items) {
   const badge = document.getElementById('header-notif-badge') || document.querySelector('#btn-notif .notif-badge');
   const btn = document.getElementById('btn-notif');
   if (!badge) return;
+  const unread = (items || []).filter(n => !n.isRead).length;
+  badge.textContent = unread > 99 ? '99+' : String(unread);
+  badge.style.display = unread > 0 ? 'flex' : 'none';
+  if (btn) {
+    btn.title = unread > 0
+      ? `Thông báo tự động (${unread} chưa đọc / ${items.length} cảnh báo)`
+      : 'Thông báo tự động (Không có cảnh báo mới)';
+  }
+}
 
-  if (!localStorage.getItem('xnk_token')) {
+export async function refreshNotificationBadge(force = false, precomputedItems = null) {
+  const badge = document.getElementById('header-notif-badge') || document.querySelector('#btn-notif .notif-badge');
+  if (!badge) return;
+
+  if (!getToken()) {
     badge.style.display = 'none';
     badge.textContent = '0';
     return;
   }
 
+  if (Array.isArray(precomputedItems)) {
+    _lastNotifBadgeFetch = Date.now();
+    applyNotifBadgeDom(precomputedItems);
+    return;
+  }
+
   const now = Date.now();
-  if (!force && now - _lastNotifBadgeFetch < 8000) return;
+  if (!force && now - _lastNotifBadgeFetch < 15000) return;
+  if (_pendingNotifBadge) return _pendingNotifBadge;
   _lastNotifBadgeFetch = now;
 
-  try {
-    const items = await computeSystemNotifications();
-    const unread = items.filter(n => !n.isRead).length;
-    badge.textContent = unread > 99 ? '99+' : String(unread);
-    badge.style.display = unread > 0 ? 'flex' : 'none';
-    if (btn) {
-      btn.title = unread > 0
-        ? `Thông báo tự động (${unread} chưa đọc / ${items.length} cảnh báo)`
-        : 'Thông báo tự động (Không có cảnh báo mới)';
-    }
-  } catch {}
+  _pendingNotifBadge = (async () => {
+    try {
+      const items = await computeSystemNotifications();
+      applyNotifBadgeDom(items);
+    } catch {}
+  })().finally(() => {
+    _pendingNotifBadge = null;
+  });
+  return _pendingNotifBadge;
 }
 window.refreshNotificationBadge = refreshNotificationBadge;
 

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -31,6 +33,16 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartBodyLengthLimit = 16L * 1024 * 1024;
     options.ValueLengthLimit = 2 * 1024 * 1024;
 });
+
+// ========== Response Compression (Brotli + Gzip Fastest for JSON APIs) ==========
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 
 // Support reverse proxy (Nginx / Cloudflare / Caddy on VPS) for real public client IP in Rate Limiter & Audit Log
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -214,6 +226,7 @@ if (!app.Environment.IsDevelopment())
 
 // ========== Security & Global Exception Middleware Pipeline ==========
 app.UseForwardedHeaders();
+app.UseResponseCompression();
 
 // 0. Real Client Public IP Resolution + Live IP Ban Firewall Middleware (enforced before auth & controllers)
 app.Use(async (context, next) =>

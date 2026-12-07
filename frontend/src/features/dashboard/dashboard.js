@@ -154,22 +154,30 @@ export async function renderDashboard(container) {
   container.innerHTML = renderSkeleton();
 
   try {
-    const [dashRes, shpRes, invRes, cdRes, docRes, notifications] = await Promise.all([
+    const [dashRes, shpRes, invRes, cdRes, docRes] = await Promise.all([
       api.get('/api/dashboard'),
-      api.get('/api/shipments?pageSize=200').catch(() => ({ data: { items: [] } })),
+      api.get('/api/shipments?pageSize=500').catch(() => ({ data: { items: [] } })),
       api.get('/api/invoices?pageSize=500').catch(() => ({ data: { items: [] } })),
-      api.get('/api/customsDeclarations?pageSize=200').catch(() => ({ data: { items: [] } })),
-      api.get('/api/documents?pageSize=500').catch(() => ({ data: { items: [] } })),
-      computeSystemNotifications().catch(() => [])
+      api.get('/api/customsDeclarations?pageSize=500').catch(() => ({ data: { items: [] } })),
+      api.get('/api/documents?pageSize=500').catch(() => ({ data: { items: [] } }))
     ]);
-
-    refreshNotificationBadge(true);
 
     const dash = dashRes?.data || {};
     const allShipments = shpRes?.data?.items || shpRes?.data || [];
     const allInvoices = invRes?.data?.items || invRes?.data || [];
     const allCustoms = cdRes?.data?.items || cdRes?.data || [];
     const allDocs = docRes?.data?.items || docRes?.data || [];
+    const notifications = await computeSystemNotifications({
+      preloaded: {
+        shipments: allShipments,
+        invoices: allInvoices,
+        customs: allCustoms,
+        documents: allDocs
+      }
+    }).catch(() => []);
+
+    refreshNotificationBadge(false, notifications);
+    window.refreshShipmentStatusDots?.(false, allShipments);
     const user = auth.getUser();
 
     const readinessMap = new Map();

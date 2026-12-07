@@ -105,10 +105,14 @@ export async function renderBackupPage(container) {
     const raw = state.overview?.backups || [];
     const kw = state.keyword.trim().toLowerCase();
     let list = raw.filter(b => {
-      const isAuto = String(b.type || '').toLowerCase().includes('tự động') || String(b.fileName || '').toLowerCase().includes('_auto');
+      const tLow = String(b.type || '').toLowerCase();
+      const fLow = String(b.fileName || '').toLowerCase();
+      const isUpload = tLow.includes('tải lên') || fLow.startsWith('upload_') || fLow.includes('_upload');
+      const isAuto = tLow.includes('tự động') || fLow.includes('_auto');
       if (state.typeFilter === 'auto' && !isAuto) return false;
-      if (state.typeFilter === 'manual' && isAuto) return false;
-      if (kw && !String(b.fileName || '').toLowerCase().includes(kw)) return false;
+      if (state.typeFilter === 'upload' && !isUpload) return false;
+      if (state.typeFilter === 'manual' && (isAuto || isUpload)) return false;
+      if (kw && !fLow.includes(kw)) return false;
       return true;
     });
 
@@ -182,7 +186,12 @@ export async function renderBackupPage(container) {
         <div class="uwx-tb-left">
           <button type="button" id="bkpBtnCreate" class="uwx-btn uwx-btn-primary" ${state.isBackingUp ? 'disabled' : ''}>
             <i data-lucide="database-backup"></i>
-            <span>${state.isBackingUp ? 'Đang chạy pg_dump...' : 'Tạo bản sao lưu ngay (pg_dump)'}</span>
+            <span>${state.isBackingUp ? 'Đang chạy pg_dump…' : 'Tạo bản sao lưu ngay'}</span>
+          </button>
+
+          <button type="button" id="bkpBtnUpload" class="uwx-btn" title="Tải tệp sao lưu .sql / .sql.gz / .dump từ máy tính lên kho sao lưu">
+            <i data-lucide="upload-cloud"></i>
+            <span>Tải tệp sao lưu lên</span>
           </button>
 
           <span id="bkpSelChip" class="uwx-sel-chip" style="display:${selCount > 0 ? 'inline-flex' : 'none'};">
@@ -203,6 +212,7 @@ export async function renderBackupPage(container) {
             <button type="button" class="uwx-seg-item ${state.typeFilter === 'ALL' ? 'active' : ''}" data-btype="ALL">Tất cả</button>
             <button type="button" class="uwx-seg-item ${state.typeFilter === 'manual' ? 'active' : ''}" data-btype="manual">Thủ công</button>
             <button type="button" class="uwx-seg-item ${state.typeFilter === 'auto' ? 'active' : ''}" data-btype="auto">Tự động</button>
+            <button type="button" class="uwx-seg-item ${state.typeFilter === 'upload' ? 'active' : ''}" data-btype="upload">Tải lên</button>
           </div>
         </div>
 
@@ -419,8 +429,166 @@ export async function renderBackupPage(container) {
     });
   };
 
+  const openUploadBackupDrawer = () => {
+    const titleHtml = `<span class="sdw-badge" style="background:var(--amis-blue-light); color:var(--brand-primary);">Upload SQL / Dump</span><span>Tải tệp sao lưu PostgreSQL lên</span>`;
+    const bodyHtml = `
+      <form id="formUploadBackup" class="sdw-form" autocomplete="off">
+        <div class="sdw-section">
+          <div class="sdw-section-head">
+            <span class="sdw-section-title">Chọn tệp sao lưu từ máy tính</span>
+          </div>
+          <label for="bkpUploadInput" id="bkpDropZone" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:26px 16px; border:1.5px dashed var(--border-strong, var(--border-color)); border-radius:10px; background:var(--bg-subtle); cursor:pointer; text-align:center; transition:border-color .15s ease, background-color .15s ease;">
+            <i data-lucide="upload-cloud" style="width:28px; height:28px; color:var(--brand-primary);"></i>
+            <span style="font-size:13.5px; font-weight:600; color:var(--text-main);">Kéo thả tệp vào đây hoặc nhấn để chọn tệp</span>
+            <span style="font-size:12px; color:var(--text-muted);">Hỗ trợ: <code>.sql.gz</code>, <code>.sql</code>, <code>.gz</code>, <code>.dump</code> (tối đa 100&nbsp;MB)</span>
+            <input type="file" id="bkpUploadInput" accept=".sql,.gz,.dump,application/gzip,application/sql" style="display:none;">
+          </label>
+
+          <div id="bkpUploadPreview" style="display:none; margin-top:12px; padding:10px 12px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color); align-items:center; justify-content:space-between; gap:10px;">
+            <div style="min-width:0;">
+              <div id="bkpUploadFileName" style="font-family:var(--font-mono); font-size:12.5px; font-weight:700; color:var(--brand-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+              <div id="bkpUploadFileMeta" style="font-size:11.5px; color:var(--text-muted); margin-top:2px;"></div>
+            </div>
+            <button type="button" id="bkpClearUploadFile" class="uwx-btn uwx-btn-icon" title="Chọn tệp khác" aria-label="Chọn tệp khác">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+
+          <div id="bkpUploadProgressWrap" style="display:none; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-secondary); margin-bottom:5px;">
+              <span>Đang tải tệp sao lưu lên máy chủ…</span>
+              <span id="bkpUploadPct" style="font-family:var(--font-mono); font-weight:700;">0%</span>
+            </div>
+            <div style="height:6px; border-radius:999px; background:var(--bg-subtle); overflow:hidden;">
+              <div id="bkpUploadBar" style="height:100%; width:0%; background:var(--brand-primary); transition:width .15s ease;"></div>
+            </div>
+          </div>
+
+          <label style="display:flex; align-items:flex-start; gap:8px; margin-top:14px; font-size:12.5px; color:var(--text-secondary); cursor:pointer;">
+            <input type="checkbox" id="bkpOpenRestoreAfter" style="margin-top:2px;">
+            <span>Mở ngay bước xác nhận <strong>Khôi phục CSDL</strong> sau khi tải lên thành công</span>
+          </label>
+        </div>
+      </form>
+    `;
+    const footerHtml = `
+      <div class="sdw-footer-left"></div>
+      <div class="sdw-footer-right">
+        <button type="button" class="uwx-btn" onclick="window.closeModal()">Hủy bỏ</button>
+        <button type="submit" form="formUploadBackup" class="uwx-btn uwx-btn-primary" id="bkpDoUploadBtn" disabled>
+          <i data-lucide="upload"></i><span>Tải lên kho sao lưu</span>
+        </button>
+      </div>
+    `;
+    openDrawer(titleHtml, bodyHtml, footerHtml, '500px');
+    refreshIcons();
+
+    let selectedFile = null;
+    const inp = document.getElementById('bkpUploadInput');
+    const dz = document.getElementById('bkpDropZone');
+    const prev = document.getElementById('bkpUploadPreview');
+    const fnEl = document.getElementById('bkpUploadFileName');
+    const metaEl = document.getElementById('bkpUploadFileMeta');
+    const submitBtn = document.getElementById('bkpDoUploadBtn');
+    const progWrap = document.getElementById('bkpUploadProgressWrap');
+    const progBar = document.getElementById('bkpUploadBar');
+    const progPct = document.getElementById('bkpUploadPct');
+
+    const pickFile = (file) => {
+      if (!file) return;
+      const lower = String(file.name || '').toLowerCase();
+      if (!lower.endsWith('.sql.gz') && !lower.endsWith('.sql') && !lower.endsWith('.gz') && !lower.endsWith('.dump')) {
+        toast('Chỉ hỗ trợ tệp sao lưu .sql, .sql.gz, .gz hoặc .dump.', 'warning');
+        return;
+      }
+      if (file.size <= 0 || file.size > 100 * 1024 * 1024) {
+        toast('Dung lượng tệp sao lưu phải nằm trong khoảng 1 byte – 100 MB.', 'warning');
+        return;
+      }
+      selectedFile = file;
+      if (fnEl) fnEl.textContent = file.name;
+      if (metaEl) metaEl.textContent = `Dung lượng: ${fmtBytes(file.size)}`;
+      if (prev) prev.style.display = 'flex';
+      if (submitBtn) submitBtn.disabled = false;
+    };
+
+    inp?.addEventListener('change', () => pickFile(inp.files?.[0]));
+    document.getElementById('bkpClearUploadFile')?.addEventListener('click', () => {
+      selectedFile = null;
+      if (inp) inp.value = '';
+      if (prev) prev.style.display = 'none';
+      if (submitBtn) submitBtn.disabled = true;
+    });
+
+    if (dz) {
+      ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dz.style.borderColor = 'var(--brand-primary)';
+        dz.style.background = 'var(--amis-blue-light)';
+      }));
+      ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dz.style.borderColor = '';
+        dz.style.background = 'var(--bg-subtle)';
+      }));
+      dz.addEventListener('drop', (e) => pickFile(e.dataTransfer?.files?.[0]));
+    }
+
+    document.getElementById('formUploadBackup')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!selectedFile) return;
+      const openRestoreAfter = Boolean(document.getElementById('bkpOpenRestoreAfter')?.checked);
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Đang tải lên…'; }
+      if (progWrap) progWrap.style.display = 'block';
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/api/system/backups/upload`, true);
+      const token = getToken();
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+        if (progBar) progBar.style.width = `${pct}%`;
+        if (progPct) progPct.textContent = `${pct}%`;
+      };
+
+      xhr.onload = async () => {
+        let json = null;
+        try { json = JSON.parse(xhr.responseText || '{}'); } catch {}
+        if (xhr.status >= 200 && xhr.status < 300 && json?.success) {
+          const uploadedName = json?.data?.fileName;
+          toast(json?.message || 'Đã tải tệp sao lưu lên thành công!', 'success');
+          api.invalidateCache?.();
+          closeModal();
+          await loadData();
+          if (openRestoreAfter && uploadedName) {
+            openRestoreConfirmDrawer(uploadedName);
+          }
+        } else {
+          const msg = xhr.status === 413
+            ? 'Tệp vượt quá giới hạn dung lượng máy chủ (kiểm tra client_max_body_size trên Nginx nếu tệp > 16 MB).'
+            : (json?.message || `Tải tệp sao lưu thất bại (HTTP ${xhr.status}).`);
+          toast(msg, 'error');
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Tải lên kho sao lưu'; }
+        }
+      };
+
+      xhr.onerror = () => {
+        toast('Không thể kết nối máy chủ khi tải tệp sao lưu.', 'error');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Tải lên kho sao lưu'; }
+      };
+
+      xhr.send(formData);
+    });
+  };
+
   const bindEvents = (pageItems) => {
     document.getElementById('bkpBtnRefresh')?.addEventListener('click', loadData);
+    document.getElementById('bkpBtnUpload')?.addEventListener('click', openUploadBackupDrawer);
 
     document.getElementById('bkpBtnCreate')?.addEventListener('click', async () => {
       if (state.isBackingUp) return;

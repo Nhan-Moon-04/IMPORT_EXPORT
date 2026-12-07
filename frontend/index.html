@@ -56,6 +56,7 @@
 
   <!-- Unified Enterprise Harmonization & Command Palette Layer -->
   <link rel="stylesheet" href="/src/styles/enterprise-ui.css?v=10">
+  <link rel="stylesheet" href="/src/styles/responsive.css?v=1">
 
   <!-- Best-in-Class Local Vendor Libraries: SheetJS, Apache ECharts 5.6 & Lucide Icons -->
   <script src="/src/vendor/xlsx.full.min.js"></script>
@@ -947,6 +948,15 @@
 
         <!-- Điều Khiển Phải -->
         <div class="topbar-right">
+          <!-- Mobile Search Trigger (opens Ctrl+K Spotlight on <= 640px) -->
+          <button type="button" class="topbar-btn topbar-mobile-search-btn" id="btn-mobile-search"
+            title="Tìm kiếm nhanh" aria-label="Tìm kiếm nhanh toàn hệ thống">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+
           <!-- Quick Create Dropdown -->
           <div class="quick-create-dropdown" style="position: relative;">
             <button class="btn-quick-create" id="btn-quick-create">

@@ -20,7 +20,7 @@ public class GenericRepository<T> : IGenericRepository<T> where T : BaseEntity
         => await _dbSet.FindAsync(id);
 
     public virtual async Task<IEnumerable<T>> GetAllAsync()
-        => await _dbSet.OrderByDescending(e => e.CreatedAt).ToListAsync();
+        => await _dbSet.AsNoTracking().OrderByDescending(e => e.CreatedAt).ToListAsync();
 
     public virtual async Task<T> AddAsync(T entity)
     {

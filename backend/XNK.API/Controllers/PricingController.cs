@@ -24,6 +24,7 @@ public class PricingController : ControllerBase
     public async Task<IActionResult> GetPurchasePrices([FromQuery] Guid? productId)
     {
         var query = _db.ProductPurchasePrices
+            .AsNoTracking()
             .Include(p => p.Product)
             .Include(p => p.Supplier)
             .Where(p => p.IsActive && !p.IsDeleted);
@@ -44,6 +45,7 @@ public class PricingController : ControllerBase
     public async Task<IActionResult> GetPurchasePrice(Guid id)
     {
         var item = await _db.ProductPurchasePrices
+            .AsNoTracking()
             .Include(p => p.Product)
             .Include(p => p.Supplier)
             .FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
@@ -55,6 +57,7 @@ public class PricingController : ControllerBase
 
         // Load full history for this product
         var history = await _db.ProductPurchasePrices
+            .AsNoTracking()
             .Include(p => p.Product)
             .Include(p => p.Supplier)
             .Where(p => p.ProductId == item.ProductId && !p.IsDeleted)

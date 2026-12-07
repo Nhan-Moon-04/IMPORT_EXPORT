@@ -74,9 +74,14 @@ public class AdminController : ControllerBase
     [HttpGet("public/branding")]
     public async Task<IActionResult> GetPublicBranding()
     {
+        if (_security.TryGetCachedPublicBranding(out var cached) && cached != null)
+            return Ok(ApiResponse<object>.Ok(cached));
+
         var branding = await LoadPlatformConfigAsync<AdminBrandingConfig>("branding") ?? new AdminBrandingConfig();
         var navigation = await LoadPlatformConfigAsync<AdminNavigationConfig>("navigation") ?? new AdminNavigationConfig();
-        return Ok(ApiResponse<object>.Ok(new { branding, navigation }));
+        var payload = new { branding, navigation };
+        _security.SetCachedPublicBranding(payload);
+        return Ok(ApiResponse<object>.Ok(payload));
     }
 
     [AllowAnonymous]
@@ -110,6 +115,9 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> GetActiveAnnouncementsForUser()
     {
         var roleName = User.FindFirstValue(ClaimTypes.Role) ?? "Staff";
+        if (_security.TryGetCachedAnnouncements(roleName, out var cached) && cached != null)
+            return Ok(ApiResponse<object>.Ok(cached));
+
         var conn = await OpenConnAsync();
         var list = new List<object>();
 
@@ -142,6 +150,7 @@ public class AdminController : ControllerBase
             });
         }
 
+        _security.SetCachedAnnouncements(roleName, list);
         return Ok(ApiResponse<object>.Ok(list));
     }
 
@@ -1372,6 +1381,7 @@ public class AdminController : ControllerBase
             await cmd.ExecuteNonQueryAsync();
         }
 
+        _security.InvalidateAnnouncementsCache();
         await RecordAdminAuditAsync(AuditAction.Create, "AdminAnnouncement", "Announcement",
             $"Đẩy thông báo [{severity.ToUpperInvariant()}] tới {targetRole}: {title}", id);
 
@@ -1390,6 +1400,7 @@ public class AdminController : ControllerBase
         var res = await cmd.ExecuteScalarAsync();
         if (res == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy thông báo."));
         var nextActive = (bool)res;
+        _security.InvalidateAnnouncementsCache();
         await RecordAdminAuditAsync(AuditAction.Update, "AdminAnnouncement", "Announcement",
             nextActive ? "Bật hiển thị thông báo hệ thống" : "Tắt thông báo hệ thống", id);
         return Ok(ApiResponse<object>.Ok(new { id, isActive = nextActive }, nextActive ? "Đã bật thông báo." : "Đã tắt thông báo."));
@@ -1405,6 +1416,7 @@ public class AdminController : ControllerBase
         cmd.Parameters.AddWithValue("id", id);
         var affected = await cmd.ExecuteNonQueryAsync();
         if (affected == 0) return NotFound(ApiResponse<object>.Error("Không tìm thấy thông báo."));
+        _security.InvalidateAnnouncementsCache();
         await RecordAdminAuditAsync(AuditAction.Delete, "AdminAnnouncement", "Announcement", "Xóa thông báo hệ thống", id);
         return Ok(ApiResponse<object>.Ok(null!, "Đã xóa thông báo."));
     }
@@ -1531,6 +1543,8 @@ public class AdminController : ControllerBase
         cmd.Parameters.AddWithValue("val", json);
         cmd.Parameters.AddWithValue("by", CurrentUsername);
         await cmd.ExecuteNonQueryAsync();
+        if (key is "branding" or "navigation")
+            _security.InvalidatePublicBrandingCache();
     }
 
     private async Task RecordAdminAuditAsync(AuditAction action, string module, string entityType, string description, Guid? entityId = null)

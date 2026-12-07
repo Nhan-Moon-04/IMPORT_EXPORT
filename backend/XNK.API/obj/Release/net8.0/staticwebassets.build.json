@@ -1,1 +1,19 @@
-{"Version":1,"Hash":"46zSFXtbOH6DttIbtMF/1fLntm4eya8wz2p8nSMRUY8=","Source":"XNK.API","BasePath":"/","Mode":"Root","ManifestType":"Build","ReferencedProjectsConfiguration":[],"DiscoveryPatterns":[{"Name":"XNK.API\\wwwroot","Source":"XNK.API","ContentRoot":"d:\\CODE\\XNK\\backend\\XNK.API\\wwwroot\\","BasePath":"/","Pattern":"**"}],"Assets":[],"Endpoints":[]}
+{
+  "Version": 1,
+  "Hash": "bFRW6jH8s882I7DCSpy6uFE+RyWMKaR5PMs351IgxGE=",
+  "Source": "XNK.API",
+  "BasePath": "_content/XNK.API",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [
+    {
+      "Name": "XNK.API\\wwwroot",
+      "Source": "XNK.API",
+      "ContentRoot": "d:\\CODE\\XNK\\backend\\XNK.API\\wwwroot\\",
+      "BasePath": "_content/XNK.API",
+      "Pattern": "**"
+    }
+  ],
+  "Assets": []
+}

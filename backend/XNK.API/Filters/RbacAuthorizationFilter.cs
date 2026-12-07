@@ -55,11 +55,7 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
             return;
         }
 
-        var dbUser = await _db.Users
-            .AsNoTracking()
-            .Include(u => u.Role)
-                .ThenInclude(r => r.Permissions)
-            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted);
+        var dbUser = await _adminSecurity.GetOrLoadRbacUserAsync(userId, _db);
 
         if (dbUser == null || !dbUser.IsActive)
         {
@@ -84,7 +80,7 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
         }
 
         // 3. Vai trò Admin có toàn quyền
-        if (string.Equals(dbUser.Role?.Name, "Admin", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(dbUser.RoleName, "Admin", StringComparison.OrdinalIgnoreCase))
         {
             await next();
             return;
@@ -127,14 +123,14 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
         }
 
         var (allowedModules, requiredAction, actionLabelVi) = requirement.Value;
-        var perms = dbUser.Role?.Permissions ?? new List<Core.Entities.Permission>();
+        var perms = dbUser.Permissions;
 
         bool hasPerm = allowedModules.Any(mod =>
         {
             var p = perms.FirstOrDefault(x => string.Equals(x.Module, mod, StringComparison.OrdinalIgnoreCase));
             if (p == null)
             {
-                var def = RbacCatalog.BuildDefaultPermissionDtos(dbUser.Role?.Name)
+                var def = RbacCatalog.BuildDefaultPermissionDtos(dbUser.RoleName)
                     .FirstOrDefault(x => string.Equals(x.Module, mod, StringComparison.OrdinalIgnoreCase));
                 return def != null && CheckDtoAction(def, requiredAction);
             }
@@ -145,7 +141,7 @@ public class RbacAuthorizationFilter : IAsyncActionFilter
         {
             var primaryMod = allowedModules[0];
             context.Result = new ObjectResult(ApiResponse<object>.Error(
-                $"Bạn không có quyền thực hiện thao tác này (Vai trò: {dbUser.Role?.Name} · Phân hệ: {primaryMod} · Quyền yêu cầu: {actionLabelVi})."))
+                $"Bạn không có quyền thực hiện thao tác này (Vai trò: {dbUser.RoleName} · Phân hệ: {primaryMod} · Quyền yêu cầu: {actionLabelVi})."))
             {
                 StatusCode = StatusCodes.Status403Forbidden
             };

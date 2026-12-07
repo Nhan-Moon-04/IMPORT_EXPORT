@@ -12,22 +12,24 @@ public class CustomsDeclarationRepository : GenericRepository<CustomsDeclaration
 
     public async Task<PagedResultDto<CustomsDeclaration>> GetPagedAsync(string? search, Guid? shipmentId, int page, int pageSize)
     {
-        var query = _dbSet.Include(x => x.Shipment).AsQueryable();
+        var baseQuery = _dbSet.AsNoTracking().AsQueryable();
 
         if (shipmentId.HasValue)
         {
-            query = query.Where(x => x.ShipmentId == shipmentId.Value);
+            baseQuery = baseQuery.Where(x => x.ShipmentId == shipmentId.Value);
         }
 
         if (!string.IsNullOrEmpty(search))
         {
             search = search.ToLower();
-            query = query.Where(x => x.DeclarationNumber.ToLower().Contains(search) || 
-                                     (x.Shipment.ShipmentCode != null && x.Shipment.ShipmentCode.ToLower().Contains(search)));
+            baseQuery = baseQuery.Where(x => x.DeclarationNumber.ToLower().Contains(search) ||
+                                             (x.Shipment.ShipmentCode != null && x.Shipment.ShipmentCode.ToLower().Contains(search)));
         }
 
-        var total = await query.CountAsync();
-        var items = await query.OrderByDescending(x => x.CreatedAt)
+        var total = await baseQuery.CountAsync();
+        var items = await baseQuery
+                               .Include(x => x.Shipment)
+                               .OrderByDescending(x => x.CreatedAt)
                                .Skip((page - 1) * pageSize)
                                .Take(pageSize)
                                .ToListAsync();
