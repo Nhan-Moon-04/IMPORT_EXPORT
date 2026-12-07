@@ -4,446 +4,413 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// IMEX N — Precision Harbor Ledger Design Tokens (Synced 1:1 with Web ERP)
-class AppColors {
-  // Signature Maritime Brand Anchors
-  static const navy = Color(0xFF0C1D33); // Signature Deep Maritime Navy
-  static const navyDeep = Color(0xFF08111F); // Dark-mode shell header
-  static const navySurface = Color(0xFF122844);
-  static const navyBorder = Color(0xFF213A59);
+/// IMEX N — "Hải trình" design tokens.
+/// Use through `context.c.<token>` (see [XColorsX]). Never hardcode hex in screens.
+@immutable
+class XColors extends ThemeExtension<XColors> {
+  final Color canvas; // page background
+  final Color surface; // cards, sheets, app bar
+  final Color subtle; // inputs, zebra, tracks
+  final Color border;
+  final Color borderStrong;
+  final Color text;
+  final Color textSub;
+  final Color muted;
+  final Color primary; // Harbor blue — primary actions & Import
+  final Color onPrimary;
+  final Color primarySoft;
+  final Color export; // Port teal — Export & positive
+  final Color exportSoft;
+  final Color warn; // Signal ochre — ETA / pending
+  final Color warnSoft;
+  final Color danger; // Alert red
+  final Color dangerSoft;
+  final Color neutral; // draft / unknown
+  final Color neutralSoft;
+  final Color ink; // deep harbor ink used for the login hero only
 
-  // Legacy aliases preserved for zero regressions across screens
-  static const ink = navy;
-  static const inkDeep = navySurface;
+  const XColors({
+    required this.canvas,
+    required this.surface,
+    required this.subtle,
+    required this.border,
+    required this.borderStrong,
+    required this.text,
+    required this.textSub,
+    required this.muted,
+    required this.primary,
+    required this.onPrimary,
+    required this.primarySoft,
+    required this.export,
+    required this.exportSoft,
+    required this.warn,
+    required this.warnSoft,
+    required this.danger,
+    required this.dangerSoft,
+    required this.neutral,
+    required this.neutralSoft,
+    required this.ink,
+  });
 
-  // Maritime Ocean — Primary & Import
-  static const ocean = Color(0xFF154D86);
-  static const oceanDark = Color(0xFF0E3A68);
-  static const oceanSoft = Color(0xFFEBF3FB);
-  static const cobalt = ocean;
-  static const cobaltDark = oceanDark;
-  static const cobaltSoft = oceanSoft;
+  /// Import shipments share the primary harbor blue.
+  Color get import => primary;
+  Color get importSoft => primarySoft;
+  Color get success => export;
+  Color get successSoft => exportSoft;
 
-  // Dark Mode Primary Accent (text/links/icons) vs Filled CTA Button
-  static const darkOcean = Color(0xFF58AAF0);
-  static const darkOceanFill = Color(0xFF1D63A8);
-  static const darkCobalt = darkOcean;
+  static const light = XColors(
+    canvas: Color(0xFFF3F5F7),
+    surface: Color(0xFFFFFFFF),
+    subtle: Color(0xFFF0F3F6),
+    border: Color(0xFFDDE3EA),
+    borderStrong: Color(0xFFC3CDD8),
+    text: Color(0xFF13202E),
+    textSub: Color(0xFF3E4E5F),
+    muted: Color(0xFF5B6B7C),
+    primary: Color(0xFF1D5FA8),
+    onPrimary: Color(0xFFFFFFFF),
+    primarySoft: Color(0xFFE6EFF9),
+    export: Color(0xFF0E7468),
+    exportSoft: Color(0xFFE3F3F0),
+    warn: Color(0xFF9A5B05),
+    warnSoft: Color(0xFFFCF1DE),
+    danger: Color(0xFFBF2F2A),
+    dangerSoft: Color(0xFFFBE9E8),
+    neutral: Color(0xFF5B6B7C),
+    neutralSoft: Color(0xFFEDF0F3),
+    ink: Color(0xFF0F2233),
+  );
 
-  // Port Teal — Export, Positive & Luồng Xanh
-  static const emerald = Color(0xFF0D736B);
-  static const emeraldDark = Color(0xFF095953);
-  static const emeraldSoft = Color(0xFFE9F6F4);
-  static const darkTeal = Color(0xFF2DD4BF);
+  static const dark = XColors(
+    canvas: Color(0xFF0D141C),
+    surface: Color(0xFF151F2A),
+    subtle: Color(0xFF1B2834),
+    border: Color(0xFF273645),
+    borderStrong: Color(0xFF364A5E),
+    text: Color(0xFFE8EEF4),
+    textSub: Color(0xFFC0CCD8),
+    muted: Color(0xFF9AAABB),
+    primary: Color(0xFF6AA8F0),
+    onPrimary: Color(0xFF0B1A2B),
+    primarySoft: Color(0xFF1A2E45),
+    export: Color(0xFF3CC5B3),
+    exportSoft: Color(0xFF123331),
+    warn: Color(0xFFF0B44C),
+    warnSoft: Color(0xFF3A2C12),
+    danger: Color(0xFFF27C74),
+    dangerSoft: Color(0xFF3D1C1B),
+    neutral: Color(0xFF9AAABB),
+    neutralSoft: Color(0xFF1F2B37),
+    ink: Color(0xFF0A1622),
+  );
 
-  // Signal Ochre — ETA Warning, Open Shipment & Luồng Vàng
-  static const amber = Color(0xFFB45309);
-  static const amberSoft = Color(0xFFFEF6E7);
-  static const amberRow = Color(0xFFFFFDF7);
-  static const darkAmber = Color(0xFFF59E0B);
-  static const darkAmberRow = Color(0xFF1B1B15);
+  @override
+  XColors copyWith() => this;
 
-  // Precision Crimson — Critical, Loss & Luồng Đỏ
-  static const crimson = Color(0xFFBE123C);
-  static const crimsonSoft = Color(0xFFFDF0F3);
-  static const darkCrimson = Color(0xFFFB7185);
-
-  // Light Workspace Surfaces ("Porcelain Ledger & Crisp Paper")
-  static const lightCanvas = Color(0xFFEEF2F6);
-  static const lightSurface = Color(0xFFFFFFFF);
-  static const lightSubtle = Color(0xFFF4F7FA);
-  static const lightTray = Color(0xFFE4ECF4);
-  static const lightBorder = Color(0xFFDBE2EB);
-  static const lightBorderStrong = Color(0xFFC1CCD9);
-  static const lightText = Color(0xFF0F172A);
-  static const lightTextSub = Color(0xFF334155);
-  static const lightMuted = Color(0xFF5A6A7E);
-
-  // Dark Workspace Surfaces ("Deep Harbor Slate")
-  static const darkCanvas = Color(0xFF0B1220);
-  static const darkSurface = Color(0xFF111B2E);
-  static const darkSubtle = Color(0xFF162338);
-  static const darkTray = Color(0xFF0E1728);
-  static const darkBorder = Color(0xFF22324B);
-  static const darkBorderStrong = Color(0xFF324766);
-  static const darkText = Color(0xFFF1F5F9);
-  static const darkTextSub = Color(0xFFCBD5E1);
-  static const darkMuted = Color(0xFF93A6BE);
-
-  static bool isDark(BuildContext ctx) =>
-      Theme.of(ctx).brightness == Brightness.dark;
-
-  static Color canvas(BuildContext ctx) =>
-      isDark(ctx) ? darkCanvas : lightCanvas;
-  static Color surface(BuildContext ctx) =>
-      isDark(ctx) ? darkSurface : lightSurface;
-  static Color subtle(BuildContext ctx) =>
-      isDark(ctx) ? darkSubtle : lightSubtle;
-  static Color tray(BuildContext ctx) => isDark(ctx) ? darkTray : lightTray;
-  static Color border(BuildContext ctx) =>
-      isDark(ctx) ? darkBorder : lightBorder;
-  static Color borderStrong(BuildContext ctx) =>
-      isDark(ctx) ? darkBorderStrong : lightBorderStrong;
-  static Color text(BuildContext ctx) => isDark(ctx) ? darkText : lightText;
-  static Color textSub(BuildContext ctx) =>
-      isDark(ctx) ? darkTextSub : lightTextSub;
-  static Color muted(BuildContext ctx) => isDark(ctx) ? darkMuted : lightMuted;
-
-  /// Primary interactive accent (links, icons, active tabs, highlights)
-  static Color primary(BuildContext ctx) => isDark(ctx) ? darkOcean : ocean;
-
-  /// Primary solid button background (high contrast with pure #FFFFFF ink in both modes)
-  static Color primaryButton(BuildContext ctx) =>
-      isDark(ctx) ? darkOceanFill : ocean;
-
-  /// Header navy bar (consistent brand authority in both Light & Dark)
-  static Color shellHeader(BuildContext ctx) => isDark(ctx) ? navyDeep : navy;
-
-  static Color primarySoft(BuildContext ctx) => isDark(ctx)
-      ? darkOcean.withValues(alpha: 0.16)
-      : oceanSoft;
-
-  static Color teal(BuildContext ctx) => isDark(ctx) ? darkTeal : emerald;
-  static Color emeraldBg(BuildContext ctx) => isDark(ctx)
-      ? darkTeal.withValues(alpha: 0.15)
-      : emeraldSoft;
-
-  static Color ochre(BuildContext ctx) => isDark(ctx) ? darkAmber : amber;
-  static Color amberBg(BuildContext ctx) => isDark(ctx)
-      ? darkAmber.withValues(alpha: 0.15)
-      : amberSoft;
-
-  static Color danger(BuildContext ctx) => isDark(ctx) ? darkCrimson : crimson;
-  static Color crimsonBg(BuildContext ctx) => isDark(ctx)
-      ? darkCrimson.withValues(alpha: 0.16)
-      : crimsonSoft;
-
-  static Color pendingRowBg(BuildContext ctx) =>
-      isDark(ctx) ? darkAmberRow : amberRow;
-
-  /// Adapts static semantic colors for crisp contrast on dark surfaces
-  static Color adaptive(BuildContext ctx, Color c) {
-    if (!isDark(ctx)) return c;
-    if (c == ocean || c == cobalt) return darkOcean;
-    if (c == emerald) return darkTeal;
-    if (c == amber) return darkAmber;
-    if (c == crimson) return darkCrimson;
-    return c;
+  @override
+  XColors lerp(ThemeExtension<XColors>? other, double t) {
+    if (other is! XColors) return this;
+    Color l(Color a, Color b) => Color.lerp(a, b, t)!;
+    return XColors(
+      canvas: l(canvas, other.canvas),
+      surface: l(surface, other.surface),
+      subtle: l(subtle, other.subtle),
+      border: l(border, other.border),
+      borderStrong: l(borderStrong, other.borderStrong),
+      text: l(text, other.text),
+      textSub: l(textSub, other.textSub),
+      muted: l(muted, other.muted),
+      primary: l(primary, other.primary),
+      onPrimary: l(onPrimary, other.onPrimary),
+      primarySoft: l(primarySoft, other.primarySoft),
+      export: l(export, other.export),
+      exportSoft: l(exportSoft, other.exportSoft),
+      warn: l(warn, other.warn),
+      warnSoft: l(warnSoft, other.warnSoft),
+      danger: l(danger, other.danger),
+      dangerSoft: l(dangerSoft, other.dangerSoft),
+      neutral: l(neutral, other.neutral),
+      neutralSoft: l(neutralSoft, other.neutralSoft),
+      ink: l(ink, other.ink),
+    );
   }
 }
 
-class AppTheme {
-  static TextStyle display({
-    double size = 20,
-    FontWeight weight = FontWeight.w800,
-    Color? color,
-    double letterSpacing = -0.35,
-  }) {
-    return GoogleFonts.plusJakartaSans(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      letterSpacing: letterSpacing,
-    );
-  }
+/// Semantic tones used by chips, badges and alerts.
+enum Tone { primary, export, warn, danger, neutral }
 
-  static TextStyle mono({
-    double size = 12.5,
+extension XColorsX on BuildContext {
+  XColors get c => Theme.of(this).extension<XColors>() ?? XColors.light;
+  TextTheme get tt => Theme.of(this).textTheme;
+  bool get isDark => Theme.of(this).brightness == Brightness.dark;
+
+  Color tone(Tone t) => switch (t) {
+        Tone.primary => c.primary,
+        Tone.export => c.export,
+        Tone.warn => c.warn,
+        Tone.danger => c.danger,
+        Tone.neutral => c.neutral,
+      };
+
+  Color toneSoft(Tone t) => switch (t) {
+        Tone.primary => c.primarySoft,
+        Tone.export => c.exportSoft,
+        Tone.warn => c.warnSoft,
+        Tone.danger => c.dangerSoft,
+        Tone.neutral => c.neutralSoft,
+      };
+}
+
+/// Spacing (4/8 rhythm) and radius tokens.
+class Sp {
+  static const double xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32;
+  static const double rCard = 12, rInput = 10, rChip = 6, rSheet = 20;
+  static const page = EdgeInsets.fromLTRB(16, 12, 16, 24);
+}
+
+class AppTheme {
+  /// Numeric style: tabular figures so columns of amounts line up.
+  static TextStyle num({
+    double size = 14,
     FontWeight weight = FontWeight.w600,
     Color? color,
-  }) {
-    return GoogleFonts.jetBrainsMono(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-  }
+  }) =>
+      GoogleFonts.beVietnamPro(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
 
-  static ThemeData light() {
+  static ThemeData light() => _build(XColors.light, Brightness.light);
+  static ThemeData dark() => _build(XColors.dark, Brightness.dark);
+
+  static ThemeData _build(XColors x, Brightness b) {
+    final isDark = b == Brightness.dark;
+    final scheme = ColorScheme(
+      brightness: b,
+      primary: x.primary,
+      onPrimary: x.onPrimary,
+      primaryContainer: x.primarySoft,
+      onPrimaryContainer: x.primary,
+      secondary: x.export,
+      onSecondary: isDark ? x.canvas : Colors.white,
+      secondaryContainer: x.exportSoft,
+      onSecondaryContainer: x.export,
+      error: x.danger,
+      onError: isDark ? x.canvas : Colors.white,
+      surface: x.surface,
+      onSurface: x.text,
+      onSurfaceVariant: x.textSub,
+      surfaceContainerLowest: x.surface,
+      surfaceContainerLow: x.surface,
+      surfaceContainer: x.surface,
+      surfaceContainerHigh: x.subtle,
+      surfaceContainerHighest: x.subtle,
+      outline: x.borderStrong,
+      outlineVariant: x.border,
+    );
+
     final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.ocean,
-        onPrimary: Colors.white,
-        primaryContainer: AppColors.oceanSoft,
-        onPrimaryContainer: AppColors.ocean,
-        secondary: AppColors.emerald,
-        onSecondary: Colors.white,
-        secondaryContainer: AppColors.emeraldSoft,
-        onSecondaryContainer: AppColors.emerald,
-        error: AppColors.crimson,
-        onError: Colors.white,
-        surface: AppColors.lightSurface,
-        onSurface: AppColors.lightText,
-        surfaceContainerHighest: AppColors.lightSubtle,
-        outline: AppColors.lightBorder,
-      ),
-      scaffoldBackgroundColor: AppColors.lightCanvas,
-      dividerColor: AppColors.lightBorder,
+      brightness: b,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: x.canvas,
+      dividerColor: x.border,
+      extensions: [x],
     );
-    return _customize(base, isDark: false);
-  }
 
-  static ThemeData dark() {
-    final base = ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: const ColorScheme.dark(
-        primary: AppColors.darkOcean,
-        onPrimary: Colors.white,
-        primaryContainer: Color(0xFF172C47),
-        onPrimaryContainer: AppColors.darkOcean,
-        secondary: AppColors.darkTeal,
-        onSecondary: AppColors.navyDeep,
-        secondaryContainer: Color(0xFF0E2C2C),
-        onSecondaryContainer: AppColors.darkTeal,
-        error: AppColors.darkCrimson,
-        onError: Colors.white,
-        surface: AppColors.darkSurface,
-        onSurface: AppColors.darkText,
-        surfaceContainerHighest: AppColors.darkSubtle,
-        outline: AppColors.darkBorder,
-      ),
-      scaffoldBackgroundColor: AppColors.darkCanvas,
-      dividerColor: AppColors.darkBorder,
-    );
-    return _customize(base, isDark: true);
-  }
+    final text = GoogleFonts.beVietnamProTextTheme(base.textTheme)
+        .copyWith(
+          headlineSmall: GoogleFonts.beVietnamPro(
+              fontSize: 24, fontWeight: FontWeight.w700, height: 1.25),
+          titleLarge: GoogleFonts.beVietnamPro(
+              fontSize: 20, fontWeight: FontWeight.w700, height: 1.3),
+          titleMedium: GoogleFonts.beVietnamPro(
+              fontSize: 16, fontWeight: FontWeight.w600, height: 1.35),
+          titleSmall: GoogleFonts.beVietnamPro(
+              fontSize: 14, fontWeight: FontWeight.w600, height: 1.4),
+          bodyLarge: GoogleFonts.beVietnamPro(fontSize: 16, height: 1.5),
+          bodyMedium: GoogleFonts.beVietnamPro(fontSize: 14, height: 1.45),
+          bodySmall: GoogleFonts.beVietnamPro(fontSize: 12.5, height: 1.4),
+          labelLarge: GoogleFonts.beVietnamPro(
+              fontSize: 14, fontWeight: FontWeight.w600),
+          labelMedium: GoogleFonts.beVietnamPro(
+              fontSize: 12.5, fontWeight: FontWeight.w600),
+          labelSmall: GoogleFonts.beVietnamPro(
+              fontSize: 12, fontWeight: FontWeight.w500),
+        )
+        .apply(bodyColor: x.text, displayColor: x.text);
 
-  static ThemeData _customize(ThemeData base, {required bool isDark}) {
-    final textColor = isDark ? AppColors.darkText : AppColors.lightText;
-    final subColor = isDark ? AppColors.darkTextSub : AppColors.lightTextSub;
-    final mutedColor = isDark ? AppColors.darkMuted : AppColors.lightMuted;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final surfaceColor =
-        isDark ? AppColors.darkSurface : AppColors.lightSurface;
-    final subtleColor = isDark ? AppColors.darkSubtle : AppColors.lightSubtle;
-    final primaryAccent = isDark ? AppColors.darkOcean : AppColors.ocean;
-    final primaryBtn = isDark ? AppColors.darkOceanFill : AppColors.ocean;
-
-    final textTheme = GoogleFonts.beVietnamProTextTheme(base.textTheme).apply(
-      bodyColor: textColor,
-      displayColor: textColor,
-    );
+    OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Sp.rInput),
+          borderSide: BorderSide(color: c, width: w),
+        );
 
     return base.copyWith(
-      textTheme: textTheme,
-      splashFactory: InkSparkle.splashFactory,
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
-        },
-      ),
+      textTheme: text,
       appBarTheme: AppBarTheme(
-        backgroundColor: isDark ? AppColors.navyDeep : AppColors.navy,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white, size: 21),
-        actionsIconTheme: const IconThemeData(color: Colors.white, size: 20),
+        backgroundColor: x.surface,
+        foregroundColor: x.text,
         elevation: 0,
-        scrolledUnderElevation: 0,
+        scrolledUnderElevation: 0.5,
         surfaceTintColor: Colors.transparent,
+        shadowColor: x.border,
         centerTitle: false,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          statusBarBrightness: Brightness.dark,
-        ),
-        titleTextStyle: GoogleFonts.plusJakartaSans(
-          fontSize: 17,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-          letterSpacing: -0.25,
-        ),
+        titleSpacing: 16,
+        systemOverlayStyle: isDark
+            ? SystemUiOverlayStyle.light.copyWith(
+                statusBarColor: Colors.transparent)
+            : SystemUiOverlayStyle.dark.copyWith(
+                statusBarColor: Colors.transparent),
+        titleTextStyle: text.titleLarge?.copyWith(color: x.text),
+        iconTheme: IconThemeData(color: x.text, size: 22),
       ),
       cardTheme: CardThemeData(
-        color: surfaceColor,
+        color: x.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: borderColor, width: 0.9),
+          borderRadius: BorderRadius.circular(Sp.rCard),
+          side: BorderSide(color: x.border),
         ),
       ),
-      dividerTheme: DividerThemeData(
-        color: borderColor,
-        thickness: 0.8,
-        space: 1,
-      ),
+      dividerTheme: DividerThemeData(color: x.border, thickness: 1, space: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? AppColors.darkSubtle : const Color(0xFFF7F9FC),
-        isDense: true,
+        fillColor: x.subtle,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 13, vertical: 12.5),
-        hintStyle: TextStyle(
-          color: mutedColor.withValues(alpha: 0.85),
-          fontSize: 13.2,
-          fontWeight: FontWeight.w400,
-        ),
-        labelStyle: TextStyle(
-          color: subColor,
-          fontSize: 12.8,
-          fontWeight: FontWeight.w600,
-        ),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        labelStyle: TextStyle(color: x.textSub, fontSize: 14),
         floatingLabelStyle: TextStyle(
-          color: primaryAccent,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-        ),
-        prefixIconColor: mutedColor,
-        suffixIconColor: mutedColor,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: borderColor, width: 1),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: borderColor, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: primaryAccent, width: 1.5),
-        ),
-        disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: borderColor.withValues(alpha: 0.65)),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: isDark ? AppColors.darkCrimson : AppColors.crimson,
-          ),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: isDark ? AppColors.darkCrimson : AppColors.crimson,
-            width: 1.5,
-          ),
-        ),
+            color: x.primary, fontSize: 14, fontWeight: FontWeight.w600),
+        hintStyle: TextStyle(color: x.muted, fontSize: 14),
+        helperStyle: TextStyle(color: x.muted, fontSize: 12),
+        errorStyle: TextStyle(color: x.danger, fontSize: 12),
+        prefixIconColor: x.muted,
+        suffixIconColor: x.muted,
+        border: ob(x.border),
+        enabledBorder: ob(x.border),
+        focusedBorder: ob(x.primary, 1.6),
+        errorBorder: ob(x.danger),
+        focusedErrorBorder: ob(x.danger, 1.6),
+        disabledBorder: ob(x.border.withValues(alpha: 0.6)),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: primaryBtn,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor:
-              isDark ? const Color(0xFF1F3047) : const Color(0xFFC7D3E2),
-          disabledForegroundColor:
-              isDark ? const Color(0xFF6B809B) : Colors.white,
-          elevation: 0,
-          minimumSize: const Size(0, 46),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 13.8,
-            fontWeight: FontWeight.w700,
-          ),
+          backgroundColor: x.primary,
+          foregroundColor: x.onPrimary,
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Sp.rInput)),
+          textStyle: text.labelLarge,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: textColor,
-          backgroundColor: surfaceColor,
-          minimumSize: const Size(0, 44),
-          side: BorderSide(color: borderColor, width: 1),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 13.2,
-            fontWeight: FontWeight.w600,
-          ),
+          foregroundColor: x.text,
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          side: BorderSide(color: x.borderStrong),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Sp.rInput)),
+          textStyle: text.labelLarge,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: primaryAccent,
-          textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+          foregroundColor: x.primary,
+          minimumSize: const Size(48, 44),
+          textStyle: text.labelLarge,
         ),
       ),
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return Colors.white;
-          return isDark ? const Color(0xFFCBD5E1) : Colors.white;
-        }),
-        trackColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return primaryBtn;
-          return isDark ? const Color(0xFF283A56) : const Color(0xFFCBD5E1);
-        }),
-        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
       ),
-      checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return primaryBtn;
-          return Colors.transparent;
-        }),
-        side: BorderSide(color: mutedColor, width: 1.4),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: x.primary,
+        foregroundColor: x.onPrimary,
+        elevation: 2,
+        extendedTextStyle: text.labelLarge,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: surfaceColor,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: x.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: borderColor, width: 0.9),
-        ),
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: surfaceColor,
-        surfaceTintColor: Colors.transparent,
-        dragHandleColor: isDark ? const Color(0xFF3A4E6E) : const Color(0xFFCBD5E1),
-        dragHandleSize: const Size(38, 4),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-      ),
-      popupMenuTheme: PopupMenuThemeData(
-        color: surfaceColor,
-        surfaceTintColor: Colors.transparent,
-        elevation: 6,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: borderColor, width: 0.9),
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: subtleColor,
-        selectedColor: isDark
-            ? AppColors.darkOcean.withValues(alpha: 0.2)
-            : AppColors.oceanSoft,
-        showCheckmark: false,
-        side: BorderSide(color: borderColor, width: 0.8),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        labelStyle: GoogleFonts.beVietnamPro(
-          fontSize: 12.2,
-          fontWeight: FontWeight.w600,
-          color: subColor,
-        ),
+        indicatorColor: x.primarySoft,
+        height: 68,
+        elevation: 0,
+        labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+              fontSize: 12,
+              fontWeight:
+                  s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+              color: s.contains(WidgetState.selected) ? x.primary : x.muted,
+            )),
+        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
+              size: 22,
+              color: s.contains(WidgetState.selected) ? x.primary : x.muted,
+            )),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: Colors.white,
-        unselectedLabelColor: Colors.white.withValues(alpha: 0.65),
-        indicatorColor: const Color(0xFF5CB5F7),
+        labelColor: x.primary,
+        unselectedLabelColor: x.muted,
+        indicatorColor: x.primary,
         indicatorSize: TabBarIndicatorSize.label,
-        indicator: const UnderlineTabIndicator(
-          borderSide: BorderSide(color: Color(0xFF5CB5F7), width: 2.5),
-        ),
-        dividerColor: Colors.white.withValues(alpha: 0.12),
-        labelStyle: GoogleFonts.beVietnamPro(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
-        unselectedLabelStyle: GoogleFonts.beVietnamPro(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+        dividerColor: x.border,
+        tabAlignment: TabAlignment.start,
+        labelStyle: text.labelLarge,
+        unselectedLabelStyle: text.labelLarge?.copyWith(fontWeight: FontWeight.w500),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: x.surface,
+        selectedColor: x.primarySoft,
+        side: BorderSide(color: x.border),
+        showCheckmark: false,
+        labelStyle: text.labelMedium?.copyWith(color: x.textSub),
+        secondaryLabelStyle: text.labelMedium?.copyWith(color: x.primary),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Sp.rChip + 2)),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: x.surface,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        dragHandleColor: x.borderStrong,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(Sp.rSheet)),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: x.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: x.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Sp.rCard),
+          side: BorderSide(color: x.border),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isDark ? x.subtle : x.ink,
+        contentTextStyle: text.bodyMedium?.copyWith(color: isDark ? x.text : Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Sp.rInput)),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: x.textSub,
+        textColor: x.text,
+        minVerticalPadding: 10,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      ),
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: x.primary),
     );
   }
 }
@@ -451,7 +418,7 @@ class AppTheme {
 const _kThemeKey = 'xnk_theme_mode';
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier() : super(ThemeMode.light) {
+  ThemeModeNotifier() : super(ThemeMode.system) {
     _load();
   }
 
@@ -460,17 +427,14 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
     final v = prefs.getString(_kThemeKey);
     if (v == 'dark') state = ThemeMode.dark;
     if (v == 'light') state = ThemeMode.light;
-  }
-
-  Future<void> toggle() async {
-    HapticFeedback.selectionClick();
-    await setMode(state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
+    if (v == 'system') state = ThemeMode.system;
   }
 
   Future<void> setMode(ThemeMode mode) async {
+    HapticFeedback.selectionClick();
     state = mode;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kThemeKey, mode == ThemeMode.dark ? 'dark' : 'light');
+    await prefs.setString(_kThemeKey, mode.name);
   }
 }
 

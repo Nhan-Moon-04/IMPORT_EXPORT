@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/utils/formatters.dart';
-import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/ui.dart';
+import '../auth/auth_provider.dart';
+import '../shell/app_shell.dart';
 import '../shipments/shipment_detail_screen.dart';
 import 'hs_codes_data.dart';
+import 'product_detail_screen.dart';
+import 'product_form_screen.dart';
+
+class _TabEntry {
+  final String key;
+  final String label;
+  final Widget child;
+  const _TabEntry(this.key, this.label, this.child);
+}
 
 class GoodsHubScreen extends ConsumerStatefulWidget {
   const GoodsHubScreen({super.key});
@@ -17,1561 +25,1454 @@ class GoodsHubScreen extends ConsumerStatefulWidget {
 }
 
 class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
-  // 0: Sản phẩm sợi, 1: Giá Mua Vào, 2: Giá Bán Ra, 3: Tổng hợp Mua/Bán, 4: Lịch sử XNK, 5: HS Code
-  int _tab = 0;
-  int _summaryMode = 0; // 0: Ma trận, 1: Theo NCC, 2: Theo KH
-  String _hsGroup = 'ALL';
-  final _searchCtrl = TextEditingController();
-
-  bool _loading = true;
-  String? _error;
-
-  List<Map<String, dynamic>> _products = [];
-  List<Map<String, dynamic>> _purchasePrices = [];
-  List<Map<String, dynamic>> _salePrices = [];
-  List<Map<String, dynamic>> _suppliers = [];
-  List<Map<String, dynamic>> _customers = [];
-  Map<String, dynamic> _historyData = {};
+  final _prodCtl = PagedListController();
+  int _buyKey = 0;
+  int _sellKey = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    final entries = <_TabEntry>[
+      if (auth.can(Mod.products)) _TabEntry('products', 'Sản phẩm', _ProductsTab(controller: _prodCtl)),
+      if (auth.can(Mod.pricing)) _TabEntry('buy', 'Giá mua', _PurchasePricesTab(key: ValueKey(_buyKey))),
+      if (auth.can(Mod.pricing)) _TabEntry('sell', 'Giá bán', _SalePricesTab(key: ValueKey(_sellKey))),
+      if (auth.can(Mod.pricing)) _TabEntry('summary', 'Tổng hợp giá', _PricingSummaryTab(key: ValueKey('$_buyKey|$_sellKey'))),
+      if (auth.can(Mod.products)) const _TabEntry('history', 'Lịch sử XNK', _ProductHistoryTab()),
+      if (auth.can(Mod.products)) const _TabEntry('hs', 'HS Code', _HsCodesTab()),
+    ];
 
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load({bool force = false}) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final api = ref.read(apiClientProvider);
-      final res = await Future.wait([
-        api.get('/api/products', query: {'pageSize': 500}, forceRefresh: force),
-        api.get('/api/purchase-prices', forceRefresh: force),
-        api.get('/api/sale-prices', forceRefresh: force),
-        api.get('/api/suppliers', query: {'pageSize': 300}, forceRefresh: force),
-        api.get('/api/customers', query: {'pageSize': 300}, forceRefresh: force),
-        api.get('/api/products/history', forceRefresh: force),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _products = extractList(res[0]);
-        _purchasePrices = extractList(res[1]);
-        _salePrices = extractList(res[2]);
-        _suppliers = extractList(res[3]);
-        _customers = extractList(res[4]);
-        _historyData = extractMap(res[5]);
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
+    if (entries.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Hàng & Giá'), actions: const [ShellActions()]),
+        body: const XEmpty(icon: LucideIcons.lock, title: 'Chưa có quyền truy cập phân hệ Hàng & Giá'),
+      );
     }
-  }
 
-  // ─── CRUD: Product ──────────────────────────────────────────────────────────
-  Future<void> _openProductForm({Map<String, dynamic>? existing}) async {
-    final isEdit = existing != null;
-    final spec = existing?['specification'] is Map
-        ? Map<String, dynamic>.from(existing!['specification'])
-        : <String, dynamic>{};
+    return DefaultTabController(
+      length: entries.length,
+      child: Builder(builder: (ctx) {
+        final tabCtl = DefaultTabController.of(ctx);
+        return AnimatedBuilder(
+          animation: tabCtl,
+          builder: (ctx, _) {
+            final activeKey = entries[tabCtl.index.clamp(0, entries.length - 1)].key;
+            Widget? fab;
+            if (activeKey == 'products' && auth.can(Mod.products, Act.create)) {
+              fab = FloatingActionButton.extended(
+                heroTag: 'fab_prod',
+                onPressed: () async {
+                  if (await pushPage<bool>(ctx, const ProductFormScreen()) == true) _prodCtl.refresh();
+                },
+                icon: const Icon(LucideIcons.plus, size: 18),
+                label: const Text('Thêm sản phẩm'),
+              );
+            } else if (activeKey == 'buy' && auth.can(Mod.pricing, Act.create)) {
+              fab = FloatingActionButton.extended(
+                heroTag: 'fab_buy',
+                onPressed: () async {
+                  if (await showXSheet<bool>(ctx, title: 'Thiết lập giá mua', expand: true, builder: (_) => const _PurchasePriceFormSheet()) == true) {
+                    setState(() => _buyKey++);
+                  }
+                },
+                icon: const Icon(LucideIcons.plus, size: 18),
+                label: const Text('Thêm giá mua'),
+              );
+            } else if (activeKey == 'sell' && auth.can(Mod.pricing, Act.create)) {
+              fab = FloatingActionButton.extended(
+                heroTag: 'fab_sell',
+                onPressed: () async {
+                  if (await showXSheet<bool>(ctx, title: 'Thiết lập giá bán', expand: true, builder: (_) => const _SalePriceFormSheet()) == true) {
+                    setState(() => _sellKey++);
+                  }
+                },
+                icon: const Icon(LucideIcons.plus, size: 18),
+                label: const Text('Thêm giá bán'),
+              );
+            }
 
-    final skuCtrl = TextEditingController(text: safeStr(existing?['sku']));
-    final nameCtrl = TextEditingController(text: safeStr(existing?['name']));
-    final hsCtrl = TextEditingController(text: safeStr(existing?['hsCode']));
-    final originCtrl = TextEditingController(text: safeStr(existing?['countryOfOrigin'], 'Trung Quốc'));
-    final yarnTypeCtrl = TextEditingController(text: safeStr(spec['yarnType'], 'FDY'));
-    final denierCtrl = TextEditingController(text: safeStr(spec['denierCount']));
-    final filCtrl = TextEditingController(
-      text: spec['filamentCount'] != null ? spec['filamentCount'].toString() : '',
+            return Scaffold(
+              appBar: AppBar(
+                title: const Text('Hàng & Giá'),
+                actions: const [ShellActions()],
+                bottom: TabBar(isScrollable: true, tabs: [for (final e in entries) Tab(text: e.label)]),
+              ),
+              body: TabBarView(children: [for (final e in entries) e.child]),
+              floatingActionButton: fab,
+            );
+          },
+        );
+      }),
     );
-    final colorCtrl = TextEditingController(text: safeStr(spec['color']));
-    final lusterCtrl = TextEditingController(text: safeStr(spec['sDorTBR'], safeStr(spec['sdorTBR'])));
-    final noteCtrl = TextEditingController(text: safeStr(existing?['notes']));
+  }
+}
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          18,
-          0,
-          18,
-          MediaQuery.of(ctx).viewInsets.bottom + 24,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              XnkSheetHeader(
-                icon: LucideIcons.package,
-                title: isEdit ? 'Sửa sản phẩm sợi' : 'Thêm sản phẩm sợi mới',
-                subtitle: 'Định danh SKU, quy cách Denier/Filament và mã HS.',
-              ),
-              TextField(
-                controller: skuCtrl,
-                style: AppTheme.mono(size: 13),
-                decoration: const InputDecoration(labelText: 'Mã SKU *'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: nameCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Tên sản phẩm sợi *'),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: hsCtrl,
-                      style: AppTheme.mono(size: 13),
-                      decoration: const InputDecoration(labelText: 'Mã HS Code'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: originCtrl,
-                      decoration: const InputDecoration(labelText: 'Xuất xứ'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: yarnTypeCtrl,
-                      decoration: const InputDecoration(labelText: 'Loại sợi (DTY/FDY/POY)'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: denierCtrl,
-                      decoration: const InputDecoration(labelText: 'Denier (VD: 100D)'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: filCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Filament'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: colorCtrl,
-                      decoration: const InputDecoration(labelText: 'Màu sắc'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: lusterCtrl,
-                      decoration: const InputDecoration(labelText: 'Độ bóng (SD/TBR/RW)'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // WeightPerUnit locked per business rule
-              const TextField(
-                readOnly: true,
-                enabled: false,
-                decoration: InputDecoration(
-                  labelText: 'Trọng lượng mỗi cuộn/cone (kg) — Tạm khóa',
-                  hintText: 'Tùy biến theo từng lô / từng thùng',
-                  suffixIcon: Icon(Icons.lock_outline_rounded, size: 16),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(labelText: 'Ghi chú'),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () async {
-                    if (skuCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
-                      showXnkSnack(context, 'Vui lòng nhập Mã SKU và Tên sản phẩm', isError: true);
-                      return;
-                    }
-                    final payload = {
-                      'sku': skuCtrl.text.trim(),
-                      'name': nameCtrl.text.trim(),
-                      'hsCode': hsCtrl.text.trim(),
-                      'countryOfOrigin': originCtrl.text.trim(),
-                      'unit': 'kg',
-                      'notes': noteCtrl.text.trim(),
-                      'specification': {
-                        'yarnType': yarnTypeCtrl.text.trim(),
-                        'denierCount': denierCtrl.text.trim(),
-                        'filamentCount': int.tryParse(filCtrl.text.trim()),
-                        'color': colorCtrl.text.trim(),
-                        'sDorTBR': lusterCtrl.text.trim(),
-                      },
-                    };
-                    try {
-                      final api = ref.read(apiClientProvider);
-                      if (isEdit) {
-                        await api.put('/api/products/${existing['id']}', data: payload);
-                      } else {
-                        await api.post('/api/products', data: payload);
-                      }
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        showXnkSnack(context, isEdit ? 'Đã cập nhật sản phẩm' : 'Đã thêm sản phẩm',
-                            isSuccess: true);
-                        _load();
-                      }
-                    } catch (e) {
-                      if (mounted) showXnkSnack(context, e.toString(), isError: true);
-                    }
-                  },
-                  child: Text(isEdit ? 'Lưu thay đổi' : 'Tạo sản phẩm'),
-                ),
-              ),
-            ],
-          ),
+// ═════════════════════════ Tab 1: Products ═════════════════════════
+
+class _ProductsTab extends ConsumerStatefulWidget {
+  final PagedListController controller;
+  const _ProductsTab({required this.controller});
+
+  @override
+  ConsumerState<_ProductsTab> createState() => _ProductsTabState();
+}
+
+class _ProductsTabState extends ConsumerState<_ProductsTab> with AutomaticKeepAliveClientMixin {
+  String _search = '';
+  String _group = '';
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final c = context.c;
+    final api = ref.read(apiClientProvider);
+    return Column(children: [
+      XSearchField(hint: 'Tìm SKU, tên sợi, HS Code…', onChanged: (v) => setState(() => _search = v)),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: XFilterChips<String>(
+          options: const [('', 'Tất cả'), ('DTY', 'DTY'), ('FDY', 'FDY'), ('POY', 'POY'), ('PHTY', 'PHTY')],
+          selected: _group,
+          onChanged: (v) => setState(() => _group = v),
         ),
       ),
-    );
-  }
-
-  // ─── CRUD: Purchase Price ───────────────────────────────────────────────────
-  Future<void> _openPurchasePriceForm({Map<String, dynamic>? adjusting}) async {
-    final isAdj = adjusting != null;
-    String? productId = adjusting?['productId']?.toString();
-    String? supplierId = adjusting?['supplierId']?.toString();
-    String currency = safeStr(adjusting?['currency'], 'USD');
-    final priceCtrl = TextEditingController(
-      text: isAdj ? safeNum(adjusting['unitPrice']).toString() : '',
-    );
-    final noteCtrl = TextEditingController(text: safeStr(adjusting?['notes']));
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            0,
-            18,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
+      Expanded(
+        child: PagedList(
+          key: ValueKey('$_group|$_search'),
+          controller: widget.controller,
+          fetch: (page, size) => api.getPage(
+            '/api/products',
+            page: page,
+            pageSize: size,
+            query: {'search': _search, 'group': _group},
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                XnkSheetHeader(
-                  icon: LucideIcons.wallet,
-                  title: isAdj
-                      ? 'Điều chỉnh giá mua · ${safeStr(adjusting['productSku'])}'
-                      : 'Thêm giá mua vào mới',
-                  subtitle: 'Lưu lịch sử biến động đơn giá theo nhà cung cấp.',
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: _products.any((p) => safeStr(p['id']) == productId) ? productId : null,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Sản phẩm sợi *'),
-                  items: _products
-                      .map((p) => DropdownMenuItem(
-                            value: safeStr(p['id']),
-                            child: Text('${safeStr(p['sku'])} — ${safeStr(p['name'])}',
-                                overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
-                  onChanged: isAdj ? null : (v) => setModal(() => productId = v),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _suppliers.any((s) => safeStr(s['id']) == supplierId) ? supplierId : null,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Nhà cung cấp *'),
-                  items: _suppliers
-                      .map((s) => DropdownMenuItem(
-                            value: safeStr(s['id']),
-                            child: Text(
-                              '${safeStr(s['companyName'])} (${fmtCountry(s['country']?.toString())})',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ))
-                      .toList(),
-                  onChanged: isAdj ? null : (v) => setModal(() => supplierId = v),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: currency,
-                        decoration: InputDecoration(
-                          labelText: isAdj ? 'Tiền tệ (Khóa)' : 'Tiền tệ',
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 'USD', child: Text('USD')),
-                          DropdownMenuItem(value: 'VND', child: Text('VND')),
-                        ],
-                        onChanged: isAdj ? null : (v) => setModal(() => currency = v ?? 'USD'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: priceCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        style: AppTheme.mono(size: 13.5),
-                        decoration: InputDecoration(labelText: 'Đơn giá ($currency/kg) *'),
-                      ),
-                    ),
+          empty: const XEmpty(icon: LucideIcons.package, title: 'Chưa có sản phẩm phù hợp'),
+          itemBuilder: (ctx, p, _) {
+            final spec = p['specification'] is Map ? Map<String, dynamic>.from(p['specification'] as Map) : const {};
+            final specLine = [
+              if (safeStr(spec['yarnType']).isNotEmpty) safeStr(spec['yarnType']),
+              if (safeStr(spec['denierCount']).isNotEmpty)
+                '${safeStr(spec['denierCount'])}${spec['filamentCount'] != null ? '/${spec['filamentCount']}F' : ''}',
+              if (safeStr(spec['sDorTBR'] ?? spec['sdorTBR']).isNotEmpty) safeStr(spec['sDorTBR'] ?? spec['sdorTBR']),
+              if (safeStr(spec['color']).isNotEmpty) safeStr(spec['color']),
+            ].join(' · ');
+
+            return XCard(
+              onTap: () async {
+                if (await pushPage<bool>(ctx, ProductDetailScreen(productId: safeStr(p['id']))) == true) {
+                  widget.controller.refresh();
+                }
+              },
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  StatusChip(safeStr(p['sku'], '—'), tone: Tone.primary, dense: true),
+                  if (safeStr(p['hsCode']).isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    StatusChip('HS ${safeStr(p['hsCode'])}', dense: true),
                   ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: noteCtrl,
-                  decoration: const InputDecoration(labelText: 'Ghi chú / Lý do điều chỉnh'),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () async {
-                      if (productId == null || safeNum(priceCtrl.text) <= 0) {
-                        showXnkSnack(context, 'Vui lòng chọn sản phẩm và nhập đơn giá > 0',
-                            isError: true);
-                        return;
-                      }
-                      try {
-                        await ref.read(apiClientProvider).post('/api/purchase-prices', data: {
-                          'productId': productId,
-                          'supplierId': supplierId,
-                          'currency': currency,
-                          'unitPrice': safeNum(priceCtrl.text),
-                          'notes': noteCtrl.text.trim(),
-                          'isPriceAdjustment': isAdj,
-                        });
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          showXnkSnack(context, 'Đã lưu giá mua vào', isSuccess: true);
-                          _load();
-                        }
-                      } catch (e) {
-                        if (mounted) showXnkSnack(context, e.toString(), isError: true);
-                      }
-                    },
-                    child: Text(isAdj ? 'Lưu điều chỉnh giá' : 'Lưu giá mua vào'),
+                  const Spacer(),
+                  Text(fmtCountry(safeStr(p['countryOfOrigin'])), style: ctx.tt.bodySmall?.copyWith(color: c.muted)),
+                ]),
+                const SizedBox(height: 6),
+                Text(safeStr(p['name'], '—'),
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: ctx.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                if (specLine.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(specLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: ctx.tt.bodySmall?.copyWith(color: c.muted)),
                   ),
-                ),
-              ],
-            ),
-          ),
+              ]),
+            );
+          },
         ),
       ),
-    );
+    ]);
   }
+}
 
-  // ─── CRUD: Sale Price ───────────────────────────────────────────────────────
-  Future<void> _openSalePriceForm({Map<String, dynamic>? adjusting}) async {
-    final isAdj = adjusting != null;
-    String? ppId = adjusting?['purchasePriceId']?.toString();
-    String? customerId = adjusting?['customerId']?.toString();
-    String custType = safeStr(adjusting?['customerType'], 'ForeignBuyer');
-    String currency = safeStr(adjusting?['currency'], 'USD');
-    final outSkuCtrl = TextEditingController(text: safeStr(adjusting?['outputSku']));
-    final outNameCtrl = TextEditingController(text: safeStr(adjusting?['outputProductName']));
-    final priceCtrl = TextEditingController(
-      text: isAdj ? safeNum(adjusting['unitPrice']).toString() : '',
+// ═════════════════════════ Tab 2: Purchase Prices ═════════════════════════
+
+class _PurchasePricesTab extends ConsumerStatefulWidget {
+  const _PurchasePricesTab({super.key});
+
+  @override
+  ConsumerState<_PurchasePricesTab> createState() => _PurchasePricesTabState();
+}
+
+class _PurchasePricesTabState extends ConsumerState<_PurchasePricesTab> with AutomaticKeepAliveClientMixin {
+  String _search = '';
+  int _reloadKey = 0;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  Future<void> _openDetail(Map<String, dynamic> bp) async {
+    final changed = await showXSheet<bool>(
+      context,
+      title: safeStr(bp['productSku'], 'Giá mua'),
+      subtitle: safeStr(bp['supplierName']),
+      expand: true,
+      builder: (_) => _PriceHistorySheet(id: safeStr(bp['id']), isPurchase: true, summary: bp),
     );
-    final noteCtrl = TextEditingController(text: safeStr(adjusting?['notes']));
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            0,
-            18,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                XnkSheetHeader(
-                  icon: LucideIcons.tag,
-                  title: isAdj
-                      ? 'Điều chỉnh giá bán · ${safeStr(adjusting['outputSku'])}'
-                      : 'Thiết lập giá bán ra mới',
-                  subtitle: 'Ánh xạ mã sợi xuất bán theo từng khách hàng.',
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: _purchasePrices.any((p) => safeStr(p['id']) == ppId) ? ppId : null,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Nguồn giá mua vào *'),
-                  items: _purchasePrices
-                      .map((p) => DropdownMenuItem(
-                            value: safeStr(p['id']),
-                            child: Text(
-                              '${safeStr(p['productSku'])} (${fmtMoney(p['unitPrice'], safeStr(p['currency'], 'USD'))}) · ${safeStr(p['supplierName'])}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ))
-                      .toList(),
-                  onChanged: isAdj
-                      ? null
-                      : (v) {
-                          setModal(() {
-                            ppId = v;
-                            final found = _purchasePrices.firstWhere(
-                              (p) => safeStr(p['id']) == v,
-                              orElse: () => {},
-                            );
-                            if (outNameCtrl.text.isEmpty && found.isNotEmpty) {
-                              outNameCtrl.text = safeStr(found['productName']);
-                            }
-                          });
-                        },
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _customers.any((c) => safeStr(c['id']) == customerId) ? customerId : null,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Khách hàng đầu ra *'),
-                  items: _customers
-                      .map((c) => DropdownMenuItem(
-                            value: safeStr(c['id']),
-                            child: Text(safeStr(c['companyName']), overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
-                  onChanged: isAdj ? null : (v) => setModal(() => customerId = v),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: outSkuCtrl,
-                        style: AppTheme.mono(size: 13),
-                        decoration: const InputDecoration(labelText: 'Mã SP bán ra *'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: ['ParentCompany', 'ForeignBuyer', 'Domestic'].contains(custType)
-                            ? custType
-                            : 'ForeignBuyer',
-                        decoration: const InputDecoration(labelText: 'Phân loại KH'),
-                        items: const [
-                          DropdownMenuItem(value: 'ForeignBuyer', child: Text('Khách ngoại')),
-                          DropdownMenuItem(value: 'ParentCompany', child: Text('Công ty Mẹ')),
-                          DropdownMenuItem(value: 'Domestic', child: Text('Nội địa')),
-                        ],
-                        onChanged: (v) => setModal(() => custType = v ?? 'ForeignBuyer'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: outNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Tên mặt hàng xuất bán'),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: currency,
-                        decoration: InputDecoration(
-                          labelText: isAdj ? 'Tiền tệ (Khóa)' : 'Tiền tệ',
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 'USD', child: Text('USD')),
-                          DropdownMenuItem(value: 'VND', child: Text('VND')),
-                        ],
-                        onChanged: isAdj ? null : (v) => setModal(() => currency = v ?? 'USD'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: priceCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        style: AppTheme.mono(size: 13.5),
-                        decoration: InputDecoration(labelText: 'Giá bán ($currency/kg) *'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: noteCtrl,
-                  decoration: const InputDecoration(labelText: 'Ghi chú'),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () async {
-                      if (ppId == null || outSkuCtrl.text.trim().isEmpty || safeNum(priceCtrl.text) <= 0) {
-                        showXnkSnack(context, 'Vui lòng điền đủ nguồn giá, mã bán và đơn giá > 0',
-                            isError: true);
-                        return;
-                      }
-                      final cus = _customers.firstWhere(
-                        (c) => safeStr(c['id']) == customerId,
-                        orElse: () => {},
-                      );
-                      try {
-                        await ref.read(apiClientProvider).post('/api/sale-prices', data: {
-                          'purchasePriceId': ppId,
-                          'outputSku': outSkuCtrl.text.trim(),
-                          'outputProductName': outNameCtrl.text.trim(),
-                          'customerId': customerId,
-                          'customerName': safeStr(cus['companyName']),
-                          'customerType': custType,
-                          'destinationCountry': safeStr(cus['country']),
-                          'currency': currency,
-                          'unitPrice': safeNum(priceCtrl.text),
-                          'notes': noteCtrl.text.trim(),
-                          'isPriceAdjustment': isAdj,
-                        });
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          showXnkSnack(context, 'Đã lưu giá bán ra', isSuccess: true);
-                          _load();
-                        }
-                      } catch (e) {
-                        if (mounted) showXnkSnack(context, e.toString(), isError: true);
-                      }
-                    },
-                    child: Text(isAdj ? 'Lưu điều chỉnh giá bán' : 'Lưu giá bán ra'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openHsTaxCalculator(HsCodeEntry hs) async {
-    final valCtrl = TextEditingController(text: '20000');
-    bool hasCo = true;
-    final cbpgCtrl = TextEditingController(text: hs.cbpg ? '20.5' : '0');
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) {
-          final cif = safeNum(valCtrl.text);
-          final impRate = hasCo ? hs.prefTax : hs.mfnTax;
-          final cbpgRate = hs.cbpg ? safeNum(cbpgCtrl.text) : 0.0;
-          final impTax = cif * (impRate / 100);
-          final cbpgTax = cif * (cbpgRate / 100);
-          final vatTax = (cif + impTax + cbpgTax) * (hs.vat / 100);
-          final totalTax = impTax + cbpgTax + vatTax;
-
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              0,
-              18,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  XnkSheetHeader(
-                    icon: LucideIcons.calculator,
-                    title: 'Tính thuế nhập khẩu · HS ${hs.code}',
-                    subtitle: '${hs.group} · ${hs.coForms}',
-                  ),
-                  Text(hs.description,
-                      style: const TextStyle(fontSize: 13.3, fontWeight: FontWeight.w600, height: 1.4)),
-                  const SizedBox(height: 6),
-                  Text(hs.notes, style: TextStyle(fontSize: 12, color: AppColors.muted(ctx))),
-                  const Divider(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: valCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: AppTheme.mono(size: 13.5),
-                          decoration: const InputDecoration(labelText: 'Trị giá CIF (USD)'),
-                          onChanged: (_) => setModal(() {}),
-                        ),
-                      ),
-                      if (hs.cbpg) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: cbpgCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            style: AppTheme.mono(size: 13.5),
-                            decoration: const InputDecoration(labelText: 'Thuế CBPG (%)'),
-                            onChanged: (_) => setModal(() {}),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('Có C/O ưu đãi (${hs.coForms})',
-                        style: const TextStyle(fontSize: 13)),
-                    value: hasCo,
-                    onChanged: (v) => setModal(() => hasCo = v),
-                  ),
-                  XnkCard(
-                    color: AppColors.subtle(ctx),
-                    child: Column(
-                      children: [
-                        KeyValueRow(
-                          label: 'Thuế NK (${impRate.toStringAsFixed(1)}%)',
-                          value: fmtMoney(impTax, 'USD'),
-                          mono: true,
-                        ),
-                        if (hs.cbpg)
-                          KeyValueRow(
-                            label: 'Thuế CBPG (${cbpgRate.toStringAsFixed(2)}%)',
-                            value: fmtMoney(cbpgTax, 'USD'),
-                            mono: true,
-                            valueColor: AppColors.crimson,
-                          ),
-                        KeyValueRow(
-                          label: 'Thuế VAT (${hs.vat.toStringAsFixed(0)}%)',
-                          value: fmtMoney(vatTax, 'USD'),
-                          mono: true,
-                        ),
-                        const Divider(),
-                        KeyValueRow(
-                          label: 'Tổng thuế dự kiến',
-                          value: fmtMoney(totalTax, 'USD'),
-                          mono: true,
-                          valueColor: AppColors.primary(ctx),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    if (changed == true && mounted) setState(() => _reloadKey++);
   }
 
   @override
   Widget build(BuildContext context) {
-    final showFab = _tab == 0 || _tab == 1 || _tab == 2;
-    return Scaffold(
-      backgroundColor: AppColors.canvas(context),
-      floatingActionButton: showFab
-          ? CompactFab(
-              onPressed: () {
-                if (_tab == 0) _openProductForm();
-                if (_tab == 1) _openPurchasePriceForm();
-                if (_tab == 2) _openSalePriceForm();
-              },
-              icon: LucideIcons.plus,
-              label: _tab == 0
-                  ? 'Thêm sợi'
-                  : _tab == 1
-                      ? 'Giá mua'
-                      : 'Giá bán',
-            )
-          : null,
-      body: Column(
-        children: [
-          Container(
-            color: AppColors.surface(context),
-            child: Column(
-              children: [
-                UnderlineTabStrip(
-                  labels: [
-                    'Sản phẩm (${_products.length})',
-                    'Giá Mua (${_purchasePrices.length})',
-                    'Giá Bán (${_salePrices.length})',
-                    'Tổng hợp',
-                    'Lịch sử XNK',
-                    'HS Code',
-                  ],
-                  selectedIndex: _tab,
-                  onChanged: (i) => setState(() => _tab = i),
-                ),
-                Divider(height: 1, color: AppColors.border(context)),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                  child: Column(
-                    children: [
-                      SearchFilterBar(
-                        controller: _searchCtrl,
-                        hint: 'Tìm mã SKU, tên sợi, đối tác, HS Code...',
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      if (_tab == 3) ...[
-                        const SizedBox(height: 9),
-                        XnkSegmentedControl<int>(
-                          compact: true,
-                          selected: _summaryMode,
-                          onChanged: (v) => setState(() => _summaryMode = v),
-                          items: const [
-                            (value: 0, label: 'Ma trận', icon: LucideIcons.layoutDashboard),
-                            (value: 1, label: 'Theo NCC', icon: LucideIcons.factory),
-                            (value: 2, label: 'Theo KH', icon: LucideIcons.users),
-                          ],
-                        ),
-                      ],
-                      if (_tab == 5) ...[
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 30,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            children: ['ALL', 'DTY', 'POY', 'FDY', 'OTHER'].map((g) {
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: _miniFilter(
-                                  0,
-                                  g == 'ALL' ? 'Tất cả' : g == 'OTHER' ? 'Khác' : g,
-                                  _hsGroup == g,
-                                  () => setState(() => _hsGroup = g),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: AppColors.border(context)),
-          Expanded(
-            child: _loading
-                ? const XnkShimmerList(count: 5, itemHeight: 104)
-                : _error != null
-                    ? ErrorRetryView(message: _error!, onRetry: _load)
-                    : _buildActiveTab(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _miniFilter(int _, String label, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: active
-              ? AppColors.primaryButton(context)
-              : AppColors.subtle(context),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: active
-                ? AppColors.primaryButton(context)
-                : AppColors.border(context),
-            width: 0.8,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? Colors.white : AppColors.textSub(context),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActiveTab() {
-    switch (_tab) {
-      case 0:
-        return _buildProductsList();
-      case 1:
-        return _buildPurchasePricesList();
-      case 2:
-        return _buildSalePricesList();
-      case 3:
-        return _buildPricingSummary();
-      case 4:
-        return _buildHistoryView();
-      default:
-        return _buildHsCodesList();
-    }
-  }
-
-  Widget _buildProductsList() {
-    final kw = _searchCtrl.text.trim().toLowerCase();
-    final list = _products.where((p) {
-      if (kw.isEmpty) return true;
-      final hay = '${p['sku']} ${p['name']} ${p['hsCode']} ${p['countryOfOrigin']}'.toLowerCase();
-      return hay.contains(kw);
-    }).toList();
-
-    if (list.isEmpty) {
-      return const EmptyPlaceholder(
-        icon: LucideIcons.package,
-        title: 'Không có sản phẩm sợi phù hợp',
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => _load(force: true),
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
-        itemCount: list.length,
-        itemBuilder: (_, i) {
-          final p = list[i];
-          final spec = p['specification'] is Map ? p['specification'] as Map : {};
-          final metaParts = <String>[
-            if (safeStr(p['countryOfOrigin']).isNotEmpty)
-              fmtCountry(p['countryOfOrigin']?.toString()),
-            if (safeStr(spec['yarnType']).isNotEmpty) safeStr(spec['yarnType']),
-            if (safeStr(spec['denierCount']).isNotEmpty)
-              '${safeStr(spec['denierCount'])}${spec['filamentCount'] != null ? '/${spec['filamentCount']}F' : ''}',
-            if (safeStr(spec['color']).isNotEmpty) safeStr(spec['color']),
-            if (safeStr(p['hsCode']).isNotEmpty) 'HS ${safeStr(p['hsCode'])}',
-          ];
-          return XnkCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            onTap: () => _openProductForm(existing: p),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          MonoTag(safeStr(p['sku'])),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () async {
-                        final ok = await showXnkConfirm(
-                          context,
-                          title: 'Xóa sản phẩm ${safeStr(p['sku'])}',
-                          message: 'Bạn có chắc muốn xóa mã sợi này?',
-                          isDanger: true,
-                        );
-                        if (!ok) return;
-                        try {
-                          await ref.read(apiClientProvider).delete('/api/products/${p['id']}');
-                          _load();
-                        } catch (e) {
-                          if (mounted) showXnkSnack(context, e.toString(), isError: true);
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(LucideIcons.trash2,
-                            size: 16.5, color: AppColors.muted(context)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  safeStr(p['name']),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.text(context),
-                    height: 1.4,
-                  ),
-                ),
-                if (metaParts.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    metaParts.join(' · '),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.muted(context),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildPurchasePricesList() {
-    final kw = _searchCtrl.text.trim().toLowerCase();
-    final list = _purchasePrices.where((p) {
-      if (kw.isEmpty) return true;
-      final hay = '${p['productSku']} ${p['productName']} ${p['supplierName']}'.toLowerCase();
-      return hay.contains(kw);
-    }).toList();
-
-    if (list.isEmpty) {
-      return const EmptyPlaceholder(
-        icon: LucideIcons.wallet,
-        title: 'Chưa có bảng giá mua vào',
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => _load(force: true),
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
-        itemCount: list.length,
-        itemBuilder: (_, i) {
-          final p = list[i];
-          final curr = safeStr(p['currency'], 'USD');
-          return XnkCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            onTap: () => _openPurchasePriceForm(adjusting: p),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          MonoTag(safeStr(p['productSku'])),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${fmtMoney(p['unitPrice'], curr, 2)}/kg',
-                      style: AppTheme.mono(
-                        size: 14,
-                        weight: FontWeight.w700,
-                        color: AppColors.primary(context),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  safeStr(p['productName']),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.text(context),
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${safeStr(p['supplierName'], 'Chưa gán NCC')} · ${fmtCountry(p['countryOfOrigin']?.toString())}',
-                        style: TextStyle(fontSize: 12, color: AppColors.muted(context)),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      fmtDate(p['effectiveDate']),
-                      style: AppTheme.mono(size: 11, color: AppColors.muted(context)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSalePricesList() {
-    final kw = _searchCtrl.text.trim().toLowerCase();
-    final list = _salePrices.where((s) {
-      if (kw.isEmpty) return true;
-      final hay =
-          '${s['outputSku']} ${s['outputProductName']} ${s['inputProductSku']} ${s['customerName']} ${s['inputSupplierName']}'
-              .toLowerCase();
-      return hay.contains(kw);
-    }).toList();
-
-    if (list.isEmpty) {
-      return const EmptyPlaceholder(
-        icon: LucideIcons.tag,
-        title: 'Chưa có bảng giá bán ra',
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => _load(force: true),
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
-        itemCount: list.length,
-        itemBuilder: (_, i) {
-          final s = list[i];
-          final sCurr = safeStr(s['currency'], 'USD');
-          final bCurr = safeStr(s['inputCurrency'], 'USD');
-          return XnkCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            onTap: () => _openSalePriceForm(adjusting: s),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          MonoTag(
-                            safeStr(s['outputSku']),
-                            color: AppColors.emerald,
-                            bgColor: AppColors.emeraldBg(context),
-                          ),
+    super.build(context);
+    final c = context.c;
+    final api = ref.read(apiClientProvider);
+    return Column(children: [
+      XSearchField(hint: 'Tìm SKU, sản phẩm, nhà cung cấp…', onChanged: (v) => setState(() => _search = v)),
+      Expanded(
+        child: AsyncView<List<Map<String, dynamic>>>(
+          key: ValueKey(_reloadKey),
+          load: (f) async => extractList(await api.get('/api/purchase-prices', forceRefresh: f)),
+          builder: (ctx, rows, reload) {
+            final list = filterRows(rows, _search, ['productSku', 'productName', 'supplierName', 'countryOfOrigin']);
+            if (list.isEmpty) return const XEmpty(icon: LucideIcons.tag, title: 'Chưa có bảng giá mua');
+            return RefreshIndicator(
+              onRefresh: reload,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                itemCount: list.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (ctx, i) {
+                  final r = list[i];
+                  return XCard(
+                    accent: c.import,
+                    onTap: () => _openDetail(r),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${safeStr(r['productSku'])} · ${safeStr(r['productName'])}',
+                              maxLines: 2, overflow: TextOverflow.ellipsis, style: ctx.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
                           Text(
-                            '← ${safeStr(s['inputProductSku'])}',
-                            style: AppTheme.mono(size: 11, color: AppColors.muted(context)),
+                            '${safeStr(r['supplierName'], '—')} · ${fmtCountry(safeStr(r['countryOfOrigin']))} · ${fmtDate(r['effectiveDate'])}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ctx.tt.bodySmall?.copyWith(color: c.muted),
                           ),
-                        ],
+                        ]),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${fmtMoney(s['unitPrice'], sCurr, 2)}/kg',
-                      style: AppTheme.mono(
-                        size: 14,
-                        weight: FontWeight.w700,
-                        color: AppColors.emerald,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  safeStr(s['outputProductName'], safeStr(s['inputProductName'])),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.text(context),
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        safeStr(s['customerName'], 'Khách chung'),
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSub(context)),
-                      ),
-                    ),
-                    Text(
-                      'Mua: ${fmtMoney(s['inputUnitPrice'], bCurr, 2)}',
-                      style: AppTheme.mono(size: 11.5, color: AppColors.muted(context)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// Native Currency Pricing Summary — USD stays USD, VND stays VND (ZERO FX conversion!)
-  Widget _buildPricingSummary() {
-    final kw = _searchCtrl.text.trim().toLowerCase();
-    final mappedPpIds = _salePrices.map((s) => safeStr(s['purchasePriceId']).toLowerCase()).toSet();
-
-    final rows = <Map<String, dynamic>>[
-      ..._salePrices.map((s) {
-        final bCurr = safeStr(s['inputCurrency'], 'USD').toUpperCase();
-        final sCurr = safeStr(s['currency'], 'USD').toUpperCase();
-        final bVal = safeNum(s['inputUnitPrice']);
-        final sVal = safeNum(s['unitPrice']);
-        final sameCurr = bCurr == sCurr;
-        final diff = sameCurr ? (sVal - bVal) : null;
-        final pct = (sameCurr && bVal > 0) ? ((sVal - bVal) / bVal) * 100 : null;
-        return {
-          'mapped': true,
-          'supplierName': safeStr(s['inputSupplierName'], 'Chưa gán NCC'),
-          'inputSku': safeStr(s['inputProductSku']),
-          'inputName': safeStr(s['inputProductName']),
-          'buyPrice': bVal,
-          'buyCurrency': bCurr,
-          'customerName': safeStr(s['customerName'], 'Khách chung'),
-          'outputSku': safeStr(s['outputSku']),
-          'outputName': safeStr(s['outputProductName'], safeStr(s['outputSku'])),
-          'sellPrice': sVal,
-          'sellCurrency': sCurr,
-          'sameCurrency': sameCurr,
-          'diff': diff,
-          'pct': pct,
-        };
-      }),
-      ..._purchasePrices
-          .where((p) => !mappedPpIds.contains(safeStr(p['id']).toLowerCase()))
-          .map((p) => {
-                'mapped': false,
-                'supplierName': safeStr(p['supplierName'], 'Chưa gán NCC'),
-                'inputSku': safeStr(p['productSku']),
-                'inputName': safeStr(p['productName']),
-                'buyPrice': safeNum(p['unitPrice']),
-                'buyCurrency': safeStr(p['currency'], 'USD').toUpperCase(),
-                'customerName': '',
-                'outputSku': '',
-                'outputName': '',
-                'sellPrice': null,
-                'sellCurrency': '',
-                'sameCurrency': true,
-                'diff': null,
-                'pct': null,
-              }),
-    ].where((r) {
-      if (kw.isEmpty) return true;
-      final hay =
-          '${r['supplierName']} ${r['inputSku']} ${r['inputName']} ${r['customerName']} ${r['outputSku']}'
-              .toLowerCase();
-      return hay.contains(kw);
-    }).toList();
-
-    if (rows.isEmpty) {
-      return const EmptyPlaceholder(
-        icon: LucideIcons.arrowLeftRight,
-        title: 'Không có dòng đối soát giá phù hợp',
-      );
-    }
-
-    if (_summaryMode == 1 || _summaryMode == 2) {
-      final keyField = _summaryMode == 1 ? 'supplierName' : 'customerName';
-      final grouped = <String, List<Map<String, dynamic>>>{};
-      for (final r in rows) {
-        final k = safeStr(r[keyField]);
-        if (k.isEmpty) continue;
-        grouped.putIfAbsent(k, () => []).add(r);
-      }
-      final keys = grouped.keys.toList()..sort();
-      return RefreshIndicator(
-        onRefresh: () => _load(force: true),
-        child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
-          itemCount: keys.length,
-          itemBuilder: (_, i) {
-            final groupName = keys[i];
-            final list = grouped[groupName]!;
-            return XnkCard(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(top: 6),
-                title: Text(groupName,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-                subtitle: Text('${list.length} dòng giá',
-                    style: TextStyle(fontSize: 12, color: AppColors.muted(context))),
-                children: list.map((r) => _buildSummaryRowInner(r)).toList(),
+                      const SizedBox(width: 10),
+                      Text(fmtMoney(r['unitPrice'], safeStr(r['currency'], 'USD'), 3),
+                          style: AppTheme.num(size: 15, weight: FontWeight.w700, color: c.import)),
+                    ]),
+                  );
+                },
               ),
             );
           },
         ),
-      );
+      ),
+    ]);
+  }
+}
+
+// ═════════════════════════ Tab 3: Sale Prices (with Batch Adjust) ═════════════════════════
+
+class _SalePricesTab extends ConsumerStatefulWidget {
+  const _SalePricesTab({super.key});
+
+  @override
+  ConsumerState<_SalePricesTab> createState() => _SalePricesTabState();
+}
+
+class _SalePricesTabState extends ConsumerState<_SalePricesTab> with AutomaticKeepAliveClientMixin {
+  String _search = '';
+  String _custType = 'ALL';
+  final Set<String> _selectedIds = {};
+  int _reloadKey = 0;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  double? _marginPct(Map<String, dynamic> sp) {
+    final buy = safeNum(sp['inputUnitPrice']);
+    final sell = safeNum(sp['unitPrice']);
+    if (buy <= 0) return null;
+    final bCur = safeStr(sp['inputCurrency'], 'USD').toUpperCase();
+    final sCur = safeStr(sp['currency'], 'USD').toUpperCase();
+    final rate = safeNum(sp['exchangeRate'], 25450);
+    double costInSale = buy;
+    if (bCur == 'USD' && sCur == 'VND') costInSale = buy * rate;
+    if (bCur == 'VND' && sCur == 'USD') costInSale = buy / rate;
+    return ((sell - costInSale) / costInSale) * 100;
+  }
+
+  Future<void> _openBatchAdjust(List<Map<String, dynamic>> allRows) async {
+    final selectedRows = allRows.where((r) => _selectedIds.contains(safeStr(r['id']))).toList();
+    if (selectedRows.isEmpty) return;
+    final ok = await showXSheet<bool>(
+      context,
+      title: 'Điều chỉnh ${selectedRows.length} giá bán',
+      builder: (_) => _BatchSaleAdjustSheet(rows: selectedRows),
+    );
+    if (ok == true && mounted) {
+      setState(() {
+        _selectedIds.clear();
+        _reloadKey++;
+      });
     }
-
-    return RefreshIndicator(
-      onRefresh: () => _load(force: true),
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
-        itemCount: rows.length,
-        itemBuilder: (_, i) {
-          final r = rows[i];
-          return XnkCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: _buildSummaryRowInner(r),
-          );
-        },
-      ),
-    );
   }
 
-  Widget _buildSummaryRowInner(Map<String, dynamic> r) {
-    final mapped = r['mapped'] == true;
-    final sameCurr = r['sameCurrency'] == true;
-    final double? pct = r['pct'] as double?;
-    final double? diff = r['diff'] as double?;
-    final bCurr = safeStr(r['buyCurrency'], 'USD');
-    final sCurr = safeStr(r['sellCurrency'], 'USD');
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final c = context.c;
+    final auth = ref.watch(authProvider);
+    final api = ref.read(apiClientProvider);
 
-    Color pillColor = AppColors.emerald;
-    if (pct != null && pct < 0) pillColor = AppColors.crimson;
-    if (pct != null && pct >= 0 && pct < 3) pillColor = AppColors.amber;
+    return AsyncView<List<Map<String, dynamic>>>(
+      key: ValueKey(_reloadKey),
+      load: (f) async => extractList(await api.get('/api/sale-prices', forceRefresh: f)),
+      builder: (ctx, rows, reload) {
+        final filtered = filterRows(rows, _search, ['outputSku', 'outputProductName', 'inputProductSku', 'customerName'])
+            .where((r) => _custType == 'ALL' || safeStr(r['customerType']).toLowerCase() == _custType.toLowerCase())
+            .toList();
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 5,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    MonoTag(safeStr(r['inputSku'])),
-                    if (mapped) ...[
-                      Icon(LucideIcons.arrowRight,
-                          size: 13, color: AppColors.muted(context)),
-                      MonoTag(
-                        safeStr(r['outputSku']),
-                        color: AppColors.emerald,
-                        bgColor: AppColors.emeraldBg(context),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              if (!mapped)
-                const StatusPill(label: 'Chưa có giá bán', color: AppColors.amber)
-              else if (!sameCurr)
-                StatusPill(label: '$bCurr / $sCurr', color: const Color(0xFF64748B))
-              else if (pct != null)
-                StatusPill(
-                  label: '${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%',
-                  color: pillColor,
-                ),
-            ],
+        return Column(children: [
+          XSearchField(hint: 'Tìm mã bán, mã gốc, khách hàng…', onChanged: (v) => setState(() => _search = v)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: XFilterChips<String>(
+              options: const [
+                ('ALL', 'Tất cả'),
+                ('ForeignBuyer', 'Khách nước ngoài'),
+                ('ParentCompany', 'Công ty mẹ'),
+                ('Domestic', 'Nội địa'),
+              ],
+              selected: _custType,
+              onChanged: (v) => setState(() => _custType = v),
+            ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            safeStr(r['inputName']),
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.35),
-          ),
-          const SizedBox(height: 5),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'NCC: ${safeStr(r['supplierName'])}${mapped ? '\nKH: ${safeStr(r['customerName'])}' : ''}',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted(context), height: 1.35),
-                ),
+          if (_selectedIds.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+              child: XCard(
+                color: c.exportSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(children: [
+                  Text('Đã chọn ${_selectedIds.length} giá', style: ctx.tt.titleSmall?.copyWith(color: c.export)),
+                  const Spacer(),
+                  TextButton(onPressed: () => setState(() => _selectedIds.clear()), child: const Text('Huỷ')),
+                  FilledButton(onPressed: () => _openBatchAdjust(rows), child: const Text('Điều chỉnh')),
+                ]),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'Mua: ${fmtMoney(r['buyPrice'], bCurr, 2)}',
-                    style: AppTheme.mono(size: 12, color: AppColors.primary(context)),
-                  ),
-                  if (mapped)
-                    Text(
-                      'Bán: ${fmtMoney(r['sellPrice'], sCurr, 2)}',
-                      style: AppTheme.mono(size: 12, color: AppColors.emerald),
-                    ),
-                  if (diff != null)
-                    Text(
-                      '${diff >= 0 ? '+' : '-'}${fmtMoney(diff.abs(), sCurr, 2)}',
-                      style: AppTheme.mono(size: 11.5, color: pillColor),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistoryView() {
-    final kw = _searchCtrl.text.trim().toLowerCase();
-    final items = ((_historyData['items'] as List?) ?? [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .where((it) {
-      if (kw.isEmpty) return true;
-      final hay =
-          '${it['sku']} ${it['productName']} ${it['shipmentCode']} ${it['partnerName']}'
-              .toLowerCase();
-      return hay.contains(kw);
-    }).toList();
-
-    return RefreshIndicator(
-      onRefresh: () => _load(force: true),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: XnkCard(
-                  padding: const EdgeInsets.all(11),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Tổng nhập', style: TextStyle(fontSize: 11.5, color: AppColors.muted(context))),
-                      const SizedBox(height: 3),
-                      Text(
-                        fmtQty(_historyData['totalImportQuantity']),
-                        style: AppTheme.mono(size: 13.5, color: AppColors.cobalt),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: XnkCard(
-                  padding: const EdgeInsets.all(11),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Tổng xuất', style: TextStyle(fontSize: 11.5, color: AppColors.muted(context))),
-                      const SizedBox(height: 3),
-                      Text(
-                        fmtQty(_historyData['totalExportQuantity']),
-                        style: AppTheme.mono(size: 13.5, color: AppColors.emerald),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: XnkCard(
-                  padding: const EdgeInsets.all(11),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Tồn kho', style: TextStyle(fontSize: 11.5, color: AppColors.muted(context))),
-                      const SizedBox(height: 3),
-                      Text(
-                        fmtQty(_historyData['totalRemainingQuantity']),
-                        style: AppTheme.mono(size: 13.5, color: AppColors.text(context)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (items.isEmpty)
-            const EmptyPlaceholder(
-              icon: LucideIcons.history,
-              title: 'Chưa có lịch sử nhập / xuất sợi',
-            )
-          else
-            ...items.map((it) {
-              final isExp = safeStr(it['shipmentType']).toLowerCase() == 'export';
-              final curr = safeStr(it['currency'], 'USD');
-              return XnkCard(
-                margin: const EdgeInsets.only(bottom: 8),
-                accentStripColor: isExp ? AppColors.emerald : AppColors.cobalt,
-                onTap: () {
-                  final sid = safeStr(it['shipmentId']);
-                  if (sid.isNotEmpty) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => ShipmentDetailScreen(shipmentId: sid)),
-                    );
-                  }
-                },
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              MonoTag(safeStr(it['shipmentCode'])),
-                              StatusPill(
-                                label: isExp ? 'Xuất' : 'Nhập',
-                                color: isExp ? AppColors.emerald : AppColors.cobalt,
+            ),
+          Expanded(
+            child: filtered.isEmpty
+                ? const XEmpty(icon: LucideIcons.badgeDollarSign, title: 'Chưa có bảng giá bán')
+                : RefreshIndicator(
+                    onRefresh: reload,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (ctx, i) {
+                        final r = filtered[i];
+                        final id = safeStr(r['id']);
+                        final sel = _selectedIds.contains(id);
+                        final margin = _marginPct(r);
+                        final marginTone = margin == null ? Tone.neutral : (margin < 0 ? Tone.danger : (margin < 3 ? Tone.warn : Tone.export));
+                        return XCard(
+                          color: sel ? c.exportSoft : null,
+                          accent: c.export,
+                          onLongPress: auth.can(Mod.pricing, Act.edit)
+                              ? () => setState(() => sel ? _selectedIds.remove(id) : _selectedIds.add(id))
+                              : null,
+                          onTap: () async {
+                            if (_selectedIds.isNotEmpty) {
+                              setState(() => sel ? _selectedIds.remove(id) : _selectedIds.add(id));
+                              return;
+                            }
+                            final changed = await showXSheet<bool>(
+                              ctx,
+                              title: safeStr(r['outputSku'], 'Giá bán'),
+                              subtitle: safeStr(r['customerName']),
+                              expand: true,
+                              builder: (_) => _PriceHistorySheet(id: id, isPurchase: false, summary: r),
+                            );
+                            if (changed == true && mounted) setState(() => _reloadKey++);
+                          },
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              if (sel) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(LucideIcons.circleCheck, size: 17, color: c.export)),
+                              StatusChip(safeStr(r['outputSku']), tone: Tone.export, dense: true),
+                              const SizedBox(width: 6),
+                              Text('← ${safeStr(r['inputProductSku'])}', style: AppTheme.num(size: 12, color: c.muted)),
+                              const Spacer(),
+                              Text(fmtMoney(r['unitPrice'], safeStr(r['currency'], 'USD'), 3),
+                                  style: AppTheme.num(size: 15, weight: FontWeight.w700, color: c.export)),
+                            ]),
+                            const SizedBox(height: 6),
+                            Text(safeStr(r['customerName'], 'Khách hàng chung'),
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: ctx.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 4),
+                            Row(children: [
+                              Expanded(
+                                child: Text(
+                                  'Mua ${fmtMoney(r['inputUnitPrice'], safeStr(r['inputCurrency'], 'USD'), 3)} · ${fmtDate(r['effectiveDate'])}',
+                                  style: ctx.tt.bodySmall?.copyWith(color: c.muted),
+                                ),
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          fmtDate(it['date']),
-                          style: AppTheme.mono(size: 11.5, color: AppColors.muted(context)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${safeStr(it['sku'])} — ${safeStr(it['productName'])}',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            safeStr(it['partnerName'], '—'),
-                            style: TextStyle(fontSize: 12, color: AppColors.muted(context)),
-                          ),
-                        ),
-                        Text(
-                          '${fmtQty(it['quantity'])} · ${fmtMoney(it['totalAmount'], curr)}',
-                          style: AppTheme.mono(size: 12, weight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHsCodesList() {
-    final kw = _searchCtrl.text.trim().toLowerCase();
-    final list = kVietnamYarnHsCodes.where((h) {
-      if (_hsGroup != 'ALL' && h.group != _hsGroup) return false;
-      if (kw.isEmpty) return true;
-      return '${h.code} ${h.description} ${h.notes}'.toLowerCase().contains(kw);
-    }).toList();
-
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
-      itemCount: list.length,
-      itemBuilder: (_, i) {
-        final h = list[i];
-        return XnkCard(
-          margin: const EdgeInsets.only(bottom: 10),
-          onTap: () => _openHsTaxCalculator(h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        MonoTag(h.code),
-                        StatusPill(label: h.group, color: AppColors.cobalt),
-                      ],
+                              if (margin != null)
+                                StatusChip('Biên ${margin >= 0 ? '+' : ''}${margin.toStringAsFixed(1)}%', tone: marginTone, dense: true),
+                            ]),
+                          ]),
+                        );
+                      },
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  if (h.cbpg)
-                    StatusPill(label: 'CBPG ${h.cbpgRange}', color: AppColors.crimson)
-                  else
-                    const StatusPill(label: 'Không CBPG', color: AppColors.emerald),
-                ],
-              ),
-              const SizedBox(height: 7),
-              Text(
-                h.description,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.38),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'MFN: ${h.mfnTax.toStringAsFixed(0)}% · C/O: ${h.prefTax.toStringAsFixed(0)}% · VAT: ${h.vat.toStringAsFixed(0)}%',
-                      style: AppTheme.mono(size: 11.5, color: AppColors.textSub(context)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Tính thuế ›',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary(context),
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ),
-        );
+        ]);
       },
     );
   }
 }
 
-extension _DoubleFixed on double {
-  String toFixed(int n) => toStringAsFixed(n);
+// ═════════════════════════ Price Detail + History + Adjust + Delete ═════════════════════════
+
+class _PriceHistorySheet extends ConsumerStatefulWidget {
+  final String id;
+  final bool isPurchase;
+  final Map<String, dynamic> summary;
+  const _PriceHistorySheet({required this.id, required this.isPurchase, required this.summary});
+
+  @override
+  ConsumerState<_PriceHistorySheet> createState() => _PriceHistorySheetState();
+}
+
+class _PriceHistorySheetState extends ConsumerState<_PriceHistorySheet> {
+  Future<void> _delete() async {
+    final ok = await confirmAction(
+      context,
+      title: widget.isPurchase ? 'Xoá giá mua này?' : 'Xoá giá bán này?',
+      message: 'Hệ thống sẽ khôi phục mức giá trước đó (nếu có).',
+      confirmLabel: 'Xoá',
+      danger: true,
+    );
+    if (!ok) return;
+    try {
+      final path = widget.isPurchase ? '/api/purchase-prices/${widget.id}' : '/api/sale-prices/${widget.id}';
+      await ref.read(apiClientProvider).delete(path);
+      if (mounted) {
+        showSnack(context, 'Đã xoá mức giá');
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
+    }
+  }
+
+  Future<void> _adjust(Map<String, dynamic> detail) async {
+    final ok = await showXSheet<bool>(
+      context,
+      title: widget.isPurchase ? 'Điều chỉnh giá mua' : 'Điều chỉnh giá bán',
+      expand: true,
+      builder: (_) => widget.isPurchase
+          ? _PurchasePriceFormSheet(adjustFrom: detail)
+          : _SalePriceFormSheet(adjustFrom: detail),
+    );
+    if (ok == true && mounted) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiClientProvider);
+    final auth = ref.watch(authProvider);
+    final path = widget.isPurchase ? '/api/purchase-prices/${widget.id}' : '/api/sale-prices/${widget.id}';
+    return AsyncView<Map<String, dynamic>>(
+      load: (f) async => extractMap(await api.get(path, forceRefresh: f)),
+      builder: (ctx, d, _) {
+        final c = ctx.c;
+        final history = listOf(d['history']);
+        final cur = safeStr(d['currency'], 'USD');
+        return Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 20), children: [
+              XSection(
+                title: 'Mức giá hiện hành',
+                padding: EdgeInsets.zero,
+                child: InfoList([
+                  InfoRow(widget.isPurchase ? 'Mã SKU' : 'Mã bán',
+                      safeStr(widget.isPurchase ? d['productSku'] : d['outputSku'])),
+                  InfoRow('Tên hàng',
+                      safeStr(widget.isPurchase ? d['productName'] : d['outputProductName'], safeStr(d['inputProductName']))),
+                  InfoRow(widget.isPurchase ? 'Nhà cung cấp' : 'Khách hàng',
+                      safeStr(widget.isPurchase ? d['supplierName'] : d['customerName'], '—')),
+                  InfoRow('Đơn giá', fmtMoney(d['unitPrice'], cur, 3), numeric: true, valueColor: widget.isPurchase ? c.import : c.export),
+                  InfoRow('Ngày hiệu lực', fmtDate(d['effectiveDate'])),
+                  if (safeStr(d['notes']).isNotEmpty) InfoRow('Ghi chú', safeStr(d['notes'])),
+                ]),
+              ),
+              XSection(
+                title: 'Lịch sử biến động (${history.length})',
+                boxed: history.isNotEmpty,
+                child: history.isEmpty
+                    ? const XEmpty(icon: LucideIcons.history, title: 'Chưa có lịch sử điều chỉnh')
+                    : InfoList([
+                        for (final h in history)
+                          XListRow(
+                            title: fmtMoney(h['unitPrice'], safeStr(h['currency'], cur), 3),
+                            subtitle: '${fmtDate(h['effectiveDate'])}${safeStr(h['notes']).isEmpty ? '' : ' · ${safeStr(h['notes'])}'}',
+                            trailing: h['isActive'] == true ? const StatusChip('Đang áp dụng', tone: Tone.export, dense: true) : null,
+                          ),
+                      ]),
+              ),
+            ]),
+          ),
+          XBottomBar(children: [
+            if (auth.can(Mod.pricing, Act.delete))
+              XButton(label: 'Xoá', icon: LucideIcons.trash2, outlined: true, danger: true, onPressed: _delete),
+            if (auth.can(Mod.pricing, Act.create))
+              XButton(label: 'Điều chỉnh giá', icon: LucideIcons.trendingUp, onPressed: () => _adjust(d)),
+          ]),
+        ]);
+      },
+    );
+  }
+}
+
+// ═════════════════════════ Purchase Price Create / Adjust Sheet ═════════════════════════
+
+class _PurchasePriceFormSheet extends ConsumerStatefulWidget {
+  final Map<String, dynamic>? adjustFrom;
+  const _PurchasePriceFormSheet({this.adjustFrom});
+
+  @override
+  ConsumerState<_PurchasePriceFormSheet> createState() => _PurchasePriceFormSheetState();
+}
+
+class _PurchasePriceFormSheetState extends ConsumerState<_PurchasePriceFormSheet> {
+  final _form = GlobalKey<FormState>();
+  final _price = TextEditingController();
+  final _notes = TextEditingController();
+  final _cascadeDelta = TextEditingController();
+
+  String? _productId;
+  String? _productLabel;
+  String? _productOrigin;
+  String? _supplierId;
+  String? _supplierName;
+  String _currency = 'USD';
+  DateTime _effectiveDate = DateTime.now();
+  bool _saving = false;
+  List<Map<String, dynamic>> _linkedSales = [];
+  String _cascadeMode = 'none'; // none | amount | percent
+
+  bool get _isAdjust => widget.adjustFrom != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final a = widget.adjustFrom;
+    if (a != null) {
+      _productId = safeStr(a['productId']);
+      _productLabel = '${safeStr(a['productSku'])} · ${safeStr(a['productName'])}';
+      _supplierId = strOrNull(safeStr(a['supplierId']));
+      _supplierName = strOrNull(safeStr(a['supplierName']));
+      _currency = safeStr(a['currency'], 'USD');
+      _price.text = safeNum(a['unitPrice']).toString();
+      _loadLinkedSales(safeStr(a['id']));
+    }
+  }
+
+  Future<void> _loadLinkedSales(String purchasePriceId) async {
+    try {
+      final rows = extractList(await ref.read(apiClientProvider).get('/api/sale-prices', query: {'purchasePriceId': purchasePriceId}));
+      if (mounted) setState(() => _linkedSales = rows);
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _price.dispose();
+    _notes.dispose();
+    _cascadeDelta.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!(_form.currentState?.validate() ?? false)) return;
+    if (_productId == null) {
+      showSnack(context, 'Vui lòng chọn sản phẩm', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      List<Map<String, dynamic>>? cascade;
+      if (_isAdjust && _linkedSales.isNotEmpty && _cascadeMode != 'none') {
+        final d = safeNum(_cascadeDelta.text);
+        cascade = [
+          for (final sp in _linkedSales)
+            {
+              'salePriceId': sp['id'],
+              'newUnitPrice': _cascadeMode == 'percent'
+                  ? double.parse((safeNum(sp['unitPrice']) * (1 + d / 100)).toStringAsFixed(4))
+                  : double.parse((safeNum(sp['unitPrice']) + d).toStringAsFixed(4)),
+              'notes': 'Điều chỉnh theo giá mua',
+            },
+        ];
+      }
+      await ref.read(apiClientProvider).post('/api/purchase-prices', data: {
+        'productId': _productId,
+        'supplierId': _supplierId,
+        'supplierName': _supplierName,
+        'currency': _currency,
+        'unitPrice': safeNum(_price.text),
+        'notes': strOrNull(_notes.text),
+        'effectiveDate': toApiDate(_effectiveDate),
+        'isPriceAdjustment': _isAdjust,
+        'salePriceAdjustments': ?cascade,
+      });
+      if (!mounted) return;
+      showSnack(context, _isAdjust ? 'Đã điều chỉnh giá mua' : 'Đã tạo giá mua');
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showSnack(context, e.toString(), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiClientProvider);
+    final c = context.c;
+    return Column(children: [
+      Expanded(
+        child: Form(
+          key: _form,
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 20), children: [
+            XPickerField(
+              label: 'Sản phẩm',
+              required: true,
+              valueLabel: _productLabel,
+              onTap: _isAdjust
+                  ? null
+                  : () async {
+                      final all = await api.getAll('/api/products');
+                      if (!context.mounted) return;
+                      final p = await pickFromList(
+                        context,
+                        title: 'Chọn sản phẩm',
+                        loader: (q) async => filterRows(all, q, ['sku', 'name']),
+                        titleOf: (r) => '${safeStr(r['sku'])} · ${safeStr(r['name'])}',
+                        subtitleOf: (r) => fmtCountry(safeStr(r['countryOfOrigin'])),
+                      );
+                      if (p != null) {
+                        setState(() {
+                          _productId = safeStr(p['id']);
+                          _productLabel = '${safeStr(p['sku'])} · ${safeStr(p['name'])}';
+                          _productOrigin = safeStr(p['countryOfOrigin']);
+                        });
+                      }
+                    },
+            ),
+            XPickerField(
+              label: 'Nhà cung cấp',
+              required: true,
+              valueLabel: _supplierName,
+              onTap: _isAdjust
+                  ? null
+                  : () async {
+                      final all = await api.getAll('/api/suppliers');
+                      if (!context.mounted) return;
+                      final s = await pickFromList(
+                        context,
+                        title: 'Chọn nhà cung cấp',
+                        loader: (q) async => filterRows(all, q, ['companyName', 'tradeName', 'country']),
+                        titleOf: (r) => safeStr(r['companyName']),
+                        subtitleOf: (r) => fmtCountry(safeStr(r['country'])),
+                      );
+                      if (s != null) {
+                        setState(() {
+                          _supplierId = safeStr(s['id']);
+                          _supplierName = safeStr(s['companyName']);
+                        });
+                      }
+                    },
+            ),
+            if (_productOrigin != null && _productOrigin!.isNotEmpty && !_isAdjust)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text('Lưu ý: Quốc gia NCC phải khớp xuất xứ sản phẩm (${fmtCountry(_productOrigin)}).',
+                    style: context.tt.bodySmall?.copyWith(color: c.muted)),
+              ),
+            Row(children: [
+              Expanded(
+                child: XDropdown<String>(
+                  label: 'Tiền tệ',
+                  value: _currency,
+                  items: const [('USD', 'USD'), ('VND', 'VND')],
+                  onChanged: _isAdjust ? null : (v) => setState(() => _currency = v ?? 'USD'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: XNumberField(controller: _price, label: 'Đơn giá mới', required: true)),
+            ]),
+            XDateField(
+              label: 'Ngày hiệu lực',
+              clearable: false,
+              value: _effectiveDate,
+              onChanged: (d) {
+                if (d != null) setState(() => _effectiveDate = d);
+              },
+            ),
+            if (_isAdjust && _linkedSales.isNotEmpty) ...[
+              FormGroupTitle('Cập nhật theo ${_linkedSales.length} giá bán liên kết'),
+              XSegmented<String>(
+                options: const [('none', 'Giữ nguyên'), ('amount', '+/- Số tiền'), ('percent', '+/- %')],
+                selected: _cascadeMode,
+                onChanged: (v) => setState(() => _cascadeMode = v),
+              ),
+              const SizedBox(height: 10),
+              if (_cascadeMode != 'none')
+                XNumberField(
+                  controller: _cascadeDelta,
+                  label: _cascadeMode == 'percent' ? 'Mức thay đổi (%)' : 'Mức thay đổi',
+                  suffixText: _cascadeMode == 'percent' ? '%' : _currency,
+                ),
+            ],
+            XTextField(controller: _notes, label: 'Ghi chú', maxLines: 2),
+          ]),
+        ),
+      ),
+      XBottomBar(children: [
+        XButton(label: _isAdjust ? 'Lưu điều chỉnh' : 'Lưu giá mua', icon: LucideIcons.check, loading: _saving, onPressed: _save),
+      ]),
+    ]);
+  }
+}
+
+// ═════════════════════════ Sale Price Create / Adjust Sheet ═════════════════════════
+
+class _SalePriceFormSheet extends ConsumerStatefulWidget {
+  final Map<String, dynamic>? adjustFrom;
+  const _SalePriceFormSheet({this.adjustFrom});
+
+  @override
+  ConsumerState<_SalePriceFormSheet> createState() => _SalePriceFormSheetState();
+}
+
+class _SalePriceFormSheetState extends ConsumerState<_SalePriceFormSheet> {
+  final _form = GlobalKey<FormState>();
+  final _outSku = TextEditingController();
+  final _outName = TextEditingController();
+  final _price = TextEditingController();
+  final _rate = TextEditingController(text: '25450');
+  final _notes = TextEditingController();
+
+  String? _purchasePriceId;
+  String? _purchaseLabel;
+  String? _customerId;
+  String? _customerName;
+  String? _destCountry;
+  String _customerType = 'ForeignBuyer';
+  String _currency = 'USD';
+  DateTime _effectiveDate = DateTime.now();
+  bool _saving = false;
+
+  bool get _isAdjust => widget.adjustFrom != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final a = widget.adjustFrom;
+    if (a != null) {
+      _purchasePriceId = safeStr(a['purchasePriceId']);
+      _purchaseLabel = '${safeStr(a['inputProductSku'])} · ${fmtMoney(a['inputUnitPrice'], safeStr(a['inputCurrency'], 'USD'), 3)}';
+      _outSku.text = safeStr(a['outputSku']);
+      _outName.text = safeStr(a['outputProductName']);
+      _customerId = strOrNull(safeStr(a['customerId']));
+      _customerName = strOrNull(safeStr(a['customerName']));
+      _destCountry = strOrNull(safeStr(a['destinationCountry']));
+      _customerType = safeStr(a['customerType'], 'ForeignBuyer');
+      _currency = safeStr(a['currency'], 'USD');
+      _price.text = safeNum(a['unitPrice']).toString();
+      if (a['exchangeRate'] != null) _rate.text = safeNum(a['exchangeRate']).toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _outSku.dispose();
+    _outName.dispose();
+    _price.dispose();
+    _rate.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!(_form.currentState?.validate() ?? false)) return;
+    if (_purchasePriceId == null) {
+      showSnack(context, 'Vui lòng chọn giá mua đầu vào', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref.read(apiClientProvider).post('/api/sale-prices', data: {
+        'purchasePriceId': _purchasePriceId,
+        'outputSku': _outSku.text.trim().toUpperCase(),
+        'outputProductName': strOrNull(_outName.text),
+        'customerId': _customerId,
+        'customerName': _customerName,
+        'customerType': _customerType,
+        'destinationCountry': _destCountry,
+        'currency': _currency,
+        'unitPrice': safeNum(_price.text),
+        'exchangeRate': numOrNull(_rate.text),
+        'notes': strOrNull(_notes.text),
+        'effectiveDate': toApiDate(_effectiveDate),
+        'isPriceAdjustment': _isAdjust,
+      });
+      if (!mounted) return;
+      showSnack(context, _isAdjust ? 'Đã điều chỉnh giá bán' : 'Đã tạo giá bán');
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showSnack(context, e.toString(), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ref.read(apiClientProvider);
+    return Column(children: [
+      Expanded(
+        child: Form(
+          key: _form,
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 20), children: [
+            XPickerField(
+              label: 'Giá mua đầu vào',
+              required: true,
+              valueLabel: _purchaseLabel,
+              onTap: _isAdjust
+                  ? null
+                  : () async {
+                      final all = extractList(await api.get('/api/purchase-prices'));
+                      if (!context.mounted) return;
+                      final p = await pickFromList(
+                        context,
+                        title: 'Chọn giá mua đầu vào',
+                        loader: (q) async => filterRows(all, q, ['productSku', 'productName', 'supplierName']),
+                        titleOf: (r) => '${safeStr(r['productSku'])} · ${safeStr(r['productName'])}',
+                        subtitleOf: (r) =>
+                            '${safeStr(r['supplierName'])} · ${fmtMoney(r['unitPrice'], safeStr(r['currency'], 'USD'), 3)}',
+                      );
+                      if (p != null) {
+                        setState(() {
+                          _purchasePriceId = safeStr(p['id']);
+                          _purchaseLabel =
+                              '${safeStr(p['productSku'])} · ${fmtMoney(p['unitPrice'], safeStr(p['currency'], 'USD'), 3)}';
+                          if (_outSku.text.isEmpty) _outSku.text = safeStr(p['productSku']);
+                          if (_outName.text.isEmpty) _outName.text = safeStr(p['productName']);
+                        });
+                      }
+                    },
+            ),
+            XTextField(controller: _outSku, label: 'Mã SKU bán ra', required: true, textCapitalization: TextCapitalization.characters),
+            XTextField(controller: _outName, label: 'Tên sản phẩm bán ra'),
+            XPickerField(
+              label: 'Khách hàng',
+              valueLabel: _customerName,
+              onTap: _isAdjust
+                  ? null
+                  : () async {
+                      final all = await api.getAll('/api/customers');
+                      if (!context.mounted) return;
+                      final cu = await pickFromList(
+                        context,
+                        title: 'Chọn khách hàng',
+                        loader: (q) async => filterRows(all, q, ['companyName', 'country']),
+                        titleOf: (r) => safeStr(r['companyName']),
+                        subtitleOf: (r) => fmtCountry(safeStr(r['country'])),
+                      );
+                      if (cu != null) {
+                        setState(() {
+                          _customerId = safeStr(cu['id']);
+                          _customerName = safeStr(cu['companyName']);
+                          _destCountry = strOrNull(safeStr(cu['country']));
+                        });
+                      }
+                    },
+            ),
+            XDropdown<String>(
+              label: 'Nhóm khách hàng',
+              value: _customerType,
+              items: const [
+                ('ForeignBuyer', 'Khách nước ngoài'),
+                ('ParentCompany', 'Công ty mẹ'),
+                ('Domestic', 'Khách nội địa'),
+              ],
+              onChanged: _isAdjust ? null : (v) => setState(() => _customerType = v ?? 'ForeignBuyer'),
+            ),
+            Row(children: [
+              Expanded(
+                child: XDropdown<String>(
+                  label: 'Tiền tệ bán',
+                  value: _currency,
+                  items: const [('USD', 'USD'), ('VND', 'VND')],
+                  onChanged: _isAdjust ? null : (v) => setState(() => _currency = v ?? 'USD'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: XNumberField(controller: _price, label: 'Đơn giá bán', required: true)),
+            ]),
+            Row(children: [
+              Expanded(child: XNumberField(controller: _rate, label: 'Tỷ giá quy đổi')),
+              const SizedBox(width: 12),
+              Expanded(
+                child: XDateField(
+                  label: 'Ngày hiệu lực',
+                  clearable: false,
+                  value: _effectiveDate,
+                  onChanged: (d) {
+                    if (d != null) setState(() => _effectiveDate = d);
+                  },
+                ),
+              ),
+            ]),
+            XTextField(controller: _notes, label: 'Ghi chú', maxLines: 2),
+          ]),
+        ),
+      ),
+      XBottomBar(children: [
+        XButton(label: _isAdjust ? 'Lưu điều chỉnh' : 'Lưu giá bán', icon: LucideIcons.check, loading: _saving, onPressed: _save),
+      ]),
+    ]);
+  }
+}
+
+class _BatchSaleAdjustSheet extends ConsumerStatefulWidget {
+  final List<Map<String, dynamic>> rows;
+  const _BatchSaleAdjustSheet({required this.rows});
+
+  @override
+  ConsumerState<_BatchSaleAdjustSheet> createState() => _BatchSaleAdjustSheetState();
+}
+
+class _BatchSaleAdjustSheetState extends ConsumerState<_BatchSaleAdjustSheet> {
+  final _delta = TextEditingController();
+  final _notes = TextEditingController();
+  String _mode = 'amount'; // amount | percent
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _delta.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  double _nextPrice(double old) {
+    final d = safeNum(_delta.text);
+    return _mode == 'percent'
+        ? double.parse((old * (1 + d / 100)).toStringAsFixed(4))
+        : double.parse((old + d).toStringAsFixed(4));
+  }
+
+  Future<void> _submit() async {
+    if (safeNum(_delta.text) == 0) {
+      showSnack(context, 'Nhập mức tăng/giảm khác 0', error: true);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref.read(apiClientProvider).post('/api/sale-prices/batch-adjust', data: {
+        'effectiveDate': toApiDate(DateTime.now()),
+        'adjustments': [
+          for (final r in widget.rows)
+            {
+              'salePriceId': r['id'],
+              'newUnitPrice': _nextPrice(safeNum(r['unitPrice'])),
+              'notes': strOrNull(_notes.text),
+            },
+        ],
+      });
+      if (!mounted) return;
+      showSnack(context, 'Đã điều chỉnh ${widget.rows.length} giá bán');
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showSnack(context, e.toString(), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
+      XSegmented<String>(
+        options: const [('amount', '+/- Số tiền'), ('percent', '+/- Phần trăm (%)')],
+        selected: _mode,
+        onChanged: (v) => setState(() => _mode = v),
+      ),
+      const SizedBox(height: 14),
+      XNumberField(
+        controller: _delta,
+        label: _mode == 'percent' ? 'Thay đổi (%)' : 'Thay đổi giá (âm để giảm)',
+        onChanged: (_) => setState(() {}),
+      ),
+      XTextField(controller: _notes, label: 'Lý do điều chỉnh'),
+      for (final r in widget.rows.take(5))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(children: [
+            Expanded(child: Text('${safeStr(r['outputSku'])} · ${safeStr(r['customerName'])}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Text(
+              '${fmtNum(r['unitPrice'], maxDec: 3)} → ${fmtNum(_nextPrice(safeNum(r['unitPrice'])), maxDec: 3)}',
+              style: AppTheme.num(size: 13, color: c.export),
+            ),
+          ]),
+        ),
+      if (widget.rows.length > 5) Text('… và ${widget.rows.length - 5} dòng khác', style: context.tt.bodySmall?.copyWith(color: c.muted)),
+      const SizedBox(height: 16),
+      XButton(label: 'Áp dụng hàng loạt', icon: LucideIcons.check, loading: _saving, onPressed: _submit),
+    ]);
+  }
+}
+
+// ═════════════════════════ Tab 4: Pricing Summary (Matrix / Supplier / Customer) ═════════════════════════
+
+class _PricingSummaryTab extends ConsumerStatefulWidget {
+  const _PricingSummaryTab({super.key});
+
+  @override
+  ConsumerState<_PricingSummaryTab> createState() => _PricingSummaryTabState();
+}
+
+class _PricingSummaryTabState extends ConsumerState<_PricingSummaryTab> with AutomaticKeepAliveClientMixin {
+  String _view = 'matrix'; // matrix | supplier | customer
+  String _filter = 'ALL'; // ALL | UNMAPPED | RISK
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final api = ref.read(apiClientProvider);
+    return AsyncView<({List<Map<String, dynamic>> buys, List<Map<String, dynamic>> sells})>(
+      load: (f) async {
+        final r = await Future.wait([
+          api.get('/api/purchase-prices', forceRefresh: f).then(extractList),
+          api.get('/api/sale-prices', forceRefresh: f).then(extractList),
+        ]);
+        return (buys: r[0], sells: r[1]);
+      },
+      builder: (ctx, data, reload) {
+        final c = ctx.c;
+        final mappedBuyIds = data.sells.map((s) => safeStr(s['purchasePriceId'])).toSet();
+        final unmapped = data.buys.where((b) => !mappedBuyIds.contains(safeStr(b['id']))).toList();
+
+        double? sameCurMargin(Map<String, dynamic> sp) {
+          final bCur = safeStr(sp['inputCurrency'], 'USD').toUpperCase();
+          final sCur = safeStr(sp['currency'], 'USD').toUpperCase();
+          final buy = safeNum(sp['inputUnitPrice']);
+          if (bCur != sCur || buy <= 0) return null;
+          return ((safeNum(sp['unitPrice']) - buy) / buy) * 100;
+        }
+
+        final riskCount = data.sells.where((s) {
+          final m = sameCurMargin(s);
+          return m != null && m < 3;
+        }).length;
+
+        return RefreshIndicator(
+          onRefresh: reload,
+          child: ListView(padding: Sp.page, children: [
+            MetricGrid([
+              MetricTile(label: 'Giá mua đang áp dụng', value: '${data.buys.length}'),
+              MetricTile(label: 'Giá bán đang áp dụng', value: '${data.sells.length}', tone: Tone.export),
+              MetricTile(label: 'Chưa có giá bán', value: '${unmapped.length}', tone: unmapped.isEmpty ? null : Tone.warn),
+              MetricTile(label: 'Biên rủi ro (<3%)', value: '$riskCount', tone: riskCount == 0 ? null : Tone.danger),
+            ]),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: XSegmented<String>(
+                options: const [('matrix', 'Ma trận'), ('supplier', 'Theo NCC'), ('customer', 'Theo KH')],
+                selected: _view,
+                onChanged: (v) => setState(() => _view = v),
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (_view == 'matrix') ...[
+              XFilterChips<String>(
+                padding: EdgeInsets.zero,
+                options: const [('ALL', 'Tất cả'), ('RISK', 'Biên <3%'), ('UNMAPPED', 'Chưa map giá bán')],
+                selected: _filter,
+                onChanged: (v) => setState(() => _filter = v),
+              ),
+              const SizedBox(height: 10),
+              if (_filter == 'UNMAPPED')
+                for (final b in unmapped)
+                  XCard(
+                    accent: c.warn,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${safeStr(b['productSku'])} · ${safeStr(b['productName'])}', style: ctx.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                          Text(safeStr(b['supplierName']), style: ctx.tt.bodySmall?.copyWith(color: c.muted)),
+                        ]),
+                      ),
+                      const StatusChip('Chưa có giá bán', tone: Tone.warn, dense: true),
+                    ]),
+                  )
+              else
+                for (final sp in data.sells.where((s) {
+                  if (_filter == 'RISK') {
+                    final m = sameCurMargin(s);
+                    return m != null && m < 3;
+                  }
+                  return true;
+                }))
+                  Builder(builder: (ctx) {
+                    final m = sameCurMargin(sp);
+                    return XCard(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Text('${safeStr(sp['inputProductSku'])} → ${safeStr(sp['outputSku'])}',
+                              style: AppTheme.num(size: 13.5, weight: FontWeight.w700, color: c.text)),
+                          const Spacer(),
+                          m == null
+                              ? const StatusChip('Khác tiền tệ', dense: true)
+                              : StatusChip('${m >= 0 ? '+' : ''}${m.toStringAsFixed(1)}%',
+                                  tone: m < 0 ? Tone.danger : (m < 3 ? Tone.warn : Tone.export), dense: true),
+                        ]),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${safeStr(sp['inputSupplierName'])} → ${safeStr(sp['customerName'], 'Khách chung')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ctx.tt.bodySmall?.copyWith(color: c.muted),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Mua ${fmtMoney(sp['inputUnitPrice'], safeStr(sp['inputCurrency'], 'USD'), 3)} · Bán ${fmtMoney(sp['unitPrice'], safeStr(sp['currency'], 'USD'), 3)}',
+                          style: AppTheme.num(size: 13, color: c.textSub),
+                        ),
+                      ]),
+                    );
+                  }),
+            ] else if (_view == 'supplier') ...[
+              for (final entry in _groupBy(data.buys, 'supplierName').entries)
+                XCard(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: XListRow(
+                    icon: LucideIcons.factory,
+                    iconColor: c.import,
+                    title: entry.key,
+                    subtitle: entry.value.map((e) => safeStr(e['productSku'])).take(4).join(', '),
+                    trailing: StatusChip('${entry.value.length} mã', tone: Tone.primary, dense: true),
+                  ),
+                ),
+            ] else ...[
+              for (final entry in _groupBy(data.sells, 'customerName').entries)
+                XCard(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: XListRow(
+                    icon: LucideIcons.building2,
+                    iconColor: c.export,
+                    title: entry.key,
+                    subtitle: entry.value.map((e) => safeStr(e['outputSku'])).take(4).join(', '),
+                    trailing: StatusChip('${entry.value.length} giá', tone: Tone.export, dense: true),
+                  ),
+                ),
+            ],
+          ]),
+        );
+      },
+    );
+  }
+
+  Map<String, List<Map<String, dynamic>>> _groupBy(List<Map<String, dynamic>> rows, String key) {
+    final map = <String, List<Map<String, dynamic>>>{};
+    for (final r in rows) {
+      final k = safeStr(r[key], 'Chưa phân loại');
+      (map[k] ??= []).add(r);
+    }
+    return map;
+  }
+}
+
+// ═════════════════════════ Tab 5: Global Product History ═════════════════════════
+
+class _ProductHistoryTab extends ConsumerStatefulWidget {
+  const _ProductHistoryTab();
+
+  @override
+  ConsumerState<_ProductHistoryTab> createState() => _ProductHistoryTabState();
+}
+
+class _ProductHistoryTabState extends ConsumerState<_ProductHistoryTab> with AutomaticKeepAliveClientMixin {
+  String _search = '';
+  String _type = '';
+  DateTime? _from;
+  DateTime? _to;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final api = ref.read(apiClientProvider);
+    final c = context.c;
+
+    return Column(children: [
+      XSearchField(hint: 'Tìm SKU, sản phẩm, mã lô, đối tác…', onChanged: (v) => setState(() => _search = v)),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: XFilterChips<String>(
+          options: const [('', 'Tất cả'), ('Import', 'Nhập khẩu'), ('Export', 'Xuất khẩu')],
+          selected: _type,
+          onChanged: (v) => setState(() => _type = v),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(children: [
+          Expanded(child: XDateField(label: 'Từ ngày', value: _from, onChanged: (d) => setState(() => _from = d))),
+          const SizedBox(width: 10),
+          Expanded(child: XDateField(label: 'Đến ngày', value: _to, onChanged: (d) => setState(() => _to = d))),
+        ]),
+      ),
+      Expanded(
+        child: AsyncView<Map<String, dynamic>>(
+          key: ValueKey('$_search|$_type|$_from|$_to'),
+          load: (f) async => extractMap(await api.get(
+            '/api/products/history',
+            query: {
+              if (_search.isNotEmpty) 'search': _search,
+              if (_type.isNotEmpty) 'type': _type,
+              if (_from != null) 'fromDate': toIsoDate(_from!),
+              if (_to != null) 'toDate': toIsoDate(_to!),
+            },
+            forceRefresh: f,
+          )),
+          builder: (ctx, data, reload) {
+            final items = listOf(data['items']);
+            return RefreshIndicator(
+              onRefresh: reload,
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+                MetricGrid([
+                  MetricTile(label: 'Tổng nhập', value: fmtQty(data['totalImportQuantity']), tone: Tone.primary),
+                  MetricTile(label: 'Tổng xuất', value: fmtQty(data['totalExportQuantity']), tone: Tone.export),
+                  MetricTile(label: 'Tồn ước tính', value: fmtQty(data['totalRemainingQuantity'])),
+                  MetricTile(label: 'Giao dịch', value: '${safeInt(data['totalTransactions'], items.length)}'),
+                ]),
+                const SizedBox(height: 12),
+                if (items.isEmpty)
+                  const XEmpty(icon: LucideIcons.history, title: 'Không có lịch sử nhập/xuất')
+                else
+                  for (final h in items)
+                    XCard(
+                      accent: isImport(h['shipmentType']) ? c.import : c.export,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      onTap: safeStr(h['shipmentId']).isEmpty
+                          ? null
+                          : () => pushPage(ctx, ShipmentDetailScreen(shipmentId: safeStr(h['shipmentId']))),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              TypeBadge(h['shipmentType']),
+                              const SizedBox(width: 6),
+                              Text(safeStr(h['sku']), style: AppTheme.num(size: 13, weight: FontWeight.w700, color: c.text)),
+                              Text(' · ${safeStr(h['shipmentCode'])}', style: AppTheme.num(size: 12.5, color: c.primary)),
+                            ]),
+                            const SizedBox(height: 4),
+                            Text('${safeStr(h['productName'])} · ${safeStr(h['partnerName'], '—')}',
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: ctx.tt.bodySmall?.copyWith(color: c.textSub)),
+                            Text('${fmtDate(h['date'])} · ${fmtQty(h['quantity'])}',
+                                style: ctx.tt.bodySmall?.copyWith(color: c.muted)),
+                          ]),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(fmtMoney(h['totalAmount'], safeStr(h['currency'], 'USD')),
+                            style: AppTheme.num(size: 13.5, weight: FontWeight.w700)),
+                      ]),
+                    ),
+              ]),
+            );
+          },
+        ),
+      ),
+    ]);
+  }
+}
+
+// ═════════════════════════ Tab 6: HS Codes & Tax Estimator ═════════════════════════
+
+class _HsCodesTab extends ConsumerStatefulWidget {
+  const _HsCodesTab();
+
+  @override
+  ConsumerState<_HsCodesTab> createState() => _HsCodesTabState();
+}
+
+class _HsCodesTabState extends ConsumerState<_HsCodesTab> with AutomaticKeepAliveClientMixin {
+  String _group = 'ALL';
+  String _search = '';
+
+  @override
+  bool get wantKeepAlive => true;
+
+  void _openCalculator(HsCodeEntry entry) {
+    showXSheet<void>(
+      context,
+      title: 'Tính thuế tham khảo · ${entry.code}',
+      subtitle: 'Ước tính tham khảo (không lưu lên hệ thống)',
+      builder: (_) => _HsTaxCalcSheet(entry: entry),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final c = context.c;
+    final api = ref.read(apiClientProvider);
+
+    return AsyncView<Map<String, int>>(
+      load: (f) async {
+        try {
+          final prods = await api.getAll('/api/products', forceRefresh: f);
+          final counts = <String, int>{};
+          for (final p in prods) {
+            final hs = safeStr(p['hsCode']);
+            if (hs.isNotEmpty) counts[hs] = (counts[hs] ?? 0) + 1;
+          }
+          return counts;
+        } catch (_) {
+          return {};
+        }
+      },
+      builder: (ctx, counts, reload) {
+        final q = _search.toLowerCase();
+        final list = kVietnamYarnHsCodes.where((h) {
+          if (_group != 'ALL' && h.group != _group) return false;
+          if (q.isNotEmpty && !h.code.toLowerCase().contains(q) && !h.description.toLowerCase().contains(q)) return false;
+          return true;
+        }).toList();
+
+        return Column(children: [
+          XSearchField(hint: 'Tìm mã HS, mô tả sợi…', onChanged: (v) => setState(() => _search = v)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: XFilterChips<String>(
+              options: const [('ALL', 'Tất cả'), ('DTY', 'DTY'), ('FDY', 'FDY'), ('POY', 'POY'), ('OTHER', 'Khác')],
+              selected: _group,
+              onChanged: (v) => setState(() => _group = v),
+            ),
+          ),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: XBanner(
+                  tone: Tone.primary,
+                  message: 'Biểu thuế sợi polyester chương 54 — dữ liệu tham khảo nội bộ. Chạm từng mã để ước tính thuế.',
+                ),
+              ),
+              for (final h in list)
+                XCard(
+                  accent: h.cbpg ? c.warn : c.export,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  onTap: () => _openCalculator(h),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Text(h.code, style: AppTheme.num(size: 15.5, weight: FontWeight.w700, color: c.primary)),
+                      const SizedBox(width: 8),
+                      StatusChip(h.group, dense: true),
+                      if (counts[h.code] != null) ...[
+                        const SizedBox(width: 6),
+                        StatusChip('${counts[h.code]} SP', tone: Tone.primary, dense: true),
+                      ],
+                      const Spacer(),
+                      if (h.cbpg) const StatusChip('CBPG', tone: Tone.warn, dense: true),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(h.description, style: ctx.tt.bodySmall?.copyWith(color: c.textSub)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'MFN ${h.mfnTax.toStringAsFixed(0)}% · Ưu đãi C/O ${h.prefTax.toStringAsFixed(0)}% · VAT ${h.vat.toStringAsFixed(0)}%'
+                      '${h.cbpg ? ' · CBPG ${h.cbpgRange}' : ''}',
+                      style: AppTheme.num(size: 12.5, weight: FontWeight.w600, color: c.text),
+                    ),
+                  ]),
+                ),
+            ]),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+class _HsTaxCalcSheet extends StatefulWidget {
+  final HsCodeEntry entry;
+  const _HsTaxCalcSheet({required this.entry});
+
+  @override
+  State<_HsTaxCalcSheet> createState() => _HsTaxCalcSheetState();
+}
+
+class _HsTaxCalcSheetState extends State<_HsTaxCalcSheet> {
+  final _cif = TextEditingController(text: '20000');
+  final _cbpgPct = TextEditingController(text: '20.5');
+  bool _hasCo = true;
+
+  @override
+  void dispose() {
+    _cif.dispose();
+    _cbpgPct.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final cif = safeNum(_cif.text);
+    final impRate = _hasCo ? widget.entry.prefTax : widget.entry.mfnTax;
+    final impTax = cif * impRate / 100;
+    final cbpgTax = widget.entry.cbpg ? cif * safeNum(_cbpgPct.text) / 100 : 0.0;
+    final vatTax = (cif + impTax + cbpgTax) * widget.entry.vat / 100;
+    final total = impTax + cbpgTax + vatTax;
+
+    return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
+      XNumberField(controller: _cif, label: 'Trị giá CIF (USD)', onChanged: (_) => setState(() {})),
+      XSwitchRow(
+        title: 'Có C/O hưởng thuế ưu đãi (${widget.entry.coForms})',
+        value: _hasCo,
+        onChanged: (v) => setState(() => _hasCo = v),
+      ),
+      if (widget.entry.cbpg)
+        XNumberField(controller: _cbpgPct, label: 'Thuế CBPG áp dụng (%)', onChanged: (_) => setState(() {})),
+      const SizedBox(height: 8),
+      XSection(
+        title: 'Kết quả ước tính',
+        padding: EdgeInsets.zero,
+        child: InfoList([
+          InfoRow('Thuế NK (${impRate.toStringAsFixed(0)}%)', fmtMoney(impTax, 'USD'), numeric: true),
+          if (widget.entry.cbpg) InfoRow('Thuế CBPG', fmtMoney(cbpgTax, 'USD'), numeric: true),
+          InfoRow('VAT (${widget.entry.vat.toStringAsFixed(0)}%)', fmtMoney(vatTax, 'USD'), numeric: true),
+          InfoRow('Tổng thuế ước tính', fmtMoney(total, 'USD'), numeric: true, valueColor: c.danger),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Text(widget.entry.notes, style: context.tt.bodySmall?.copyWith(color: c.muted)),
+    ]);
+  }
 }

@@ -1,1168 +1,962 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../core/network/api_client.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/utils/formatters.dart';
-import '../../core/widgets/app_shell.dart';
-import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/ui.dart';
+import '../auth/auth_provider.dart';
+import '../documents/document_actions.dart';
+import '../documents/invoice_detail_screen.dart';
 import '../export_pack/export_pack_screen.dart';
-import 'shipment_form_sheet.dart';
+import '../notifications/alerts_provider.dart';
+import 'shipment_form_screen.dart';
+
+class _DetailBundle {
+  final Map<String, dynamic> shipment;
+  final List<Map<String, dynamic>> invoices;
+  final List<Map<String, dynamic>> packingLists;
+  final List<Map<String, dynamic>> customs;
+  final List<Map<String, dynamic>> documents;
+  final bool plForbidden;
+
+  const _DetailBundle({
+    required this.shipment,
+    required this.invoices,
+    required this.packingLists,
+    required this.customs,
+    required this.documents,
+    required this.plForbidden,
+  });
+}
 
 class ShipmentDetailScreen extends ConsumerStatefulWidget {
   final String shipmentId;
   final int initialTab;
-
-  const ShipmentDetailScreen({
-    super.key,
-    required this.shipmentId,
-    this.initialTab = 0,
-  });
+  const ShipmentDetailScreen({super.key, required this.shipmentId, this.initialTab = 0});
 
   @override
-  ConsumerState<ShipmentDetailScreen> createState() =>
-      _ShipmentDetailScreenState();
+  ConsumerState<ShipmentDetailScreen> createState() => _ShipmentDetailScreenState();
 }
 
-class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabCtrl;
-  bool _loading = true;
-  String? _error;
-
-  Map<String, dynamic> _shipment = {};
-  List<Map<String, dynamic>> _invoices = [];
-  List<Map<String, dynamic>> _documents = [];
-  List<Map<String, dynamic>> _declarations = [];
-
-  bool get _isCompleted => isShipmentCompleted(_shipment['status']);
-  bool get _isExport => safeStr(_shipment['type']).toLowerCase() == 'export';
-
-  @override
-  void initState() {
-    super.initState();
-    _tabCtrl = TabController(
-      length: 6,
-      initialIndex: widget.initialTab.clamp(0, 5),
-      vsync: this,
-    );
-    _load();
-  }
+class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTab.clamp(0, 4));
+  int _reloadKey = 0;
+  bool _changed = false;
 
   @override
   void dispose() {
-    _tabCtrl.dispose();
+    _tabs.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<_DetailBundle> _load(bool force) async {
+    final api = ref.read(apiClientProvider);
+    final id = widget.shipmentId;
+    final ship = extractMap(await api.get('/api/shipments/$id', forceRefresh: force));
+
+    Future<List<Map<String, dynamic>>> tryList(String path, Map<String, dynamic> q) async {
+      try {
+        return extractList(await api.get(path, query: q, forceRefresh: force));
+      } catch (_) {
+        return [];
+      }
+    }
+
+    var plForbidden = false;
+    Future<List<Map<String, dynamic>>> tryPl() async {
+      try {
+        return extractList(await api.get('/api/packinglists', query: {'shipmentId': id, 'pageSize': 50}, forceRefresh: force));
+      } on ApiException catch (e) {
+        if (e.statusCode == 403) plForbidden = true;
+        return [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    final children = await Future.wait([
+      tryList('/api/invoices', {'shipmentId': id, 'pageSize': 100}),
+      tryPl(),
+      tryList('/api/customsdeclarations', {'shipmentId': id, 'pageSize': 100}),
+      tryList('/api/documents', {'shipmentId': id, 'pageSize': 200}),
+    ]);
+
+    return _DetailBundle(
+      shipment: ship,
+      invoices: children[0],
+      packingLists: children[1],
+      customs: children[2],
+      documents: children[3],
+      plForbidden: plForbidden,
+    );
+  }
+
+  void _refresh() {
+    _changed = true;
+    ref.invalidate(alertsProvider);
+    setState(() => _reloadKey++);
+  }
+
+  Future<void> _changeStatus(Map<String, dynamic> s, String targetStatus) async {
     try {
-      final api = ref.read(apiClientProvider);
-      final id = widget.shipmentId;
-      final res = await Future.wait([
-        api.get('/api/shipments/$id'),
-        api.get('/api/invoices', query: {'shipmentId': id, 'pageSize': 100}),
-        api.get('/api/documents', query: {'shipmentId': id, 'pageSize': 100}),
-        api.get('/api/customsdeclarations',
-            query: {'shipmentId': id, 'pageSize': 100}),
-      ]);
+      await ref.read(apiClientProvider).patch('/api/shipments/${widget.shipmentId}/status', data: {'status': targetStatus});
       if (!mounted) return;
-      setState(() {
-        _shipment = extractMap(res[0]);
-        _invoices = extractList(res[1]);
-        _documents = extractList(res[2]);
-        _declarations = extractList(res[3]);
-        _loading = false;
-      });
+      showSnack(context, 'Đã cập nhật: ${shipmentStatusMeta(targetStatus).label}');
+      _refresh();
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
-  }
-
-  int _pipelineStageIndex(dynamic rawStatus) {
-    final key = shipmentStatusMeta(rawStatus).key.toLowerCase();
-    if (key == 'completed') return 4;
-    if (key.contains('customs') ||
-        key.contains('paid') ||
-        key.contains('payment')) {
-      return 3;
-    }
-    if (key.contains('transit') ||
-        key.contains('arrived') ||
-        key.contains('booking')) {
-      return 2;
-    }
-    if (key.contains('preparing') || key.contains('pendingimport')) return 1;
-    return 0;
-  }
-
-  Future<void> _changeStatus(String newStatus) async {
-    try {
-      await ref.read(apiClientProvider).patch(
-        '/api/shipments/${widget.shipmentId}/status',
-        data: {'status': newStatus},
-      );
-      if (!mounted) return;
-      ref.invalidate(liveAlertSummaryProvider);
-      showXnkSnack(context, 'Đã cập nhật trạng thái lô hàng', isSuccess: true);
-      _load();
-    } catch (e) {
-      if (!mounted) return;
-      showXnkSnack(context, e.toString(), isError: true);
-    }
-  }
-
-  Future<void> _openUnlockDialog() async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(LucideIcons.lockOpen, size: 18, color: AppColors.amber),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Mở khóa lô đã chốt sổ',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(targetStatus == 'Completed' ? 'Chưa đủ điều kiện chốt sổ' : 'Không đổi được trạng thái',
+              style: ctx.tt.titleMedium),
+          content: SingleChildScrollView(child: Text(e.toString(), style: ctx.tt.bodyMedium)),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đã hiểu'))],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+      );
+    }
+  }
+
+  Future<void> _openStatusSheet(Map<String, dynamic> s) async {
+    if (isShipmentCompleted(s['status'])) {
+      await _unlockCompleted(s);
+      return;
+    }
+    final cur = shipmentStatusMeta(s['status']).key;
+    const transport = [
+      'Draft',
+      'PreparingDocuments',
+      'PendingImport',
+      'BookingRequested',
+      'BookingConfirmed',
+      'InTransit',
+      'Arrived',
+      'CustomsProcessing',
+      'CustomsCleared',
+      'Completed',
+    ];
+    const payment = ['PendingPayment', 'Paid30', 'Paid70'];
+    const other = ['Cancelled'];
+
+    Widget group(BuildContext ctx, String title, List<String> keys) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Gõ chính xác cụm từ "mở khóa" để mở lại quyền chỉnh sửa chứng từ và hàng hóa cho lô này:',
-              style: TextStyle(
-                  fontSize: 13, height: 1.45, color: AppColors.textSub(ctx)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Text(title, style: ctx.tt.labelMedium?.copyWith(color: ctx.c.muted)),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              decoration: const InputDecoration(hintText: 'mở khóa'),
-            ),
+            for (final k in keys)
+              XListRow(
+                title: shipmentStatusMeta(k).label,
+                trailing: k == cur
+                    ? Icon(LucideIcons.check, size: 18, color: ctx.c.primary)
+                    : StatusChip.meta(shipmentStatusMeta(k), dense: true),
+                onTap: () => Navigator.pop(ctx, k),
+              ),
           ],
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (ctrl.text.trim().toLowerCase() == 'mở khóa') {
-                Navigator.pop(ctx, true);
-              } else {
-                showXnkSnack(context, 'Vui lòng gõ đúng chữ "mở khóa"',
-                    isError: true);
-              }
-            },
-            child: const Text('Xác nhận mở khóa'),
-          ),
+        );
+
+    final picked = await showXSheet<String>(
+      context,
+      title: 'Cập nhật trạng thái lô',
+      expand: true,
+      builder: (ctx) => ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          group(ctx, 'Vận tải & hải quan', transport),
+          group(ctx, 'Thanh toán', payment),
+          group(ctx, 'Khác', other),
         ],
       ),
     );
-    if (ok == true) {
-      await _changeStatus('PreparingDocuments');
+    if (picked != null && picked != cur && mounted) await _changeStatus(s, picked);
+  }
+
+  Future<void> _unlockCompleted(Map<String, dynamic> s) async {
+    final text = await promptText(
+      context,
+      title: 'Mở khoá lô đã chốt sổ?',
+      label: 'Nhập "mở khóa" để xác nhận',
+      confirmLabel: 'Mở khoá',
+      validator: (v) => v.toLowerCase() == 'mở khóa' || v.toLowerCase() == 'mo khoa'
+          ? null
+          : 'Vui lòng nhập chính xác "mở khóa"',
+    );
+    if (text == null || !mounted) return;
+    await _changeStatus(s, 'PendingImport');
+  }
+
+  Future<void> _toggleRequireCo(bool val) async {
+    try {
+      await ref.read(apiClientProvider).patch('/api/shipments/${widget.shipmentId}/require-co', data: {'requireCO': val});
+      if (mounted) {
+        showSnack(context, val ? 'Đã bật yêu cầu C/O' : 'Đã tắt yêu cầu C/O');
+        _refresh();
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, e.toString(), error: true);
     }
   }
 
-  Future<void> _openStatusPicker() async {
-    if (_isCompleted) {
-      await _openUnlockDialog();
-      return;
-    }
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.72,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const XnkSheetHeader(
-                icon: LucideIcons.arrowLeftRight,
-                title: 'Cập nhật trạng thái lô hàng',
-                subtitle: 'Chọn giai đoạn vận hành hiện tại của lô.',
-              ),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: kShipmentStatuses.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 4),
-                  itemBuilder: (_, i) {
-                    final st = kShipmentStatuses[i];
-                    final cur =
-                        shipmentStatusMeta(_shipment['status']).key == st.key;
-                    final color = AppColors.adaptive(ctx, st.color);
-                    return Material(
-                      color: cur
-                          ? AppColors.primarySoft(ctx)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      child: ListTile(
-                        dense: true,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                        leading: Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                              color: color, shape: BoxShape.circle),
-                        ),
-                        title: Text(
-                          st.label,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: cur ? FontWeight.w700 : FontWeight.w500,
-                            color: cur
-                                ? AppColors.primary(ctx)
-                                : AppColors.text(ctx),
-                          ),
-                        ),
-                        trailing: cur
-                            ? Icon(LucideIcons.check,
-                                size: 17, color: AppColors.primary(ctx))
-                            : null,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          Navigator.pop(ctx);
-                          _changeStatus(st.key);
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _downloadZip(Map<String, dynamic> s) async {
+    final code = safeStr(s['shipmentCode'], 'shipment');
+    await downloadAndOpen(
+      context,
+      ref.read(apiClientProvider),
+      '/api/documents/download-zip',
+      fileName: '${code}_chung_tu.zip',
+      method: 'POST',
+      data: {'shipmentId': widget.shipmentId, 'zipFileName': '${code}_chung_tu.zip'},
+      share: true,
     );
   }
 
-  Future<void> _uploadDocument() async {
-    if (_isCompleted) return;
-    final picked = await FilePicker.platform.pickFiles();
-    if (picked == null || picked.files.isEmpty) return;
-    final file = picked.files.first;
-    if (file.path == null) return;
-
-    String category = 'Other';
-    if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(LucideIcons.upload, size: 18, color: AppColors.ocean),
-              SizedBox(width: 8),
-              Text('Tải lên tệp chứng từ',
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Tệp: ${file.name}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 13)),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: category,
-                decoration:
-                    const InputDecoration(labelText: 'Phân loại chứng từ'),
-                items: const [
-                  DropdownMenuItem(
-                      value: 'Contract', child: Text('Hợp đồng (SC)')),
-                  DropdownMenuItem(
-                      value: 'Invoice', child: Text('Hóa đơn (Invoice)')),
-                  DropdownMenuItem(
-                      value: 'PackingList', child: Text('Packing List')),
-                  DropdownMenuItem(
-                      value: 'BillOfLading', child: Text('Vận đơn (B/L)')),
-                  DropdownMenuItem(value: 'CO', child: Text('Chứng nhận C/O')),
-                  DropdownMenuItem(
-                      value: 'Customs', child: Text('Tờ khai Hải quan')),
-                  DropdownMenuItem(value: 'Other', child: Text('Khác')),
-                ],
-                onChanged: (v) => setDlg(() => category = v ?? 'Other'),
-              ),
-            ],
-          ),
-          actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Tải lên'),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _deleteShipment(Map<String, dynamic> s) async {
+    final code = safeStr(s['shipmentCode']);
+    final ok = await confirmAction(
+      context,
+      title: 'Xoá lô $code?',
+      message: 'Thao tác này sẽ xoá mềm lô hàng khỏi danh sách.',
+      confirmLabel: 'Xoá',
+      danger: true,
     );
-    if (confirmed != true) return;
-
+    if (!ok) return;
     try {
-      await ref.read(apiClientProvider).uploadFile(
-        '/api/documents/upload',
-        filePath: file.path!,
-        fileName: file.name,
-        extraFields: {
-          'shipmentId': widget.shipmentId,
-          'category': category,
-          'description': file.name,
-        },
-      );
-      if (!mounted) return;
-      showXnkSnack(context, 'Đã tải lên tệp thành công', isSuccess: true);
-      _load();
+      await ref.read(apiClientProvider).delete('/api/shipments/${widget.shipmentId}');
+      ref.invalidate(alertsProvider);
+      if (mounted) {
+        showSnack(context, 'Đã xoá lô $code');
+        Navigator.pop(context, true);
+      }
     } catch (e) {
-      if (!mounted) return;
-      showXnkSnack(context, e.toString(), isError: true);
-    }
-  }
-
-  Future<void> _downloadDocument(Map<String, dynamic> doc) async {
-    try {
-      showXnkSnack(context,
-          'Đang tải xuống ${safeStr(doc['originalFileName'], safeStr(doc['fileName']))}...');
-      final f = await ref.read(apiClientProvider).downloadFile(
-        '/api/documents/${doc['id']}/download',
-        suggestedFileName: safeStr(
-            doc['originalFileName'], safeStr(doc['fileName'], 'document.bin')),
-      );
-      await OpenFilex.open(f.path);
-    } catch (e) {
-      if (!mounted) return;
-      showXnkSnack(context, e.toString(), isError: true);
-    }
-  }
-
-  Future<void> _downloadZipAll() async {
-    if (_documents.isEmpty) return;
-    try {
-      showXnkSnack(context, 'Đang nén và tải toàn bộ hồ sơ ZIP...');
-      final f = await ref.read(apiClientProvider).downloadFile(
-        '/api/documents/download-zip',
-        method: 'POST',
-        data: {'documentIds': _documents.map((d) => d['id']).toList()},
-        suggestedFileName:
-            '${safeStr(_shipment['shipmentCode'], 'HoSo')}_Docs.zip',
-      );
-      await Share.shareXFiles([XFile(f.path)],
-          text: 'Hồ sơ chứng từ ${safeStr(_shipment['shipmentCode'])}');
-    } catch (e) {
-      if (!mounted) return;
-      showXnkSnack(context, e.toString(), isError: true);
+      if (mounted) showSnack(context, e.toString(), error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final code = safeStr(_shipment['shipmentCode'], 'Chi tiết lô hàng');
-    final st = shipmentStatusMeta(_shipment['status']);
-    final curr = safeStr(_shipment['currency'], 'USD');
-    final stageIdx = _pipelineStageIndex(_shipment['status']);
+    final auth = ref.watch(authProvider);
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas(context),
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              code,
-              style: AppTheme.mono(
-                  size: 15.5, weight: FontWeight.w700, color: Colors.white),
-            ),
-            if (!_loading && _error == null)
-              Text(
-                _isExport
-                    ? safeStr(_shipment['customerName'], 'Lô Xuất khẩu')
-                    : safeStr(_shipment['supplierName'], 'Lô Nhập khẩu'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF9EC0E2),
-                ),
-              ),
-          ],
-        ),
-        actions: [
-          if (!_loading && _error == null && !_isCompleted)
-            IconButton(
-              tooltip: 'Chỉnh sửa lô',
-              icon: const Icon(LucideIcons.pencil, size: 18),
-              onPressed: () async {
-                final ok = await pushXnkScreen<bool>(
-                  context,
-                  ShipmentFormScreen(
-                    shipmentId: widget.shipmentId,
-                    fixedType: safeStr(_shipment['type']),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: AsyncView<_DetailBundle>(
+        key: ValueKey(_reloadKey),
+        load: _load,
+        loading: Scaffold(appBar: AppBar(title: const Text('Hồ sơ lô hàng')), body: const XLoadingList()),
+        builder: (ctx, b, reload) {
+          final s = b.shipment;
+          final c = ctx.c;
+          final locked = isShipmentCompleted(s['status']);
+          final imp = isImport(s['type']);
+          final code = safeStr(s['shipmentCode'], 'Lô hàng');
+          final partner = imp ? safeStr(s['supplierName']) : safeStr(s['customerName']);
+          final currency = safeStr(s['currency'], 'USD');
+          final eta = getEtaStatus(s);
+          final status = shipmentStatusMeta(s['status']);
+
+          return Scaffold(
+            appBar: AppBar(
+              title: Text(code),
+              actions: [
+                if (!locked && auth.can(Mod.shipments, Act.edit))
+                  IconButton(
+                    tooltip: 'Sửa lô hàng',
+                    icon: const Icon(LucideIcons.pencil, size: 20),
+                    onPressed: () async {
+                      final ok = await pushPage<bool>(
+                        ctx,
+                        ShipmentFormScreen(shipmentId: widget.shipmentId, fixedType: safeStr(s['type'])),
+                      );
+                      if (ok == true && mounted) _refresh();
+                    },
                   ),
-                );
-                if (ok == true) _load();
-              },
-            ),
-          IconButton(
-            tooltip: 'Làm mới',
-            icon: const Icon(LucideIcons.refreshCw, size: 18),
-            onPressed: _load,
-          ),
-        ],
-        bottom: _loading || _error != null
-            ? null
-            : TabBar(
-                controller: _tabCtrl,
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                tabs: [
-                  const Tab(text: 'Tổng quan'),
-                  Tab(
-                      text:
-                          'Hàng hóa (${(_shipment['items'] as List? ?? []).length})'),
-                  Tab(text: 'Chứng từ (${_invoices.length})'),
-                  Tab(text: 'Tờ khai (${_declarations.length})'),
-                  Tab(text: 'Tệp (${_documents.length})'),
-                  const Tab(text: 'Thanh toán'),
-                ],
-              ),
-      ),
-      body: _loading
-          ? const XnkShimmerList(count: 4, itemHeight: 120)
-          : _error != null
-              ? ErrorRetryView(message: _error!, onRetry: _load)
-              : Column(
-                  children: [
-                    // Executive Summary & 5-Step Progress Strip
-                    Container(
-                      color: AppColors.surface(context),
-                      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
-                      child: Column(
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    StatusPill(
-                                      label:
-                                          _isExport ? 'Xuất khẩu' : 'Nhập khẩu',
-                                      color: _isExport
-                                          ? AppColors.emerald
-                                          : AppColors.ocean,
-                                    ),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(6),
-                                      onTap: _openStatusPicker,
-                                      child: StatusPill(
-                                        label: st.label,
-                                        color: st.color,
-                                        icon: _isCompleted
-                                            ? LucideIcons.lock
-                                            : null,
-                                        dot: !_isCompleted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                fmtMoney(_shipment['totalValue'], curr),
-                                style: AppTheme.mono(
-                                  size: 15,
-                                  weight: FontWeight.w700,
-                                  color: AppColors.primary(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          _buildPipelineBar(context, stageIdx),
-                          if (_isExport) ...[
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.emerald,
-                                  minimumSize: const Size(0, 41),
-                                ),
-                                onPressed: () async {
-                                  await pushXnkScreen(
-                                    context,
-                                    ExportPackScreen(
-                                      shipmentId: widget.shipmentId,
-                                      shipmentCode: code,
-                                    ),
-                                  );
-                                  _load();
-                                },
-                                icon: const Icon(LucideIcons.layers, size: 17),
-                                label: const Text(
-                                    'Mở Bộ Chứng Từ Xuất Khẩu Liên Kết'),
-                              ),
-                            ),
-                          ],
-                        ],
+                PopupMenuButton<String>(
+                  tooltip: 'Tuỳ chọn',
+                  onSelected: (v) async {
+                    if (v == 'refresh') {
+                      reload();
+                    } else if (v == 'zip') {
+                      await _downloadZip(s);
+                    } else if (v == 'clone') {
+                      final ok = await pushPage<bool>(
+                        ctx,
+                        ShipmentFormScreen(cloneFrom: s, fixedType: safeStr(s['type'])),
+                      );
+                      if (ok == true && mounted) _refresh();
+                    } else if (v == 'delete') {
+                      await _deleteShipment(s);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'refresh', child: Text('Làm mới')),
+                    if (auth.can(Mod.documents, Act.download))
+                      const PopupMenuItem(value: 'zip', child: Text('Tải toàn bộ tệp (ZIP)')),
+                    if (auth.can(Mod.shipments, Act.create))
+                      const PopupMenuItem(value: 'clone', child: Text('Nhân bản lô hàng')),
+                    if (!locked && auth.can(Mod.shipments, Act.delete))
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Xoá lô hàng', style: TextStyle(color: c.danger)),
                       ),
-                    ),
-                    Divider(height: 1, color: AppColors.border(context)),
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabCtrl,
-                        children: [
-                          _buildOverviewTab(curr),
-                          _buildItemsTab(curr),
-                          _buildInvoicesTab(),
-                          _buildDeclarationsTab(),
-                          _buildDocumentsTab(),
-                          _buildPaymentTab(curr),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
-    );
-  }
-
-  Widget _buildPipelineBar(BuildContext context, int activeStage) {
-    const stages = ['Nháp', 'Chứng từ', 'Vận tải', 'Hải quan', 'Chốt sổ'];
-    final activeColor = _isCompleted
-        ? AppColors.teal(context)
-        : AppColors.primary(context);
-    return Row(
-      children: List.generate(stages.length, (i) {
-        final reached = i <= activeStage;
-        return Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(right: i == stages.length - 1 ? 0 : 4),
-            child: Column(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: reached ? activeColor : AppColors.border(context),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  stages[i],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 9.8,
-                    fontWeight: i == activeStage
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: reached
-                        ? (i == activeStage
-                            ? activeColor
-                            : AppColors.textSub(context))
-                        : AppColors.muted(context),
-                  ),
-                ),
               ],
             ),
-          ),
-        );
-      }),
-    );
-  }
-
-  Widget _buildOverviewTab(String curr) {
-    final partner = _isExport
-        ? safeStr(_shipment['customerName'], '—')
-        : safeStr(_shipment['supplierName'], '—');
-    final bookings = (_shipment['bookings'] as List? ?? []);
-    final containers = (_shipment['containers'] as List? ?? []);
-
-    return RefreshIndicator(
-      color: AppColors.primary(context),
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          XnkFormSection(
-            title: 'Thông tin chung lô hàng',
-            icon: LucideIcons.fileText,
-            trailing: TextButton.icon(
-              style: TextButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: _isCompleted ? _openUnlockDialog : _openStatusPicker,
-              icon: Icon(
-                _isCompleted
-                    ? LucideIcons.lockOpen
-                    : LucideIcons.arrowLeftRight,
-                size: 14,
-              ),
-              label: Text(_isCompleted ? 'Mở khóa' : 'Đổi trạng thái'),
-            ),
-            child: Column(
-              children: [
-                KeyValueRow(
-                  label: _isExport ? 'Khách hàng' : 'Nhà cung cấp',
-                  value: partner,
-                ),
-                KeyValueRow(
-                  label: 'Cảng xếp (POL)',
-                  value: safeStr(_shipment['portOfLoading'], '—'),
-                ),
-                KeyValueRow(
-                  label: 'Cảng dỡ (POD)',
-                  value: safeStr(_shipment['portOfDischarge'], '—'),
-                ),
-                KeyValueRow(
-                  label: 'Incoterms',
-                  value: safeStr(_shipment['deliveryTerm'], '—'),
-                  mono: true,
-                ),
-                KeyValueRow(
-                  label: 'Số Vận đơn (B/L)',
-                  value: safeStr(_shipment['blNumber'], '—'),
-                  mono: true,
-                ),
-                KeyValueRow(
-                  label: 'Ngày ETA dự kiến',
-                  value: fmtDate(_shipment['expectedDate']),
-                  mono: true,
-                ),
-                KeyValueRow(
-                  label: 'Khối lượng Net',
-                  value: fmtQty(_shipment['totalQuantity']),
-                  mono: true,
-                ),
-                KeyValueRow(
-                  label: 'Khối lượng Gross',
-                  value: fmtQty(_shipment['totalGrossWeight']),
-                  mono: true,
-                ),
-                KeyValueRow(
-                  label: 'Tổng trị giá',
-                  value: fmtMoney(_shipment['totalValue'], curr),
-                  mono: true,
-                  valueColor: AppColors.primary(context),
-                ),
-                if (safeStr(_shipment['notes']).isNotEmpty)
-                  KeyValueRow(
-                      label: 'Ghi chú', value: safeStr(_shipment['notes'])),
-              ],
-            ),
-          ),
-          XnkCard(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Yêu cầu C/O (Certificate of Origin)',
-                style: TextStyle(fontSize: 13.4, fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                _shipment['requireCO'] == true
-                    ? 'Lô hàng bắt buộc đối chiếu chứng nhận C/O'
-                    : 'Không yêu cầu C/O',
-                style:
-                    TextStyle(fontSize: 11.8, color: AppColors.muted(context)),
-              ),
-              value: _shipment['requireCO'] == true,
-              onChanged: _isCompleted
-                  ? null
-                  : (v) async {
-                      try {
-                        await ref.read(apiClientProvider).patch(
-                          '/api/shipments/${widget.shipmentId}/require-co',
-                          data: {'requireCO': v},
-                        );
-                        _load();
-                      } catch (e) {
-                        if (mounted) {
-                          showXnkSnack(context, e.toString(), isError: true);
-                        }
-                      }
-                    },
-            ),
-          ),
-          if (bookings.isNotEmpty)
-            XnkFormSection(
-              title: 'Thông tin Tàu & Booking',
-              icon: LucideIcons.ship,
-              child: Column(
-                children: bookings
-                    .map((b) => Column(
-                          children: [
-                            KeyValueRow(
-                              label: 'Số Booking',
-                              value: safeStr(b['bookingNumber'], '—'),
-                              mono: true,
+            body: NestedScrollView(
+              headerSliverBuilder: (_, _) => [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                    child: XCard(
+                      accent: imp ? c.import : c.export,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Row(children: [
+                          TypeBadge(s['type'], dense: false),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(Sp.rChip),
+                            onTap: auth.can(Mod.shipments, Act.edit) ? () => _openStatusSheet(s) : null,
+                            child: StatusChip(
+                              status.label,
+                              tone: status.tone,
+                              icon: locked ? LucideIcons.lock : LucideIcons.chevronDown,
                             ),
-                            KeyValueRow(
-                              label: 'Hãng tàu',
-                              value: safeStr(b['shippingLine'], '—'),
-                            ),
-                            KeyValueRow(
-                              label: 'Tàu / Chuyến',
-                              value:
-                                  '${safeStr(b['vessel'], '—')} / ${safeStr(b['voyage'], '—')}',
-                            ),
-                            KeyValueRow(
-                              label: 'ETD → ETA',
-                              value:
-                                  '${fmtDate(b['etd'])} → ${fmtDate(b['eta'])}',
-                              mono: true,
-                            ),
-                          ],
-                        ))
-                    .toList(),
-              ),
-            ),
-          if (containers.isNotEmpty)
-            XnkFormSection(
-              title: 'Container & Seal (${containers.length})',
-              icon: LucideIcons.container,
-              child: Column(
-                children: containers
-                    .map((c) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    MonoTag(safeStr(c['containerNumber'], '—')),
-                                    Text(
-                                      'Seal: ${safeStr(c['sealNumber'], '—')}',
-                                      style: AppTheme.mono(size: 12),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              StatusPill(
-                                label: safeStr(c['containerType'], '40HC'),
-                                color: AppColors.ocean,
-                              ),
-                            ],
                           ),
-                        ))
-                    .toList(),
+                          const Spacer(),
+                          if (eta != null && eta.urgent) StatusChip(eta.label, tone: eta.tone, dense: true),
+                        ]),
+                        const SizedBox(height: 10),
+                        Text(partner.isEmpty ? 'Chưa gán đối tác' : partner,
+                            style: ctx.tt.titleMedium?.copyWith(color: partner.isEmpty ? c.muted : c.text)),
+                        const SizedBox(height: 4),
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              '${safeStr(s['portOfLoading'], '—')}  →  ${safeStr(s['portOfDischarge'], '—')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ctx.tt.bodySmall?.copyWith(color: c.muted),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(fmtMoney(s['totalValue'], currency),
+                              style: AppTheme.num(size: 16, weight: FontWeight.w700, color: c.primary)),
+                        ]),
+                        const SizedBox(height: 14),
+                        VoyageTrack(status: s['status'], type: s['type']),
+                        if (!imp && auth.can(Mod.documents, Act.export)) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              await pushPage(ctx, ExportPackScreen(shipmentId: widget.shipmentId, shipmentCode: code));
+                              _refresh();
+                            },
+                            icon: const Icon(LucideIcons.fileSpreadsheet, size: 17),
+                            label: const Text('Bộ chứng từ xuất khẩu (6 biểu mẫu)'),
+                          ),
+                        ],
+                      ]),
+                    ),
+                  ),
+                ),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _TabHeaderDelegate(
+                    TabBar(
+                      controller: _tabs,
+                      isScrollable: true,
+                      tabs: [
+                        const Tab(text: 'Tổng quan'),
+                        Tab(text: 'Hàng hoá (${listOf(s['items']).length})'),
+                        Tab(text: 'Chứng từ (${b.invoices.length + b.packingLists.length + b.customs.length})'),
+                        Tab(text: 'Tệp (${b.documents.length})'),
+                        const Tab(text: 'Tiến độ & chốt'),
+                      ],
+                    ),
+                    c.surface,
+                  ),
+                ),
+              ],
+              body: TabBarView(
+                controller: _tabs,
+                children: [
+                  _OverviewTab(s: s, locked: locked, canEdit: auth.can(Mod.shipments, Act.edit), onToggleCo: _toggleRequireCo),
+                  _ItemsTab(s: s, locked: locked, canEdit: auth.can(Mod.shipments, Act.edit), onRefresh: _refresh),
+                  _DocsTab(bundle: b, locked: locked, onRefresh: _refresh),
+                  _FilesTab(bundle: b, locked: locked, onRefresh: _refresh, onZip: () => _downloadZip(s)),
+                  _ProgressTab(
+                    bundle: b,
+                    locked: locked,
+                    canEdit: auth.can(Mod.shipments, Act.edit),
+                    onSetStatus: (st) => _changeStatus(s, st),
+                    onUnlock: () => _unlockCompleted(s),
+                    onJumpTab: (t) => _tabs.animateTo(t),
+                  ),
+                ],
               ),
             ),
-        ],
+          );
+        },
       ),
     );
   }
+}
 
-  Widget _buildItemsTab(String curr) {
-    final items = (_shipment['items'] as List? ?? [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final TabBar tabBar;
+  final Color bg;
+  _TabHeaderDelegate(this.tabBar, this.bg);
 
-    if (items.isEmpty) {
-      return const EmptyPlaceholder(
-        icon: LucideIcons.package,
-        title: 'Chưa có hàng hóa trong lô',
-      );
-    }
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: items.length,
-      itemBuilder: (_, i) {
-        final it = items[i];
-        return XnkCard(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        MonoTag(safeStr(it['sku'], 'SP #${i + 1}')),
-                        if (safeStr(it['hsCode']).isNotEmpty)
-                          MonoTag(
-                            'HS ${safeStr(it['hsCode'])}',
-                            color: AppColors.muted(context),
-                            bgColor: AppColors.subtle(context),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    fmtMoney(it['totalValue'], curr),
-                    style: AppTheme.mono(
-                      size: 13.5,
-                      weight: FontWeight.w700,
-                      color: AppColors.teal(context),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                safeStr(it['productName'], '—'),
-                style: const TextStyle(
-                    fontSize: 13.3, fontWeight: FontWeight.w600, height: 1.35),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
-                children: [
-                  Text('NW: ${fmtQty(it['quantity'])}',
-                      style: AppTheme.mono(
-                          size: 11.8, color: AppColors.textSub(context))),
-                  Text('GW: ${fmtQty(it['grossWeight'])}',
-                      style: AppTheme.mono(
-                          size: 11.8, color: AppColors.textSub(context))),
-                  Text('Kiện: ${safeInt(it['packages'])}',
-                      style: AppTheme.mono(
-                          size: 11.8, color: AppColors.textSub(context))),
-                  Text('Giá: ${fmtMoney(it['unitPrice'], curr, 3)}/kg',
-                      style: AppTheme.mono(
-                          size: 11.8, color: AppColors.primary(context))),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      Container(color: bg, child: tabBar);
 
-  String _friendlyInvoiceType(dynamic raw) {
-    final s = safeStr(raw).toLowerCase();
-    if (s.contains('contract') || s == 'sc') return 'Hợp đồng (SC)';
-    if (s.contains('proforma') || s == 'pi') return 'Proforma Invoice';
-    if (s.contains('commercial') || s == 'invoice' || s == 'ci') {
-      return 'Commercial Invoice';
-    }
-    return safeStr(raw, 'Chứng từ');
-  }
+  @override
+  bool shouldRebuild(covariant _TabHeaderDelegate old) => old.bg != bg;
+}
 
-  Widget _buildInvoicesTab() {
-    if (_invoices.isEmpty) {
-      return const EmptyPlaceholder(
-        icon: LucideIcons.fileText,
-        title: 'Chưa có Hợp đồng / Hóa đơn liên kết',
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: _invoices.length,
-      itemBuilder: (_, i) {
-        final inv = _invoices[i];
-        final curr = safeStr(inv['currency'], 'USD');
-        return XnkCard(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        MonoTag(safeStr(inv['invoiceNumber'])),
-                        StatusPill(
-                          label: _friendlyInvoiceType(inv['type']),
-                          color: AppColors.ocean,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    fmtMoney(inv['totalValue'], curr),
-                    style: AppTheme.mono(size: 13.5, weight: FontWeight.w700),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Ngày lập: ${fmtDate(inv['invoiceDate'])} · ${safeStr(inv['paymentTerms'], 'Theo HĐ')}',
-                style:
-                    TextStyle(fontSize: 12.2, color: AppColors.muted(context)),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+// ═════════════════════════ Tab 0: Overview ═════════════════════════
 
-  Widget _buildDeclarationsTab() {
-    if (_declarations.isEmpty) {
-      return const EmptyPlaceholder(
-        icon: LucideIcons.fileCheck,
-        title: 'Chưa có Tờ khai Hải quan',
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: _declarations.length,
-      itemBuilder: (_, i) {
-        final d = _declarations[i];
-        final ch = customsChannelMeta(d['status']);
-        return XnkCard(
-          margin: const EdgeInsets.only(bottom: 10),
-          accentStripColor: ch.color,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [MonoTag(safeStr(d['declarationNumber']))],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  StatusPill(label: ch.label, color: ch.color, dot: true),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Loại hình: ${safeStr(d['declarationType'], '—')} · Chi cục: ${safeStr(d['customsBranch'], '—')}',
-                style:
-                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Ngày đăng ký: ${fmtDate(d['declarationDate'])}',
-                style: TextStyle(fontSize: 12, color: AppColors.muted(context)),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+class _OverviewTab extends StatelessWidget {
+  final Map<String, dynamic> s;
+  final bool locked;
+  final bool canEdit;
+  final ValueChanged<bool> onToggleCo;
 
-  Widget _buildDocumentsTab() {
-    return Column(
-      children: [
+  const _OverviewTab({required this.s, required this.locked, required this.canEdit, required this.onToggleCo});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final cur = safeStr(s['currency'], 'USD');
+    final bookings = listOf(s['bookings']);
+    final containers = listOf(s['containers']);
+
+    return ListView(padding: Sp.page, children: [
+      MetricGrid([
+        MetricTile(label: 'Tổng giá trị', value: fmtMoney(s['totalValue'], cur), tone: Tone.primary),
+        MetricTile(label: 'Tổng khối lượng', value: fmtQty(s['totalQuantity'])),
+        MetricTile(label: 'Gross Weight', value: fmtQty(s['totalGrossWeight'])),
+        MetricTile(label: 'ETA dự kiến', value: fmtDate(s['expectedDate'])),
+      ]),
+      XSection(
+        title: 'Chi tiết vận chuyển',
+        child: InfoList([
+          InfoRow('Mã lô', safeStr(s['shipmentCode']), numeric: true, copyable: true),
+          InfoRow('Loại hình', shipmentTypeLabel(s['type'])),
+          InfoRow('Điều kiện giao', safeStr(s['deliveryTerm'], '—')),
+          InfoRow('Tiền tệ', cur),
+          InfoRow('Cảng đi (POL)', safeStr(s['portOfLoading'], '—')),
+          InfoRow('Cảng đến (POD)', safeStr(s['portOfDischarge'], '—')),
+          InfoRow('Số B/L', safeStr(s['blNumber'], '—'), numeric: true, copyable: true),
+          if (safeStr(s['contactPerson']).isNotEmpty) InfoRow('Liên hệ', safeStr(s['contactPerson'])),
+          if (safeStr(s['contactPhone']).isNotEmpty) InfoRow('Điện thoại', safeStr(s['contactPhone']), copyable: true),
+          InfoRow('Ngày tạo', fmtDateTime(s['createdAt'])),
+          if (safeStr(s['notes']).isNotEmpty) InfoRow('Ghi chú', safeStr(s['notes'])),
+        ]),
+      ),
+      if (isImport(s['type']))
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-          child: Row(
-            children: [
-              if (!_isCompleted)
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _uploadDocument,
-                    icon: const Icon(LucideIcons.upload, size: 16),
-                    label: const Text('Tải tệp lên'),
-                  ),
-                ),
-              if (!_isCompleted && _documents.isNotEmpty)
-                const SizedBox(width: 10),
-              if (_documents.isNotEmpty)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _downloadZipAll,
-                    icon: const Icon(LucideIcons.folderArchive, size: 16),
-                    label: const Text('Tải trọn bộ ZIP'),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: _documents.isEmpty
-              ? const EmptyPlaceholder(
-                  icon: LucideIcons.folderOpen,
-                  title: 'Chưa có tệp chứng từ đính kèm',
-                  subtitle:
-                      'Tải lên hợp đồng scan, B/L, Invoice, C/O từ điện thoại.',
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(14),
-                  itemCount: _documents.length,
-                  itemBuilder: (_, i) {
-                    final doc = _documents[i];
-                    return XnkCard(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      onTap: () => _downloadDocument(doc),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: AppColors.primarySoft(context),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(LucideIcons.fileText,
-                                color: AppColors.primary(context), size: 18),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  safeStr(doc['originalFileName'],
-                                      safeStr(doc['fileName'])),
-                                  style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${safeStr(doc['category'], 'Khác')} · ${fmtFileSize(safeInt(doc['fileSize']))} · ${fmtDate(doc['createdAt'])}',
-                                  style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppColors.muted(context)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(LucideIcons.download,
-                                size: 18, color: AppColors.primary(context)),
-                            onPressed: () => _downloadDocument(doc),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPaymentTab(String curr) {
-    final total = safeNum(_shipment['totalValue']);
-    final st = shipmentStatusMeta(_shipment['status']);
-
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        XnkFormSection(
-          title: 'Tổng hợp thanh toán lô hàng',
-          icon: LucideIcons.wallet,
-          child: Column(
-            children: [
-              KeyValueRow(
-                  label: 'Trạng thái hiện tại',
-                  value: st.label,
-                  valueColor: st.color),
-              KeyValueRow(
-                label: 'Tổng giá trị hợp đồng',
-                value: fmtMoney(total, curr),
-                mono: true,
-                valueColor: AppColors.primary(context),
-              ),
-              KeyValueRow(
-                label: 'Đặt cọc 30% (tham chiếu)',
-                value: fmtMoney(total * 0.3, curr),
-                mono: true,
-              ),
-              KeyValueRow(
-                label: 'Thanh toán 70% còn lại',
-                value: fmtMoney(total * 0.7, curr),
-                mono: true,
-              ),
-            ],
-          ),
-        ),
-        if (!_isCompleted)
-          XnkFormSection(
-            title: 'Cập nhật nhanh mốc thanh toán',
-            icon: LucideIcons.badgeCheck,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: () => _changeStatus('PendingPayment'),
-                  child: const Text('Chờ thanh toán'),
-                ),
-                OutlinedButton(
-                  onPressed: () => _changeStatus('Paid30'),
-                  child: const Text('Đã TT 30%'),
-                ),
-                OutlinedButton(
-                  onPressed: () => _changeStatus('Paid70'),
-                  child: const Text('Đã TT 70%'),
-                ),
-                FilledButton.icon(
-                  style:
-                      FilledButton.styleFrom(backgroundColor: AppColors.emerald),
-                  onPressed: () async {
-                    final ok = await showXnkConfirm(
-                      context,
-                      title: 'Chốt sổ & khóa lô hàng',
-                      message:
-                          'Sau khi chốt sổ, mọi chứng từ và hàng hóa sẽ được khóa bảo vệ.',
-                      confirmLabel: 'Chốt sổ ngay',
-                    );
-                    if (ok) await _changeStatus('Completed');
-                  },
-                  icon: const Icon(LucideIcons.lock, size: 16),
-                  label: const Text('Hoàn thành & Chốt sổ'),
-                ),
-              ],
+          padding: const EdgeInsets.only(top: 16),
+          child: XCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: XSwitchRow(
+              title: 'Yêu cầu chứng nhận C/O',
+              subtitle: locked ? 'Lô đã chốt sổ' : 'Cần đính kèm C/O trước khi chốt sổ',
+              value: s['requireCO'] == true,
+              onChanged: (!locked && canEdit) ? onToggleCo : null,
             ),
           ),
-      ],
-    );
+        ),
+      if (bookings.isNotEmpty)
+        XSection(
+          title: 'Booking (${bookings.length})',
+          child: InfoList([
+            for (final bk in bookings)
+              XListRow(
+                icon: LucideIcons.anchor,
+                iconColor: c.primary,
+                title: safeStr(bk['bookingNumber'], 'Booking'),
+                subtitle: [
+                  if (safeStr(bk['shippingLine']).isNotEmpty) safeStr(bk['shippingLine']),
+                  if (safeStr(bk['vessel']).isNotEmpty) '${safeStr(bk['vessel'])} ${safeStr(bk['voyage'])}'.trim(),
+                  'ETD ${fmtDate(bk['etd'])} · ETA ${fmtDate(bk['eta'])}',
+                ].join(' · '),
+              ),
+          ]),
+        ),
+      if (containers.isNotEmpty)
+        XSection(
+          title: 'Container (${containers.length})',
+          child: InfoList([
+            for (final ct in containers)
+              XListRow(
+                icon: LucideIcons.container,
+                iconColor: c.export,
+                title: safeStr(ct['containerNumber'], '—'),
+                subtitle: [
+                  if (safeStr(ct['sealNumber']).isNotEmpty) 'Seal ${safeStr(ct['sealNumber'])}',
+                  if (safeStr(ct['containerType']).isNotEmpty) safeStr(ct['containerType']),
+                ].join(' · '),
+              ),
+          ]),
+        ),
+    ]);
+  }
+}
+
+// ═════════════════════════ Tab 1: Items ═════════════════════════
+
+class _ItemsTab extends ConsumerWidget {
+  final Map<String, dynamic> s;
+  final bool locked;
+  final bool canEdit;
+  final VoidCallback onRefresh;
+
+  const _ItemsTab({required this.s, required this.locked, required this.canEdit, required this.onRefresh});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final items = listOf(s['items']);
+    final cur = safeStr(s['currency'], 'USD');
+
+    return ListView(padding: Sp.page, children: [
+      if (!locked && canEdit)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              final ok = await pushPage<bool>(
+                context,
+                ShipmentFormScreen(shipmentId: safeStr(s['id']), fixedType: safeStr(s['type'])),
+              );
+              if (ok == true) onRefresh();
+            },
+            icon: const Icon(LucideIcons.pencil, size: 16),
+            label: const Text('Chỉnh sửa danh sách hàng hoá'),
+          ),
+        ),
+      if (items.isEmpty)
+        const XEmpty(icon: LucideIcons.package, title: 'Chưa có hàng hoá trong lô')
+      else
+        for (final it in items)
+          XCard(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (safeStr(it['sku']).isNotEmpty) ...[
+                  StatusChip(safeStr(it['sku']), tone: Tone.primary, dense: true),
+                  const SizedBox(width: 8),
+                ],
+                if (safeStr(it['hsCode']).isNotEmpty) StatusChip('HS ${safeStr(it['hsCode'])}', dense: true),
+                const Spacer(),
+                Text(fmtMoney(it['totalValue'], cur), style: AppTheme.num(size: 14.5, weight: FontWeight.w700, color: c.text)),
+              ]),
+              const SizedBox(height: 6),
+              Text(safeStr(it['productName'], '—'), style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Text(
+                [
+                  fmtQty(it['quantity'], unit: safeStr(it['unit'], 'kg')),
+                  'ĐG ${fmtMoney(it['unitPrice'], cur, 3)}',
+                  if (safeNum(it['grossWeight']) > 0) 'GW ${fmtQty(it['grossWeight'])}',
+                  if (safeInt(it['packages']) > 0) '${safeInt(it['packages'])} kiện',
+                ].join(' · '),
+                style: AppTheme.num(size: 12.5, weight: FontWeight.w500, color: c.muted),
+              ),
+            ]),
+          ),
+    ]);
+  }
+}
+
+// ═════════════════════════ Tab 2: Documents (Invoices, PL, Customs) ═════════════════════════
+
+class _DocsTab extends ConsumerWidget {
+  final _DetailBundle bundle;
+  final bool locked;
+  final VoidCallback onRefresh;
+
+  const _DocsTab({required this.bundle, required this.locked, required this.onRefresh});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final auth = ref.watch(authProvider);
+    final api = ref.read(apiClientProvider);
+    final s = bundle.shipment;
+    final sid = safeStr(s['id']);
+    final cur = safeStr(s['currency'], 'USD');
+
+    final contracts = bundle.invoices.where((i) => safeStr(i['type']).toLowerCase().contains('contract')).toList();
+    final bls = bundle.invoices.where((i) => safeStr(i['type']).toLowerCase().contains('billoflading')).toList();
+    final invs = bundle.invoices
+        .where((i) =>
+            !safeStr(i['type']).toLowerCase().contains('contract') &&
+            !safeStr(i['type']).toLowerCase().contains('billoflading') &&
+            !safeStr(i['type']).toLowerCase().contains('packinglist'))
+        .toList();
+
+    Widget addBtn(String label, Future<bool?> Function() fn) => TextButton.icon(
+          onPressed: () async {
+            if (await fn() == true) onRefresh();
+          },
+          icon: const Icon(LucideIcons.plus, size: 15),
+          label: Text(label),
+        );
+
+    return ListView(padding: Sp.page, children: [
+      XSection(
+        title: 'Hợp đồng (${contracts.length})',
+        padding: EdgeInsets.zero,
+        trailing: (!locked && auth.can(Mod.documents, Act.create))
+            ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'SalesContract'))
+            : null,
+        boxed: contracts.isNotEmpty,
+        child: contracts.isEmpty
+            ? const XCard(child: Text('Chưa có hợp đồng'))
+            : InfoList([
+                for (final r in contracts)
+                  XListRow(
+                    icon: LucideIcons.fileSignature,
+                    iconColor: c.warn,
+                    title: safeStr(r['invoiceNumber']),
+                    subtitle: '${fmtDate(r['invoiceDate'])} · ${fmtMoney(r['totalValue'], safeStr(r['currency'], cur))}',
+                    showChevron: true,
+                    onTap: () async {
+                      if (await pushPage<bool>(context, InvoiceDetailScreen(invoiceId: safeStr(r['id']))) == true) onRefresh();
+                    },
+                  ),
+              ]),
+      ),
+      XSection(
+        title: 'Invoice (${invs.length})',
+        trailing: (!locked && auth.can(Mod.documents, Act.create))
+            ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'CommercialInvoice'))
+            : null,
+        boxed: invs.isNotEmpty,
+        child: invs.isEmpty
+            ? const XCard(child: Text('Chưa có Invoice'))
+            : InfoList([
+                for (final r in invs)
+                  XListRow(
+                    icon: LucideIcons.receiptText,
+                    iconColor: c.primary,
+                    title: safeStr(r['invoiceNumber']),
+                    subtitle: '${invoiceTypeLabel(r['type'])} · ${fmtDate(r['invoiceDate'])}',
+                    trailing: Text(fmtMoney(r['totalValue'], safeStr(r['currency'], cur)),
+                        style: AppTheme.num(size: 13.5, weight: FontWeight.w700)),
+                    showChevron: true,
+                    onTap: () async {
+                      if (await pushPage<bool>(context, InvoiceDetailScreen(invoiceId: safeStr(r['id']))) == true) onRefresh();
+                    },
+                  ),
+              ]),
+      ),
+      XSection(
+        title: 'Vận đơn B/L (${bls.length})',
+        trailing: (!locked && auth.can(Mod.documents, Act.create))
+            ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'BillOfLading'))
+            : null,
+        boxed: bls.isNotEmpty,
+        child: bls.isEmpty
+            ? const XCard(child: Text('Chưa có vận đơn B/L'))
+            : InfoList([
+                for (final r in bls)
+                  XListRow(
+                    icon: LucideIcons.ship,
+                    iconColor: c.export,
+                    title: safeStr(r['invoiceNumber']),
+                    subtitle: 'Ngày ${fmtDate(r['invoiceDate'])}',
+                    showChevron: true,
+                    onTap: () async {
+                      if (await pushPage<bool>(context, InvoiceDetailScreen(invoiceId: safeStr(r['id']))) == true) onRefresh();
+                    },
+                  ),
+              ]),
+      ),
+      XSection(
+        title: 'Packing List (${bundle.packingLists.length})',
+        trailing: (!locked && (auth.isAdmin || auth.can(Mod.system, Act.create)))
+            ? addBtn('Tạo', () => openPackingListForm(context, shipmentId: sid))
+            : null,
+        boxed: bundle.packingLists.isNotEmpty,
+        child: bundle.plForbidden
+            ? const XCard(child: Text('Tài khoản chưa có quyền xem Packing List'))
+            : bundle.packingLists.isEmpty
+                ? const XCard(child: Text('Chưa có Packing List'))
+                : InfoList([
+                    for (final pl in bundle.packingLists)
+                      XListRow(
+                        icon: LucideIcons.packageCheck,
+                        title: safeStr(pl['packingListNumber']),
+                        subtitle:
+                            '${safeInt(pl['totalPackages'])} kiện · NW ${fmtQty(pl['totalNetWeight'])} · GW ${fmtQty(pl['totalGrossWeight'])}',
+                        showChevron: true,
+                        onTap: () async {
+                          final ok = await openPackingListDetail(
+                            context,
+                            safeStr(pl['id']),
+                            canDelete: !locked && (auth.isAdmin || auth.can(Mod.system, Act.delete)),
+                          );
+                          if (ok == true) onRefresh();
+                        },
+                      ),
+                  ]),
+      ),
+      XSection(
+        title: 'Tờ khai hải quan (${bundle.customs.length})',
+        trailing: (!locked && auth.can(Mod.customs, Act.create))
+            ? addBtn('Tạo', () => openCustomsForm(context, shipmentId: sid))
+            : null,
+        boxed: bundle.customs.isNotEmpty,
+        child: bundle.customs.isEmpty
+            ? const XCard(child: Text('Chưa có tờ khai hải quan'))
+            : InfoList([
+                for (final cd in bundle.customs)
+                  XListRow(
+                    icon: LucideIcons.shieldCheck,
+                    iconColor: context.tone(customsChannelMeta(cd['status']).tone),
+                    title: safeStr(cd['declarationNumber']),
+                    subtitle: '${safeStr(cd['declarationType'])} · ${safeStr(cd['customsBranch'])} · ${fmtDate(cd['declarationDate'])}',
+                    trailing: StatusChip.meta(customsChannelMeta(cd['status']), dense: true),
+                    onTap: () async {
+                      if (locked || !auth.can(Mod.customs, Act.edit)) return;
+                      if (await openCustomsForm(context, existing: cd, shipmentId: sid) == true) onRefresh();
+                    },
+                    onLongPress: (!locked && auth.can(Mod.customs, Act.delete))
+                        ? () async {
+                            final ok = await confirmAction(
+                              context,
+                              title: 'Xoá tờ khai ${safeStr(cd['declarationNumber'])}?',
+                              message: 'Thao tác không thể hoàn tác.',
+                              confirmLabel: 'Xoá',
+                              danger: true,
+                            );
+                            if (!ok) return;
+                            try {
+                              await api.delete('/api/customsdeclarations/${cd['id']}');
+                              if (context.mounted) {
+                                showSnack(context, 'Đã xoá tờ khai');
+                                onRefresh();
+                              }
+                            } catch (e) {
+                              if (context.mounted) showSnack(context, e.toString(), error: true);
+                            }
+                          }
+                        : null,
+                  ),
+              ]),
+      ),
+    ]);
+  }
+}
+
+// ═════════════════════════ Tab 3: Uploaded Files ═════════════════════════
+
+class _FilesTab extends ConsumerWidget {
+  final _DetailBundle bundle;
+  final bool locked;
+  final VoidCallback onRefresh;
+  final VoidCallback onZip;
+
+  const _FilesTab({required this.bundle, required this.locked, required this.onRefresh, required this.onZip});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final auth = ref.watch(authProvider);
+    final api = ref.read(apiClientProvider);
+    final sid = safeStr(bundle.shipment['id']);
+    final docs = bundle.documents;
+
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final d in docs) {
+      final cat = documentCategoryLabel(d['category']);
+      (grouped[cat] ??= []).add(d);
+    }
+
+    return ListView(padding: Sp.page, children: [
+      Row(children: [
+        if (!locked && auth.can(Mod.documents, Act.upload))
+          Expanded(
+            child: XButton(
+              label: 'Tải tệp lên',
+              icon: LucideIcons.upload,
+              onPressed: () async {
+                if (await openUploadDocument(context, shipmentId: sid) == true) onRefresh();
+              },
+            ),
+          ),
+        if (!locked && auth.can(Mod.documents, Act.upload) && docs.isNotEmpty) const SizedBox(width: 10),
+        if (docs.isNotEmpty && auth.can(Mod.documents, Act.download))
+          Expanded(
+            child: XButton(
+              label: 'Tải ZIP (${docs.length})',
+              icon: LucideIcons.archive,
+              outlined: true,
+              onPressed: onZip,
+            ),
+          ),
+      ]),
+      if (docs.isEmpty)
+        const XEmpty(icon: LucideIcons.paperclip, title: 'Chưa có tệp nào cho lô này')
+      else
+        for (final entry in grouped.entries)
+          XSection(
+            title: '${entry.key} (${entry.value.length})',
+            child: InfoList([
+              for (final d in entry.value)
+                XListRow(
+                  icon: LucideIcons.fileText,
+                  iconColor: c.primary,
+                  title: safeStr(d['originalFileName'], safeStr(d['fileName'], 'document')),
+                  subtitle: '${fmtFileSize(safeInt(d['fileSize']))} · ${fmtDate(d['createdAt'])}',
+                  onTap: () => downloadAndOpen(
+                    context,
+                    api,
+                    '/api/documents/${d['id']}/download',
+                    fileName: safeStr(d['originalFileName'], safeStr(d['fileName'], 'document')),
+                  ),
+                  trailing: (!locked && auth.can(Mod.documents, Act.delete))
+                      ? IconButton(
+                          tooltip: 'Xoá tệp',
+                          icon: Icon(LucideIcons.trash2, size: 17, color: c.danger),
+                          onPressed: () async {
+                            final ok = await confirmAction(
+                              context,
+                              title: 'Xoá tệp này?',
+                              message: safeStr(d['originalFileName'], safeStr(d['fileName'])),
+                              confirmLabel: 'Xoá',
+                              danger: true,
+                            );
+                            if (!ok) return;
+                            try {
+                              await api.delete('/api/documents/${d['id']}');
+                              if (context.mounted) {
+                                showSnack(context, 'Đã xoá tệp');
+                                onRefresh();
+                              }
+                            } catch (e) {
+                              if (context.mounted) showSnack(context, e.toString(), error: true);
+                            }
+                          },
+                        )
+                      : null,
+                ),
+            ]),
+          ),
+    ]);
+  }
+}
+
+// ═════════════════════════ Tab 4: Progress, Checklist & Close ═════════════════════════
+
+class _ProgressTab extends StatelessWidget {
+  final _DetailBundle bundle;
+  final bool locked;
+  final bool canEdit;
+  final ValueChanged<String> onSetStatus;
+  final VoidCallback onUnlock;
+  final ValueChanged<int> onJumpTab;
+
+  const _ProgressTab({
+    required this.bundle,
+    required this.locked,
+    required this.canEdit,
+    required this.onSetStatus,
+    required this.onUnlock,
+    required this.onJumpTab,
+  });
+
+  bool _hasDocCategory(List<String> cats) => bundle.documents.any((d) {
+        final dc = safeStr(d['category']).toLowerCase();
+        return cats.any((k) => dc.contains(k));
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = bundle.shipment;
+    final cur = safeStr(s['currency'], 'USD');
+    final total = safeNum(s['totalValue']);
+    final needCo = s['requireCO'] == true;
+
+    final hasContract = bundle.invoices.any((i) => safeStr(i['type']).toLowerCase().contains('contract'));
+    final hasInvoice = bundle.invoices.any((i) {
+      final t = safeStr(i['type']).toLowerCase();
+      return t.contains('commercial') || t.contains('proforma');
+    });
+    final hasBl = bundle.invoices.any((i) => safeStr(i['type']).toLowerCase().contains('billoflading')) ||
+        safeStr(s['blNumber']).isNotEmpty;
+    final hasPl = bundle.packingLists.isNotEmpty || _hasDocCategory(['packing']);
+    final hasCustoms = bundle.customs.isNotEmpty;
+
+    final checks = <(String, bool, int)>[
+      ('Hàng hoá (${listOf(s['items']).length} dòng)', listOf(s['items']).isNotEmpty, 1),
+      ('Ngày dự kiến ETA (${fmtDate(s['expectedDate'])})', parseDate(s['expectedDate']) != null, 0),
+      ('Hợp đồng & tệp', hasContract && _hasDocCategory(['contract']), 2),
+      ('Invoice & tệp', hasInvoice && _hasDocCategory(['invoice']), 2),
+      ('Packing List & tệp', hasPl && _hasDocCategory(['packing']), 2),
+      ('Vận đơn B/L & tệp', hasBl && _hasDocCategory(['bill', 'booking']), 2),
+      ('Tờ khai HQ & tệp', hasCustoms && _hasDocCategory(['customs']), 2),
+      if (needCo) ('Chứng nhận C/O', _hasDocCategory(['origin', 'co']), 3),
+    ];
+    final doneCount = checks.where((e) => e.$2).length;
+
+    return ListView(padding: Sp.page, children: [
+      XSection(
+        title: 'Điều kiện chốt sổ ($doneCount/${checks.length})',
+        padding: EdgeInsets.zero,
+        child: InfoList([
+          for (final ch in checks)
+            XListRow(
+              icon: ch.$2 ? LucideIcons.circleCheck : LucideIcons.circleAlert,
+              iconColor: ch.$2 ? c.export : c.warn,
+              title: ch.$1,
+              trailing: ch.$2 ? const StatusChip('Đủ', tone: Tone.export, dense: true) : const StatusChip('Thiếu', tone: Tone.warn, dense: true),
+              onTap: () => onJumpTab(ch.$3),
+            ),
+        ]),
+      ),
+      XSection(
+        title: 'Mốc thanh toán (tham chiếu 30/70)',
+        subtitle: 'Tổng lô ${fmtMoney(total, cur)} · Cọc 30%: ${fmtMoney(total * 0.3, cur)} · Còn 70%: ${fmtMoney(total * 0.7, cur)}',
+        boxed: false,
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final st in const ['PendingPayment', 'Paid30', 'Paid70'])
+            ChoiceChip(
+              label: Text(shipmentStatusMeta(st).label),
+              selected: shipmentStatusMeta(s['status']).key == st,
+              onSelected: (!locked && canEdit) ? (_) => onSetStatus(st) : null,
+            ),
+        ]),
+      ),
+      const SizedBox(height: 20),
+      if (locked) ...[
+        const XBanner(
+          tone: Tone.export,
+          title: 'Lô hàng đã chốt sổ',
+          message: 'Dữ liệu đã được khoá. Muốn chỉnh sửa cần mở khoá lại.',
+        ),
+        if (canEdit) ...[
+          const SizedBox(height: 12),
+          XButton(label: 'Mở khoá lô hàng', icon: LucideIcons.lockOpen, outlined: true, onPressed: onUnlock),
+        ],
+      ] else if (canEdit)
+        XButton(
+          label: 'Chốt sổ lô hàng',
+          icon: LucideIcons.lock,
+          onPressed: () => onSetStatus('Completed'),
+        ),
+    ]);
   }
 }

@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/utils/formatters.dart';
-import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/ui.dart';
+import '../documents/invoice_detail_screen.dart';
+import '../goods/product_detail_screen.dart';
+import '../partners/partner_detail_screen.dart';
 import '../shipments/shipment_detail_screen.dart';
 
 class GlobalSearchScreen extends ConsumerStatefulWidget {
@@ -17,206 +17,223 @@ class GlobalSearchScreen extends ConsumerStatefulWidget {
 }
 
 class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
-  final _ctrl = TextEditingController();
+  final _ctl = TextEditingController();
   Timer? _debounce;
-  String _entityType = '';
-  bool _loading = false;
+  String _entityType = 'all';
   List<Map<String, dynamic>> _results = [];
+  bool _loading = false;
+  String? _error;
+  int _seq = 0;
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _ctrl.dispose();
+    _ctl.dispose();
     super.dispose();
   }
 
-  void _onChanged(String val) {
+  void _scheduleSearch() {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 280), _search);
+    _debounce = Timer(const Duration(milliseconds: 280), _runSearch);
   }
 
-  Future<void> _search() async {
-    final kw = _ctrl.text.trim();
-    if (kw.isEmpty) {
-      setState(() => _results = []);
+  Future<void> _runSearch() async {
+    final q = _ctl.text.trim();
+    final seq = ++_seq;
+    if (q.length < 2) {
+      setState(() {
+        _results = [];
+        _loading = false;
+        _error = null;
+      });
       return;
     }
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final res = await ref.read(apiClientProvider).get('/api/search', query: {
-        'keyword': kw,
-        if (_entityType.isNotEmpty) 'entityType': _entityType,
-        'pageSize': 50,
-      });
-      if (!mounted) return;
+      final res = await ref.read(apiClientProvider).get(
+        '/api/search',
+        query: {
+          'query': q,
+          if (_entityType != 'all') 'entityType': _entityType,
+        },
+        forceRefresh: true,
+      );
+      if (!mounted || seq != _seq) return;
       setState(() {
         _results = extractList(res);
         _loading = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
     }
+  }
+
+  (IconData, String, Tone) _meta(String type) => switch (type.toLowerCase()) {
+        'shipment' => (LucideIcons.ship, 'Lô hàng', Tone.primary),
+        'product' => (LucideIcons.package, 'Sản phẩm', Tone.export),
+        'supplier' => (LucideIcons.factory, 'Nhà cung cấp', Tone.primary),
+        'customer' => (LucideIcons.building2, 'Khách hàng', Tone.export),
+        'invoice' => (LucideIcons.receiptText, 'Chứng từ', Tone.warn),
+        'customsdeclaration' => (LucideIcons.shieldCheck, 'Tờ khai HQ', Tone.warn),
+        'booking' => (LucideIcons.anchor, 'Booking', Tone.neutral),
+        'container' => (LucideIcons.container, 'Container', Tone.neutral),
+        _ => (LucideIcons.fileSearch, type, Tone.neutral),
+      };
+
+  Future<void> _openResult(Map<String, dynamic> r) async {
+    final type = safeStr(r['entityType']).toLowerCase();
+    final id = safeStr(r['id']);
+    if (id.isEmpty) return;
+
+    switch (type) {
+      case 'shipment':
+        await pushPage(context, ShipmentDetailScreen(shipmentId: id));
+      case 'product':
+        await pushPage(context, ProductDetailScreen(productId: id));
+      case 'supplier':
+        await pushPage(context, PartnerDetailScreen(partnerId: id, isSupplier: true));
+      case 'customer':
+        await pushPage(context, PartnerDetailScreen(partnerId: id, isSupplier: false));
+      case 'invoice':
+        await pushPage(context, InvoiceDetailScreen(invoiceId: id));
+      case 'customsdeclaration':
+        try {
+          final cd = extractMap(await ref.read(apiClientProvider).get('/api/customsdeclarations/$id'));
+          final sid = safeStr(cd['shipmentId']);
+          if (sid.isNotEmpty && mounted) {
+            await pushPage(context, ShipmentDetailScreen(shipmentId: sid, initialTab: 2));
+            return;
+          }
+        } catch (_) {}
+        if (mounted) _showQuickInfo(r);
+      default:
+        _showQuickInfo(r);
+    }
+  }
+
+  void _showQuickInfo(Map<String, dynamic> r) {
+    final m = _meta(safeStr(r['entityType']));
+    showXSheet<void>(
+      context,
+      title: safeStr(r['title']),
+      subtitle: m.$2,
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        child: InfoList([
+          InfoRow('Loại', m.$2),
+          InfoRow('Tiêu đề', safeStr(r['title']), copyable: true),
+          if (safeStr(r['subTitle']).isNotEmpty) InfoRow('Thông tin phụ', safeStr(r['subTitle'])),
+          if (safeStr(r['description']).isNotEmpty) InfoRow('Mô tả', safeStr(r['description'])),
+          if (parseDate(r['date']) != null) InfoRow('Ngày', fmtDate(r['date'])),
+        ]),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.canvas(context),
       appBar: AppBar(
-        title: TextField(
-          controller: _ctrl,
-          autofocus: true,
-          onChanged: _onChanged,
-          onSubmitted: (_) => _search(),
-          style: const TextStyle(color: Colors.white, fontSize: 14.5),
-          cursorColor: const Color(0xFF5CB5F7),
-          decoration: InputDecoration(
-            hintText: 'Tìm mã lô, B/L, SKU sợi, NCC, KH, Invoice...',
-            hintStyle: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
-              fontSize: 13.5,
+        titleSpacing: 0,
+        title: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: TextField(
+            controller: _ctl,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) {
+              setState(() {});
+              _scheduleSearch();
+            },
+            onSubmitted: (_) => _runSearch(),
+            decoration: InputDecoration(
+              hintText: 'Tìm mã lô, SKU, đối tác, invoice, tờ khai…',
+              isDense: true,
+              suffixIcon: _ctl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Xoá',
+                      icon: const Icon(LucideIcons.x, size: 18),
+                      onPressed: () {
+                        _ctl.clear();
+                        _runSearch();
+                      },
+                    ),
             ),
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            fillColor: Colors.transparent,
-            filled: false,
           ),
         ),
-        actions: [
-          if (_ctrl.text.isNotEmpty)
-            IconButton(
-              icon: const Icon(LucideIcons.x, size: 18),
-              onPressed: () {
-                _ctrl.clear();
-                setState(() => _results = []);
-              },
-            ),
-        ],
       ),
-      body: Column(
-        children: [
-          Container(
-            color: AppColors.surface(context),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _chip('', 'Tất cả'),
-                  _chip('Shipment', 'Lô hàng'),
-                  _chip('Product', 'Sản phẩm'),
-                  _chip('Supplier', 'NCC'),
-                  _chip('Customer', 'Khách hàng'),
-                  _chip('Invoice', 'Hóa đơn/HĐ'),
-                ],
-              ),
-            ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: XFilterChips<String>(
+            options: const [
+              ('all', 'Tất cả'),
+              ('shipment', 'Lô hàng'),
+              ('product', 'Sản phẩm'),
+              ('supplier', 'NCC'),
+              ('customer', 'Khách hàng'),
+              ('invoice', 'Chứng từ'),
+              ('customsdeclaration', 'Tờ khai'),
+            ],
+            selected: _entityType,
+            onChanged: (v) {
+              setState(() => _entityType = v);
+              _runSearch();
+            },
           ),
-          Divider(height: 1, color: AppColors.border(context)),
-          Expanded(
-            child: _loading
-                ? const XnkShimmerList(count: 5, itemHeight: 78)
-                : _results.isEmpty
-                    ? EmptyPlaceholder(
-                        icon: LucideIcons.search,
-                        title: _ctrl.text.trim().isEmpty
-                            ? 'Tra cứu nhanh toàn hệ thống'
-                            : 'Không tìm thấy kết quả phù hợp',
-                        subtitle:
-                            'Nhập mã lô, số B/L, mã sợi, tên đối tác hoặc số hóa đơn.',
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.all(14),
-                        itemCount: _results.length,
-                        itemBuilder: (_, i) {
-                          final r = _results[i];
-                          final type = safeStr(r['entityType']);
-                          return XnkCard(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            onTap: () {
-                              if (type.toLowerCase().contains('shipment')) {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        ShipmentDetailScreen(shipmentId: safeStr(r['id'])),
+        ),
+        Expanded(
+          child: _ctl.text.trim().length < 2
+              ? const XEmpty(
+                  icon: LucideIcons.search,
+                  title: 'Nhập tối thiểu 2 ký tự để tra cứu',
+                  message: 'Hỗ trợ tìm mã lô, số B/L, SKU sợi, nhà cung cấp, khách hàng, Invoice và tờ khai.',
+                )
+              : _loading
+                  ? const XLoadingList(count: 5, height: 72)
+                  : _error != null
+                      ? XError(message: _error!, onRetry: _runSearch)
+                      : _results.isEmpty
+                          ? XEmpty(
+                              icon: LucideIcons.searchX,
+                              title: 'Không tìm thấy kết quả cho "${_ctl.text.trim()}"',
+                            )
+                          : ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                              itemCount: _results.length,
+                              separatorBuilder: (_, _) => const SizedBox(height: 8),
+                              itemBuilder: (ctx, i) {
+                                final r = _results[i];
+                                final m = _meta(safeStr(r['entityType']));
+                                return XCard(
+                                  accent: ctx.tone(m.$3),
+                                  onTap: () => _openResult(r),
+                                  padding: EdgeInsets.zero,
+                                  child: XListRow(
+                                    icon: m.$1,
+                                    iconColor: ctx.tone(m.$3),
+                                    title: safeStr(r['title'], '—'),
+                                    subtitle: [
+                                      safeStr(r['subTitle']),
+                                      safeStr(r['description']),
+                                      if (parseDate(r['date']) != null) fmtDate(r['date']),
+                                    ].where((e) => e.isNotEmpty).join(' · '),
+                                    trailing: StatusChip(m.$2, tone: m.$3, dense: true),
+                                    showChevron: true,
                                   ),
                                 );
-                              }
-                            },
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      StatusPill(label: type, color: AppColors.cobalt),
-                                      const SizedBox(height: 5),
-                                      Text(
-                                        safeStr(r['title']),
-                                        style: const TextStyle(
-                                            fontSize: 13.5, fontWeight: FontWeight.w700),
-                                      ),
-                                      if (safeStr(r['subTitle']).isNotEmpty)
-                                        Text(
-                                          safeStr(r['subTitle']),
-                                          style: TextStyle(
-                                              fontSize: 12, color: AppColors.muted(context)),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                if (r['date'] != null)
-                                  Text(fmtDate(r['date']),
-                                      style: AppTheme.mono(
-                                          size: 11.5, color: AppColors.muted(context))),
-                              ],
+                              },
                             ),
-                          );
-                        },
-                      ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _chip(String key, String label) {
-    final active = _entityType == key;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          setState(() => _entityType = key);
-          _search();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
-          decoration: BoxDecoration(
-            color: active
-                ? AppColors.primaryButton(context)
-                : AppColors.subtle(context),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: active
-                  ? AppColors.primaryButton(context)
-                  : AppColors.border(context),
-              width: 0.8,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: active ? Colors.white : AppColors.textSub(context),
-            ),
-          ),
         ),
-      ),
+      ]),
     );
   }
 }

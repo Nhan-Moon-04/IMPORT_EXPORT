@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/widgets/common_widgets.dart';
+import '../../core/network/api_client.dart';
+import '../../core/widgets/ui.dart';
 import 'auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -15,578 +13,293 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _userCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
+  final _form = GlobalKey<FormState>();
+  final _user = TextEditingController();
+  final _pass = TextEditingController();
   bool _obscure = true;
-  bool _consentAccepted = false; // Luật 91/2025/QH15 Đ.9.4(d): Không tích sẵn
-  bool _remember = false; // Luật 91/2025/QH15 Đ.9.4(a),(b): Tách biệt & không tích sẵn
+  bool _remember = true;
+  bool _consent = false;
   bool _consentError = false;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() async {
-      final saved = await ref.read(authProvider.notifier).getSavedUsername();
-      if (saved.isNotEmpty && mounted) {
-        _userCtrl.text = saved;
-      }
+    ref.read(authProvider.notifier).getSavedUsername().then((u) {
+      if (mounted && u.isNotEmpty) setState(() => _user.text = u);
     });
   }
 
   @override
   void dispose() {
-    _userCtrl.dispose();
-    _passCtrl.dispose();
+    _user.dispose();
+    _pass.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (!_consentAccepted) {
-      setState(() => _consentError = true);
-      HapticFeedback.mediumImpact();
-      return;
-    }
-    setState(() => _consentError = false);
-    HapticFeedback.lightImpact();
+    final ok = _form.currentState?.validate() ?? false;
+    setState(() => _consentError = !_consent);
+    if (!ok || !_consent) return;
     FocusScope.of(context).unfocus();
-    await ref.read(authProvider.notifier).login(
-          _userCtrl.text,
-          _passCtrl.text,
-          remember: _remember,
-          consentAccepted: true,
-        );
-  }
-
-  void _showLegalPolicySheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.82,
-        maxChildSize: 0.94,
-        minChildSize: 0.5,
-        builder: (_, ctrl) => Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border(ctx),
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'LUẬT SỐ 91/2025/QH15 · NĐ 356/2025/NĐ-CP',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primary(ctx),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Chính Sách Bảo Vệ Dữ Liệu Cá Nhân',
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.text(ctx),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(LucideIcons.x, size: 19),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: AppColors.border(ctx)),
-            Expanded(
-              child: ListView(
-                controller: ctrl,
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-                children: const [
-                  _PolicyItem(
-                    '1. Căn cứ pháp lý',
-                    'Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 (QH khóa XV thông qua ngày 26/06/2025, hiệu lực 01/01/2026) và Nghị định 356/2025/NĐ-CP (hiệu lực 01/01/2026, thay thế NĐ 13/2023/NĐ-CP).',
-                  ),
-                  _PolicyItem(
-                    '2. Dữ liệu thu thập & Lưu trữ (Đ.11)',
-                    'Chỉ xử lý tài khoản, họ tên, email, SĐT công vụ, vai trò phân quyền, IP truy cập và Nhật ký Audit Log. Không tích hợp cookie quảng cáo hay SDK theo dõi bên thứ ba.',
-                  ),
-                  _PolicyItem(
-                    '3. Nguyên tắc Đồng ý hợp lệ (Đ.9.4)',
-                    'Đồng ý riêng cho từng mục đích; không kèm điều kiện ép buộc; không tích sẵn checkbox; sự im lặng hoặc không phản hồi không được coi là sự đồng ý. Biên nhận điện tử lưu tại PostgreSQL AuditLog.',
-                  ),
-                  _PolicyItem(
-                    '4. Quyền của Chủ thể dữ liệu (Đ.4, 10, 13, 14)',
-                    'Quyền được biết, đồng ý/từ chối, rút lại sự đồng ý, xem & tải bản sao dữ liệu JSON, chỉnh sửa hồ sơ, yêu cầu xóa/hủy/hạn chế xử lý và khiếu nại qua Bộ phận BVDLCN (DPO).',
-                  ),
-                  _PolicyItem(
-                    '5. Bảo mật & Thông báo sự cố ≤ 72 giờ (Đ.12, 23)',
-                    'Mật khẩu băm BCrypt, xác thực JWT, vận hành PostgreSQL nội bộ. Khi có sự cố lộ/mất dữ liệu, cam kết thông báo Cục A05 (Bộ Công an) và chủ thể trong không quá 72 giờ.',
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    await ref.read(authProvider.notifier).login(_user.text, _pass.text, remember: _remember);
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
     final auth = ref.watch(authProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.canvas(context),
-      body: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Column(
-              children: [
-                // Architectural Deep Maritime Navy Hero Band
+      backgroundColor: c.ink,
+      body: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (ctx, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const _Hero(),
                 Container(
-                  width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: AppColors.navy,
-                    borderRadius: BorderRadius.vertical(
-                      bottom: Radius.circular(26),
-                    ),
+                  constraints: BoxConstraints(minHeight: box.maxHeight * 0.62),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                   ),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            bottom: Radius.circular(26),
-                          ),
-                          child: CustomPaint(painter: _LoginGridPainter()),
-                        ),
-                      ),
-                      SafeArea(
-                        bottom: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 32, 20, 56),
-                          child: Column(
-                            children: [
-                              const XnkBrandMark(size: 54, darkSurface: true)
-                                  .animate()
-                                  .fadeIn(duration: 260.ms)
-                                  .scale(
-                                    begin: const Offset(0.92, 0.92),
-                                    end: const Offset(1, 1),
-                                    curve: Curves.easeOutCubic,
-                                  ),
-                              const SizedBox(height: 14),
-                              Text(
-                                'IMEX N',
-                                style: AppTheme.display(
-                                  size: 27,
-                                  weight: FontWeight.w800,
-                                  color: Colors.white,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                'Hệ thống điều hành Xuất Nhập Khẩu Sợi',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: const Color(0xFF9EC0E2),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Overlapping Precision Form Card
-                Transform.translate(
-                  offset: const Offset(0, -32),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: XnkCard(
-                      radius: 16,
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 28,
-                                  height: 28,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primarySoft(context),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Icon(
-                                    LucideIcons.shield,
-                                    size: 15,
-                                    color: AppColors.primary(context),
-                                  ),
-                                ),
-                                const SizedBox(width: 9),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Đăng nhập tài khoản',
-                                      style: AppTheme.display(
-                                        size: 15.5,
-                                        weight: FontWeight.w700,
-                                        color: AppColors.text(context),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Kết nối bảo mật JWT tới máy chủ doanh nghiệp',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.muted(context),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Divider(height: 1, color: AppColors.border(context)),
-                            const SizedBox(height: 16),
+                  padding: EdgeInsets.fromLTRB(24, 28, 24, 24 + MediaQuery.of(context).padding.bottom),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: AutofillGroup(
+                        child: Form(
+                          key: _form,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Text('Đăng nhập', style: context.tt.headlineSmall),
+                            const SizedBox(height: 4),
+                            Text('Dùng tài khoản được cấp trên hệ thống IMEX N.',
+                                style: context.tt.bodyMedium?.copyWith(color: c.muted)),
+                            const SizedBox(height: 24),
                             if (auth.error != null) ...[
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(11),
-                                margin: const EdgeInsets.only(bottom: 14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.crimsonBg(context),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: AppColors.danger(context)
-                                        .withValues(alpha: 0.3),
-                                  ),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Icon(
-                                      LucideIcons.circleAlert,
-                                      size: 16,
-                                      color: AppColors.danger(context),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        auth.error!,
-                                        style: TextStyle(
-                                          fontSize: 12.4,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.danger(context),
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              XBanner(tone: Tone.danger, title: 'Không đăng nhập được', message: auth.error!),
+                              const SizedBox(height: 16),
                             ],
-                            const XnkFieldLabel('Tên đăng nhập', required: true),
-                            TextFormField(
-                              controller: _userCtrl,
-                              textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                hintText: 'Nhập tên đăng nhập (VD: admin)',
-                                prefixIcon: Icon(LucideIcons.user, size: 17),
-                              ),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty)
-                                      ? 'Vui lòng nhập tên đăng nhập'
-                                      : null,
+                            XTextField(
+                              controller: _user,
+                              label: 'Tên đăng nhập',
+                              prefixIcon: LucideIcons.user,
+                              autofillHints: const [AutofillHints.username],
+                              validator: V.required('Tên đăng nhập'),
                             ),
-                            const SizedBox(height: 14),
-                            const XnkFieldLabel('Mật khẩu', required: true),
-                            TextFormField(
-                              controller: _passCtrl,
+                            XTextField(
+                              controller: _pass,
+                              label: 'Mật khẩu',
+                              prefixIcon: LucideIcons.lock,
                               obscureText: _obscure,
+                              autofillHints: const [AutofillHints.password],
                               textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) => _submit(),
-                              decoration: InputDecoration(
-                                hintText: 'Nhập mật khẩu',
-                                prefixIcon:
-                                    const Icon(LucideIcons.keyRound, size: 17),
-                                suffixIcon: IconButton(
-                                  onPressed: () =>
-                                      setState(() => _obscure = !_obscure),
-                                  icon: Icon(
-                                    _obscure
-                                        ? LucideIcons.eye
-                                        : LucideIcons.eyeOff,
-                                    size: 17,
-                                  ),
-                                ),
+                              validator: V.required('Mật khẩu'),
+                              suffix: IconButton(
+                                tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                                icon: Icon(_obscure ? LucideIcons.eye : LucideIcons.eyeOff, size: 18),
+                                onPressed: () => setState(() => _obscure = !_obscure),
                               ),
-                              validator: (v) => (v == null || v.isEmpty)
-                                  ? 'Vui lòng nhập mật khẩu'
-                                  : null,
                             ),
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.all(11),
-                              decoration: BoxDecoration(
-                                color: _consentError
-                                    ? AppColors.crimsonBg(context)
-                                    : AppColors.canvas(context),
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(
-                                  color: _consentError
-                                      ? AppColors.danger(context)
-                                      : AppColors.border(context),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'XÁC NHẬN THEO LUẬT BVDLCN 91/2025/QH15 (ĐIỀU 9)',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primary(context),
-                                      letterSpacing: 0.3,
+                            _CheckRow(
+                              value: _remember,
+                              onChanged: (v) => setState(() => _remember = v),
+                              child: Text('Ghi nhớ tên đăng nhập', style: context.tt.bodyMedium),
+                            ),
+                            _CheckRow(
+                              value: _consent,
+                              error: _consentError,
+                              onChanged: (v) => setState(() {
+                                _consent = v;
+                                if (v) _consentError = false;
+                              }),
+                              child: Text.rich(
+                                TextSpan(style: context.tt.bodyMedium, children: [
+                                  const TextSpan(text: 'Tôi đồng ý với '),
+                                  WidgetSpan(
+                                    alignment: PlaceholderAlignment.baseline,
+                                    baseline: TextBaseline.alphabetic,
+                                    child: GestureDetector(
+                                      onTap: () => _showPolicy(context),
+                                      child: Text('chính sách bảo vệ dữ liệu cá nhân',
+                                          style: context.tt.bodyMedium?.copyWith(
+                                              color: c.primary,
+                                              fontWeight: FontWeight.w600,
+                                              decoration: TextDecoration.underline,
+                                              decorationColor: c.primary)),
                                     ),
                                   ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      SizedBox(
-                                        height: 22,
-                                        width: 22,
-                                        child: Checkbox(
-                                          value: _consentAccepted,
-                                          onChanged: (v) => setState(() {
-                                            _consentAccepted = v ?? false;
-                                            if (_consentAccepted) {
-                                              _consentError = false;
-                                            }
-                                          }),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: GestureDetector(
-                                          onTap: () => setState(() {
-                                            _consentAccepted =
-                                                !_consentAccepted;
-                                            if (_consentAccepted) {
-                                              _consentError = false;
-                                            }
-                                          }),
-                                          child: Text(
-                                            'Tôi tự nguyện đồng ý xử lý dữ liệu cá nhân thiết yếu (tài khoản, phân quyền & Audit Log) theo Chính sách BVDLCN 91/2025/QH15. (Bắt buộc)',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              height: 1.4,
-                                              color: AppColors.text(context),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      SizedBox(
-                                        height: 22,
-                                        width: 22,
-                                        child: Checkbox(
-                                          value: _remember,
-                                          onChanged: (v) => setState(
-                                            () => _remember = v ?? false,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: GestureDetector(
-                                          onTap: () => setState(
-                                            () => _remember = !_remember,
-                                          ),
-                                          child: Text(
-                                            'Ghi nhớ tên đăng nhập trên thiết bị này (Tùy chọn)',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              height: 1.4,
-                                              color: AppColors.textSub(context),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  if (_consentError) ...[
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'Theo Điều 9.4(d) Luật 91/2025/QH15, cần tích chọn đồng ý xử lý dữ liệu cá nhân thiết yếu trước khi đăng nhập.',
-                                      style: TextStyle(
-                                        fontSize: 11.4,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.danger(context),
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                                  const TextSpan(text: ' (Luật 91/2025/QH15).'),
+                                ]),
                               ),
                             ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 48,
-                              child: FilledButton(
-                                onPressed: auth.loading ? null : _submit,
-                                child: auth.loading
-                                    ? const SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text('Đăng nhập hệ thống'),
-                                          SizedBox(width: 8),
-                                          Icon(LucideIcons.arrowRight, size: 17),
-                                        ],
-                                      ),
+                            if (_consentError)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 48, top: 2),
+                                child: Text('Cần đồng ý chính sách để tiếp tục',
+                                    style: context.tt.bodySmall?.copyWith(color: c.danger)),
                               ),
+                            const SizedBox(height: 20),
+                            XButton(
+                              label: 'Đăng nhập',
+                              icon: LucideIcons.logIn,
+                              loading: auth.loading,
+                              onPressed: _submit,
                             ),
-                            const SizedBox(height: 12),
-                            Center(
-                              child: TextButton.icon(
-                                onPressed: _showLegalPolicySheet,
-                                icon: const Icon(LucideIcons.shieldCheck,
-                                    size: 15),
-                                label: const Text(
-                                  'Đọc Chính sách BVDLCN (Luật 91/2025/QH15)',
-                                  style: TextStyle(fontSize: 12.2),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ]),
                         ),
                       ),
-                    )
-                        .animate()
-                        .fadeIn(delay: 80.ms, duration: 280.ms)
-                        .slideY(begin: 0.04, end: 0, curve: Curves.easeOutCubic),
-                  ),
-                ),
-
-                // Footer Version
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                  child: Text(
-                    '© 2026 IMEX N · Precision Harbor ERP',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.muted(context),
                     ),
                   ),
                 ),
-              ],
+              ]),
             ),
           ),
         ),
       ),
     );
   }
-}
 
-class _LoginGridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.045)
-      ..strokeWidth = 1;
-    const step = 32.0;
-    for (double x = 0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (double y = 0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
+  void _showPolicy(BuildContext context) {
+    showXSheet<void>(
+      context,
+      title: 'Chính sách bảo vệ dữ liệu cá nhân',
+      builder: (ctx) => const _PolicyBody(),
+    );
   }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _PolicyItem extends StatelessWidget {
-  final String title;
-  final String body;
-  const _PolicyItem(this.title, this.body);
+class _Hero extends StatelessWidget {
+  const _Hero();
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 13.2,
-              fontWeight: FontWeight.w700,
-              color: AppColors.text(context),
+      padding: const EdgeInsets.fromLTRB(24, 36, 24, 28),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
             ),
+            child: const Icon(LucideIcons.ship, color: Colors.white, size: 22),
           ),
-          const SizedBox(height: 4),
-          Text(
-            body,
-            style: TextStyle(
-              fontSize: 12.4,
-              height: 1.5,
-              color: AppColors.textSub(context),
+          const SizedBox(width: 12),
+          Text('IMEX N',
+              style: context.tt.titleLarge?.copyWith(color: Colors.white, letterSpacing: 1.5)),
+        ]),
+        const SizedBox(height: 28),
+        Text('Mọi lô hàng sợi,\nmột hải trình rõ ràng.',
+            style: context.tt.headlineSmall?.copyWith(color: Colors.white, height: 1.3)),
+        const SizedBox(height: 8),
+        Text('Theo dõi chứng từ, ETA, hải quan và thanh toán ngay trên điện thoại.',
+            style: context.tt.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.72))),
+        const SizedBox(height: 24),
+        // Echo of the voyage track: Đài Loan / Trung Quốc → Việt Nam.
+        ExcludeSemantics(
+          child: Row(children: [
+            Text('TW · CN', style: AppTheme.num(size: 12, color: Colors.white70)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Row(children: [
+                for (var i = 0; i < 6; i++) ...[
+                  Container(
+                    width: i == 2 ? 14 : 7,
+                    height: i == 2 ? 14 : 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: i <= 2 ? const Color(0xFF6AA8F0) : Colors.transparent,
+                      border: Border.all(color: i <= 2 ? const Color(0xFF6AA8F0) : Colors.white38, width: 1.5),
+                    ),
+                  ),
+                  if (i < 5)
+                    Expanded(child: Container(height: 2, color: i < 2 ? const Color(0xFF6AA8F0) : Colors.white24)),
+                ],
+              ]),
             ),
+            const SizedBox(width: 10),
+            Text('VN', style: AppTheme.num(size: 12, color: Colors.white70)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _CheckRow extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Widget child;
+  final bool error;
+
+  const _CheckRow({required this.value, required this.onChanged, required this.child, this.error = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Checkbox(
+            value: value,
+            onChanged: (v) => onChanged(v ?? false),
+            side: BorderSide(color: error ? context.c.danger : context.c.borderStrong, width: 1.5),
           ),
-        ],
+          const SizedBox(width: 4),
+          Expanded(child: child),
+        ]),
       ),
+    );
+  }
+}
+
+class _PolicyBody extends ConsumerWidget {
+  const _PolicyBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    return FutureBuilder<Map<String, dynamic>>(
+      future: ref.read(apiClientProvider).get('/api/auth/legal-info').then(extractMap),
+      builder: (ctx, snap) {
+        final d = snap.data ?? const {};
+        final items = <(String, String)>[
+          ('Dữ liệu thu thập', 'Họ tên, tên đăng nhập, email, số điện thoại, phòng ban và nhật ký thao tác trên hệ thống.'),
+          ('Mục đích', 'Xác thực, phân quyền và lưu vết nghiệp vụ xuất nhập khẩu nội bộ.'),
+          ('Lưu trữ', 'Dữ liệu lưu trên máy chủ của công ty; token đăng nhập được mã hoá trên thiết bị.'),
+          ('Quyền của bạn', 'Xem, xuất, yêu cầu chỉnh sửa, hạn chế xử lý hoặc xoá dữ liệu tại mục Thêm › Quyền riêng tư.'),
+          ('Sự cố', 'Thông báo sự cố dữ liệu trong vòng ${safeStr(d['incidentNotificationMaxHours'], '72')} giờ theo quy định.'),
+        ];
+        return ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          children: [
+            if (d.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  '${safeStr(d['controllerNameVi'], safeStr(d['controllerName']))}\n'
+                  'Phiên bản ${safeStr(d['policyVersion'], 'PDP-91/2025-v1.0')} · ${safeStr(d['lawReference'], 'Luật 91/2025/QH15')}',
+                  style: context.tt.bodySmall?.copyWith(color: c.muted),
+                ),
+              ),
+            for (final it in items) ...[
+              Text(it.$1, style: context.tt.titleSmall),
+              const SizedBox(height: 4),
+              Text(it.$2, style: context.tt.bodyMedium?.copyWith(color: c.textSub)),
+              const SizedBox(height: 14),
+            ],
+          ],
+        );
+      },
     );
   }
 }

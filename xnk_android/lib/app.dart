@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'core/services/app_update_service.dart';
+import 'core/services/app_update_sheet.dart';
 import 'core/theme/app_theme.dart';
-import 'core/widgets/app_shell.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/login_screen.dart';
+import 'features/notifications/alerts_provider.dart';
+import 'features/shell/app_shell.dart';
 
 class ImexApp extends ConsumerWidget {
   const ImexApp({super.key});
@@ -17,55 +18,56 @@ class ImexApp extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final auth = ref.watch(authProvider);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        systemNavigationBarColor:
-            themeMode == ThemeMode.dark ? AppColors.darkSurface : Colors.white,
-        systemNavigationBarIconBrightness:
-            themeMode == ThemeMode.dark ? Brightness.light : Brightness.dark,
-      ),
-      child: MaterialApp(
-        title: 'IMEX N — Xuất Nhập Khẩu',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
-        themeMode: themeMode,
-        home: _AutoUpdateGate(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 280),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            child: switch (auth.status) {
-              AuthStatus.checking => const _SplashScreen(key: ValueKey('splash')),
-              AuthStatus.authenticated => const AppShell(key: ValueKey('shell')),
-              AuthStatus.unauthenticated => const LoginScreen(key: ValueKey('login')),
-            },
-          ),
-        ),
+    // Reset per-session UI state on logout.
+    ref.listen<AuthState>(authProvider, (prev, next) {
+      if (prev?.status == AuthStatus.authenticated && next.status == AuthStatus.unauthenticated) {
+        ref.invalidate(shellTabProvider);
+        ref.invalidate(alertsProvider);
+      }
+    });
+
+    return MaterialApp(
+      title: 'IMEX N',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
+      locale: const Locale('vi', 'VN'),
+      supportedLocales: const [Locale('vi', 'VN'), Locale('en', 'US')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: switch (auth.status) {
+          AuthStatus.checking => const _SplashScreen(key: ValueKey('splash')),
+          AuthStatus.authenticated => const _UpdateGate(key: ValueKey('shell'), child: AppShell()),
+          AuthStatus.unauthenticated => const LoginScreen(key: ValueKey('login')),
+        },
       ),
     );
   }
 }
 
-class _AutoUpdateGate extends ConsumerStatefulWidget {
+/// Checks for a newer APK once per launch, after login.
+class _UpdateGate extends ConsumerStatefulWidget {
   final Widget child;
-  const _AutoUpdateGate({required this.child});
+  const _UpdateGate({super.key, required this.child});
 
   @override
-  ConsumerState<_AutoUpdateGate> createState() => _AutoUpdateGateState();
+  ConsumerState<_UpdateGate> createState() => _UpdateGateState();
 }
 
-class _AutoUpdateGateState extends ConsumerState<_AutoUpdateGate> {
+class _UpdateGateState extends ConsumerState<_UpdateGate> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkOnLaunch());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
   }
 
-  Future<void> _checkOnLaunch() async {
-    if (!mounted) return;
+  Future<void> _check() async {
     final notifier = ref.read(appUpdateProvider.notifier);
     final res = await notifier.check(silent: true);
     if (!mounted || res == null || !res.hasUpdate) return;
@@ -83,100 +85,23 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
     return Scaffold(
-      backgroundColor: AppColors.navy,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          CustomPaint(painter: _HarborGridPainter()),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: AppColors.ocean,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: const Color(0xFF5CB5F7).withValues(alpha: 0.35),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF060E1A).withValues(alpha: 0.45),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    LucideIcons.ship,
-                    color: Colors.white,
-                    size: 32,
-                  ),
-                )
-                    .animate()
-                    .fadeIn(duration: 320.ms)
-                    .scale(
-                      begin: const Offset(0.9, 0.9),
-                      end: const Offset(1, 1),
-                      curve: Curves.easeOutBack,
-                    ),
-                const SizedBox(height: 18),
-                Text(
-                  'IMEX N',
-                  style: AppTheme.display(
-                    size: 26,
-                    weight: FontWeight.w800,
-                    color: Colors.white,
-                    letterSpacing: 0.6,
-                  ),
-                ).animate().fadeIn(delay: 90.ms, duration: 280.ms),
-                const SizedBox(height: 5),
-                Text(
-                  'PRECISION HARBOR ERP · XUẤT NHẬP KHẨU SỢI',
-                  style: TextStyle(
-                    color: const Color(0xFF93B3D6),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.3,
-                  ),
-                ).animate().fadeIn(delay: 140.ms, duration: 280.ms),
-                const SizedBox(height: 28),
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: const Color(0xFF5CB5F7),
-                  ),
-                ),
-              ],
-            ),
+      backgroundColor: c.ink,
+      body: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(LucideIcons.ship, size: 40, color: Colors.white),
+          const SizedBox(height: 16),
+          Text('IMEX N',
+              style: context.tt.headlineSmall?.copyWith(color: Colors.white, letterSpacing: 1.2)),
+          const SizedBox(height: 24),
+          const SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
           ),
-        ],
+        ]),
       ),
     );
   }
-}
-
-class _HarborGridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.035)
-      ..strokeWidth = 1;
-    const step = 36.0;
-    for (double x = 0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (double y = 0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

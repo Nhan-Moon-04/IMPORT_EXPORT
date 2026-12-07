@@ -72,7 +72,7 @@ class ApiClient {
   late final Dio _dio;
   @visibleForTesting
   Dio get dioForTest => _dio;
-  bool _refreshing = false;
+  Future<bool>? _refreshFuture;
   VoidCallback? onUnauthorized;
 
   // In-flight GET deduplication + 60s RAM cache (auto-cleared on any write/auth change)
@@ -126,7 +126,9 @@ class ApiClient {
             try {
               final clone = await _dio.fetch(req);
               return handler.resolve(clone);
-            } catch (_) {}
+            } on DioException catch (e) {
+              return handler.next(e);
+            }
           } else {
             invalidateCache();
             await TokenStore.clear();
@@ -154,9 +156,14 @@ class ApiClient {
     return '$path?$qs';
   }
 
-  Future<bool> _tryRefreshToken() async {
-    if (_refreshing) return false;
-    _refreshing = true;
+  /// Concurrent 401s share one refresh call (refresh tokens rotate server-side).
+  Future<bool> _tryRefreshToken() {
+    return _refreshFuture ??= _doRefresh().whenComplete(() {
+      _refreshFuture = null;
+    });
+  }
+
+  Future<bool> _doRefresh() async {
     try {
       final refreshToken = await TokenStore.getRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) return false;
@@ -176,24 +183,28 @@ class ApiClient {
       return false;
     } catch (_) {
       return false;
-    } finally {
-      _refreshing = false;
     }
   }
 
   String _extractError(DioException e) {
     final data = e.response?.data;
+    final code = e.response?.statusCode;
+    if (code == 403 && (data is! Map || data['message'] == null)) {
+      return 'Bạn không có quyền thực hiện thao tác này.';
+    }
+    if (code == 413) return 'Tệp vượt quá dung lượng cho phép (15 MB).';
+    if (code == 429) return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau 1 phút.';
     if (data is Map) {
-      final msg = data['message'] ?? data['title'] ?? data['error'];
-      if (msg != null && msg.toString().trim().isNotEmpty) {
-        return msg.toString();
-      }
       if (data['errors'] is Map) {
         final errs = (data['errors'] as Map)
             .values
             .expand((v) => v is List ? v : [v])
             .join('\n');
         if (errs.isNotEmpty) return errs;
+      }
+      final msg = data['message'] ?? data['title'] ?? data['error'];
+      if (msg != null && msg.toString().trim().isNotEmpty) {
+        return msg.toString();
       }
     }
     if (data is String && data.trim().isNotEmpty && data.length < 300) {
@@ -347,3 +358,79 @@ class ApiClient {
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
+
+/// One page of a server-paged list (`PagedResultDto`).
+class PageResult {
+  final List<Map<String, dynamic>> items;
+  final int totalCount;
+  final int page;
+  final int pageSize;
+
+  const PageResult({
+    required this.items,
+    required this.totalCount,
+    required this.page,
+    required this.pageSize,
+  });
+
+  bool get hasMore => page * pageSize < totalCount;
+
+  /// Parses `{data:{items,totalCount,page,pageSize}}`; plain lists become a single page.
+  factory PageResult.from(dynamic resp, {int page = 1, int pageSize = 20}) {
+    dynamic data = resp is Map && resp.containsKey('data') ? resp['data'] : resp;
+    if (data is Map && data['items'] is List) {
+      final items = (data['items'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      int asInt(dynamic v, int f) => v is num ? v.toInt() : int.tryParse('$v') ?? f;
+      return PageResult(
+        items: items,
+        totalCount: asInt(data['totalCount'] ?? data['total'], items.length),
+        page: asInt(data['page'], page),
+        pageSize: asInt(data['pageSize'], pageSize),
+      );
+    }
+    final list = data is List
+        ? data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : <Map<String, dynamic>>[];
+    return PageResult(items: list, totalCount: list.length, page: 1, pageSize: list.isEmpty ? pageSize : list.length);
+  }
+}
+
+extension ApiClientPaging on ApiClient {
+  /// GET a server-paged endpoint. Null/empty query values are dropped.
+  Future<PageResult> getPage(
+    String path, {
+    int page = 1,
+    int pageSize = 20,
+    Map<String, dynamic>? query,
+    bool forceRefresh = false,
+  }) async {
+    final q = <String, dynamic>{'page': page, 'pageSize': pageSize};
+    query?.forEach((k, v) {
+      if (v != null && v.toString().trim().isNotEmpty) q[k] = v;
+    });
+    final res = await get(path, query: q, forceRefresh: forceRefresh);
+    return PageResult.from(res, page: page, pageSize: pageSize);
+  }
+
+  /// Fetches every page (for pickers / aggregates). Capped at [maxItems].
+  Future<List<Map<String, dynamic>>> getAll(
+    String path, {
+    Map<String, dynamic>? query,
+    int pageSize = 200,
+    int maxItems = 5000,
+    bool forceRefresh = false,
+  }) async {
+    final all = <Map<String, dynamic>>[];
+    var page = 1;
+    while (true) {
+      final r = await getPage(path, page: page, pageSize: pageSize, query: query, forceRefresh: forceRefresh);
+      all.addAll(r.items);
+      if (!r.hasMore || r.items.isEmpty || all.length >= maxItems) break;
+      page++;
+    }
+    return all;
+  }
+}
