@@ -6,7 +6,7 @@
  *   - 'Export' : /shipments-export (Lô hàng Xuất khẩu)
  *   - 'All'    : /shipments        (Tất cả lô hàng XNK)
  */
-import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
+import { api, API_BASE, getToken, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
 import { openShipmentForm, setShipmentFilterContext } from "./shipments.js";
 
@@ -285,6 +285,7 @@ function getSortSVG(activeCol, sortDir, colKey) {
 // ─── Module State ─────────────────────────────────────────────────────────────
 let activeMode = 'Import';
 let loadedShipments = [];
+let partnerCatalog = []; // [{ name, count }]
 let selectedIds = new Set();
 let expandedIds = new Set();
 let docCleanupFn = null;
@@ -293,7 +294,7 @@ let rowMenuCleanupFn = null;
 const state = {
   keyword: '',
   flowFilter: 'ALL',      // Chỉ dùng ở chế độ 'All' ('ALL' | 'Import' | 'Export')
-  partnerFilter: '',
+  partnerFilters: new Set(),
   onlyEtaAlert: false,
   dateField: 'auto',      // 'auto' | 'eta' | 'etd' | 'created'
   year: '',
@@ -348,7 +349,7 @@ export async function renderShipmentsWorkspace(container, mode = 'Import') {
   Object.assign(state, {
     keyword: '',
     flowFilter: 'ALL',
-    partnerFilter: '',
+    partnerFilters: new Set(),
     onlyEtaAlert: false,
     dateField: 'auto',
     year: '',
@@ -450,9 +451,24 @@ export async function renderShipmentsWorkspace(container, mode = 'Import') {
             </select>
           ` : ''}
 
-          <select id="shiSupplierSelect" class="uwx-select shi-sub-select" title="Lọc theo ${esc(cfg.partnerLabel)}">
-            <option value="">${esc(cfg.partnerAllLabel)}</option>
-          </select>
+          <div class="srx-ms-wrap" id="shiPartnerMsWrap">
+            <button type="button" class="srx-ms-btn" id="shiPartnerMsBtn" title="Tìm kiếm và chọn 1 hoặc nhiều ${esc(cfg.partnerLabel)}">
+              <i data-lucide="building-2"></i>
+              <span class="srx-ms-lbl" id="shiPartnerMsLbl">${esc(cfg.partnerAllLabel)}</span>
+              <span class="srx-ms-badge" id="shiPartnerMsBadge" style="display:none;">0</span>
+              <i data-lucide="chevron-down" style="width:12px; height:12px; opacity:0.65;"></i>
+            </button>
+            <div class="srx-ms-pop" id="shiPartnerMsPop" role="dialog" aria-label="Lọc theo ${esc(cfg.partnerLabel)}">
+              <div class="srx-ms-search">
+                <input type="text" id="shiPartnerMsSearch" placeholder="Tìm nhanh ${esc(cfg.partnerLabel)}..." autocomplete="off">
+              </div>
+              <div class="srx-ms-actions">
+                <button type="button" class="srx-ms-link" id="shiPartnerSelectAll">Chọn tất cả</button>
+                <button type="button" class="srx-ms-link is-danger" id="shiPartnerClearAll">Bỏ chọn</button>
+              </div>
+              <div class="srx-ms-list" id="shiPartnerMsList"></div>
+            </div>
+          </div>
 
           <select id="shiDateField" class="uwx-select shi-sub-select" title="Chọn mốc thời gian lọc">
             <option value="auto" selected>Mốc: ETA / Tạo lô</option>
@@ -555,7 +571,7 @@ async function loadShipmentsList() {
       if (!loadedShipments.some(s => s.id === id)) selectedIds.delete(id);
     }
 
-    populatePartnerAndYearOptions();
+    await populatePartnerAndYearOptions();
     renderAll();
     window.refreshShipmentStatusDots?.(false, raw);
   } catch {
@@ -563,17 +579,137 @@ async function loadShipmentsList() {
   }
 }
 
-function populatePartnerAndYearOptions() {
-  const cfg = getActiveConfig();
-  const supSel = document.getElementById('shiSupplierSelect');
-  if (supSel) {
-    const partners = Array.from(new Set(
-      loadedShipments.map(s => getPartnerName(s)).filter(Boolean)
-    )).sort((a, b) => a.localeCompare(b, 'vi'));
+async function fetchDirectoryPartnerNames(mode) {
+  const token = getToken();
+  const hdrs = token ? { Authorization: `Bearer ${token}` } : {};
+  const endpoints = mode === 'Import'
+    ? ['/api/suppliers?pageSize=500']
+    : mode === 'Export'
+      ? ['/api/customers?pageSize=500']
+      : ['/api/suppliers?pageSize=500', '/api/customers?pageSize=500'];
 
-    supSel.innerHTML = `<option value="">${esc(cfg.partnerAllLabel)} (${partners.length})</option>` +
-      partners.map(n => `<option value="${esc(n)}" ${state.partnerFilter === n ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const names = [];
+  await Promise.all(endpoints.map(async (ep) => {
+    try {
+      const res = await fetch(`${API_BASE}${ep}`, { headers: hdrs });
+      if (!res.ok) return;
+      const json = await res.json();
+      const items = json?.data?.items || json?.data || [];
+      items.forEach(p => {
+        const n = (p.companyName || p.name || '').trim();
+        if (n) names.push(n);
+      });
+    } catch {}
+  }));
+  return names;
+}
+
+function normalizeSearchText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+function syncPartnerMsTrigger() {
+  const cfg = getActiveConfig();
+  const btn = document.getElementById('shiPartnerMsBtn');
+  const lbl = document.getElementById('shiPartnerMsLbl');
+  const badge = document.getElementById('shiPartnerMsBadge');
+  if (!btn || !lbl || !badge) return;
+
+  const selected = Array.from(state.partnerFilters);
+  if (selected.length === 0) {
+    lbl.textContent = cfg.partnerAllLabel;
+    badge.style.display = 'none';
+    badge.textContent = '0';
+    btn.classList.remove('has-value');
+    btn.title = `Tìm kiếm và chọn 1 hoặc nhiều ${cfg.partnerLabel}`;
+  } else if (selected.length === 1) {
+    lbl.textContent = selected[0];
+    badge.style.display = 'inline-flex';
+    badge.textContent = '1';
+    btn.classList.add('has-value');
+    btn.title = selected[0];
+  } else {
+    lbl.textContent = `${cfg.partnerLabel} đã chọn`;
+    badge.style.display = 'inline-flex';
+    badge.textContent = String(selected.length);
+    btn.classList.add('has-value');
+    btn.title = selected.join('\n');
   }
+}
+
+function renderPartnerMsList() {
+  const cfg = getActiveConfig();
+  const listEl = document.getElementById('shiPartnerMsList');
+  if (!listEl) return;
+
+  const rawQ = document.getElementById('shiPartnerMsSearch')?.value || '';
+  const qNorm = normalizeSearchText(rawQ);
+  const filtered = qNorm
+    ? partnerCatalog.filter(p => normalizeSearchText(p.name).includes(qNorm))
+    : partnerCatalog;
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div style="padding:14px 10px; text-align:center; color:var(--text-muted); font-size:12px;">Không tìm thấy ${esc(cfg.partnerLabel.toLowerCase())}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(p => {
+    const checked = state.partnerFilters.has(p.name);
+    return `
+      <label class="srx-ms-item" title="${esc(p.name)}">
+        <input type="checkbox" class="shi-partner-chk" value="${esc(p.name)}" ${checked ? 'checked' : ''}>
+        <span class="srx-ms-item-txt">${esc(p.name)}</span>
+        <span class="srx-ms-item-tag">${p.count} lô</span>
+      </label>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('.shi-partner-chk').forEach(chk => {
+    chk.addEventListener('change', () => {
+      const val = chk.value;
+      if (chk.checked) state.partnerFilters.add(val);
+      else state.partnerFilters.delete(val);
+      state.page = 1;
+      syncPartnerMsTrigger();
+      renderAll();
+    });
+  });
+}
+
+async function populatePartnerAndYearOptions() {
+  const counts = new Map();
+  loadedShipments.forEach(s => {
+    const n = getPartnerName(s);
+    if (n) counts.set(n, (counts.get(n) || 0) + 1);
+  });
+
+  // Merge directory partners silently so users can search/select even if only 1 partner has shipments
+  const dirNames = await fetchDirectoryPartnerNames(activeMode);
+  dirNames.forEach(n => {
+    if (!counts.has(n)) counts.set(n, 0);
+  });
+
+  partnerCatalog = Array.from(counts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => {
+      if ((b.count > 0) !== (a.count > 0)) return b.count > 0 ? 1 : -1;
+      if (b.count !== a.count) return b.count - a.count;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+
+  // Drop stale selections not in catalog
+  for (const name of Array.from(state.partnerFilters)) {
+    if (!counts.has(name)) state.partnerFilters.delete(name);
+  }
+
+  renderPartnerMsList();
+  syncPartnerMsTrigger();
 
   const yearSel = document.getElementById('shiYearSelect');
   if (yearSel) {
@@ -597,9 +733,9 @@ function getFilteredShipments({ skipEtaFilter = false } = {}) {
     list = list.filter(s => String(s.type || '').toLowerCase() === state.flowFilter.toLowerCase());
   }
 
-  // 2. Partner filter
-  if (state.partnerFilter) {
-    list = list.filter(s => getPartnerName(s) === state.partnerFilter);
+  // 2. Multi-Partner filter (supports 1 or multiple selected partners)
+  if (state.partnerFilters.size > 0) {
+    list = list.filter(s => state.partnerFilters.has(getPartnerName(s)));
   }
 
   // 3. Date range / Year / Month filter
@@ -736,7 +872,7 @@ function renderAll() {
   const hasAnyFilter = Boolean(
     hasDateFilter ||
     state.keyword ||
-    state.partnerFilter ||
+    state.partnerFilters.size > 0 ||
     state.flowFilter !== 'ALL' ||
     state.onlyEtaAlert
   );
@@ -1805,10 +1941,45 @@ function bindEvents() {
     renderAll();
   });
 
-  // Partner, Date Field, Year, Month & Custom Range
-  document.getElementById('shiSupplierSelect')?.addEventListener('change', (e) => {
-    state.partnerFilter = e.target.value;
+  // Multi-Select Searchable Partner Popover
+  const partnerBtn = document.getElementById('shiPartnerMsBtn');
+  const partnerPop = document.getElementById('shiPartnerMsPop');
+  const partnerSearchInp = document.getElementById('shiPartnerMsSearch');
+
+  partnerBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.getElementById('shiColPopover')?.classList.remove('open');
+    const willOpen = !partnerPop?.classList.contains('open');
+    partnerPop?.classList.toggle('open', willOpen);
+    if (willOpen) {
+      renderPartnerMsList();
+      setTimeout(() => partnerSearchInp?.focus(), 20);
+    }
+  });
+
+  partnerPop?.addEventListener('click', (e) => e.stopPropagation());
+
+  partnerSearchInp?.addEventListener('input', () => {
+    renderPartnerMsList();
+  });
+
+  document.getElementById('shiPartnerSelectAll')?.addEventListener('click', () => {
+    const qNorm = normalizeSearchText(partnerSearchInp?.value || '');
+    const visible = qNorm
+      ? partnerCatalog.filter(p => normalizeSearchText(p.name).includes(qNorm))
+      : partnerCatalog;
+    visible.forEach(p => state.partnerFilters.add(p.name));
     state.page = 1;
+    renderPartnerMsList();
+    syncPartnerMsTrigger();
+    renderAll();
+  });
+
+  document.getElementById('shiPartnerClearAll')?.addEventListener('click', () => {
+    state.partnerFilters.clear();
+    state.page = 1;
+    renderPartnerMsList();
+    syncPartnerMsTrigger();
     renderAll();
   });
 
@@ -1938,7 +2109,7 @@ function bindEvents() {
     Object.assign(state, {
       keyword: '',
       flowFilter: 'ALL',
-      partnerFilter: '',
+      partnerFilters: new Set(),
       onlyEtaAlert: false,
       dateField: 'auto',
       year: '',
@@ -1951,7 +2122,10 @@ function bindEvents() {
     if (searchInp) searchInp.value = '';
     clearSearchBtn?.classList.remove('visible');
     if (document.getElementById('shiFlowSelect')) document.getElementById('shiFlowSelect').value = 'ALL';
-    if (document.getElementById('shiSupplierSelect')) document.getElementById('shiSupplierSelect').value = '';
+    if (partnerSearchInp) partnerSearchInp.value = '';
+    partnerPop?.classList.remove('open');
+    renderPartnerMsList();
+    syncPartnerMsTrigger();
     if (dateFieldEl) dateFieldEl.value = 'auto';
     if (yearEl) yearEl.value = '';
     if (monthEl) monthEl.value = '';
@@ -2007,6 +2181,16 @@ function bindEvents() {
     if (colPop?.classList.contains('open') && !e.target.closest('#shiColWrap')) {
       colPop.classList.remove('open');
     }
+    if (partnerPop?.classList.contains('open') && !e.target.closest('#shiPartnerMsWrap')) {
+      partnerPop.classList.remove('open');
+    }
+  };
+
+  const onEscapeKey = (e) => {
+    if (e.key === 'Escape') {
+      colPop?.classList.remove('open');
+      partnerPop?.classList.remove('open');
+    }
   };
 
   const onTimelineUpdated = (e) => {
@@ -2016,9 +2200,11 @@ function bindEvents() {
   };
 
   document.addEventListener('click', onOutsideClick);
+  document.addEventListener('keydown', onEscapeKey);
   window.addEventListener('xnk:timeline-updated', onTimelineUpdated);
   docCleanupFn = () => {
     document.removeEventListener('click', onOutsideClick);
+    document.removeEventListener('keydown', onEscapeKey);
     window.removeEventListener('xnk:timeline-updated', onTimelineUpdated);
     closeFloatingRowMenu();
   };
