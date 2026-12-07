@@ -1,9 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:xnk_android/app.dart';
 import 'package:xnk_android/core/config/server_config.dart';
+import 'package:xnk_android/core/network/api_client.dart';
 import 'package:xnk_android/core/services/app_update_service.dart';
 import 'package:xnk_android/core/theme/app_theme.dart';
 import 'package:xnk_android/core/widgets/common_widgets.dart';
@@ -86,4 +89,63 @@ void main() {
     expect(AppUpdateService.resolveResumeOffset(10000000, 10000000), 0);
     expect(AppUpdateService.resolveResumeOffset(12000000, 10000000), 0);
   });
+
+  test('ApiClient.get completes cacheable requests without deadlock and deduplicates in-flight calls', () async {
+    const ch = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ch, (call) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, null);
+    });
+
+    int networkHits = 0;
+    final api = ApiClient();
+    api.dioForTest.httpClientAdapter = _FakeAdapter((opts) async {
+      networkHits++;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return ResponseBody.fromString(
+        '{"success":true,"data":{"hits":$networkHits}}',
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+        },
+      );
+    });
+
+    // Two concurrent cacheable GETs must both resolve cleanly (no whenComplete deadlock) with 1 network hit
+    final both = await Future.wait([
+      api.get('/api/dashboard'),
+      api.get('/api/dashboard'),
+    ]).timeout(const Duration(seconds: 2));
+    expect(networkHits, 1);
+    expect((both[0] as Map)['data']['hits'], 1);
+    expect((both[1] as Map)['data']['hits'], 1);
+
+    // Subsequent GET within TTL hits RAM cache (still 1 network hit)
+    final cached = await api.get('/api/dashboard').timeout(const Duration(seconds: 2));
+    expect(networkHits, 1);
+    expect((cached as Map)['data']['hits'], 1);
+
+    // forceRefresh bypasses cache
+    final fresh = await api.get('/api/dashboard', forceRefresh: true).timeout(const Duration(seconds: 2));
+    expect(networkHits, 2);
+    expect((fresh as Map)['data']['hits'], 2);
+  });
+}
+
+class _FakeAdapter implements HttpClientAdapter {
+  final Future<ResponseBody> Function(RequestOptions) _handler;
+  _FakeAdapter(this._handler);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) =>
+      _handler(options);
+
+  @override
+  void close({bool force = false}) {}
 }

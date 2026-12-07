@@ -70,6 +70,8 @@ class _CachedGet {
 
 class ApiClient {
   late final Dio _dio;
+  @visibleForTesting
+  Dio get dioForTest => _dio;
   bool _refreshing = false;
   VoidCallback? onUnauthorized;
 
@@ -242,7 +244,11 @@ class ApiClient {
     }
 
     if (key != null) {
-      final f = exec().whenComplete(() => _inflightGets.remove(key));
+      // IMPORTANT: Block body returns void (NOT the removed Future `f`),
+      // avoiding Dart's Future.whenComplete self-awaiting deadlock!
+      final f = exec().whenComplete(() {
+        _inflightGets.remove(key);
+      });
       _inflightGets[key] = f;
       return f;
     }

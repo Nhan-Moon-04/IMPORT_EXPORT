@@ -91,6 +91,19 @@ if (-not (Test-Path $ApkLocal)) {
     throw "Khong tim thay file APK tai $ApkLocal"
 }
 
+# Xac minh versionName & versionCode thuc te ben trong file APK bang aapt2 de tranh upload nham file APK cu
+$aapt2 = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools" -Recurse -Filter "aapt2.exe" -ErrorAction SilentlyContinue |
+    Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+if ($aapt2) {
+    $pkgLine = (& $aapt2 dump badging $ApkLocal 2>$null | Select-String -Pattern "^package:" | Select-Object -First 1).Line
+    if ($pkgLine -match "versionCode='(\d+)'" ) { $apkCode = [int]$Matches[1] } else { $apkCode = 0 }
+    if ($pkgLine -match "versionName='([^']+)'") { $apkName = $Matches[1] } else { $apkName = "" }
+    if ($apkCode -ne $newBuild -or $apkName -ne $newVer) {
+        throw "SAI LECH PHIEN BAN TRONG FILE APK! File $ApkLocal dang mang v$apkName (Build $apkCode), KHONG khop muc tieu v$newVer (Build $newBuild). Hay bo -SkipBuild (hoac doi build xong) roi chay lai!"
+    }
+    Write-Host "      [OK] Xac minh ben trong APK (aapt2): v$apkName (Build $apkCode)" -ForegroundColor Green
+}
+
 $apkInfo = Get-Item $ApkLocal
 $sha256 = (Get-FileHash -Path $ApkLocal -Algorithm SHA256).Hash.ToLowerInvariant()
 $sizeMB = [math]::Round($apkInfo.Length / 1MB, 2)

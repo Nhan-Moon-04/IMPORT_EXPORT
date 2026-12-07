@@ -23,7 +23,7 @@ final liveAlertSummaryProvider =
   try {
     final res = await ref
         .read(apiClientProvider)
-        .get('/api/shipments', query: {'pageSize': 200});
+        .get('/api/shipments', query: {'pageSize': 250});
     final ships = extractList(res);
     int open = 0;
     int urgent = 0;
