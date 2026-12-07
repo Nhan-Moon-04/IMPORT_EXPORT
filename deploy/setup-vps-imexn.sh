@@ -54,7 +54,7 @@ echo "=== [4/8] Tao tai khoan he thong imexn & thu muc $APP_DIR ==="
 if ! id -u imexn >/dev/null 2>&1; then
   useradd --system --no-create-home --shell /usr/sbin/nologin imexn
 fi
-mkdir -p "$API_DIR" "$FE_DIR" "$APP_DIR/uploads" "$APP_DIR/backups"
+mkdir -p "$API_DIR" "$FE_DIR" "$APP_DIR/uploads" "$APP_DIR/backups" "$APP_DIR/apk"
 
 echo "=== [5/8] Clone hoac Pull ma nguon XNK tu GitHub ==="
 if [[ -d "$REPO_DIR/.git" ]]; then
@@ -122,16 +122,17 @@ dotnet publish "$REPO_DIR/backend/XNK.API/XNK.API.csproj" \
   /p:DebugType=None /p:DebugSymbols=false
 
 rm -f "$API_DIR/appsettings.Development.json" "$API_DIR"/*.pdb
-rm -rf "$API_DIR/uploads" "$API_DIR/backups"
+rm -rf "$API_DIR/uploads" "$API_DIR/backups" "$API_DIR/apk"
 ln -sfn "$APP_DIR/uploads" "$API_DIR/uploads"
 ln -sfn "$APP_DIR/backups" "$API_DIR/backups"
+ln -sfn "$APP_DIR/apk" "$API_DIR/apk"
 
 rm -rf "$FE_DIR"/*
 cp -a "$REPO_DIR/frontend/." "$FE_DIR/"
 
-chown -R imexn:imexn "$API_DIR" "$APP_DIR/uploads" "$APP_DIR/backups"
+chown -R imexn:imexn "$API_DIR" "$APP_DIR/uploads" "$APP_DIR/backups" "$APP_DIR/apk"
 chown -R www-data:www-data "$FE_DIR"
-chmod 750 "$APP_DIR/uploads" "$APP_DIR/backups"
+chmod 750 "$APP_DIR/uploads" "$APP_DIR/backups" "$APP_DIR/apk"
 
 # Don file build tam de tiet kiem o cung 16GB
 rm -rf "$REPO_DIR/backend/XNK.API/bin" "$REPO_DIR/backend/XNK.API/obj" \

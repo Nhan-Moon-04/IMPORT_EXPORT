@@ -26,6 +26,18 @@ done
 mkdir -p /var/lib/imex-deploy
 chmod 755 /var/lib/imex-deploy
 
+if id -u imexn >/dev/null 2>&1; then
+  mkdir -p /opt/imex-n/apk
+  chown imexn:imexn /opt/imex-n/apk
+  chmod 750 /opt/imex-n/apk
+  if [[ -d /opt/imex-n/api && ! -L /opt/imex-n/api/apk ]]; then
+    rm -rf /opt/imex-n/api/apk
+    ln -sfn /opt/imex-n/apk /opt/imex-n/api/apk
+    chown -h imexn:imexn /opt/imex-n/api/apk
+  fi
+  echo "[OK] San sang thu muc luu APK (toi da 3 ban): /opt/imex-n/apk"
+fi
+
 echo "=== [2/3] Cai dat lenh toan cuc vao /usr/local/bin (xnk, xnk.ps, hieploi, hieploi.ps) ==="
 for cmd in xnk.ps hieploi.ps; do
   SRC="$SCRIPT_DIR/$cmd"

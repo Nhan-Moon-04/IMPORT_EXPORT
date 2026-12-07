@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'core/services/app_update_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/app_shell.dart';
 import 'features/auth/auth_provider.dart';
@@ -31,19 +32,50 @@ class ImexApp extends ConsumerWidget {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: themeMode,
-        home: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 280),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: switch (auth.status) {
-            AuthStatus.checking => const _SplashScreen(key: ValueKey('splash')),
-            AuthStatus.authenticated => const AppShell(key: ValueKey('shell')),
-            AuthStatus.unauthenticated => const LoginScreen(key: ValueKey('login')),
-          },
+        home: _AutoUpdateGate(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: switch (auth.status) {
+              AuthStatus.checking => const _SplashScreen(key: ValueKey('splash')),
+              AuthStatus.authenticated => const AppShell(key: ValueKey('shell')),
+              AuthStatus.unauthenticated => const LoginScreen(key: ValueKey('login')),
+            },
+          ),
         ),
       ),
     );
   }
+}
+
+class _AutoUpdateGate extends ConsumerStatefulWidget {
+  final Widget child;
+  const _AutoUpdateGate({required this.child});
+
+  @override
+  ConsumerState<_AutoUpdateGate> createState() => _AutoUpdateGateState();
+}
+
+class _AutoUpdateGateState extends ConsumerState<_AutoUpdateGate> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkOnLaunch());
+  }
+
+  Future<void> _checkOnLaunch() async {
+    if (!mounted) return;
+    final notifier = ref.read(appUpdateProvider.notifier);
+    final res = await notifier.check(silent: true);
+    if (!mounted || res == null || !res.hasUpdate) return;
+    if (ref.read(appUpdateProvider).autoPrompted) return;
+    notifier.markAutoPrompted();
+    await showAppUpdateSheet(context, ref, initialResult: res);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _SplashScreen extends StatelessWidget {

@@ -10,6 +10,7 @@ import '../../features/settings/more_hub_screen.dart';
 import '../../features/settings/system_admin_screens.dart';
 import '../../features/shipments/shipments_hub_screen.dart';
 import '../network/api_client.dart';
+import '../services/app_update_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'common_widgets.dart';
@@ -64,6 +65,8 @@ class AppShell extends ConsumerWidget {
     final isDark = AppColors.isDark(context);
     final alerts = ref.watch(liveAlertSummaryProvider).valueOrNull ??
         (open: 0, urgent: 0);
+    final hasAppUpdate =
+        ref.watch(appUpdateProvider.select((s) => s.hasUpdate));
     final header = _headers[tab];
 
     return Scaffold(
@@ -184,7 +187,8 @@ class AppShell extends ConsumerWidget {
                   final active = tab == i;
                   final activeColor = AppColors.primary(context);
                   final idleColor = AppColors.muted(context);
-                  final showDot = i == 1 && alerts.open > 0;
+                  final showDot =
+                      (i == 1 && alerts.open > 0) || (i == 4 && hasAppUpdate);
 
                   return Expanded(
                     child: InkWell(
@@ -227,9 +231,11 @@ class AppShell extends ConsumerWidget {
                                       width: 7.5,
                                       height: 7.5,
                                       decoration: BoxDecoration(
-                                        color: alerts.urgent > 0
-                                            ? AppColors.crimson
-                                            : AppColors.amber,
+                                        color: i == 4
+                                            ? AppColors.emerald
+                                            : (alerts.urgent > 0
+                                                ? AppColors.crimson
+                                                : AppColors.amber),
                                         shape: BoxShape.circle,
                                         border: Border.all(
                                           color: AppColors.surface(context),

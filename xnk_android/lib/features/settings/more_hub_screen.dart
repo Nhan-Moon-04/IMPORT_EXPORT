@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../core/services/app_update_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../auth/auth_provider.dart';
@@ -18,7 +19,11 @@ class MoreHubScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final updateState = ref.watch(appUpdateProvider);
     final isDark = themeMode == ThemeMode.dark;
+    final updateTrailing = updateState.hasUpdate
+        ? 'Mới v${updateState.result!.latest!.versionName}'
+        : (updateState.result?.current.shortLabel ?? 'Kiểm tra');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
@@ -269,6 +274,15 @@ class MoreHubScreen extends ConsumerWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
+              _row(
+                context,
+                icon: LucideIcons.download,
+                color: updateState.hasUpdate ? AppColors.emerald : AppColors.ocean,
+                title: 'Cập nhật ứng dụng',
+                trailingText: updateTrailing,
+                onTap: () => showAppUpdateSheet(context, ref),
+              ),
+              _divider(context),
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 6),

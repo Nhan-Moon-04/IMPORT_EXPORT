@@ -423,6 +423,16 @@ xnk --force
 hieploi --force
 ```
 
+### Phát hành bản cập nhật APK Android lên VPS (OTA — tự giới hạn tối đa 3 file APK)
+
+- Thư mục lưu trên VPS: **`/opt/imex-n/apk`** (tự gắn symlink vào `/opt/imex-n/api/apk`, tự động xóa bản cũ nếu vượt quá **3 file `.apk`**).
+- Từ máy Windows (`D:\CODE\XNK`), chạy 1 lệnh duy nhất để tự tăng version, build Release APK và đẩy lên VPS:
+  ```powershell
+  .\deploy\publish-apk.ps1 -Notes "Mô tả thay đổi bản mới"
+  ```
+- Mở ứng dụng **IMEX N** trên điện thoại → app tự kiểm tra `/api/app/android/latest` → hiển thị thông báo bản mới → nhấn **Tải & Cập nhật ngay** để cài trực tiếp trên điện thoại.
+- Cài lần đầu cho máy mới từ trình duyệt điện thoại: `https://hieploivn.duckdns.org/api/app/android/download/latest`
+
 ### Checklist xác minh sau deploy
 ```bash
 # 1. Xác nhận DB (5432), XNK (5100), HiepLoi (8000), Xray (10000), AdGuard (3080) CHỈ nghe 127.0.0.1:

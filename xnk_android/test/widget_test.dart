@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:xnk_android/app.dart';
 import 'package:xnk_android/core/config/server_config.dart';
+import 'package:xnk_android/core/services/app_update_service.dart';
 import 'package:xnk_android/core/theme/app_theme.dart';
 import 'package:xnk_android/core/widgets/common_widgets.dart';
 
@@ -52,5 +53,24 @@ void main() {
     await tester.tap(find.text('Xuất khẩu'));
     await tester.pumpAndSettle();
     expect(selected, 'Export');
+  });
+
+  test('AppUpdateService.isRemoteNewer compares build code and semver accurately', () {
+    const cur = AppVersionInfo(versionName: '1.0.0', versionCode: 1);
+    AppReleaseInfo rel(String ver, int build) => AppReleaseInfo(
+          versionName: ver,
+          versionCode: build,
+          fileName: 'imexn-v$ver-b$build.apk',
+          fileSizeBytes: 50000000,
+          sha256: 'abc',
+          releaseNotes: '',
+          publishedAtUtc: null,
+          downloadUrl: '/api/app/android/download/imexn-v$ver-b$build.apk',
+        );
+
+    expect(AppUpdateService.isRemoteNewer(cur, rel('1.0.0', 2)), isTrue);
+    expect(AppUpdateService.isRemoteNewer(cur, rel('1.0.1', 1)), isTrue);
+    expect(AppUpdateService.isRemoteNewer(cur, rel('1.0.0', 1)), isFalse);
+    expect(AppUpdateService.isRemoteNewer(const AppVersionInfo(versionName: '1.2.0', versionCode: 5), rel('1.1.9', 4)), isFalse);
   });
 }

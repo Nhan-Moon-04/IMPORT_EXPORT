@@ -131,9 +131,13 @@ else
       /p:DebugType=None /p:DebugSymbols=false
 
     rm -f "$STAGE_API/appsettings.Development.json" "$STAGE_API"/*.pdb
-    rm -rf "$STAGE_API/uploads" "$STAGE_API/backups"
+    rm -rf "$STAGE_API/uploads" "$STAGE_API/backups" "$STAGE_API/apk"
+    mkdir -p "$APP_DIR/apk"
+    chown imexn:imexn "$APP_DIR/apk"
+    chmod 750 "$APP_DIR/apk"
     ln -sfn "$APP_DIR/uploads" "$STAGE_API/uploads"
     ln -sfn "$APP_DIR/backups" "$STAGE_API/backups"
+    ln -sfn "$APP_DIR/apk" "$STAGE_API/apk"
     chown -R imexn:imexn "$STAGE_API"
 
     if [[ -d "$API_DIR" ]]; then
@@ -178,6 +182,16 @@ else
   else
     echo "=== [IMEX N] [4/4] Chi doi Frontend -> khong can restart backend ==="
   fi
+fi
+
+# Dam bao thu muc luu APK (/opt/imex-n/apk, toi da 3 ban) luon ton tai & duoc lien ket
+mkdir -p "$APP_DIR/apk"
+chown imexn:imexn "$APP_DIR/apk"
+chmod 750 "$APP_DIR/apk"
+if [[ -d "$API_DIR" && ! -L "$API_DIR/apk" ]]; then
+  rm -rf "$API_DIR/apk"
+  ln -sfn "$APP_DIR/apk" "$API_DIR/apk"
+  chown -h imexn:imexn "$API_DIR/apk"
 fi
 
 # Kiem tra suc khoe he thong (gui Host header dung AllowedHosts cua ASP.NET Core)

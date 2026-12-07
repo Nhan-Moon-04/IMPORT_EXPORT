@@ -28,9 +28,13 @@ dotnet publish "$REPO_DIR/backend/XNK.API/XNK.API.csproj" \
   /p:DebugType=None /p:DebugSymbols=false
 
 rm -f "$API_DIR/appsettings.Development.json" "$API_DIR"/*.pdb
-rm -rf "$API_DIR/uploads" "$API_DIR/backups"
+rm -rf "$API_DIR/uploads" "$API_DIR/backups" "$API_DIR/apk"
+mkdir -p "$APP_DIR/apk"
+chown imexn:imexn "$APP_DIR/apk"
+chmod 750 "$APP_DIR/apk"
 ln -sfn "$APP_DIR/uploads" "$API_DIR/uploads"
 ln -sfn "$APP_DIR/backups" "$API_DIR/backups"
+ln -sfn "$APP_DIR/apk" "$API_DIR/apk"
 
 echo "=== [3/4] Dong bo Frontend & don build tam ==="
 rm -rf "$FE_DIR"/*
