@@ -13,6 +13,7 @@ param(
     [string]$Notes = "",
     [switch]$NoBump,
     [switch]$SkipBuild,
+    [switch]$FatApk,
     [string]$VpsHost = "root@hieploivn.duckdns.org",
     [string]$Domain = "hieploivn.duckdns.org"
 )
@@ -52,6 +53,10 @@ if ($newVer -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
     throw "Version phai co dang X.Y.Z (vi du: 1.0.2), gia tri nhan duoc: $newVer"
 }
 
+if ($SkipBuild -and ($newVer -ne $curVer -or $newBuild -ne $curBuild)) {
+    throw "Khong the dung -SkipBuild khi tang phien ban ($curVer+$curBuild -> $newVer+$newBuild), vi versionCode trong file APK cu van la $curBuild. Hay bo -SkipBuild de build APK moi!"
+}
+
 if ($newVer -ne $curVer -or $newBuild -ne $curBuild) {
     $updatedPub = [regex]::Replace(
         $pubContent,
@@ -64,12 +69,16 @@ if ($newVer -ne $curVer -or $newBuild -ne $curBuild) {
     Write-Host "[1/4] Giu nguyen phien ban: $newVer+$newBuild" -ForegroundColor Cyan
 }
 
-# 2. Build Release APK
+# 2. Build Release APK (mac dinh arm64 gon ~10.5 MB + tach debug symbols)
 if (-not $SkipBuild) {
+    $buildArgs = @("build", "apk", "--release", "--split-debug-info=build/app/outputs/symbols")
+    if (-not $FatApk) {
+        $buildArgs += @("--target-platform", "android-arm64")
+    }
     Write-Host "[2/4] Dang build Flutter Release APK (v$newVer build $newBuild)..." -ForegroundColor Cyan
     Push-Location $AppDir
     try {
-        flutter build apk --release
+        & flutter @buildArgs
         if ($LASTEXITCODE -ne 0) { throw "flutter build apk that bai (exit=$LASTEXITCODE)" }
     } finally {
         Pop-Location
