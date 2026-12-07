@@ -9,6 +9,13 @@ APP_DIR="/opt/imex-n"
 REPO_DIR="$APP_DIR/repo"
 API_DIR="$APP_DIR/api"
 FE_DIR="$APP_DIR/frontend"
+if [[ -z "${XNK_DOMAIN:-}" && -r "$APP_DIR/.env" ]]; then
+  ENV_HOST="$(awk -F= '/^AllowedHosts=/ {gsub(/["'\'' \r]/, "", $2); split($2, a, /[,;]/); print a[1]; exit}' "$APP_DIR/.env" || true)"
+  if [[ -n "$ENV_HOST" && "$ENV_HOST" != "*" ]]; then
+    XNK_DOMAIN="$ENV_HOST"
+  fi
+fi
+DOMAIN="${XNK_DOMAIN:-hieploivn.duckdns.org}"
 
 echo "=== [1/4] Pull code moi nhat tu GitHub ==="
 git -C "$REPO_DIR" fetch --all --prune
@@ -39,5 +46,5 @@ echo "=== [4/4] Khoi dong lai imex-n.service & kiem tra ==="
 systemctl restart imex-n.service
 sleep 2
 systemctl is-active --quiet imex-n.service && echo "[OK] imex-n.service dang chay on dinh!"
-curl -fsS http://127.0.0.1:5100/api/admin/public/branding >/dev/null && echo "[OK] Backend API phan hoi 200 OK!"
+curl -fsS --max-time 5 -H "Host: ${DOMAIN}" http://127.0.0.1:5100/api/admin/public/branding >/dev/null && echo "[OK] Backend API phan hoi 200 OK (Host: ${DOMAIN})!"
 df -h /

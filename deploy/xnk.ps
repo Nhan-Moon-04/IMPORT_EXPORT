@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# xnk.ps — Global 1-Command Updater for IMEX N (XNK) on Ubuntu 24.04 VPS
-# Run from ANY directory: xnk.ps  (or: xnk.ps --force)
-# Safe with Nginx Stream/SNI (:443 -> :8443 / :10000): NEVER touches Nginx/X-UI/.env
+# xnk / xnk.ps — Global 1-Command Updater for IMEX N (XNK) on Ubuntu 24.04 VPS
+# Run from ANY directory: xnk  |  xnk --force  |  xnk.ps  |  xnk.ps --force
+# Safe with Nginx Stream/SNI (:443 -> :8443 / :10000): NEVER touches Nginx/SSL/X-UI/PG/.env
 # ==============================================================================
 set -euo pipefail
 
@@ -15,9 +15,10 @@ for arg in "$@"; do
   case "$arg" in
     -f|--force) FORCE=1 ;;
     -h|--help)
-      echo "Usage: xnk.ps [--force]"
-      echo "  Pull code moi tu GitHub, tu dong build/sync phan thay doi va kiem tra IMEX N."
-      echo "  --force, -f   Ep build lai ca Backend (.NET 8) va Frontend du da o ban moi nhat."
+      echo "Usage: xnk [--force]   (hoac: xnk.ps [--force])"
+      echo "  Pull code moi tu GitHub, so sanh voi commit da deploy thanh cong gan nhat,"
+      echo "  tu dong build/sync phan thay doi va kiem tra suc khoe IMEX N."
+      echo "  --force, -f   Ep build lai ca Backend (.NET 8) va Frontend du da o commit da deploy."
       exit 0
       ;;
     *)
@@ -29,7 +30,7 @@ done
 
 exec 9>/var/lock/xnk-update.lock
 if ! flock -n 9; then
-  echo "[ERROR] Mot tien trinh xnk.ps khac dang chay. Vui long doi hoan tat."
+  echo "[ERROR] Mot tien trinh xnk dang chay. Vui long doi hoan tat."
   exit 1
 fi
 
@@ -37,6 +38,15 @@ APP_DIR="/opt/imex-n"
 REPO_DIR="$APP_DIR/repo"
 API_DIR="$APP_DIR/api"
 FE_DIR="$APP_DIR/frontend"
+STATE_DIR="/var/lib/imex-deploy"
+STATE_FILE="$STATE_DIR/xnk.rev"
+
+if [[ -z "${XNK_DOMAIN:-}" && -r "$APP_DIR/.env" ]]; then
+  ENV_HOST="$(awk -F= '/^AllowedHosts=/ {gsub(/["'\'' \r]/, "", $2); split($2, a, /[,;]/); print a[1]; exit}' "$APP_DIR/.env" || true)"
+  if [[ -n "$ENV_HOST" && "$ENV_HOST" != "*" ]]; then
+    XNK_DOMAIN="$ENV_HOST"
+  fi
+fi
 DOMAIN="${XNK_DOMAIN:-hieploivn.duckdns.org}"
 
 if [[ ! -d "$REPO_DIR/.git" ]]; then
@@ -49,23 +59,36 @@ if ! git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "$REPO
 fi
 
 echo "=== [IMEX N] [1/4] Pull code moi nhat tu GitHub ==="
-OLD_REV="$(git -C "$REPO_DIR" rev-parse HEAD)"
 git -C "$REPO_DIR" fetch --all --prune
 git -C "$REPO_DIR" pull --ff-only
 NEW_REV="$(git -C "$REPO_DIR" rev-parse HEAD)"
-SHORT_OLD="${OLD_REV:0:7}"
 SHORT_NEW="${NEW_REV:0:7}"
 
-CHANGED=""
-if [[ "$OLD_REV" != "$NEW_REV" ]]; then
-  CHANGED="$(git -C "$REPO_DIR" diff --name-only "$OLD_REV" "$NEW_REV")"
-  echo "[OK] Da cap nhat commit: ${SHORT_OLD} -> ${SHORT_NEW}"
-else
-  echo "[INFO] Code da o ban moi nhat (${SHORT_NEW})."
+DEPLOYED_REV=""
+if [[ -f "$STATE_FILE" ]]; then
+  CANDIDATE_REV="$(tr -d ' \t\r\n' < "$STATE_FILE")"
+  if [[ -n "$CANDIDATE_REV" ]] && git -C "$REPO_DIR" cat-file -e "${CANDIDATE_REV}^{commit}" 2>/dev/null; then
+    DEPLOYED_REV="$CANDIDATE_REV"
+  fi
 fi
 
-# Tu dong dong bo lai lenh toan cuc /usr/local/bin/{xnk.ps,hieploi.ps} neu deploy/ thay doi
-if [[ "$FORCE" -eq 1 ]] || grep -qE '^deploy/(xnk|hieploi)\.ps$' <<< "$CHANGED"; then
+CHANGED=""
+FULL_DEPLOY=0
+if [[ "$FORCE" -eq 1 ]]; then
+  FULL_DEPLOY=1
+  echo "[INFO] Che do --force: ep build & dong bo toan bo tai commit ${SHORT_NEW}."
+elif [[ -z "$DEPLOYED_REV" ]]; then
+  FULL_DEPLOY=1
+  echo "[INFO] Chua co moc commit da deploy truoc do -> build & dong bo day du tai commit ${SHORT_NEW}."
+elif [[ "$DEPLOYED_REV" != "$NEW_REV" ]]; then
+  CHANGED="$(git -C "$REPO_DIR" diff --name-only "$DEPLOYED_REV" "$NEW_REV")"
+  echo "[OK] Phat hien thay doi so voi ban da deploy: ${DEPLOYED_REV:0:7} -> ${SHORT_NEW}"
+else
+  echo "[INFO] He thong da chay dung commit moi nhat (${SHORT_NEW})."
+fi
+
+# Tu dong dong bo lenh toan cuc /usr/local/bin/{xnk,xnk.ps,hieploi,hieploi.ps} neu deploy/ thay doi
+if [[ "$FULL_DEPLOY" -eq 1 ]] || grep -qE '^deploy/(xnk|hieploi)\.ps$' <<< "$CHANGED"; then
   for cmd in xnk.ps hieploi.ps; do
     if [[ -f "$REPO_DIR/deploy/$cmd" ]]; then
       tr -d '\r' < "$REPO_DIR/deploy/$cmd" > "/usr/local/bin/${cmd}.tmp"
@@ -74,25 +97,27 @@ if [[ "$FORCE" -eq 1 ]] || grep -qE '^deploy/(xnk|hieploi)\.ps$' <<< "$CHANGED";
       mv -f "/usr/local/bin/${cmd}.tmp" "/usr/local/bin/${cmd}"
     fi
   done
-  echo "[OK] Da dong bo cap nhat lenh he thong /usr/local/bin/{xnk.ps,hieploi.ps}"
+  ln -sfn /usr/local/bin/xnk.ps /usr/local/bin/xnk
+  ln -sfn /usr/local/bin/hieploi.ps /usr/local/bin/hieploi
+  echo "[OK] Da dong bo lenh toan cuc: xnk, xnk.ps, hieploi, hieploi.ps"
 fi
 
 NEED_BE=0
 NEED_FE=0
-if [[ "$FORCE" -eq 1 || ! -f "$API_DIR/XNK.API.dll" ]]; then
+if [[ "$FULL_DEPLOY" -eq 1 || ! -f "$API_DIR/XNK.API.dll" ]]; then
   NEED_BE=1
 elif grep -qE '^backend/' <<< "$CHANGED"; then
   NEED_BE=1
 fi
 
-if [[ "$FORCE" -eq 1 || ! -f "$FE_DIR/index.html" ]]; then
+if [[ "$FULL_DEPLOY" -eq 1 || ! -f "$FE_DIR/index.html" ]]; then
   NEED_FE=1
 elif grep -qE '^frontend/' <<< "$CHANGED"; then
   NEED_FE=1
 fi
 
 if [[ "$NEED_BE" -eq 0 && "$NEED_FE" -eq 0 ]]; then
-  echo "=== [IMEX N] Khong co thay doi Backend/Frontend can build (dung 'xnk.ps --force' de ep build lai) ==="
+  echo "=== [IMEX N] Khong co thay doi Backend/Frontend can build (dung 'xnk --force' de ep build lai) ==="
 else
   if [[ "$NEED_BE" -eq 1 ]]; then
     echo "=== [IMEX N] [2/4] Build Release .NET 8 (staging an toan) ==="
@@ -155,11 +180,11 @@ else
   fi
 fi
 
-# Kiem tra suc khoe he thong (cho toi da 15s cho Kestrel san sang)
+# Kiem tra suc khoe he thong (gui Host header dung AllowedHosts cua ASP.NET Core)
 OK_LOCAL=0
 for _ in $(seq 1 15); do
   if systemctl is-active --quiet imex-n.service && \
-     curl -fsS --max-time 3 http://127.0.0.1:5100/api/admin/public/branding >/dev/null 2>&1; then
+     curl -fsS --max-time 3 -H "Host: ${DOMAIN}" http://127.0.0.1:5100/api/admin/public/branding >/dev/null 2>&1; then
     OK_LOCAL=1
     break
   fi
@@ -167,11 +192,17 @@ for _ in $(seq 1 15); do
 done
 
 if [[ "$OK_LOCAL" -ne 1 ]]; then
-  echo "[ERROR] imex-n.service chua phan hoi sau 15s! Log gan nhat:"
+  LAST_CODE="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' -H "Host: ${DOMAIN}" http://127.0.0.1:5100/api/admin/public/branding || echo "000")"
+  echo "[ERROR] imex-n.service chua phan hoi 200 OK sau 15s (HTTP ${LAST_CODE}, Host: ${DOMAIN})! Log gan nhat:"
   journalctl -u imex-n.service -n 25 --no-pager -l
   exit 1
 fi
 
+# Chi ghi nhan commit da deploy sau khi build, restart va Health Check thanh cong
+mkdir -p "$STATE_DIR"
+printf '%s\n' "$NEW_REV" > "${STATE_FILE}.tmp"
+mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
+
 HTTPS_CODE="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "https://${DOMAIN}/" || echo "000")"
-echo "[OK] imex-n.service: ACTIVE | Local API :5100: OK | https://${DOMAIN}/ -> HTTP ${HTTPS_CODE}"
+echo "[OK] imex-n.service: ACTIVE | Commit: ${SHORT_NEW} | Local API :5100 (Host: ${DOMAIN}): 200 OK | https://${DOMAIN}/ -> HTTP ${HTTPS_CODE}"
 df -h / | awk 'NR==2 {print "[DISK] Used: "$3" / "$2" ("$5") | Free: "$4}'

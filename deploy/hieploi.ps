@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# hieploi.ps — Global 1-Command Updater for Hiep Loi HR on Ubuntu 24.04 VPS
-# Run from ANY directory: hieploi.ps  (or: hieploi.ps --force)
-# Safe with Nginx Stream/SNI & Port 444: NEVER touches Nginx/X-UI/.env/uploads
+# hieploi / hieploi.ps — Global 1-Command Updater for Hiep Loi HR on Ubuntu 24.04 VPS
+# Run from ANY directory: hieploi  |  hieploi --force  |  hieploi.ps  |  hieploi.ps --force
+# Safe with Nginx Stream/SNI & Port 444: NEVER touches Nginx/SSL/X-UI/PG/.env/uploads
 # ==============================================================================
 set -euo pipefail
 
@@ -15,8 +15,9 @@ for arg in "$@"; do
   case "$arg" in
     -f|--force) FORCE=1 ;;
     -h|--help)
-      echo "Usage: hieploi.ps [--force]"
-      echo "  Pull code moi tu GitHub, tu dong cai thu vien/build FE va kiem tra Hiep Loi HR."
+      echo "Usage: hieploi [--force]   (hoac: hieploi.ps [--force])"
+      echo "  Pull code moi tu GitHub, so sanh voi commit da deploy thanh cong gan nhat,"
+      echo "  tu dong cai thu vien/build FE va kiem tra suc khoe Hiep Loi HR."
       echo "  --force, -f   Ep cai lai pip, build lai React/Vite va restart hieploi.service."
       exit 0
       ;;
@@ -29,13 +30,22 @@ done
 
 exec 9>/var/lock/hieploi-update.lock
 if ! flock -n 9; then
-  echo "[ERROR] Mot tien trinh hieploi.ps khac dang chay. Vui long doi hoan tat."
+  echo "[ERROR] Mot tien trinh hieploi dang chay. Vui long doi hoan tat."
   exit 1
 fi
 
 APP_DIR="/opt/hieploi"
 VENV_DIR="/opt/hieploi-venv"
 SERVICE_FILE="/etc/systemd/system/hieploi.service"
+STATE_DIR="/var/lib/imex-deploy"
+STATE_FILE="$STATE_DIR/hieploi.rev"
+
+if [[ -z "${XNK_DOMAIN:-}" && -r "$APP_DIR/.env" ]]; then
+  ENV_HOST="$(awk -F= '/^FRONTEND_URL=/ {v=$2; gsub(/["'\'' \r]/, "", v); sub(/^https?:\/\//, "", v); sub(/[:\/].*$/, "", v); print v; exit}' "$APP_DIR/.env" || true)"
+  if [[ -n "$ENV_HOST" ]]; then
+    XNK_DOMAIN="$ENV_HOST"
+  fi
+fi
 DOMAIN="${XNK_DOMAIN:-hieploivn.duckdns.org}"
 
 if [[ ! -d "$APP_DIR/.git" ]]; then
@@ -68,19 +78,32 @@ echo "=== [HIEP LOI] [1/4] Pull code moi nhat tu GitHub ==="
 git -C "$APP_DIR" clean -fd -- backend/venv >/dev/null 2>&1 || true
 git -C "$APP_DIR" checkout -- backend/venv backend/hieploi_hr.db >/dev/null 2>&1 || true
 
-OLD_REV="$(git -C "$APP_DIR" rev-parse HEAD)"
 git -C "$APP_DIR" fetch --all --prune
 git -C "$APP_DIR" pull --ff-only
 NEW_REV="$(git -C "$APP_DIR" rev-parse HEAD)"
-SHORT_OLD="${OLD_REV:0:7}"
 SHORT_NEW="${NEW_REV:0:7}"
 
+DEPLOYED_REV=""
+if [[ -f "$STATE_FILE" ]]; then
+  CANDIDATE_REV="$(tr -d ' \t\r\n' < "$STATE_FILE")"
+  if [[ -n "$CANDIDATE_REV" ]] && git -C "$APP_DIR" cat-file -e "${CANDIDATE_REV}^{commit}" 2>/dev/null; then
+    DEPLOYED_REV="$CANDIDATE_REV"
+  fi
+fi
+
 CHANGED=""
-if [[ "$OLD_REV" != "$NEW_REV" ]]; then
-  CHANGED="$(git -C "$APP_DIR" diff --name-only "$OLD_REV" "$NEW_REV")"
-  echo "[OK] Da cap nhat commit: ${SHORT_OLD} -> ${SHORT_NEW}"
+FULL_DEPLOY=0
+if [[ "$FORCE" -eq 1 ]]; then
+  FULL_DEPLOY=1
+  echo "[INFO] Che do --force: ep cai pip, build FE va restart toan bo tai commit ${SHORT_NEW}."
+elif [[ -z "$DEPLOYED_REV" ]]; then
+  FULL_DEPLOY=1
+  echo "[INFO] Chua co moc commit da deploy truoc do -> build & dong bo day du tai commit ${SHORT_NEW}."
+elif [[ "$DEPLOYED_REV" != "$NEW_REV" ]]; then
+  CHANGED="$(git -C "$APP_DIR" diff --name-only "$DEPLOYED_REV" "$NEW_REV")"
+  echo "[OK] Phat hien thay doi so voi ban da deploy: ${DEPLOYED_REV:0:7} -> ${SHORT_NEW}"
 else
-  echo "[INFO] Code da o ban moi nhat (${SHORT_NEW})."
+  echo "[INFO] He thong da chay dung commit moi nhat (${SHORT_NEW})."
 fi
 
 NEED_PIP=0
@@ -88,7 +111,7 @@ NEED_BE=0
 NEED_FE=0
 NEED_NPM=0
 
-if [[ "$FORCE" -eq 1 ]]; then
+if [[ "$FULL_DEPLOY" -eq 1 ]]; then
   NEED_PIP=1; NEED_BE=1; NEED_FE=1; NEED_NPM=1
 else
   if grep -qE '^backend/requirements\.txt$' <<< "$CHANGED"; then
@@ -109,7 +132,7 @@ else
 fi
 
 if [[ "$NEED_PIP" -eq 0 && "$NEED_BE" -eq 0 && "$NEED_FE" -eq 0 ]]; then
-  echo "=== [HIEP LOI] Khong co thay doi Backend/Frontend can build (dung 'hieploi.ps --force' de ep build lai) ==="
+  echo "=== [HIEP LOI] Khong co thay doi Backend/Frontend can build (dung 'hieploi --force' de ep build lai) ==="
 else
   if [[ "$NEED_PIP" -eq 1 ]]; then
     echo "=== [HIEP LOI] [2/4] Cap nhat thu vien Python ($VENV_DIR) ==="
@@ -149,11 +172,11 @@ else
   fi
 fi
 
-# Kiem tra suc khoe he thong (cho toi da 15s cho Uvicorn san sang)
+# Kiem tra suc khoe he thong (gui Host header nhat quan, cho toi da 15s cho Uvicorn san sang)
 OK_LOCAL=0
 for _ in $(seq 1 15); do
   if systemctl is-active --quiet hieploi.service && \
-     curl -fsS --max-time 3 http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+     curl -fsS --max-time 3 -H "Host: ${DOMAIN}" http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
     OK_LOCAL=1
     break
   fi
@@ -161,11 +184,17 @@ for _ in $(seq 1 15); do
 done
 
 if [[ "$OK_LOCAL" -ne 1 ]]; then
-  echo "[ERROR] hieploi.service chua phan hoi sau 15s! Log gan nhat:"
+  LAST_CODE="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' -H "Host: ${DOMAIN}" http://127.0.0.1:8000/api/health || echo "000")"
+  echo "[ERROR] hieploi.service chua phan hoi 200 OK sau 15s (HTTP ${LAST_CODE}, Host: ${DOMAIN})! Log gan nhat:"
   journalctl -u hieploi.service -n 25 --no-pager -l
   exit 1
 fi
 
+# Chi ghi nhan commit da deploy sau khi build, restart va Health Check thanh cong
+mkdir -p "$STATE_DIR"
+printf '%s\n' "$NEW_REV" > "${STATE_FILE}.tmp"
+mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
+
 HTTPS_CODE="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "https://${DOMAIN}:444/login" || echo "000")"
-echo "[OK] hieploi.service: ACTIVE | Local API :8000: OK | https://${DOMAIN}:444/login -> HTTP ${HTTPS_CODE}"
+echo "[OK] hieploi.service: ACTIVE | Commit: ${SHORT_NEW} | Local API :8000 (Host: ${DOMAIN}): 200 OK | https://${DOMAIN}:444/login -> HTTP ${HTTPS_CODE}"
 df -h / | awk 'NR==2 {print "[DISK] Used: "$3" / "$2" ("$5") | Free: "$4}'

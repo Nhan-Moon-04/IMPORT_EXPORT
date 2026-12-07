@@ -398,9 +398,9 @@ curl -s -S -L https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/s
 
 ## 7. Bước 6 — Lệnh Cập Nhật & Kiểm Tra Sau Deploy
 
-### Cài lệnh cập nhật toàn cục (`xnk.ps` & `hieploi.ps`) — chạy 1 lần trên VPS
+### Cài lệnh cập nhật toàn cục (`xnk` / `xnk.ps` & `hieploi` / `hieploi.ps`) — chạy 1 lần trên VPS
 
-Cài đặt môi trường CLI vào `/usr/local/bin/` (tự cấu hình Git `safe.directory` và tách riêng `/opt/hieploi-venv` tránh xung đột `backend/venv` của Windows):
+Cài đặt môi trường CLI vào `/usr/local/bin/` (tự cấu hình Git `safe.directory`, tạo thư mục theo dõi commit đã deploy `/var/lib/imex-deploy/` và tách riêng `/opt/hieploi-venv` tránh xung đột `backend/venv` của Windows):
 
 ```bash
 git -C /opt/imex-n/repo pull --ff-only
@@ -409,18 +409,18 @@ bash /opt/imex-n/repo/deploy/install-vps-cli.sh
 
 ### Cập nhật code về sau (gõ ở bất cứ thư mục nào trên VPS)
 
-Cả hai lệnh chỉ `git pull`, build/sync phần có thay đổi và kiểm tra sức khỏe service — **tuyệt đối không chạm vào Nginx Stream/SNI (`:443 → :8443 / :10000`), X-UI, SSL hay `.env`**:
+Cả hai lệnh so sánh với **commit đã deploy thành công gần nhất** (`/var/lib/imex-deploy/{xnk,hieploi}.rev`, tránh bỏ sót build khi đã `git pull` thủ công hoặc lần build trước lỗi), kiểm tra Health Check kèm header `Host: hieploivn.duckdns.org` (giữ nguyên `AllowedHosts` của ASP.NET Core), và **tuyệt đối không chạm vào Nginx Stream/SNI (`:443 → :8443 / :10000`), X-UI, PostgreSQL, SSL hay `.env`**:
 
 ```bash
-# Cập nhật IMEX N (XNK) — tự pull + build .NET 8 (nếu sửa backend) + sync frontend + kiểm tra API:
-xnk.ps
+# Cập nhật IMEX N (XNK) — gõ ngắn `xnk` hoặc `xnk.ps`:
+xnk
 
-# Cập nhật Hiệp Lợi HR — tự pull + pip (nếu sửa requirements) + build Vite (nếu sửa frontend) + kiểm tra API:
-hieploi.ps
+# Cập nhật Hiệp Lợi HR — gõ ngắn `hieploi` hoặc `hieploi.ps`:
+hieploi
 
 # Ép build & restart lại toàn bộ kể cả khi đã ở commit mới nhất:
-xnk.ps --force
-hieploi.ps --force
+xnk --force
+hieploi --force
 ```
 
 ### Checklist xác minh sau deploy
