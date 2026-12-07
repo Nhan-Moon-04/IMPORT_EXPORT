@@ -201,6 +201,35 @@ class AppUpdateService {
     );
   }
 
+  static Future<String?> computeFileSha256(String filePath) async {
+    try {
+      final hash = await _kAppInfoChannel.invokeMethod<String>(
+        'sha256File',
+        {'path': filePath},
+      );
+      return hash?.trim().toLowerCase();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// So sánh mã SHA-256 kỳ vọng (64 hex) với mã thực tế của file APK tải về.
+  static bool isSha256Match(String expectedHex, String? actualHex) {
+    final exp = expectedHex.trim().toLowerCase();
+    if (exp.isEmpty) return true;
+    final act = (actualHex ?? '').trim().toLowerCase();
+    return act.length == 64 && act == exp;
+  }
+
+  /// Tính độ lệch khởi đầu hợp lệ để hỗ trợ HTTP Range Resume khi rớt mạng giữa chừng.
+  static int resolveResumeOffset(int existingPartBytes, int expectedTotalBytes) {
+    if (existingPartBytes <= 0) return 0;
+    if (expectedTotalBytes > 0 && existingPartBytes >= expectedTotalBytes) {
+      return 0;
+    }
+    return existingPartBytes;
+  }
+
   static Future<File> downloadApk(
     AppReleaseInfo release, {
     required void Function(int received, int total) onProgress,
@@ -208,21 +237,36 @@ class AppUpdateService {
   }) async {
     final dir = await getTemporaryDirectory();
 
-    // Dọn file APK tải tạm từ các lần cập nhật trước để không tốn bộ nhớ máy
+    final safeName =
+        release.fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final finalName = 'imexn_update_$safeName';
+    final partName = '$finalName.part';
+    final finalPath = '${dir.path}${Platform.pathSeparator}$finalName';
+    final partPath = '${dir.path}${Platform.pathSeparator}$partName';
+
+    // Dọn file APK cũ của các bản phát hành khác; giữ lại .part của đúng bản đang tải để hỗ trợ Resume
     try {
       for (final entity in dir.listSync()) {
-        if (entity is File &&
-            entity.path.split(Platform.pathSeparator).last.startsWith('imexn_update_')) {
-          entity.deleteSync();
+        if (entity is File) {
+          final name = entity.path.split(Platform.pathSeparator).last;
+          if (name.startsWith('imexn_update_') && name != partName) {
+            entity.deleteSync();
+          }
         }
       }
     } catch (_) {}
 
-    final safeName =
-        release.fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final finalPath =
-        '${dir.path}${Platform.pathSeparator}imexn_update_$safeName';
-    final partPath = '$finalPath.part';
+    final partFile = File(partPath);
+    int resumeOffset = 0;
+    if (partFile.existsSync()) {
+      final existingLen = partFile.lengthSync();
+      resumeOffset = resolveResumeOffset(existingLen, release.fileSizeBytes);
+      if (resumeOffset == 0) {
+        try {
+          partFile.deleteSync();
+        } catch (_) {}
+      }
+    }
 
     final fullUrl = release.downloadUrl.startsWith('http')
         ? release.downloadUrl
@@ -234,18 +278,80 @@ class AppUpdateService {
       followRedirects: true,
     ));
 
-    await dio.download(
+    final reqHeaders = <String, dynamic>{};
+    if (resumeOffset > 0) {
+      reqHeaders['Range'] = 'bytes=$resumeOffset-';
+    }
+
+    final response = await dio.get<ResponseBody>(
       fullUrl,
-      partPath,
       cancelToken: cancelToken,
-      deleteOnError: true,
-      onReceiveProgress: (received, total) {
-        final effectiveTotal = total > 0 ? total : release.fileSizeBytes;
-        onProgress(received, effectiveTotal);
-      },
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: reqHeaders,
+        validateStatus: (status) =>
+            status != null && (status == 200 || status == 206 || status == 416),
+      ),
     );
 
-    final partFile = File(partPath);
+    if (response.statusCode == 416) {
+      // Range không hợp lệ -> xóa .part và tải lại sạch từ đầu
+      if (partFile.existsSync()) partFile.deleteSync();
+      return downloadApk(
+        release,
+        onProgress: onProgress,
+        cancelToken: cancelToken,
+      );
+    }
+
+    final isPartial = response.statusCode == 206 && resumeOffset > 0;
+    int received = isPartial ? resumeOffset : 0;
+    final contentLength =
+        int.tryParse(response.headers.value(Headers.contentLengthHeader) ?? '') ??
+            -1;
+    final total = release.fileSizeBytes > 0
+        ? release.fileSizeBytes
+        : (contentLength > 0 ? received + contentLength : 0);
+
+    final raf = partFile.openSync(
+      mode: isPartial ? FileMode.append : FileMode.write,
+    );
+    var lastEmitMs = 0;
+    onProgress(received, total);
+
+    try {
+      final stream = response.data?.stream;
+      if (stream == null) {
+        throw Exception('Máy chủ không trả về luồng dữ liệu APK.');
+      }
+      await for (final chunk in stream) {
+        if (cancelToken?.isCancelled == true) {
+          throw DioException.requestCancelled(
+            requestOptions: response.requestOptions,
+            reason: 'Cancelled by user',
+          );
+        }
+        raf.writeFromSync(chunk);
+        received += chunk.length;
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        if (nowMs - lastEmitMs >= 80 || (total > 0 && received >= total)) {
+          lastEmitMs = nowMs;
+          onProgress(received, total);
+        }
+      }
+      raf.flushSync();
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e) && partFile.existsSync()) {
+        try {
+          partFile.deleteSync();
+        } catch (_) {}
+      }
+      // Lưu ý: nếu rớt mạng giữa chừng, giữ nguyên .part để lần bấm tiếp theo resume ngay
+      rethrow;
+    } finally {
+      raf.closeSync();
+    }
+
     if (!partFile.existsSync()) {
       throw Exception('Tải tệp APK không hoàn tất.');
     }
@@ -259,10 +365,10 @@ class AppUpdateService {
       );
     }
 
-    // Xác thực chữ ký đầu tệp ZIP/APK (PK\x03\x04)
-    final raf = partFile.openSync();
+    // 1) Xác thực chữ ký đầu tệp ZIP/APK (PK\x03\x04)
+    final hdrRaf = partFile.openSync();
     try {
-      final header = raf.readSync(4);
+      final header = hdrRaf.readSync(4);
       if (header.length < 4 ||
           header[0] != 0x50 ||
           header[1] != 0x4B ||
@@ -271,7 +377,18 @@ class AppUpdateService {
         throw Exception('Tệp tải về không phải định dạng APK hợp lệ.');
       }
     } finally {
-      raf.closeSync();
+      hdrRaf.closeSync();
+    }
+
+    // 2) Xác thực toàn vẹn SHA-256 phần cứng (Android MessageDigest) trước khi mở trình cài đặt
+    if (release.sha256.trim().isNotEmpty) {
+      final actualSha = await computeFileSha256(partPath);
+      if (actualSha != null && !isSha256Match(release.sha256, actualSha)) {
+        partFile.deleteSync();
+        throw Exception(
+          'Mã kiểm tra SHA-256 không khớp (tệp APK có thể bị lỗi khi truyền tải). Vui lòng tải lại.',
+        );
+      }
     }
 
     final target = File(finalPath);

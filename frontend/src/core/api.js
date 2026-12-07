@@ -248,10 +248,11 @@ window.switchFormTab = function(tabId) {
 
 let _lastSessionExpiredDispatch = 0;
 
-// In-flight GET deduplication + short-TTL read cache (invalidated immediately on any mutation/auth change)
+// In-flight GET deduplication + 60s Stale-While-Revalidate read cache (invalidated immediately on any mutation/auth change)
 const _inflightGets = new Map();
 const _getCache = new Map();
-const GET_CACHE_TTL_MS = 10_000;
+const GET_CACHE_FRESH_MS = 15_000;
+const GET_CACHE_STALE_MS = 60_000;
 const NO_CACHE_PREFIXES = [
   "/api/auth/",
   "/api/admin/security",
@@ -285,6 +286,20 @@ function cloneJsonSafe(data) {
   }
 }
 
+// Active route AbortController so uncached/long requests cancel cleanly on navigation
+let _activeRouteController = null;
+export function beginRouteRequests() {
+  if (_activeRouteController) {
+    try { _activeRouteController.abort(); } catch {}
+  }
+  _activeRouteController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  return _activeRouteController?.signal || null;
+}
+
+export function getActiveRouteSignal() {
+  return _activeRouteController?.signal || null;
+}
+
 // HTTP request helper
 export async function request(endpoint, options = {}) {
   const method = String(options.method || "GET").toUpperCase();
@@ -294,16 +309,26 @@ export async function request(endpoint, options = {}) {
 
   if (method !== "GET") {
     _getCache.clear();
-  } else if (cacheKey) {
-    const hit = _getCache.get(cacheKey);
-    if (hit && hit.expiresAt > Date.now()) {
-      return cloneJsonSafe(hit.data);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("xnk:data-mutated", { detail: { method, endpoint } }));
     }
-    if (hit) _getCache.delete(cacheKey);
+  } else if (cacheKey) {
+    if (!options._bgRevalidate) {
+      const hit = _getCache.get(cacheKey);
+      const now = Date.now();
+      if (hit && hit.staleUntil > now) {
+        // Stale-While-Revalidate: return cached data in 0ms; silently refresh in background if past fresh window
+        if (hit.freshUntil <= now && !_inflightGets.has(cacheKey)) {
+          request(endpoint, { ...options, noCache: false, _bgRevalidate: true }).catch(() => {});
+        }
+        return cloneJsonSafe(hit.data);
+      }
+      if (hit) _getCache.delete(cacheKey);
 
-    const inflight = _inflightGets.get(cacheKey);
-    if (inflight) {
-      return inflight.then(cloneJsonSafe);
+      const inflight = _inflightGets.get(cacheKey);
+      if (inflight) {
+        return inflight.then(cloneJsonSafe);
+      }
     }
   }
 
@@ -324,6 +349,11 @@ export async function request(endpoint, options = {}) {
       const fetchOpts = { ...options, headers };
       delete fetchOpts.noCache;
       delete fetchOpts.isBlob;
+      delete fetchOpts._bgRevalidate;
+      // Only attach route abort signal to non-deduplicated/explicit requests so shared GET cache hits finish cleanly
+      if (!fetchOpts.signal && !cacheKey && !options._bgRevalidate && method === "GET" && _activeRouteController) {
+        fetchOpts.signal = _activeRouteController.signal;
+      }
 
       const res = await fetch(`${API_BASE}${endpoint}`, fetchOpts);
 
@@ -394,12 +424,17 @@ export async function request(endpoint, options = {}) {
       }
 
       if (cacheKey) {
-        if (_getCache.size > 120) _getCache.clear();
-        _getCache.set(cacheKey, { data: json, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+        if (_getCache.size > 150) _getCache.clear();
+        const savedAt = Date.now();
+        _getCache.set(cacheKey, {
+          data: json,
+          freshUntil: savedAt + GET_CACHE_FRESH_MS,
+          staleUntil: savedAt + GET_CACHE_STALE_MS
+        });
       }
       return json;
     } catch (err) {
-      if (!err?.isSessionExpired) {
+      if (!err?.isSessionExpired && !options._bgRevalidate && err?.name !== "AbortError") {
         toast(err.message, "error");
       }
       throw err;

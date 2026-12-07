@@ -919,10 +919,14 @@ async function renderPartnersWorkspace(container, typeFilter) {
   });
 
   const searchIn = document.getElementById('ptnSearchInput');
+  let ptSearchTimer = null;
   searchIn?.addEventListener('input', () => {
-    ptState.keyword = searchIn.value || '';
-    ptState.page = 1;
-    renderAll();
+    clearTimeout(ptSearchTimer);
+    ptSearchTimer = setTimeout(() => {
+      ptState.keyword = searchIn.value || '';
+      ptState.page = 1;
+      renderAll();
+    }, 160);
   });
   document.getElementById('ptnBtnClearSearch')?.addEventListener('click', () => {
     if (searchIn) searchIn.value = '';

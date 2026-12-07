@@ -145,6 +145,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       await _ref.read(apiClientProvider).post('/api/auth/logout');
     } catch (_) {}
+    _ref.read(apiClientProvider).invalidateCache();
     await TokenStore.clear();
     state = const AuthState(status: AuthStatus.unauthenticated);
   }

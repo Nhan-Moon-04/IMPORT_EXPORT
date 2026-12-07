@@ -299,6 +299,8 @@ public class PricingController : ControllerBase
     public async Task<IActionResult> GetSalePrices([FromQuery] Guid? purchasePriceId)
     {
         var query = _db.ProductSalePrices
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(s => s.PurchasePrice)
                 .ThenInclude(pp => pp.Product)
             .Include(s => s.PurchasePrice)
@@ -322,6 +324,8 @@ public class PricingController : ControllerBase
     public async Task<IActionResult> GetSalePrice(Guid id)
     {
         var item = await _db.ProductSalePrices
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(s => s.PurchasePrice)
                 .ThenInclude(pp => pp.Product)
             .Include(s => s.PurchasePrice)
@@ -336,6 +340,8 @@ public class PricingController : ControllerBase
         // Load history for the same Raw Product + OutputSku (and Customer if specified)
         var rawProductId = item.PurchasePrice.ProductId;
         var historyQuery = _db.ProductSalePrices
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(s => s.PurchasePrice)
                 .ThenInclude(pp => pp.Product)
             .Include(s => s.PurchasePrice)

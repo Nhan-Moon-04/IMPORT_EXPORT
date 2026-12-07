@@ -810,6 +810,10 @@ function setupPurchaseEvents() {
     document.removeEventListener('click', onOutsideClick);
     document.removeEventListener('keydown', onEscKey);
   };
+  window.registerRouteCleanup?.(() => {
+    purchaseDocCleanupFn?.();
+    purchaseDocCleanupFn = null;
+  });
 }
 
 function exportPurchaseToExcel() {

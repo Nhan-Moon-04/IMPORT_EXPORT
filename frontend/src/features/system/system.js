@@ -2,11 +2,27 @@
 import { api, API_BASE, getToken, toast, openModal, closeModal, showConfirm } from '../../core/api.js';
 import { auth } from '../../core/auth.js';
 import { getMisaPageSize, renderMisaPagination } from '../../core/pagination.js';
-import { renderUsersPage } from './systemUsers.js';
-import { renderBackupPage } from './systemBackup.js';
-export { renderProfile, renderChangePassword } from './systemAccount.js';
-import { renderNotificationsPage } from './systemNotifications.js';
-export { computeSystemNotifications, refreshNotificationBadge } from './systemNotifications.js';
+import { ASSET_VERSION } from '../../core/vendorLoader.js';
+
+export async function renderProfile(container) {
+  const mod = await import(`./systemAccount.js?v=${ASSET_VERSION}`);
+  return mod.renderProfile(container);
+}
+
+export async function renderChangePassword(container) {
+  const mod = await import(`./systemAccount.js?v=${ASSET_VERSION}`);
+  return mod.renderChangePassword(container);
+}
+
+export async function computeSystemNotifications(...args) {
+  const mod = await import(`./systemNotifications.js?v=${ASSET_VERSION}`);
+  return mod.computeSystemNotifications(...args);
+}
+
+export async function refreshNotificationBadge(...args) {
+  const mod = await import(`./systemNotifications.js?v=${ASSET_VERSION}`);
+  return mod.refreshNotificationBadge(...args);
+}
 
 function esc(str) {
   if (str === null || str === undefined) return '';
@@ -40,17 +56,20 @@ function prettyJson(raw) {
 // ============================================================================
 // 3. SYSTEM ROUTER
 // ============================================================================
-export function renderSystem(container, subTab = 'settings') {
+export async function renderSystem(container, subTab = 'settings') {
   if (subTab === 'settings' || subTab === 'system-settings') {
     renderSystemSettingsPage(container);
   } else if (subTab === 'users') {
-    renderUsersPage(container);
+    const mod = await import(`./systemUsers.js?v=${ASSET_VERSION}`);
+    mod.renderUsersPage(container);
   } else if (subTab === 'audit-logs') {
     renderAuditLogsPage(container);
   } else if (subTab === 'backup') {
-    renderBackupPage(container);
+    const mod = await import(`./systemBackup.js?v=${ASSET_VERSION}`);
+    mod.renderBackupPage(container);
   } else if (subTab === 'system-notifications') {
-    renderNotificationsPage(container);
+    const mod = await import(`./systemNotifications.js?v=${ASSET_VERSION}`);
+    mod.renderNotificationsPage(container);
   } else {
     renderSystemSettingsPage(container);
   }

@@ -6,18 +6,31 @@ using XNK.Infrastructure.Data;
 
 namespace XNK.Infrastructure.Repositories;
 
+internal static class RepoQueryHelpers
+{
+    internal static string BuildILikePattern(string raw)
+        => $"%{raw.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+
+    internal static (int page, int pageSize) ClampPaging(int page, int pageSize)
+        => (Math.Max(1, page), Math.Clamp(pageSize, 1, 1000));
+}
+
 public class ProductRepository : GenericRepository<Product>, IProductRepository
 {
     public ProductRepository(AppDbContext context) : base(context) { }
 
     public async Task<PagedResultDto<Product>> GetPagedAsync(string? search, string? group, int page, int pageSize, string? sortBy, bool sortDesc)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var baseQuery = _dbSet.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
-            baseQuery = baseQuery.Where(p => p.Name.Contains(search) || p.SKU.Contains(search) ||
-                                             (p.NameEn != null && p.NameEn.Contains(search)) ||
-                                             (p.HSCode != null && p.HSCode.Contains(search)));
+        {
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            baseQuery = baseQuery.Where(p => EF.Functions.ILike(p.Name, pat) || EF.Functions.ILike(p.SKU, pat) ||
+                                             (p.NameEn != null && EF.Functions.ILike(p.NameEn, pat)) ||
+                                             (p.HSCode != null && EF.Functions.ILike(p.HSCode, pat)));
+        }
         if (!string.IsNullOrWhiteSpace(group))
             baseQuery = baseQuery.Where(p => p.ProductGroup == group);
 
@@ -51,7 +64,7 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 
     public async Task<ProductHistoryDto?> GetHistoryAsync(Guid id)
     {
-        var product = await _dbSet.FirstOrDefaultAsync(p => p.Id == id);
+        var product = await _dbSet.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
         if (product == null) return null;
 
         var globalHistory = await GetAllHistoryAsync(id, null, null, null, null);
@@ -272,10 +285,15 @@ public class SupplierRepository : GenericRepository<Supplier>, ISupplierReposito
 
     public async Task<PagedResultDto<Supplier>> GetPagedAsync(string? search, string? country, int page, int pageSize)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var query = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(s => s.CompanyName.Contains(search) || (s.TradeName != null && s.TradeName.Contains(search)) ||
-                                     (s.ContactPerson != null && s.ContactPerson.Contains(search)));
+        {
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            query = query.Where(s => EF.Functions.ILike(s.CompanyName, pat) ||
+                                     (s.TradeName != null && EF.Functions.ILike(s.TradeName, pat)) ||
+                                     (s.ContactPerson != null && EF.Functions.ILike(s.ContactPerson, pat)));
+        }
         if (!string.IsNullOrWhiteSpace(country))
             query = query.Where(s => s.Country == country);
 
@@ -327,9 +345,14 @@ public class CustomerRepository : GenericRepository<Customer>, ICustomerReposito
 
     public async Task<PagedResultDto<Customer>> GetPagedAsync(string? search, string? country, int page, int pageSize)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var query = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(c => c.CompanyName.Contains(search) || (c.ContactPerson != null && c.ContactPerson.Contains(search)));
+        {
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            query = query.Where(c => EF.Functions.ILike(c.CompanyName, pat) ||
+                                     (c.ContactPerson != null && EF.Functions.ILike(c.ContactPerson, pat)));
+        }
         if (!string.IsNullOrWhiteSpace(country))
             query = query.Where(c => c.Country == country);
 
@@ -345,12 +368,16 @@ public class ShipmentRepository : GenericRepository<Shipment>, IShipmentReposito
 
     public async Task<PagedResultDto<Shipment>> GetPagedAsync(string? search, string? type, string? status, int page, int pageSize, string? sortBy, bool sortDesc)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var baseQuery = _dbSet.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
-            baseQuery = baseQuery.Where(s => s.ShipmentCode.Contains(search) ||
-                                             (s.Supplier != null && s.Supplier.CompanyName.Contains(search)) ||
-                                             (s.Customer != null && s.Customer.CompanyName.Contains(search)));
+        {
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            baseQuery = baseQuery.Where(s => EF.Functions.ILike(s.ShipmentCode, pat) ||
+                                             (s.Supplier != null && EF.Functions.ILike(s.Supplier.CompanyName, pat)) ||
+                                             (s.Customer != null && EF.Functions.ILike(s.Customer.CompanyName, pat)));
+        }
         if (!string.IsNullOrWhiteSpace(type) && Enum.TryParse<Core.Enums.ShipmentType>(type, true, out var shipType))
             baseQuery = baseQuery.Where(s => s.Type == shipType);
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<Core.Enums.ShipmentStatus>(status, true, out var shipStatus))
@@ -410,9 +437,13 @@ public class InvoiceRepository : GenericRepository<Invoice>, IInvoiceRepository
 
     public async Task<PagedResultDto<Invoice>> GetPagedAsync(string? search, Guid? shipmentId, int page, int pageSize)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var baseQuery = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            baseQuery = baseQuery.Where(i => i.InvoiceNumber.Contains(search));
+        {
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            baseQuery = baseQuery.Where(i => EF.Functions.ILike(i.InvoiceNumber, pat));
+        }
         if (shipmentId.HasValue)
             baseQuery = baseQuery.Where(i => i.ShipmentId == shipmentId.Value);
 
@@ -450,9 +481,13 @@ public class PackingListRepository : GenericRepository<PackingList>, IPackingLis
 
     public async Task<PagedResultDto<PackingList>> GetPagedAsync(string? search, Guid? shipmentId, int page, int pageSize)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var baseQuery = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            baseQuery = baseQuery.Where(pl => pl.PackingListNumber.Contains(search));
+        {
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            baseQuery = baseQuery.Where(pl => EF.Functions.ILike(pl.PackingListNumber, pat));
+        }
         if (shipmentId.HasValue)
             baseQuery = baseQuery.Where(pl => pl.ShipmentId == shipmentId.Value);
 
@@ -481,9 +516,14 @@ public class DocumentRepository : GenericRepository<Document>, IDocumentReposito
 
     public async Task<PagedResultDto<Document>> GetPagedAsync(string? search, string? category, Guid? shipmentId, string? entityType, Guid? entityId, int page, int pageSize)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var baseQuery = _dbSet.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
-            baseQuery = baseQuery.Where(d => d.FileName.Contains(search) || (d.OriginalFileName != null && d.OriginalFileName.Contains(search)));
+        {
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            baseQuery = baseQuery.Where(d => EF.Functions.ILike(d.FileName, pat) ||
+                                             (d.OriginalFileName != null && EF.Functions.ILike(d.OriginalFileName, pat)));
+        }
         if (!string.IsNullOrWhiteSpace(category) && Enum.TryParse<Core.Enums.DocumentCategory>(category, true, out var cat))
             baseQuery = baseQuery.Where(d => d.Category == cat);
         if (shipmentId.HasValue)

@@ -73,4 +73,17 @@ void main() {
     expect(AppUpdateService.isRemoteNewer(cur, rel('1.0.0', 1)), isFalse);
     expect(AppUpdateService.isRemoteNewer(const AppVersionInfo(versionName: '1.2.0', versionCode: 5), rel('1.1.9', 4)), isFalse);
   });
+
+  test('AppUpdateService validates SHA-256 checksums and HTTP Range resume offsets', () {
+    const validHash = '6b2f844907dbb40d1234567890abcdef6b2f844907dbb40d1234567890abcdef';
+    expect(AppUpdateService.isSha256Match(validHash, validHash.toUpperCase()), isTrue);
+    expect(AppUpdateService.isSha256Match(validHash, '0' * 64), isFalse);
+    expect(AppUpdateService.isSha256Match(validHash, 'short'), isFalse);
+    expect(AppUpdateService.isSha256Match('', null), isTrue);
+
+    expect(AppUpdateService.resolveResumeOffset(0, 10000000), 0);
+    expect(AppUpdateService.resolveResumeOffset(3500000, 10000000), 3500000);
+    expect(AppUpdateService.resolveResumeOffset(10000000, 10000000), 0);
+    expect(AppUpdateService.resolveResumeOffset(12000000, 10000000), 0);
+  });
 }

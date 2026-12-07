@@ -1,8 +1,14 @@
 // frontend/src/app.js
 import { auth } from './core/auth.js';
-import { api, toast, openModal, closeModal, showConfirm } from './core/api.js';
+import { api, toast, openModal, closeModal, showConfirm, beginRouteRequests } from './core/api.js';
 import { initLoginLegalBindings, openLegalPolicyModal, PDP_POLICY_VERSION } from './core/legalPolicy.js';
 import { initI18n, toggleLang, applyI18nToTree } from './core/i18n.js';
+import {
+  ASSET_VERSION,
+  ensureRouteAssets,
+  ensureStyles,
+  scheduleIdleVendorPrefetch
+} from './core/vendorLoader.js';
 import {
   can,
   canAccessTab,
@@ -24,35 +30,93 @@ import {
   getCachedPlatformConfig
 } from './core/platformConfig.js';
 
-import { renderDashboard } from './features/dashboard/dashboard.js';
-import { renderProducts } from './features/products/products.js';
-import { renderPurchasePrices } from './features/products/purchasePrices.js';
-import { renderSalePrices } from './features/products/salePrices.js';
-import { renderPricingSummary } from './features/products/pricingSummary.js';
+// Dynamic ES-module cache with unified cache-busting so /login and initial routes never load unused features
+const _modCache = new Map();
+function loadModule(relPath) {
+  if (!_modCache.has(relPath)) {
+    const verPath = `${relPath}?v=${ASSET_VERSION}`;
+    const p = import(verPath).catch((err) => {
+      _modCache.delete(relPath);
+      throw err;
+    });
+    _modCache.set(relPath, p);
+  }
+  return _modCache.get(relPath);
+}
 
-import { renderProductHistory } from './features/products/productHistory.js';
-import { renderHsCodes } from './features/products/hsCodes.js';
-import { renderShipmentForm } from './features/shipments/shipments.js';
-import { renderShipmentsImport, renderShipmentsExport, renderShipmentsAll } from './features/shipments/shipmentsImport.js';
-import { renderShipmentDetail } from './features/shipments/shipmentDetail.js';
-import { renderOrders } from './features/orders/orders.js';
-import { renderInvoices } from './features/invoices/invoices.js';
-import { renderSalesContracts } from './features/invoices/salesContracts.js';
-import { renderBillOfLading } from './features/billOfLading/billOfLading.js';
-import { renderPartners } from './features/partners/partners.js';
-import { renderCompanyProfile } from './features/partners/companyProfile.js';
-import { renderExportPackStudio } from './features/exportPack/exportPackStudio.js';
-import { renderDocuments } from './features/documents/documents.js';
-import { renderCertificateOfOrigin } from './features/documents/certificateOfOrigin.js';
-import { renderExcelTool } from './features/excel/excel.js';
-import { renderCustoms } from './features/customs/customs.js';
-import { renderCustomsDeclarations } from './features/customs/customsDeclarations.js';
-import { renderShipping } from './features/shipping/shipping.js';
-import { renderFinance } from './features/finance/finance.js';
-import { renderReports } from './features/reports/reports.js';
-import { renderSystem, renderProfile, renderChangePassword, refreshNotificationBadge } from './features/system/system.js';
-import { renderSearchCenter } from './features/search/search.js';
-import { renderAdminCenter, clearAdminElevationSession } from './features/admin/adminCenter.js';
+// Lightweight admin-elevation clear without statically importing adminCenter.js
+function clearAdminElevationSession() {
+  try {
+    sessionStorage.removeItem('xnk_admin_elev_token');
+    sessionStorage.removeItem('xnk_admin_elev_exp');
+  } catch {}
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('xnk:clear-admin-elevation'));
+  }
+}
+
+// Route-level cleanup registry (clears listeners, timers & ECharts canvases automatically on route leave)
+const _routeCleanups = [];
+let _navSeq = 0;
+
+export function registerRouteCleanup(fn) {
+  if (typeof fn === 'function') _routeCleanups.push(fn);
+}
+if (typeof window !== 'undefined') {
+  window.registerRouteCleanup = registerRouteCleanup;
+}
+
+function runRouteCleanups() {
+  while (_routeCleanups.length > 0) {
+    const fn = _routeCleanups.pop();
+    try { fn(); } catch {}
+  }
+  const mainContent = document.getElementById('main-content');
+  if (mainContent && window.echarts?.getInstanceByDom) {
+    mainContent.querySelectorAll('[_echarts_instance_]').forEach((el) => {
+      try {
+        const inst = window.echarts.getInstanceByDom(el);
+        if (inst && !inst.isDisposed?.()) inst.dispose();
+      } catch {}
+    });
+  }
+}
+
+// Lazy background chrome sync (notification badge & status dots) — never competes with primary route paint
+let _bgSyncTimer = null;
+let _lastBgNotifSync = 0;
+
+if (typeof window !== 'undefined' && !window.__xnkBgSyncMutListener) {
+  window.__xnkBgSyncMutListener = true;
+  window.addEventListener('xnk:data-mutated', () => { _lastBgNotifSync = 0; });
+}
+
+function scheduleBackgroundChromeSync(force = false) {
+  if (!auth.isAuthenticated()) return;
+  if (_bgSyncTimer) {
+    clearTimeout(_bgSyncTimer);
+    _bgSyncTimer = null;
+  }
+  const run = async () => {
+    _bgSyncTimer = null;
+    if (!auth.isAuthenticated()) return;
+    const now = Date.now();
+    if (!force && now - _lastBgNotifSync < 120000) return;
+    _lastBgNotifSync = now;
+    try {
+      await refreshShipmentStatusDots(force);
+      const sysMod = await loadModule('./features/system/systemNotifications.js');
+      await sysMod.refreshNotificationBadge?.(force);
+    } catch {}
+  };
+  _bgSyncTimer = setTimeout(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(() => { run(); }, { timeout: 2500 });
+    } else {
+      run();
+    }
+  }, force ? 1200 : 1800);
+}
 
 let currentTab = 'dashboard';
 let currentParam = null;
@@ -178,9 +242,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateUserUI();
     applyChromeRbac();
     loadAndRenderAnnouncements();
-    refreshNotificationBadge(true);
-    refreshShipmentStatusDots(true);
     const defaultTab = getDefaultLandingTab();
+    const destInitial = (initial.tab === 'login' || !canAccessTab(initial.tab, initial.param))
+      ? defaultTab
+      : initial.tab;
     if (initial.tab === 'login') {
       navigateTo(defaultTab, true);
     } else if (!canAccessTab(initial.tab, initial.param)) {
@@ -188,6 +253,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       navigateTo(initial.tab, false, initial.param);
     }
+    if (destInitial !== 'dashboard') {
+      scheduleBackgroundChromeSync(true);
+    }
+    scheduleIdleVendorPrefetch();
   }
 });
 
@@ -598,9 +667,6 @@ function initGlobalEvents() {
         updateUserUI();
         applyChromeRbac();
         loadAndRenderAnnouncements();
-        refreshNotificationBadge(true);
-        refreshShipmentStatusDots(true);
-
         const savedPath = sessionStorage.getItem('xnk_post_login_path');
         sessionStorage.removeItem('xnk_post_login_path');
         const targetRoute = savedPath ? parseUrlString(savedPath) : { tab: getDefaultLandingTab(), param: null };
@@ -609,8 +675,12 @@ function initGlobalEvents() {
           destTab = getDefaultLandingTab();
         }
         navigateTo(destTab, true, targetRoute.param);
+        if (destTab !== 'dashboard') {
+          scheduleBackgroundChromeSync(true);
+        }
+        scheduleIdleVendorPrefetch();
         if (can('Shipments', 'canView') && can('Reports', 'canView')) {
-          setTimeout(() => showIncompleteShipmentsLoginPopup(), 450);
+          setTimeout(() => showIncompleteShipmentsLoginPopup(), 900);
         }
       } catch (err) {
         // Handled in api.js by toast
@@ -988,6 +1058,11 @@ let _lastDotsSyncAt = 0;
 let _lastDotsResult = null;
 let _pendingDotsPromise = null;
 
+if (typeof window !== 'undefined' && !window.__xnkDotsMutListener) {
+  window.__xnkDotsMutListener = true;
+  window.addEventListener('xnk:data-mutated', () => { _lastDotsSyncAt = 0; });
+}
+
 function isIncompleteShipment(s) {
   const st = String(s?.status || '').trim();
   return st !== 'Completed' && st !== 'Cancelled' && st !== '8' && st !== '9';
@@ -1010,7 +1085,7 @@ const LOGIN_STATUS_LABELS = {
 
 export async function refreshShipmentStatusDots(force = false, preloadedList = null) {
   const now = Date.now();
-  if (!preloadedList && !force && _lastDotsResult && now - _lastDotsSyncAt < 15000) return _lastDotsResult;
+  if (!preloadedList && !force && _lastDotsResult && now - _lastDotsSyncAt < 120000) return _lastDotsResult;
   if (!auth.isAuthenticated()) return null;
 
   if (!preloadedList && _pendingDotsPromise) return _pendingDotsPromise;
@@ -1149,7 +1224,7 @@ async function showIncompleteShipmentsLoginPopup() {
   });
 }
 
-export function navigateTo(tab, updateHistory = true, param = null) {
+export async function navigateTo(tab, updateHistory = true, param = null) {
   if (!auth.isAuthenticated()) {
     showLoginScreen({ openForm: true, preserveReturnUrl: true });
     return;
@@ -1164,11 +1239,13 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   if (tab === 'shipment-form' && currentTab && currentTab !== 'shipment-form') {
     sessionStorage.setItem('xnk_shipment_form_origin', currentTab);
   }
+  const navToken = ++_navSeq;
+  runRouteCleanups();
+  beginRouteRequests();
+
   currentTab = tab;
   currentParam = param;
   applyChromeRbac();
-  refreshNotificationBadge(false);
-  refreshShipmentStatusDots(false);
 
   // Build target path
   let targetPath = `/${tab}`;
@@ -1243,6 +1320,8 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   // Maintenance Mode Guard (non-Admin users blocked cleanly while Admin retains access)
   const maint = getTabMaintenanceInfo(tab);
   if (maint.inMaintenance) {
+    await ensureStyles(['admin-center.css']);
+    if (navToken !== _navSeq) return;
     const safeMsg = String(maint.message || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     mainContent.innerHTML = `
       <div class="adm-maint-screen">
@@ -1264,173 +1343,222 @@ export function navigateTo(tab, updateHistory = true, param = null) {
 
   mainContent.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải dữ liệu phân hệ...</span></div>';
 
+  // Resolve feature module path for lazy dynamic import (loaded in parallel with CSS & required vendor libs)
+  const ROUTE_MODULE_MAP = {
+    'dashboard': './features/dashboard/dashboard.js',
+    'products': './features/products/products.js',
+    'hs-codes': './features/products/hsCodes.js',
+    'product-history': './features/products/productHistory.js',
+    'purchase-prices': './features/products/purchasePrices.js',
+    'sale-prices': './features/products/salePrices.js',
+    'pricing-summary': './features/products/pricingSummary.js',
+    'shipments': './features/shipments/shipmentsImport.js',
+    'shipments-import': './features/shipments/shipmentsImport.js',
+    'shipments-export': './features/shipments/shipmentsImport.js',
+    'shipment-detail': './features/shipments/shipmentDetail.js',
+    'shipment-form': './features/shipments/shipments.js',
+    'export-docs': './features/exportPack/exportPackStudio.js',
+    'company-profile': './features/partners/companyProfile.js',
+    'orders': './features/orders/orders.js',
+    'invoices': './features/invoices/invoices.js',
+    'packing-lists': './features/invoices/invoices.js',
+    'sales-contracts': './features/invoices/salesContracts.js',
+    'bill-of-lading': './features/billOfLading/billOfLading.js',
+    'certificate-of-origin': './features/documents/certificateOfOrigin.js',
+    'documents': './features/documents/documents.js',
+    'booking': './features/shipping/shipping.js',
+    'containers': './features/shipping/shipping.js',
+    'tracking': './features/shipping/shipping.js',
+    'customs-declarations': './features/customs/customsDeclarations.js',
+    'customs-accounts': './features/customs/customs.js',
+    'customs-taxes': './features/customs/customs.js',
+    'partners-suppliers': './features/partners/partners.js',
+    'partners-customers': './features/partners/partners.js',
+    'forwarders': './features/partners/partners.js',
+    'costs': './features/finance/finance.js',
+    'payments': './features/finance/finance.js',
+    'cost-allocation': './features/finance/finance.js',
+    'reports-import': './features/reports/reports.js',
+    'reports-export': './features/reports/reports.js',
+    'reports-summary': './features/reports/reports.js',
+    'excel': './features/excel/excel.js',
+    'profile': './features/system/system.js',
+    'user-profile': './features/system/system.js',
+    'change-password': './features/system/system.js',
+    'system-settings': './features/system/system.js',
+    'system-notifications': './features/system/system.js',
+    'users': './features/system/system.js',
+    'audit-logs': './features/system/system.js',
+    'backup': './features/system/system.js',
+    'settings': './features/system/system.js',
+    'search': './features/search/search.js',
+    'search-products': './features/search/search.js',
+    'search-suppliers': './features/search/search.js',
+    'search-customers': './features/search/search.js',
+    'search-invoices': './features/search/search.js',
+    'search-customs': './features/search/search.js',
+    'search-containers': './features/search/search.js',
+    'admin-center': './features/admin/adminCenter.js'
+  };
+
+  const modPath = ROUTE_MODULE_MAP[tab] || './features/dashboard/dashboard.js';
+  let mod;
+  try {
+    [, mod] = await Promise.all([
+      ensureRouteAssets(tab),
+      loadModule(modPath)
+    ]);
+  } catch (err) {
+    if (navToken !== _navSeq) return;
+    mainContent.innerHTML = `<div style="padding:32px; text-align:center; color:var(--text-muted);">Không thể tải phân hệ (${String(err?.message || 'Lỗi mạng')}). <button type="button" class="btn btn-primary" style="margin-left:8px;" onclick="window.appNavigateTo('${tab}')">Thử lại</button></div>`;
+    return;
+  }
+
+  // Discard stale navigation if user already clicked another tab
+  if (navToken !== _navSeq) return;
+
   // Render view corresponding to selected route
   switch (tab) {
     case 'dashboard':
-      renderDashboard(mainContent);
+      mod.renderDashboard(mainContent);
       break;
-
     case 'products':
-      renderProducts(mainContent);
+      mod.renderProducts(mainContent);
       break;
-
     case 'hs-codes':
-      renderHsCodes(mainContent);
+      mod.renderHsCodes(mainContent);
       break;
-
     case 'product-history':
-      renderProductHistory(mainContent, param);
+      mod.renderProductHistory(mainContent, param);
       break;
-
     case 'purchase-prices':
-      renderPurchasePrices(mainContent);
+      mod.renderPurchasePrices(mainContent);
       break;
-
     case 'sale-prices':
-      renderSalePrices(mainContent);
+      mod.renderSalePrices(mainContent);
       break;
-
     case 'pricing-summary':
-      renderPricingSummary(mainContent);
+      mod.renderPricingSummary(mainContent);
       break;
-
     case 'shipments':
-      renderShipmentsAll(mainContent);
+      mod.renderShipmentsAll(mainContent);
       break;
     case 'shipments-import':
-      renderShipmentsImport(mainContent);
+      mod.renderShipmentsImport(mainContent);
       break;
     case 'shipments-export':
-      renderShipmentsExport(mainContent);
+      mod.renderShipmentsExport(mainContent);
       break;
-
     case 'shipment-detail':
-      renderShipmentDetail(mainContent, param || 'SHP-20260806-LCW');
+      mod.renderShipmentDetail(mainContent, param || 'SHP-20260806-LCW');
       break;
-
     case 'shipment-form':
-      renderShipmentForm(mainContent, param);
+      mod.renderShipmentForm(mainContent, param);
       break;
-
     case 'export-docs':
-      renderExportPackStudio(mainContent, param);
+      mod.renderExportPackStudio(mainContent, param);
       break;
-
     case 'company-profile':
-      renderCompanyProfile(mainContent);
+      mod.renderCompanyProfile(mainContent);
       break;
-
     case 'orders':
-      renderOrders(mainContent);
+      mod.renderOrders(mainContent);
       break;
-
     case 'invoices':
-      renderInvoices(mainContent, 'Invoice');
+      mod.renderInvoices(mainContent, 'Invoice');
       break;
     case 'sales-contracts':
-      renderSalesContracts(mainContent);
+      mod.renderSalesContracts(mainContent);
       break;
     case 'packing-lists':
-      renderInvoices(mainContent, 'PackingList');
+      mod.renderInvoices(mainContent, 'PackingList');
       break;
     case 'bill-of-lading':
-      renderBillOfLading(mainContent);
+      mod.renderBillOfLading(mainContent);
       break;
-
     case 'certificate-of-origin':
-      renderCertificateOfOrigin(mainContent);
+      mod.renderCertificateOfOrigin(mainContent);
       break;
-
     case 'documents':
-      renderDocuments(mainContent);
+      mod.renderDocuments(mainContent);
       break;
-
     case 'booking':
     case 'containers':
     case 'tracking':
-      renderShipping(mainContent, tab);
+      mod.renderShipping(mainContent, tab);
       break;
-
     case 'customs-declarations':
-      renderCustomsDeclarations(mainContent);
+      mod.renderCustomsDeclarations(mainContent);
       break;
-
     case 'customs-accounts':
     case 'customs-taxes':
-      renderCustoms(mainContent, tab);
+      mod.renderCustoms(mainContent, tab);
       break;
-
     case 'partners-suppliers':
     case 'partners-customers':
     case 'forwarders':
-      renderPartners(mainContent, tab);
+      mod.renderPartners(mainContent, tab);
       break;
-
     case 'costs':
     case 'payments':
     case 'cost-allocation':
-      renderFinance(mainContent, tab);
+      mod.renderFinance(mainContent, tab);
       break;
-
     case 'reports-import':
     case 'reports-export':
     case 'reports-summary':
-      renderReports(mainContent, tab);
+      mod.renderReports(mainContent, tab);
       break;
-
     case 'excel':
-      renderExcelTool(mainContent);
+      mod.renderExcelTool(mainContent);
       break;
-
     case 'profile':
     case 'user-profile':
-      renderProfile(mainContent);
+      mod.renderProfile(mainContent);
       break;
-
     case 'change-password':
-      renderChangePassword(mainContent);
+      mod.renderChangePassword(mainContent);
       break;
-
     case 'system-settings':
-      renderSystem(mainContent, 'settings');
+      mod.renderSystem(mainContent, 'settings');
       break;
-
     case 'system-notifications':
     case 'users':
     case 'audit-logs':
     case 'backup':
     case 'settings':
-      renderSystem(mainContent, tab);
+      mod.renderSystem(mainContent, tab);
       break;
-
     case 'search':
-      renderSearchCenter(mainContent, 'all', param);
+      mod.renderSearchCenter(mainContent, 'all', param);
       break;
     case 'search-products':
-      renderSearchCenter(mainContent, 'products', param);
+      mod.renderSearchCenter(mainContent, 'products', param);
       break;
     case 'search-suppliers':
-      renderSearchCenter(mainContent, 'suppliers', param);
+      mod.renderSearchCenter(mainContent, 'suppliers', param);
       break;
     case 'search-customers':
-      renderSearchCenter(mainContent, 'customers', param);
+      mod.renderSearchCenter(mainContent, 'customers', param);
       break;
     case 'search-invoices':
-      renderSearchCenter(mainContent, 'invoices', param);
+      mod.renderSearchCenter(mainContent, 'invoices', param);
       break;
     case 'search-customs':
-      renderSearchCenter(mainContent, 'customs', param);
+      mod.renderSearchCenter(mainContent, 'customs', param);
       break;
     case 'search-containers':
-      renderSearchCenter(mainContent, 'containers', param);
+      mod.renderSearchCenter(mainContent, 'containers', param);
       break;
-
     case 'admin-center':
-      renderAdminCenter(mainContent, param || 'overview');
+      mod.renderAdminCenter(mainContent, param || 'overview');
       break;
-
     default:
-      renderDashboard(mainContent);
+      mod.renderDashboard(mainContent);
+  }
+
+  if (tab !== 'dashboard' && tab !== 'system-notifications') {
+    scheduleBackgroundChromeSync(false);
   }
 
   enforceViewActionGuards(mainContent, tab);

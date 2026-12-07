@@ -41,7 +41,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -49,11 +49,11 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
     try {
       final api = ref.read(apiClientProvider);
       final res = await Future.wait([
-        api.get('/api/invoices', query: {'pageSize': 250}),
-        api.get('/api/packinglists', query: {'pageSize': 250}),
-        api.get('/api/shipments', query: {'pageSize': 250}),
-        api.get('/api/customsdeclarations', query: {'pageSize': 250}),
-        api.get('/api/documents', query: {'pageSize': 250}),
+        api.get('/api/invoices', query: {'pageSize': 250}, forceRefresh: force),
+        api.get('/api/packinglists', query: {'pageSize': 250}, forceRefresh: force),
+        api.get('/api/shipments', query: {'pageSize': 250}, forceRefresh: force),
+        api.get('/api/customsdeclarations', query: {'pageSize': 250}, forceRefresh: force),
+        api.get('/api/documents', query: {'pageSize': 250}, forceRefresh: force),
       ]);
       if (!mounted) return;
       setState(() {
@@ -556,7 +556,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
         );
       }
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
           itemCount: list.length,
@@ -628,7 +628,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
         );
       }
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
           itemCount: list.length,
@@ -685,7 +685,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
             .contains(kw);
       }).toList();
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
           itemCount: blList.length,
@@ -751,7 +751,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
         );
       }
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
           itemCount: coShipments.length,
@@ -811,7 +811,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
         );
       }
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
           itemCount: list.length,
@@ -897,7 +897,7 @@ class _DocsHubScreenState extends ConsumerState<DocsHubScreen> {
       );
     }
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
         itemCount: docs.length,

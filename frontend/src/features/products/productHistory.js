@@ -1401,6 +1401,10 @@ async function openStockCardDrawer(rowKey) {
       window.removeEventListener('resize', resizeFn);
       chart.dispose();
     };
+    window.registerRouteCleanup?.(() => {
+      drawerChartCleanup?.();
+      drawerChartCleanup = null;
+    });
   }
 }
 
@@ -1799,4 +1803,8 @@ function setupEvents() {
   };
   document.addEventListener("click", onDocClick);
   pageCleanup = () => document.removeEventListener("click", onDocClick);
+  window.registerRouteCleanup?.(() => {
+    pageCleanup?.();
+    pageCleanup = null;
+  });
 }

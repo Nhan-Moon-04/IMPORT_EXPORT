@@ -41,7 +41,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -49,9 +49,9 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
     try {
       final api = ref.read(apiClientProvider);
       final res = await Future.wait([
-        api.get('/api/shipments', query: {'pageSize': 250}),
-        api.get('/api/orders/purchase', query: {'pageSize': 200}),
-        api.get('/api/orders/sales', query: {'pageSize': 200}),
+        api.get('/api/shipments', query: {'pageSize': 250}, forceRefresh: force),
+        api.get('/api/orders/purchase', query: {'pageSize': 200}, forceRefresh: force),
+        api.get('/api/orders/sales', query: {'pageSize': 200}, forceRefresh: force),
       ]);
       if (!mounted) return;
       setState(() {
@@ -60,7 +60,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
         _salesOrders = extractList(res[2]);
         _loading = false;
       });
-      ref.invalidate(liveAlertSummaryProvider);
+      if (force) ref.invalidate(liveAlertSummaryProvider);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -561,7 +561,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
     final list = _filteredShipments();
     if (list.isEmpty) {
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView(
           children: const [
             SizedBox(height: 80),
@@ -578,7 +578,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
 
     return RefreshIndicator(
       color: AppColors.primary(context),
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 92),
         itemCount: list.length,
@@ -831,7 +831,7 @@ class _ShipmentsHubScreenState extends ConsumerState<ShipmentsHubScreen> {
 
     return RefreshIndicator(
       color: AppColors.primary(context),
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 92),
         itemCount: combined.length,

@@ -12,6 +12,7 @@ public class CustomsDeclarationRepository : GenericRepository<CustomsDeclaration
 
     public async Task<PagedResultDto<CustomsDeclaration>> GetPagedAsync(string? search, Guid? shipmentId, int page, int pageSize)
     {
+        (page, pageSize) = RepoQueryHelpers.ClampPaging(page, pageSize);
         var baseQuery = _dbSet.AsNoTracking().AsQueryable();
 
         if (shipmentId.HasValue)
@@ -19,11 +20,11 @@ public class CustomsDeclarationRepository : GenericRepository<CustomsDeclaration
             baseQuery = baseQuery.Where(x => x.ShipmentId == shipmentId.Value);
         }
 
-        if (!string.IsNullOrEmpty(search))
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            search = search.ToLower();
-            baseQuery = baseQuery.Where(x => x.DeclarationNumber.ToLower().Contains(search) ||
-                                             (x.Shipment.ShipmentCode != null && x.Shipment.ShipmentCode.ToLower().Contains(search)));
+            var pat = RepoQueryHelpers.BuildILikePattern(search);
+            baseQuery = baseQuery.Where(x => EF.Functions.ILike(x.DeclarationNumber, pat) ||
+                                             (x.Shipment.ShipmentCode != null && EF.Functions.ILike(x.Shipment.ShipmentCode, pat)));
         }
 
         var total = await baseQuery.CountAsync();

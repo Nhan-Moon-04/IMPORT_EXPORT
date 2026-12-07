@@ -106,6 +106,10 @@ fi
 
 NEED_BE=0
 NEED_FE=0
+SWAPPED_BE=0
+SWAPPED_FE=0
+PREV_API="$APP_DIR/api.prev"
+PREV_FE="$APP_DIR/frontend.prev"
 if [[ "$FULL_DEPLOY" -eq 1 || ! -f "$API_DIR/XNK.API.dll" ]]; then
   NEED_BE=1
 elif grep -qE '^backend/' <<< "$CHANGED"; then
@@ -150,9 +154,9 @@ else
       echo "[ERROR] Loi doi thu muc API, da rollback ban cu!"
       exit 1
     fi
-    rm -rf "$PREV_API"
+    SWAPPED_BE=1
 
-    # Don build tam tiet kiem o cung 25 GiB
+    # Don build tam tiet kiem o cung 25 GiB (giu PREV_API den sau Health Check de tu dong rollback neu loi)
     rm -rf "$REPO_DIR/backend/XNK.API/bin" "$REPO_DIR/backend/XNK.API/obj" \
            "$REPO_DIR/backend/XNK.Core/bin" "$REPO_DIR/backend/XNK.Core/obj" \
            "$REPO_DIR/backend/XNK.Infrastructure/bin" "$REPO_DIR/backend/XNK.Infrastructure/obj"
@@ -163,7 +167,6 @@ else
   if [[ "$NEED_FE" -eq 1 ]]; then
     echo "=== [IMEX N] [3/4] Dong bo Frontend tinh -> $FE_DIR ==="
     STAGE_FE="$APP_DIR/frontend.staging"
-    PREV_FE="$APP_DIR/frontend.prev"
     rm -rf "$STAGE_FE" "$PREV_FE"
     mkdir -p "$STAGE_FE"
     cp -a "$REPO_DIR/frontend/." "$STAGE_FE/"
@@ -172,8 +175,12 @@ else
     if [[ -d "$FE_DIR" ]]; then
       mv "$FE_DIR" "$PREV_FE"
     fi
-    mv "$STAGE_FE" "$FE_DIR"
-    rm -rf "$PREV_FE"
+    if ! mv "$STAGE_FE" "$FE_DIR"; then
+      [[ -d "$PREV_FE" ]] && mv "$PREV_FE" "$FE_DIR"
+      echo "[ERROR] Loi doi thu muc Frontend, da rollback ban cu!"
+      exit 1
+    fi
+    SWAPPED_FE=1
   else
     echo "=== [IMEX N] [3/4] Frontend khong doi -> bo qua dong bo ==="
   fi
@@ -211,8 +218,26 @@ if [[ "$OK_LOCAL" -ne 1 ]]; then
   LAST_CODE="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' -H "Host: ${DOMAIN}" http://127.0.0.1:5100/api/admin/public/branding || echo "000")"
   echo "[ERROR] imex-n.service chua phan hoi 200 OK sau 15s (HTTP ${LAST_CODE}, Host: ${DOMAIN})! Log gan nhat:"
   journalctl -u imex-n.service -n 25 --no-pager -l
+  if [[ "$SWAPPED_BE" -eq 1 && -d "$PREV_API" ]]; then
+    echo "[ROLLBACK] Khoi phuc ban Backend truoc do ($PREV_API -> $API_DIR)..."
+    rm -rf "${API_DIR}.failed"
+    [[ -d "$API_DIR" ]] && mv "$API_DIR" "${API_DIR}.failed"
+    mv "$PREV_API" "$API_DIR"
+    rm -rf "${API_DIR}.failed"
+    systemctl restart imex-n.service || true
+  fi
+  if [[ "$SWAPPED_FE" -eq 1 && -d "$PREV_FE" ]]; then
+    echo "[ROLLBACK] Khoi phuc ban Frontend truoc do ($PREV_FE -> $FE_DIR)..."
+    rm -rf "${FE_DIR}.failed"
+    [[ -d "$FE_DIR" ]] && mv "$FE_DIR" "${FE_DIR}.failed"
+    mv "$PREV_FE" "$FE_DIR"
+    rm -rf "${FE_DIR}.failed"
+  fi
   exit 1
 fi
+
+# Health Check da PASS -> xoa thu muc du phong cu de giai phong o cung
+rm -rf "$PREV_API" "$PREV_FE"
 
 # Chi ghi nhan commit da deploy sau khi build, restart va Health Check thanh cong
 mkdir -p "$STATE_DIR"

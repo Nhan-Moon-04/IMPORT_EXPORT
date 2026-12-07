@@ -1005,6 +1005,7 @@ public class SystemController : ControllerBase
             return StatusCode(500, ApiResponse<object>.Error("Khôi phục cơ sở dữ liệu thất bại. Vui lòng kiểm tra tệp sao lưu và nhật ký máy chủ."));
         }
 
+        AppDbContext.BumpDataVersion();
         _db.AuditLogs.Add(new AuditLog
         {
             UserId = CurrentUserId,

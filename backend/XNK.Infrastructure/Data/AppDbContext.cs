@@ -18,6 +18,13 @@ public class AppDbContext : DbContext
     }
 
     /// <summary>
+    /// Monotonic data version bumped on any business write so server-side GET caches invalidate instantaneously.
+    /// </summary>
+    private static long _dataVersion = 1;
+    public static long DataVersion => Interlocked.Read(ref _dataVersion);
+    public static void BumpDataVersion() => Interlocked.Increment(ref _dataVersion);
+
+    /// <summary>
     /// Raised immediately after SaveChangesAsync when User/Role/Permission RBAC state changes
     /// (userId != null for single-user changes; null for Role/Permission changes -> clear all).
     /// </summary>
@@ -27,11 +34,16 @@ public class AppDbContext : DbContext
     {
         var rbacInvalidation = DetectRbacInvalidation();
         var auditEntries = BuildAuditLogs();
+        var hasBusinessWrite = auditEntries.Count > 0;
         if (auditEntries.Count > 0)
         {
             AuditLogs.AddRange(auditEntries);
         }
         var affected = await base.SaveChangesAsync(cancellationToken);
+        if (hasBusinessWrite)
+        {
+            BumpDataVersion();
+        }
         if (rbacInvalidation.Changed)
         {
             RbacDataChanged?.Invoke(rbacInvalidation.UserId);

@@ -32,6 +32,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    packaging {
+        jniLibs {
+            // Compress .so libraries inside APK for fast direct OTA downloads (~11 MB instead of ~61 MB)
+            useLegacyPackaging = true
+        }
+    }
 }
 
 kotlin {

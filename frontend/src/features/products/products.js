@@ -674,9 +674,11 @@ function setupEvents() {
   const syncClear = () => {
     clearSearchBtn?.classList.toggle("visible", Boolean(searchInp?.value.trim()));
   };
+  let prodSearchTimer = null;
   searchInp?.addEventListener("input", () => {
     syncClear();
-    applyFilterAndSort(true);
+    clearTimeout(prodSearchTimer);
+    prodSearchTimer = setTimeout(() => applyFilterAndSort(true), 160);
   });
   clearSearchBtn?.addEventListener("click", () => {
     if (searchInp) searchInp.value = '';

@@ -23,24 +23,68 @@ class TokenStore {
   static const _kAccess = 'xnk_access_token';
   static const _kRefresh = 'xnk_refresh_token';
 
-  static Future<String?> getAccessToken() => _storage.read(key: _kAccess);
-  static Future<String?> getRefreshToken() => _storage.read(key: _kRefresh);
+  // In-memory cache eliminates 40-80ms Android Keystore disk I/O on every API request
+  static String? _memAccess;
+  static String? _memRefresh;
+  static bool _accessLoaded = false;
+  static bool _refreshLoaded = false;
+
+  static Future<String?> getAccessToken() async {
+    if (_accessLoaded) return _memAccess;
+    _memAccess = await _storage.read(key: _kAccess);
+    _accessLoaded = true;
+    return _memAccess;
+  }
+
+  static Future<String?> getRefreshToken() async {
+    if (_refreshLoaded) return _memRefresh;
+    _memRefresh = await _storage.read(key: _kRefresh);
+    _refreshLoaded = true;
+    return _memRefresh;
+  }
 
   static Future<void> saveTokens(String access, String refresh) async {
+    _memAccess = access;
+    _memRefresh = refresh;
+    _accessLoaded = true;
+    _refreshLoaded = true;
     await _storage.write(key: _kAccess, value: access);
     await _storage.write(key: _kRefresh, value: refresh);
   }
 
   static Future<void> clear() async {
+    _memAccess = null;
+    _memRefresh = null;
+    _accessLoaded = true;
+    _refreshLoaded = true;
     await _storage.delete(key: _kAccess);
     await _storage.delete(key: _kRefresh);
   }
+}
+
+class _CachedGet {
+  final dynamic data;
+  final DateTime expiresAt;
+  const _CachedGet(this.data, this.expiresAt);
 }
 
 class ApiClient {
   late final Dio _dio;
   bool _refreshing = false;
   VoidCallback? onUnauthorized;
+
+  // In-flight GET deduplication + 60s RAM cache (auto-cleared on any write/auth change)
+  final Map<String, Future<dynamic>> _inflightGets = {};
+  final Map<String, _CachedGet> _getCache = {};
+  static const Duration _cacheTtl = Duration(seconds: 60);
+  static const List<String> _noCachePrefixes = [
+    '/api/auth/',
+    '/api/admin/security',
+    '/api/system/backups',
+    '/api/system/audit-logs',
+    '/api/app/android/',
+    '/api/search',
+  ];
 
   ApiClient() {
     _dio = Dio(BaseOptions(
@@ -82,6 +126,7 @@ class ApiClient {
               return handler.resolve(clone);
             } catch (_) {}
           } else {
+            invalidateCache();
             await TokenStore.clear();
             onUnauthorized?.call();
           }
@@ -89,6 +134,22 @@ class ApiClient {
         handler.next(err);
       },
     ));
+  }
+
+  void invalidateCache() {
+    _getCache.clear();
+  }
+
+  bool _isCacheable(String path) {
+    final lower = path.toLowerCase();
+    return !_noCachePrefixes.any((p) => lower.startsWith(p));
+  }
+
+  String _buildCacheKey(String path, Map<String, dynamic>? query) {
+    if (query == null || query.isEmpty) return path;
+    final keys = query.keys.toList()..sort();
+    final qs = keys.map((k) => '$k=${query[k]}').join('&');
+    return '$path?$qs';
   }
 
   Future<bool> _tryRefreshToken() async {
@@ -148,16 +209,48 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
-    try {
-      final res = await _dio.get(path, queryParameters: query);
-      return res.data;
-    } on DioException catch (e) {
-      throw ApiException(_extractError(e), statusCode: e.response?.statusCode);
+  Future<dynamic> get(
+    String path, {
+    Map<String, dynamic>? query,
+    bool forceRefresh = false,
+  }) async {
+    final cacheable = !forceRefresh && _isCacheable(path);
+    final key = cacheable ? _buildCacheKey(path, query) : null;
+
+    if (key != null) {
+      final hit = _getCache[key];
+      if (hit != null && hit.expiresAt.isAfter(DateTime.now())) {
+        return hit.data;
+      }
+      if (hit != null) _getCache.remove(key);
+
+      final inflight = _inflightGets[key];
+      if (inflight != null) return inflight;
     }
+
+    Future<dynamic> exec() async {
+      try {
+        final res = await _dio.get(path, queryParameters: query);
+        if (key != null) {
+          if (_getCache.length > 100) _getCache.clear();
+          _getCache[key] = _CachedGet(res.data, DateTime.now().add(_cacheTtl));
+        }
+        return res.data;
+      } on DioException catch (e) {
+        throw ApiException(_extractError(e), statusCode: e.response?.statusCode);
+      }
+    }
+
+    if (key != null) {
+      final f = exec().whenComplete(() => _inflightGets.remove(key));
+      _inflightGets[key] = f;
+      return f;
+    }
+    return exec();
   }
 
   Future<dynamic> post(String path, {dynamic data, Map<String, dynamic>? query}) async {
+    invalidateCache();
     try {
       final res = await _dio.post(path, data: data, queryParameters: query);
       return res.data;
@@ -167,6 +260,7 @@ class ApiClient {
   }
 
   Future<dynamic> put(String path, {dynamic data, Map<String, dynamic>? query}) async {
+    invalidateCache();
     try {
       final res = await _dio.put(path, data: data, queryParameters: query);
       return res.data;
@@ -176,6 +270,7 @@ class ApiClient {
   }
 
   Future<dynamic> patch(String path, {dynamic data, Map<String, dynamic>? query}) async {
+    invalidateCache();
     try {
       final res = await _dio.patch(path, data: data, queryParameters: query);
       return res.data;
@@ -185,6 +280,7 @@ class ApiClient {
   }
 
   Future<dynamic> delete(String path, {Map<String, dynamic>? query}) async {
+    invalidateCache();
     try {
       final res = await _dio.delete(path, queryParameters: query);
       return res.data;
@@ -200,6 +296,7 @@ class ApiClient {
     String fieldName = 'file',
     Map<String, dynamic>? extraFields,
   }) async {
+    invalidateCache();
     try {
       final form = FormData.fromMap({
         ...?extraFields,

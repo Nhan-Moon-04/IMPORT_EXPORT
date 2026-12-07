@@ -1147,6 +1147,16 @@ export async function renderExportPackStudio(container, shipmentId) {
       }
     };
     document.addEventListener('keydown', window._expkCtrlSHandler);
+    window.registerRouteCleanup?.(() => {
+      if (window._expkCtrlSHandler) {
+        document.removeEventListener('keydown', window._expkCtrlSHandler);
+        window._expkCtrlSHandler = null;
+      }
+      if (typeof excelGridCleanup === 'function') {
+        try { excelGridCleanup(); } catch {}
+        excelGridCleanup = null;
+      }
+    });
   };
 
   const bindSheetEvents = () => {

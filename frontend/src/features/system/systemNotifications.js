@@ -483,6 +483,11 @@ export async function computeSystemNotifications(options = {}) {
 let _lastNotifBadgeFetch = 0;
 let _pendingNotifBadge = null;
 
+if (typeof window !== 'undefined' && !window.__xnkNotifMutListener) {
+  window.__xnkNotifMutListener = true;
+  window.addEventListener('xnk:data-mutated', () => { _lastNotifBadgeFetch = 0; });
+}
+
 function applyNotifBadgeDom(items) {
   const badge = document.getElementById('header-notif-badge') || document.querySelector('#btn-notif .notif-badge');
   const btn = document.getElementById('btn-notif');
@@ -514,7 +519,8 @@ export async function refreshNotificationBadge(force = false, precomputedItems =
   }
 
   const now = Date.now();
-  if (!force && now - _lastNotifBadgeFetch < 15000) return;
+  // Avoid firing 6 background endpoints on every tab switch (re-syncs after 120s or immediately after any write)
+  if (!force && now - _lastNotifBadgeFetch < 120000) return;
   if (_pendingNotifBadge) return _pendingNotifBadge;
   _lastNotifBadgeFetch = now;
 
@@ -1513,6 +1519,10 @@ export async function renderNotificationsPage(container) {
 
   document.addEventListener('keydown', onKeyDown);
   activeKeyCleanup = () => document.removeEventListener('keydown', onKeyDown);
+  window.registerRouteCleanup?.(() => {
+    activeKeyCleanup?.();
+    activeKeyCleanup = null;
+  });
 
   draw();
 }

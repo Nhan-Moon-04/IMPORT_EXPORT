@@ -580,8 +580,6 @@ async function loadShipmentsList() {
 }
 
 async function fetchDirectoryPartnerNames(mode) {
-  const token = getToken();
-  const hdrs = token ? { Authorization: `Bearer ${token}` } : {};
   const endpoints = mode === 'Import'
     ? ['/api/suppliers?pageSize=500']
     : mode === 'Export'
@@ -591,9 +589,7 @@ async function fetchDirectoryPartnerNames(mode) {
   const names = [];
   await Promise.all(endpoints.map(async (ep) => {
     try {
-      const res = await fetch(`${API_BASE}${ep}`, { headers: hdrs });
-      if (!res.ok) return;
-      const json = await res.json();
+      const json = await api.get(ep);
       const items = json?.data?.items || json?.data || [];
       items.forEach(p => {
         const n = (p.companyName || p.name || '').trim();
@@ -2208,4 +2204,8 @@ function bindEvents() {
     window.removeEventListener('xnk:timeline-updated', onTimelineUpdated);
     closeFloatingRowMenu();
   };
+  window.registerRouteCleanup?.(() => {
+    docCleanupFn?.();
+    docCleanupFn = null;
+  });
 }

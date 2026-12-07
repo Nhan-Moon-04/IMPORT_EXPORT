@@ -5,7 +5,7 @@
  */
 import { api, toast } from '../../core/api.js';
 import { auth } from '../../core/auth.js';
-import { computeSystemNotifications, refreshNotificationBadge } from '../system/system.js';
+import { computeSystemNotifications, refreshNotificationBadge } from '../system/systemNotifications.js';
 import { parseCustomsMeta } from '../customs/vnaccsExcelParser.js';
 import { mountAuroraDashboardCharts } from './dashboardCharts.js';
 import { mountDashboardMotion } from './dashboardMotion.js';
@@ -154,12 +154,14 @@ export async function renderDashboard(container) {
   container.innerHTML = renderSkeleton();
 
   try {
-    const [dashRes, shpRes, invRes, cdRes, docRes] = await Promise.all([
+    const [dashRes, shpRes, invRes, cdRes, docRes, supRes, custRes] = await Promise.all([
       api.get('/api/dashboard'),
       api.get('/api/shipments?pageSize=500').catch(() => ({ data: { items: [] } })),
       api.get('/api/invoices?pageSize=500').catch(() => ({ data: { items: [] } })),
       api.get('/api/customsDeclarations?pageSize=500').catch(() => ({ data: { items: [] } })),
-      api.get('/api/documents?pageSize=500').catch(() => ({ data: { items: [] } }))
+      api.get('/api/documents?pageSize=500').catch(() => ({ data: { items: [] } })),
+      api.get('/api/suppliers?pageSize=500').catch(() => ({ data: { items: [] } })),
+      api.get('/api/customers?pageSize=500').catch(() => ({ data: { items: [] } }))
     ]);
 
     const dash = dashRes?.data || {};
@@ -167,12 +169,16 @@ export async function renderDashboard(container) {
     const allInvoices = invRes?.data?.items || invRes?.data || [];
     const allCustoms = cdRes?.data?.items || cdRes?.data || [];
     const allDocs = docRes?.data?.items || docRes?.data || [];
+    const allSuppliers = supRes?.data?.items || supRes?.data || [];
+    const allCustomers = custRes?.data?.items || custRes?.data || [];
     const notifications = await computeSystemNotifications({
       preloaded: {
         shipments: allShipments,
         invoices: allInvoices,
         customs: allCustoms,
-        documents: allDocs
+        documents: allDocs,
+        suppliers: allSuppliers,
+        customers: allCustomers
       }
     }).catch(() => []);
 
@@ -248,7 +254,8 @@ export async function renderDashboard(container) {
       window.appNavigateTo?.('shipment-form');
     };
 
-    const exportDashboardExcel = (scoped, summary) => {
+    const exportDashboardExcel = async (scoped, summary) => {
+      try { await window.ensureXlsx?.(); } catch {}
       if (!window.XLSX) {
         toast('Chưa tải được thư viện SheetJS để xuất Excel', 'error');
         return;
@@ -1072,15 +1079,19 @@ export async function renderDashboard(container) {
       });
 
       const recentSearchEl = container.querySelector('#dashRecentSearch');
+      let searchDebounceTimer = null;
       recentSearchEl?.addEventListener('input', (e) => {
         state.recentSearch = e.target.value;
         const pos = e.target.selectionStart;
-        render(false);
-        const nextInp = container.querySelector('#dashRecentSearch');
-        if (nextInp) {
-          nextInp.focus();
-          nextInp.setSelectionRange(pos, pos);
-        }
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+          render(false);
+          const nextInp = container.querySelector('#dashRecentSearch');
+          if (nextInp) {
+            nextInp.focus();
+            nextInp.setSelectionRange(pos, pos);
+          }
+        }, 180);
       });
 
       // Bind primary actions
@@ -1137,11 +1148,19 @@ export async function renderDashboard(container) {
       const stopMotion = mountDashboardMotion(dashRootEl, animate);
 
       renderCleanup = () => {
+        clearTimeout(searchDebounceTimer);
         stopMotion();
         stopCharts();
       };
       activeDashCleanup = renderCleanup;
     };
+
+    window.registerRouteCleanup?.(() => {
+      if (typeof activeDashCleanup === 'function') {
+        activeDashCleanup();
+        activeDashCleanup = null;
+      }
+    });
 
     render(true);
   } catch (err) {

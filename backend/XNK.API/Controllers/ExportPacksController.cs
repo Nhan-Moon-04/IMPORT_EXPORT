@@ -60,6 +60,8 @@ public class ExportPacksController : ControllerBase
 
         var normBuyer = buyerName?.Trim();
         var query = _context.ExportPackingLots
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(l => l.ExportDocumentPack).ThenInclude(p => p.Shipment)
             .Include(l => l.Cartons)
             .Where(l => !l.IsDeleted && !l.ExportDocumentPack.IsDeleted && !l.ExportDocumentPack.Shipment.IsDeleted);
@@ -554,6 +556,7 @@ public class ExportPacksController : ControllerBase
     public async Task<IActionResult> DownloadHistoryFile(Guid shipmentId, Guid historyId)
     {
         var hist = await _context.ExportPackUploadHistories
+            .AsNoTracking()
             .Include(h => h.ExportDocumentPack)
             .FirstOrDefaultAsync(h => h.Id == historyId && h.ExportDocumentPack.ShipmentId == shipmentId);
         if (hist == null)
@@ -924,6 +927,7 @@ public class ExportPacksController : ControllerBase
     private async Task<Shipment?> LoadShipmentFullAsync(Guid shipmentId)
     {
         return await _context.Shipments
+            .AsSplitQuery()
             .Include(s => s.Customer)
             .Include(s => s.Supplier)
             .Include(s => s.Items).ThenInclude(i => i.Product).ThenInclude(p => p.Specification)
@@ -937,6 +941,7 @@ public class ExportPacksController : ControllerBase
     private async Task<ExportDocumentPack?> LoadPackFullAsync(Guid shipmentId)
     {
         return await _context.ExportDocumentPacks
+            .AsSplitQuery()
             .Include(p => p.CompanyProfile)
             .Include(p => p.Lots.OrderBy(l => l.LotOrder))
                 .ThenInclude(l => l.Cartons.OrderBy(c => c.SortOrder).ThenBy(c => c.CartonNo))
@@ -1383,6 +1388,7 @@ public class ExportPacksController : ControllerBase
     private async Task<List<ProductSalePrice>> LoadCustomerSalePricesAsync(Shipment shipment)
     {
         var query = _context.ProductSalePrices
+            .AsNoTracking()
             .Include(sp => sp.PurchasePrice)
             .Where(sp => sp.IsActive && !sp.IsDeleted);
 

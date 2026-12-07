@@ -1136,6 +1136,10 @@ export async function renderShipmentForm(container, id = null) {
       document.removeEventListener('scroll', positionPickerDropdown, true);
       document.removeEventListener('click', onOutsideClick);
     };
+    window.registerRouteCleanup?.(() => {
+      pickerCleanup?.();
+      pickerCleanup = null;
+    });
 
     searchInp?.addEventListener('focus', () => {
       if (searchInp.disabled) return;

@@ -22,14 +22,20 @@ public class OrdersController : ControllerBase
 
     // ==================== PURCHASE ORDERS ====================
 
+    private static string BuildILikePattern(string raw)
+        => $"%{raw.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+
     [HttpGet("purchase")]
     public async Task<IActionResult> GetPurchaseOrders([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
-        var query = _db.PurchaseOrders.AsNoTracking().Include(po => po.Supplier).AsQueryable();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 500);
+        var query = _db.PurchaseOrders.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            query = query.Where(po => po.PONumber.Contains(search) || po.Supplier.CompanyName.Contains(search));
+            var pat = BuildILikePattern(search);
+            query = query.Where(po => EF.Functions.ILike(po.PONumber, pat) || EF.Functions.ILike(po.Supplier.CompanyName, pat));
         }
 
         var total = await query.CountAsync();
@@ -69,6 +75,8 @@ public class OrdersController : ControllerBase
     public async Task<IActionResult> GetPurchaseOrderById(Guid id)
     {
         var po = await _db.PurchaseOrders
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Supplier)
             .Include(p => p.Items)
                 .ThenInclude(i => i.Product)
@@ -181,11 +189,14 @@ public class OrdersController : ControllerBase
     [HttpGet("sales")]
     public async Task<IActionResult> GetSalesOrders([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
-        var query = _db.SalesOrders.Include(so => so.Customer).AsQueryable();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 500);
+        var query = _db.SalesOrders.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            query = query.Where(so => so.SONumber.Contains(search) || so.Customer.CompanyName.Contains(search));
+            var pat = BuildILikePattern(search);
+            query = query.Where(so => EF.Functions.ILike(so.SONumber, pat) || EF.Functions.ILike(so.Customer.CompanyName, pat));
         }
 
         var total = await query.CountAsync();
@@ -225,6 +236,8 @@ public class OrdersController : ControllerBase
     public async Task<IActionResult> GetSalesOrderById(Guid id)
     {
         var so = await _db.SalesOrders
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(s => s.Customer)
             .Include(s => s.Items)
                 .ThenInclude(i => i.Product)

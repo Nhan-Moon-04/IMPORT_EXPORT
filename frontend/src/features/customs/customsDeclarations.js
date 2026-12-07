@@ -1146,10 +1146,14 @@ function bindWorkspaceEvents() {
 
   // Search
   const searchIn = document.getElementById('tkhqSearchInput');
+  let cdSearchTimer = null;
   searchIn?.addEventListener('input', () => {
-    state.keyword = searchIn.value || '';
-    state.page = 1;
-    renderAll();
+    clearTimeout(cdSearchTimer);
+    cdSearchTimer = setTimeout(() => {
+      state.keyword = searchIn.value || '';
+      state.page = 1;
+      renderAll();
+    }, 160);
   });
 
   document.getElementById('tkhqBtnClearSearch')?.addEventListener('click', () => {

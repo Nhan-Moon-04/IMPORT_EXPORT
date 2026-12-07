@@ -43,13 +43,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).get('/api/shipments', query: {'pageSize': 250});
+      final res = await ref.read(apiClientProvider).get('/api/shipments', query: {'pageSize': 250}, forceRefresh: force);
       if (!mounted) return;
       final list = extractList(res);
       setState(() {
@@ -121,7 +121,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         : _shipments;
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView(
         padding: const EdgeInsets.all(14),
         children: [

@@ -1331,10 +1331,14 @@ function bindEvents() {
 
   // Search Input
   const searchIn = document.getElementById('dcvSearchInput');
+  let docSearchTimer = null;
   searchIn?.addEventListener('input', () => {
-    state.keyword = searchIn.value || '';
-    state.page = 1;
-    renderAll();
+    clearTimeout(docSearchTimer);
+    docSearchTimer = setTimeout(() => {
+      state.keyword = searchIn.value || '';
+      state.page = 1;
+      renderAll();
+    }, 160);
   });
 
   document.getElementById('dcvBtnClearSearch')?.addEventListener('click', () => {

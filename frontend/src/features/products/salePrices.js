@@ -974,6 +974,10 @@ function setupSaleEvents() {
     document.removeEventListener('click', onOutsideClick);
     document.removeEventListener('keydown', onEscKey);
   };
+  window.registerRouteCleanup?.(() => {
+    saleDocCleanupFn?.();
+    saleDocCleanupFn = null;
+  });
 }
 
 function exportSaleToExcel() {

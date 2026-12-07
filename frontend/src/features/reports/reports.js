@@ -906,6 +906,10 @@ export async function renderReports(container, subTab = 'reports-import') {
     window.removeEventListener('resize', onResize);
     disposeReportCharts();
   };
+  window.registerRouteCleanup?.(() => {
+    reportsCleanupFn?.();
+    reportsCleanupFn = null;
+  });
 
   // Initial Data Load
   try {

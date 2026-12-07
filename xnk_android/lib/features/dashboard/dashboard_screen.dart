@@ -40,16 +40,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool force = false}) async {
+    if (!force && _dash.isEmpty) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final api = ref.read(apiClientProvider);
+      if (force) api.invalidateCache();
       final results = await Future.wait([
-        api.get('/api/dashboard'),
-        api.get('/api/shipments', query: {'pageSize': 200}),
+        api.get('/api/dashboard', forceRefresh: force),
+        api.get('/api/shipments', query: {'pageSize': 250}, forceRefresh: force),
       ]);
       if (!mounted) return;
       setState(() {
@@ -151,7 +154,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return RefreshIndicator(
       color: AppColors.primary(context),
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
         children: [

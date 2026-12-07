@@ -109,6 +109,11 @@ export function clearAdminElevationSession() {
   }
 }
 
+if (typeof window !== 'undefined' && !window.__xnkAdminClearListener) {
+  window.__xnkAdminClearListener = true;
+  window.addEventListener('xnk:clear-admin-elevation', () => clearAdminElevationSession());
+}
+
 function getElevationToken() {
   const tok = sessionStorage.getItem(ELEV_TOKEN_KEY);
   const exp = Number(sessionStorage.getItem(ELEV_EXP_KEY) || 0);
@@ -491,6 +496,16 @@ function startElevationCountdown() {
   };
   tick();
   _countdownTimer = setInterval(tick, 1000);
+  window.registerRouteCleanup?.(() => {
+    if (_countdownTimer) {
+      clearInterval(_countdownTimer);
+      _countdownTimer = null;
+    }
+    if (_revenueChart) {
+      try { _revenueChart.dispose(); } catch {}
+      _revenueChart = null;
+    }
+  });
 }
 
 function renderCommandCenterShell(container) {

@@ -14,24 +14,33 @@ public class SearchService : ISearchService
         _db = db;
     }
 
+    private static string BuildILikePattern(string raw)
+    {
+        var escaped = raw.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+        return $"%{escaped}%";
+    }
+
     public async Task<List<SearchResultDto>> SearchAsync(SearchQueryDto query)
     {
         var results = new List<SearchResultDto>();
-        var keyword = query.Keyword?.Trim().ToLower() ?? string.Empty;
+        var keyword = query.Keyword?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(keyword)) return results;
 
-        var entityType = query.EntityType?.Trim().ToLower();
+        var pattern = BuildILikePattern(keyword);
+        var entityType = query.EntityType?.Trim().ToLowerInvariant();
 
-        // 1. Products
+        // 1. Products (AsNoTracking + ILike uses pg_trgm GIN indexes)
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "product" || entityType == "products")
         {
             var products = await _db.Products
-                .Where(p => p.SKU.ToLower().Contains(keyword) ||
-                            p.Name.ToLower().Contains(keyword) ||
-                            (p.NameEn != null && p.NameEn.ToLower().Contains(keyword)) ||
-                            (p.NameVi != null && p.NameVi.ToLower().Contains(keyword)) ||
-                            (p.ProductGroup != null && p.ProductGroup.ToLower().Contains(keyword)) ||
-                            (p.HSCode != null && p.HSCode.ToLower().Contains(keyword)))
+                .AsNoTracking()
+                .Where(p => EF.Functions.ILike(p.SKU, pattern) ||
+                            EF.Functions.ILike(p.Name, pattern) ||
+                            (p.NameEn != null && EF.Functions.ILike(p.NameEn, pattern)) ||
+                            (p.NameVi != null && EF.Functions.ILike(p.NameVi, pattern)) ||
+                            (p.ProductGroup != null && EF.Functions.ILike(p.ProductGroup, pattern)) ||
+                            (p.HSCode != null && EF.Functions.ILike(p.HSCode, pattern)))
+                .OrderByDescending(p => p.CreatedAt)
                 .Take(15)
                 .Select(p => new SearchResultDto
                 {
@@ -50,13 +59,13 @@ public class SearchService : ISearchService
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "shipment" || entityType == "shipments")
         {
             var shipments = await _db.Shipments
-                .Include(s => s.Supplier)
-                .Include(s => s.Customer)
-                .Where(s => s.ShipmentCode.ToLower().Contains(keyword) ||
-                            (s.PortOfLoading != null && s.PortOfLoading.ToLower().Contains(keyword)) ||
-                            (s.PortOfDischarge != null && s.PortOfDischarge.ToLower().Contains(keyword)) ||
-                            (s.Supplier != null && s.Supplier.CompanyName.ToLower().Contains(keyword)) ||
-                            (s.Customer != null && s.Customer.CompanyName.ToLower().Contains(keyword)))
+                .AsNoTracking()
+                .Where(s => EF.Functions.ILike(s.ShipmentCode, pattern) ||
+                            (s.PortOfLoading != null && EF.Functions.ILike(s.PortOfLoading, pattern)) ||
+                            (s.PortOfDischarge != null && EF.Functions.ILike(s.PortOfDischarge, pattern)) ||
+                            (s.Supplier != null && EF.Functions.ILike(s.Supplier.CompanyName, pattern)) ||
+                            (s.Customer != null && EF.Functions.ILike(s.Customer.CompanyName, pattern)))
+                .OrderByDescending(s => s.CreatedAt)
                 .Take(15)
                 .Select(s => new SearchResultDto
                 {
@@ -75,11 +84,13 @@ public class SearchService : ISearchService
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "supplier" || entityType == "suppliers")
         {
             var suppliers = await _db.Suppliers
-                .Where(s => s.CompanyName.ToLower().Contains(keyword) ||
-                            (s.TradeName != null && s.TradeName.ToLower().Contains(keyword)) ||
-                            (s.TaxCode != null && s.TaxCode.ToLower().Contains(keyword)) ||
-                            (s.Country != null && s.Country.ToLower().Contains(keyword)) ||
-                            (s.ContactPerson != null && s.ContactPerson.ToLower().Contains(keyword)))
+                .AsNoTracking()
+                .Where(s => EF.Functions.ILike(s.CompanyName, pattern) ||
+                            (s.TradeName != null && EF.Functions.ILike(s.TradeName, pattern)) ||
+                            (s.TaxCode != null && EF.Functions.ILike(s.TaxCode, pattern)) ||
+                            (s.Country != null && EF.Functions.ILike(s.Country, pattern)) ||
+                            (s.ContactPerson != null && EF.Functions.ILike(s.ContactPerson, pattern)))
+                .OrderByDescending(s => s.CreatedAt)
                 .Take(15)
                 .Select(s => new SearchResultDto
                 {
@@ -98,10 +109,12 @@ public class SearchService : ISearchService
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "customer" || entityType == "customers")
         {
             var customers = await _db.Customers
-                .Where(c => c.CompanyName.ToLower().Contains(keyword) ||
-                            (c.TaxCode != null && c.TaxCode.ToLower().Contains(keyword)) ||
-                            (c.Country != null && c.Country.ToLower().Contains(keyword)) ||
-                            (c.ContactPerson != null && c.ContactPerson.ToLower().Contains(keyword)))
+                .AsNoTracking()
+                .Where(c => EF.Functions.ILike(c.CompanyName, pattern) ||
+                            (c.TaxCode != null && EF.Functions.ILike(c.TaxCode, pattern)) ||
+                            (c.Country != null && EF.Functions.ILike(c.Country, pattern)) ||
+                            (c.ContactPerson != null && EF.Functions.ILike(c.ContactPerson, pattern)))
+                .OrderByDescending(c => c.CreatedAt)
                 .Take(15)
                 .Select(c => new SearchResultDto
                 {
@@ -120,8 +133,9 @@ public class SearchService : ISearchService
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "invoice" || entityType == "invoices")
         {
             var invoices = await _db.Invoices
-                .Include(i => i.Shipment)
-                .Where(i => i.InvoiceNumber.ToLower().Contains(keyword))
+                .AsNoTracking()
+                .Where(i => EF.Functions.ILike(i.InvoiceNumber, pattern))
+                .OrderByDescending(i => i.InvoiceDate)
                 .Take(15)
                 .Select(i => new SearchResultDto
                 {
@@ -140,10 +154,11 @@ public class SearchService : ISearchService
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "booking" || entityType == "bookings")
         {
             var bookings = await _db.Bookings
-                .Include(b => b.Shipment)
-                .Where(b => b.BookingNumber.ToLower().Contains(keyword) ||
-                            (b.ShippingLine != null && b.ShippingLine.ToLower().Contains(keyword)) ||
-                            (b.Vessel != null && b.Vessel.ToLower().Contains(keyword)))
+                .AsNoTracking()
+                .Where(b => EF.Functions.ILike(b.BookingNumber, pattern) ||
+                            (b.ShippingLine != null && EF.Functions.ILike(b.ShippingLine, pattern)) ||
+                            (b.Vessel != null && EF.Functions.ILike(b.Vessel, pattern)))
+                .OrderByDescending(b => b.CreatedAt)
                 .Take(15)
                 .Select(b => new SearchResultDto
                 {
@@ -162,9 +177,10 @@ public class SearchService : ISearchService
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "container" || entityType == "containers")
         {
             var containers = await _db.Containers
-                .Include(c => c.Shipment)
-                .Where(c => c.ContainerNumber.ToLower().Contains(keyword) ||
-                            (c.SealNumber != null && c.SealNumber.ToLower().Contains(keyword)))
+                .AsNoTracking()
+                .Where(c => EF.Functions.ILike(c.ContainerNumber, pattern) ||
+                            (c.SealNumber != null && EF.Functions.ILike(c.SealNumber, pattern)))
+                .OrderByDescending(c => c.CreatedAt)
                 .Take(15)
                 .Select(c => new SearchResultDto
                 {
@@ -183,9 +199,10 @@ public class SearchService : ISearchService
         if (string.IsNullOrEmpty(entityType) || entityType == "all" || entityType == "customsdeclaration" || entityType == "customsdeclarations")
         {
             var declarations = await _db.CustomsDeclarations
-                .Include(c => c.Shipment)
-                .Where(c => c.DeclarationNumber.ToLower().Contains(keyword) ||
-                            (c.CustomsBranch != null && c.CustomsBranch.ToLower().Contains(keyword)))
+                .AsNoTracking()
+                .Where(c => EF.Functions.ILike(c.DeclarationNumber, pattern) ||
+                            (c.CustomsBranch != null && EF.Functions.ILike(c.CustomsBranch, pattern)))
+                .OrderByDescending(c => c.CreatedAt)
                 .Take(15)
                 .Select(c => new SearchResultDto
                 {

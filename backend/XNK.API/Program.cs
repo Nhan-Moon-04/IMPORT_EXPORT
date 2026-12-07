@@ -161,15 +161,18 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
         .AllowAnyMethod()
         .AllowAnyHeader()
-        .AllowCredentials();
+        .AllowCredentials()
+        .SetPreflightMaxAge(TimeSpan.FromHours(12));
     });
 });
 
-// ========== Controllers & Strict Global RBAC Filter ==========
+// ========== Controllers & Strict Global RBAC Filter + Write-Invalidated Read Cache ==========
 builder.Services.AddScoped<RbacAuthorizationFilter>();
+builder.Services.AddSingleton<ApiReadCacheFilter>();
 builder.Services.AddControllers(options =>
 {
-    options.Filters.AddService<RbacAuthorizationFilter>();
+    options.Filters.AddService<RbacAuthorizationFilter>(order: 1);
+    options.Filters.AddService<ApiReadCacheFilter>(order: 2);
 })
     .AddJsonOptions(options =>
     {
@@ -594,7 +597,41 @@ using (var scope = app.Services.CreateScope())
             updated_at timestamp with time zone NOT NULL DEFAULT NOW(),
             updated_by varchar(100) NULL
         );
+
+        -- Performance composite indexes (non-destructive, idempotent) for pagination, filters & dashboards
+        CREATE INDEX IF NOT EXISTS ""IX_Shipments_IsDeleted_CreatedAt"" ON ""Shipments"" (""IsDeleted"", ""CreatedAt"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_Shipments_IsDeleted_Type_CreatedAt"" ON ""Shipments"" (""IsDeleted"", ""Type"", ""CreatedAt"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_Shipments_IsDeleted_Type_Status"" ON ""Shipments"" (""IsDeleted"", ""Type"", ""Status"");
+        CREATE INDEX IF NOT EXISTS ""IX_Products_IsDeleted_CreatedAt"" ON ""Products"" (""IsDeleted"", ""CreatedAt"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_Suppliers_IsDeleted_CreatedAt"" ON ""Suppliers"" (""IsDeleted"", ""CreatedAt"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_Customers_IsDeleted_CreatedAt"" ON ""Customers"" (""IsDeleted"", ""CreatedAt"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_Invoices_IsDeleted_InvoiceDate"" ON ""Invoices"" (""IsDeleted"", ""InvoiceDate"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_Documents_IsDeleted_CreatedAt"" ON ""Documents"" (""IsDeleted"", ""CreatedAt"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_CustomsDeclarations_IsDeleted_CreatedAt"" ON ""CustomsDeclarations"" (""IsDeleted"", ""CreatedAt"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_AuditLogs_Module_Timestamp"" ON ""AuditLogs"" (""Module"", ""Timestamp"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_AuditLogs_Action_Timestamp"" ON ""AuditLogs"" (""Action"", ""Timestamp"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_PurchaseOrders_IsDeleted_PODate"" ON ""PurchaseOrders"" (""IsDeleted"", ""PODate"" DESC);
+        CREATE INDEX IF NOT EXISTS ""IX_SalesOrders_IsDeleted_SODate"" ON ""SalesOrders"" (""IsDeleted"", ""SODate"" DESC);
     ");
+
+    // Optional pg_trgm GIN indexes for fast ILIKE substring search (graceful skip if PG role lacks CREATE EXTENSION)
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE EXTENSION IF NOT EXISTS pg_trgm;
+            CREATE INDEX IF NOT EXISTS ""IX_Shipments_Code_Trgm"" ON ""Shipments"" USING gin (""ShipmentCode"" gin_trgm_ops);
+            CREATE INDEX IF NOT EXISTS ""IX_Products_SKU_Trgm"" ON ""Products"" USING gin (""SKU"" gin_trgm_ops);
+            CREATE INDEX IF NOT EXISTS ""IX_Products_Name_Trgm"" ON ""Products"" USING gin (""Name"" gin_trgm_ops);
+            CREATE INDEX IF NOT EXISTS ""IX_Suppliers_CompanyName_Trgm"" ON ""Suppliers"" USING gin (""CompanyName"" gin_trgm_ops);
+            CREATE INDEX IF NOT EXISTS ""IX_Customers_CompanyName_Trgm"" ON ""Customers"" USING gin (""CompanyName"" gin_trgm_ops);
+            CREATE INDEX IF NOT EXISTS ""IX_Invoices_Number_Trgm"" ON ""Invoices"" USING gin (""InvoiceNumber"" gin_trgm_ops);
+            CREATE INDEX IF NOT EXISTS ""IX_CustomsDeclarations_Number_Trgm"" ON ""CustomsDeclarations"" USING gin (""DeclarationNumber"" gin_trgm_ops);
+        ");
+    }
+    catch (Exception trgmEx)
+    {
+        app.Logger.LogWarning(trgmEx, "pg_trgm extension or GIN trigram indexes skipped (insufficient privileges or unavailable); standard B-tree indexes remain active.");
+    }
     await DbInitializer.SeedAsync(db);
     await DbInitializer.SeedExportDefaultsAsync(db);
     await DbInitializer.SeedRbacRolesAsync(db);

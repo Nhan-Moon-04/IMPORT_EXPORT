@@ -39,7 +39,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -47,10 +47,10 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
     try {
       final api = ref.read(apiClientProvider);
       final res = await Future.wait([
-        api.get('/api/company-profiles'),
-        api.get('/api/suppliers', query: {'pageSize': 300}),
-        api.get('/api/customers', query: {'pageSize': 300}),
-        api.get('/api/shipments', query: {'pageSize': 250}),
+        api.get('/api/company-profiles', forceRefresh: force),
+        api.get('/api/suppliers', query: {'pageSize': 300}, forceRefresh: force),
+        api.get('/api/customers', query: {'pageSize': 300}, forceRefresh: force),
+        api.get('/api/shipments', query: {'pageSize': 250}, forceRefresh: force),
       ]);
       if (!mounted) return;
       final ships = extractList(res[3]);
@@ -515,7 +515,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
             icon: LucideIcons.building2, title: 'Chưa có hồ sơ Công ty Bên A');
       }
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
           itemCount: list.length,
@@ -572,7 +572,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
         );
       }
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
           itemCount: list.length,

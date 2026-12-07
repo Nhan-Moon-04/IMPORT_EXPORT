@@ -1965,9 +1965,14 @@ export async function renderPricingSummary(container) {
       document.removeEventListener('keydown', onEscKey);
       window.removeEventListener('xnk:pricing-updated', onPricingUpdated);
     };
+    window.registerRouteCleanup?.(() => {
+      docCleanupFn?.();
+      docCleanupFn = null;
+    });
 
     // 3-Sheet Excel (.xlsx) Export
-    document.getElementById('psExportExcelBtn')?.addEventListener('click', () => {
+    document.getElementById('psExportExcelBtn')?.addEventListener('click', async () => {
+      try { await window.ensureXlsx?.(); } catch {}
       if (typeof window.XLSX === 'undefined') {
         toast('Thư viện SheetJS chưa sẵn sàng.', 'error');
         return;

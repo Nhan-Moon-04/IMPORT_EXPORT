@@ -40,8 +40,16 @@ final liveAlertSummaryProvider =
   }
 });
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
+
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  // Mount each tab lazily on first visit (avoids firing 12+ parallel APIs across all 5 tabs on launch)
+  final Set<int> _mountedTabs = {0};
 
   static const _headers = <({String title, String subtitle})>[
     (title: 'IMEX N', subtitle: 'Điều hành xuất nhập khẩu sợi'),
@@ -60,8 +68,9 @@ class AppShell extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tab = ref.watch(activeTabProvider);
+    _mountedTabs.add(tab);
     final isDark = AppColors.isDark(context);
     final alerts = ref.watch(liveAlertSummaryProvider).valueOrNull ??
         (open: 0, urgent: 0);
@@ -152,10 +161,18 @@ class AppShell extends ConsumerWidget {
               ref.read(activeTabProvider.notifier).state = i;
             },
           ),
-          const ShipmentsHubScreen(),
-          const GoodsHubScreen(),
-          const DocsHubScreen(),
-          const MoreHubScreen(),
+          _mountedTabs.contains(1)
+              ? const ShipmentsHubScreen()
+              : const SizedBox.shrink(),
+          _mountedTabs.contains(2)
+              ? const GoodsHubScreen()
+              : const SizedBox.shrink(),
+          _mountedTabs.contains(3)
+              ? const DocsHubScreen()
+              : const SizedBox.shrink(),
+          _mountedTabs.contains(4)
+              ? const MoreHubScreen()
+              : const SizedBox.shrink(),
         ],
       ),
       // Sleek Enterprise Maritime Bottom Navigation Bar with Capsule Indicator

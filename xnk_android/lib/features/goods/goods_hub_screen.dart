@@ -45,7 +45,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -53,12 +53,12 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     try {
       final api = ref.read(apiClientProvider);
       final res = await Future.wait([
-        api.get('/api/products', query: {'pageSize': 500}),
-        api.get('/api/purchase-prices'),
-        api.get('/api/sale-prices'),
-        api.get('/api/suppliers', query: {'pageSize': 300}),
-        api.get('/api/customers', query: {'pageSize': 300}),
-        api.get('/api/products/history'),
+        api.get('/api/products', query: {'pageSize': 500}, forceRefresh: force),
+        api.get('/api/purchase-prices', forceRefresh: force),
+        api.get('/api/sale-prices', forceRefresh: force),
+        api.get('/api/suppliers', query: {'pageSize': 300}, forceRefresh: force),
+        api.get('/api/customers', query: {'pageSize': 300}, forceRefresh: force),
+        api.get('/api/products/history', forceRefresh: force),
       ]);
       if (!mounted) return;
       setState(() {
@@ -867,7 +867,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
         itemCount: list.length,
@@ -973,7 +973,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
         itemCount: list.length,
@@ -1062,7 +1062,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 88),
         itemCount: list.length,
@@ -1218,7 +1218,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
       }
       final keys = grouped.keys.toList()..sort();
       return RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
           itemCount: keys.length,
@@ -1243,7 +1243,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
         itemCount: rows.length,
@@ -1363,7 +1363,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
     }).toList();
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(force: true),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
         children: [
