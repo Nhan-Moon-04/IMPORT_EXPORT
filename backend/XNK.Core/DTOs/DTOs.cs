@@ -112,7 +112,9 @@ public class UserDto
     public string? Position { get; set; }
     public bool IsActive { get; set; }
     public string RoleName { get; set; } = string.Empty;
+    public string? RoleDescription { get; set; }
     public DateTime? LastLoginAt { get; set; }
+    public List<RolePermissionItemDto> Permissions { get; set; } = new();
 }
 
 // ==================== PRODUCT ====================

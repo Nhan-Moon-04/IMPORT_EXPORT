@@ -494,11 +494,11 @@ export async function renderShipmentsWorkspace(container, mode = 'Import') {
         </div>
 
         <div class="uwx-subbar-right">
-          <button type="button" id="shiBtnEtaAlert" class="shi-eta-chip" title="Lọc nhanh các lô quá ETA, sắp cập cảng trong 3 ngày hoặc chưa có ETA">
+          <button type="button" id="shiBtnEtaAlert" class="shi-eta-chip" style="display:none;" title="Lọc nhanh các lô quá ETA, sắp cập cảng trong 3 ngày hoặc chưa có ETA">
             <i data-lucide="ship"></i>
-            <span id="shiEtaAlertText">Cảnh báo ETA (0)</span>
+            <span id="shiEtaAlertText"></span>
           </button>
-          <span id="shiDateMeta" class="shi-date-meta">Toàn bộ thời gian</span>
+          <span id="shiDateMeta" class="shi-date-meta" style="display:none;"></span>
           <button type="button" id="shiBtnResetFilters" class="uwx-btn uwx-btn-xs" style="display:none;" title="Xóa toàn bộ bộ lọc">
             <i data-lucide="rotate-ccw"></i>
             <span>Đặt lại</span>
@@ -703,21 +703,32 @@ function getFilteredShipments({ skipEtaFilter = false } = {}) {
 function renderAll() {
   const cfg = getActiveConfig();
   const baseList = getFilteredShipments({ skipEtaFilter: true });
-  const finalItems = getFilteredShipments({ skipEtaFilter: false });
 
-  // 1. Update ETA Alert Chip
+  // 1. Update ETA Alert Chip (only display when etaAlertCount > 0)
   let etaAlertCount = 0;
   baseList.forEach(s => {
     const w = getEtaWarning(s).level;
     if (w === 'overdue' || w === 'today' || w === 'soon' || w === 'missing') etaAlertCount++;
   });
 
+  if (etaAlertCount === 0 && state.onlyEtaAlert) {
+    state.onlyEtaAlert = false;
+  }
+  const finalItems = getFilteredShipments({ skipEtaFilter: false });
+
   const etaChip = document.getElementById('shiBtnEtaAlert');
   const etaTxt = document.getElementById('shiEtaAlertText');
   if (etaChip && etaTxt) {
-    etaTxt.textContent = `Cảnh báo ETA (${etaAlertCount})`;
-    etaChip.classList.toggle('has-urgent', etaAlertCount > 0 && !state.onlyEtaAlert);
-    etaChip.classList.toggle('active', state.onlyEtaAlert);
+    if (etaAlertCount > 0) {
+      etaChip.style.display = 'inline-flex';
+      etaTxt.textContent = `Cảnh báo ETA (${etaAlertCount})`;
+      etaChip.classList.toggle('has-urgent', !state.onlyEtaAlert);
+      etaChip.classList.toggle('active', state.onlyEtaAlert);
+    } else {
+      etaChip.style.display = 'none';
+      etaTxt.textContent = '';
+      etaChip.classList.remove('has-urgent', 'active');
+    }
   }
 
   // 2. Date Meta & Reset Button
@@ -736,15 +747,20 @@ function renderAll() {
   const metaEl = document.getElementById('shiDateMeta');
   if (metaEl) {
     if (state.dateFrom && state.dateTo && state.dateFrom > state.dateTo) {
+      metaEl.style.display = '';
       metaEl.classList.add('is-filtered');
       metaEl.style.color = 'var(--amis-red)';
       metaEl.textContent = 'Từ ngày không được lớn hơn Đến ngày!';
-    } else {
+    } else if (!hasDateFilter) {
+      metaEl.style.display = 'none';
+      metaEl.classList.remove('is-filtered');
       metaEl.style.color = '';
-      metaEl.classList.toggle('is-filtered', hasDateFilter);
-      if (!hasDateFilter) {
-        metaEl.textContent = `Toàn bộ thời gian (${loadedShipments.length} ${cfg.pageLabel})`;
-      } else if (state.month && state.year) {
+      metaEl.textContent = '';
+    } else {
+      metaEl.style.display = '';
+      metaEl.style.color = '';
+      metaEl.classList.add('is-filtered');
+      if (state.month && state.year) {
         metaEl.textContent = `Tháng ${Number(state.month)}/${state.year} · ${baseList.length} lô`;
       } else if (state.year && !state.preset) {
         metaEl.textContent = `Năm ${state.year} · ${baseList.length} lô`;

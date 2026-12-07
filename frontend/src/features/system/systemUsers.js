@@ -5,6 +5,7 @@
 import { api, toast, openDrawer, closeModal, showConfirm } from '../../core/api.js';
 import { auth } from '../../core/auth.js';
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+import { getRoleDisplayLabel, getRolePillClass, getRoleOrder, syncMyPermissions } from '../../core/rbac.js';
 
 function esc(str) {
   if (str === null || str === undefined) return '';
@@ -28,14 +29,6 @@ function fmtDateTimeVi(val) {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit'
   });
-}
-
-function getRolePillClass(roleName) {
-  const r = String(roleName || '').toLowerCase();
-  if (r === 'admin') return 'is-admin';
-  if (r === 'accountant') return 'is-accountant';
-  if (r === 'staff') return 'is-staff';
-  return 'is-other';
 }
 
 function generateStrongPassword(len = 12) {
@@ -133,8 +126,8 @@ export async function renderUsersPage(container) {
     const mul = dir === 'desc' ? -1 : 1;
     list.sort((a, b) => {
       if (col === 'role') {
-        const ra = a.roleName === 'Admin' ? 0 : 1;
-        const rb = b.roleName === 'Admin' ? 0 : 1;
+        const ra = getRoleOrder(a.roleName);
+        const rb = getRoleOrder(b.roleName);
         if (ra !== rb) return (ra - rb) * mul;
         return String(a.username || '').localeCompare(String(b.username || ''), 'vi');
       }
@@ -317,7 +310,7 @@ export async function renderUsersPage(container) {
         <div class="uwx-subbar-left">
           <select id="usrRoleFilter" class="uwx-select sysx-sub-select">
             <option value="">Tất cả vai trò (${state.roles.length})</option>
-            ${state.roles.map(r => `<option value="${r.id}" ${state.roleFilter === r.id ? 'selected' : ''}>${esc(r.name)} (${r.userCount})</option>`).join('')}
+            ${state.roles.map(r => `<option value="${r.id}" ${state.roleFilter === r.id ? 'selected' : ''}>${esc(getRoleDisplayLabel(r.name))} (${r.userCount})</option>`).join('')}
           </select>
 
           <select id="usrStatusFilter" class="uwx-select sysx-sub-select">
@@ -404,7 +397,7 @@ export async function renderUsersPage(container) {
                     <div class="sysx-sub-txt">${esc(u.position || '—')}</div>
                   </td>
                   <td>
-                    <span class="sysx-role-pill ${getRolePillClass(u.roleName)}">${esc(u.roleName)}</span>
+                    <span class="sysx-role-pill ${getRolePillClass(u.roleName)}" title="${esc(u.roleDescription || u.roleName)}">${esc(getRoleDisplayLabel(u.roleName))}</span>
                   </td>
                   <td>
                     <span class="sysx-st-pill ${u.isActive ? 'is-active' : 'is-locked'}">
@@ -538,12 +531,13 @@ export async function renderUsersPage(container) {
           <span style="font-size:12px; font-weight:600; color:var(--text-muted); margin-right:4px;">Chọn vai trò:</span>
           ${state.roles.map(r => `
             <button type="button" class="sysx-role-tab ${r.id === selectedRole?.id ? 'active' : ''}" data-role-id="${esc(r.id)}">
-              <span>${esc(r.name)}</span>
+              <span>${esc(getRoleDisplayLabel(r.name))}</span>
               <span class="sysx-role-cnt">${r.userCount}</span>
             </button>
           `).join('')}
         </div>
         <div class="uwx-subbar-right">
+          <button type="button" class="uwx-btn uwx-btn-xs" id="usrPermResetDefaults" title="Khôi phục ma trận phân quyền tối ưu mặc định theo vai trò này">Khôi phục chuẩn vai trò</button>
           <button type="button" class="uwx-btn uwx-btn-xs" id="usrPermGrantAll">Chọn tất cả</button>
           <button type="button" class="uwx-btn uwx-btn-xs" id="usrPermViewOnly">Chỉ xem &amp; tải</button>
         </div>
@@ -559,7 +553,7 @@ export async function renderUsersPage(container) {
       scrollEl.innerHTML = `
         <div style="padding:10px 16px; border-bottom:1px solid var(--border-color); background:var(--bg-surface); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
           <div style="font-size:12.5px; color:var(--text-secondary);">
-            Vai trò <span class="sysx-role-pill ${getRolePillClass(selectedRole.name)}" style="margin:0 4px;">${esc(selectedRole.name)}</span>
+            Vai trò <span class="sysx-role-pill ${getRolePillClass(selectedRole.name)}" style="margin:0 4px;">${esc(getRoleDisplayLabel(selectedRole.name, true))}</span>
             — ${esc(selectedRole.description || 'Cấu hình quyền truy cập theo từng phân hệ nghiệp vụ')}
           </div>
           <span class="sysx-meta-txt" id="usrPermSummary">Đang bật <strong>${totalChecked}/${totalSlots}</strong> quyền · Bấm tiêu đề cột để chọn cả cột</span>
@@ -578,20 +572,25 @@ export async function renderUsersPage(container) {
             </tr>
           </thead>
           <tbody>
-            ${selectedRole.permissions.map((p, idx) => `
-              <tr data-mod-idx="${idx}">
+            ${selectedRole.permissions.map((p, idx) => {
+              const lockAdminSys = selectedRole.name === 'Admin' && p.module === 'System';
+              return `
+              <tr data-mod-idx="${idx}" data-locked="${lockAdminSys ? '1' : '0'}">
                 <td>
                   <strong>${esc(p.name)}</strong>
                   <span style="font-size:11px; color:var(--text-muted); font-family:var(--font-mono); margin-left:5px;">(${esc(p.module)})</span>
-                  <button type="button" class="sysx-row-toggle" data-toggle-row="${idx}" title="Chọn / bỏ chọn toàn bộ dòng">Cả dòng</button>
+                  ${lockAdminSys
+                    ? `<span style="font-size:10.5px; color:var(--brand-primary); font-weight:600; margin-left:6px;">Khóa bảo vệ Admin</span>`
+                    : `<button type="button" class="sysx-row-toggle" data-toggle-row="${idx}" title="Chọn / bỏ chọn toàn bộ dòng">Cả dòng</button>`}
                 </td>
                 ${PERM_COLS.map(c => `
                   <td>
-                    <input type="checkbox" class="sysx-perm-chk" data-field="${c.field}" ${p[c.field] ? 'checked' : ''}>
+                    <input type="checkbox" class="sysx-perm-chk" data-field="${c.field}" ${p[c.field] ? 'checked' : ''} ${lockAdminSys ? 'disabled title="Không thể tắt quyền Hệ thống của Admin"' : ''}>
                   </td>
                 `).join('')}
               </tr>
-            `).join('')}
+              `;
+            }).join('')}
           </tbody>
         </table>
       `;
@@ -629,15 +628,36 @@ export async function renderUsersPage(container) {
     });
 
     document.querySelectorAll('#rolePermMatrixTable .sysx-perm-chk').forEach(cb => {
-      cb.addEventListener('change', syncDirtyCounter);
+      cb.addEventListener('change', () => {
+        const tr = cb.closest('tr');
+        const field = cb.getAttribute('data-field');
+        if (field === 'canView' && !cb.checked) {
+          tr?.querySelectorAll('.sysx-perm-chk:not(:disabled)').forEach(other => {
+            other.checked = false;
+          });
+        } else if (field !== 'canView' && cb.checked) {
+          const viewCb = tr?.querySelector('input[data-field="canView"]');
+          if (viewCb && !viewCb.disabled) viewCb.checked = true;
+        }
+        syncDirtyCounter();
+      });
     });
 
     document.querySelectorAll('[data-toggle-col]').forEach(btn => {
       btn.addEventListener('click', () => {
         const field = btn.getAttribute('data-toggle-col');
-        const cbs = Array.from(document.querySelectorAll(`#rolePermMatrixTable input[data-field="${field}"]`));
+        const cbs = Array.from(document.querySelectorAll(`#rolePermMatrixTable input[data-field="${field}"]:not(:disabled)`));
         const allOn = cbs.every(c => c.checked);
-        cbs.forEach(c => { c.checked = !allOn; });
+        cbs.forEach(c => {
+          c.checked = !allOn;
+          const tr = c.closest('tr');
+          if (field === 'canView' && !c.checked) {
+            tr?.querySelectorAll('.sysx-perm-chk:not(:disabled)').forEach(o => { o.checked = false; });
+          } else if (field !== 'canView' && c.checked) {
+            const v = tr?.querySelector('input[data-field="canView"]:not(:disabled)');
+            if (v) v.checked = true;
+          }
+        });
         syncDirtyCounter();
       });
     });
@@ -645,7 +665,7 @@ export async function renderUsersPage(container) {
     document.querySelectorAll('[data-toggle-row]').forEach(btn => {
       btn.addEventListener('click', () => {
         const tr = btn.closest('tr');
-        const cbs = Array.from(tr.querySelectorAll('.sysx-perm-chk'));
+        const cbs = Array.from(tr.querySelectorAll('.sysx-perm-chk:not(:disabled)'));
         const allOn = cbs.every(c => c.checked);
         cbs.forEach(c => { c.checked = !allOn; });
         syncDirtyCounter();
@@ -653,16 +673,34 @@ export async function renderUsersPage(container) {
     });
 
     document.getElementById('usrPermGrantAll')?.addEventListener('click', () => {
-      document.querySelectorAll('#rolePermMatrixTable .sysx-perm-chk').forEach(c => { c.checked = true; });
+      document.querySelectorAll('#rolePermMatrixTable .sysx-perm-chk:not(:disabled)').forEach(c => { c.checked = true; });
       syncDirtyCounter();
     });
 
     document.getElementById('usrPermViewOnly')?.addEventListener('click', () => {
-      document.querySelectorAll('#rolePermMatrixTable .sysx-perm-chk').forEach(c => {
+      document.querySelectorAll('#rolePermMatrixTable .sysx-perm-chk:not(:disabled)').forEach(c => {
         const f = c.getAttribute('data-field');
         c.checked = f === 'canView' || f === 'canDownload';
       });
       syncDirtyCounter();
+    });
+
+    document.getElementById('usrPermResetDefaults')?.addEventListener('click', async () => {
+      if (!selectedRole) return;
+      const ok = await showConfirm({
+        title: `Khôi phục quyền chuẩn cho ${getRoleDisplayLabel(selectedRole.name)}`,
+        message: 'Ma trận phân quyền của vai trò này sẽ được đặt lại theo tiêu chuẩn bảo mật tối thiểu (Least Privilege) của IMEX N.',
+        type: 'warning',
+        confirmText: 'Khôi phục chuẩn',
+        cancelText: 'Hủy bỏ'
+      });
+      if (!ok) return;
+      try {
+        await api.post(`/api/system/roles/${selectedRole.id}/reset-defaults`, {});
+        toast(`Đã khôi phục quyền chuẩn cho vai trò ${getRoleDisplayLabel(selectedRole.name)}!`, 'success');
+        await loadAll();
+        await syncMyPermissions();
+      } catch {}
     });
   };
 
@@ -753,8 +791,9 @@ export async function renderUsersPage(container) {
       });
       try {
         await api.put(`/api/system/roles/${selectedRole.id}/permissions`, { permissions: perms });
-        toast(`Đã lưu ma trận phân quyền cho vai trò ${selectedRole.name}!`, 'success');
+        toast(`Đã lưu ma trận phân quyền cho vai trò ${getRoleDisplayLabel(selectedRole.name)}!`, 'success');
         await loadAll();
+        await syncMyPermissions();
       } catch {}
     });
   };
@@ -817,7 +856,7 @@ export async function renderUsersPage(container) {
             <div class="acc-field span-2">
               <label class="acc-label">Vai trò hệ thống <span class="acc-req">*</span></label>
               <select id="au-role" class="acc-select" required>
-                ${state.roles.map(r => `<option value="${r.id}" ${user?.roleId === r.id ? 'selected' : ''}>${esc(r.name)} — ${esc(r.description || '')}</option>`).join('')}
+                ${state.roles.map(r => `<option value="${r.id}" ${user?.roleId === r.id ? 'selected' : ''}>${esc(getRoleDisplayLabel(r.name, true))} — ${esc(r.description || '')}</option>`).join('')}
               </select>
             </div>
           </div>

@@ -2,6 +2,17 @@
 import { auth } from './core/auth.js';
 import { api, toast, openModal, closeModal, showConfirm } from './core/api.js';
 import { initLoginLegalBindings, openLegalPolicyModal, PDP_POLICY_VERSION } from './core/legalPolicy.js';
+import { initI18n, toggleLang, applyI18nToTree } from './core/i18n.js';
+import {
+  can,
+  canAccessTab,
+  getDefaultLandingTab,
+  applyChromeRbac,
+  syncMyPermissions,
+  enforceViewActionGuards,
+  renderAccessDenied,
+  getRoleDisplayLabel
+} from './core/rbac.js';
 
 import { renderDashboard } from './features/dashboard/dashboard.js';
 import { renderProducts } from './features/products/products.js';
@@ -128,6 +139,7 @@ const CMDK_COMMANDS = [
 document.addEventListener('DOMContentLoaded', async () => {
   initGlobalEvents();
   initCommandPalette();
+  initI18n();
 
   // Resolve initial route from URL
   const initial = parseCurrentUrl();
@@ -135,12 +147,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!auth.isAuthenticated()) {
     showLoginScreen({ openForm: false, preserveReturnUrl: true });
   } else {
+    await syncMyPermissions();
     showAppLayout();
     updateUserUI();
+    applyChromeRbac();
     refreshNotificationBadge(true);
     refreshShipmentStatusDots(true);
+    const defaultTab = getDefaultLandingTab();
     if (initial.tab === 'login') {
-      navigateTo('dashboard', true);
+      navigateTo(defaultTab, true);
+    } else if (!canAccessTab(initial.tab, initial.param)) {
+      navigateTo(defaultTab, true);
     } else {
       navigateTo(initial.tab, false, initial.param);
     }
@@ -300,7 +317,7 @@ function initGlobalEvents() {
     setLoginFormOpen(false);
   });
   document.querySelector('.login-auth-pane')?.addEventListener('click', (e) => {
-    if (!e.target.closest('.login-container') && !e.target.closest('#btn-open-login-modal')) {
+    if (!e.target.closest('.login-container') && !e.target.closest('#btn-open-login-modal') && !e.target.closest('#btn-login-lang-toggle')) {
       setLoginFormOpen(false);
     }
   });
@@ -425,19 +442,19 @@ function initGlobalEvents() {
     });
   }
 
-  // Language toggle
-  const langToggle = document.getElementById('btn-lang-toggle');
-  if (langToggle) {
-    langToggle.addEventListener('click', () => {
-      const current = langToggle.textContent.trim();
-      const next = current === 'VN' ? 'EN' : 'VN';
-      langToggle.textContent = next;
-      localStorage.setItem('lang', next);
-      toast(`Đã chuyển đổi sang ngôn ngữ: ${next === 'VN' ? 'Tiếng Việt' : 'English'}`, 'success');
-    });
-    const savedLang = localStorage.getItem('lang');
-    if (savedLang) langToggle.textContent = savedLang;
-  }
+  // Bilingual Language Toggle (VN ⇄ EN across ALL pages, including Login & Legal Policy)
+  const handleLangSwitch = (e) => {
+    e?.stopPropagation?.();
+    const next = toggleLang();
+    toast(
+      next === 'EN'
+        ? 'Switched display language to English (EN)'
+        : 'Đã chuyển đổi sang ngôn ngữ: Tiếng Việt (VN)',
+      'success'
+    );
+  };
+  document.getElementById('btn-lang-toggle')?.addEventListener('click', handleLangSwitch);
+  document.getElementById('btn-login-lang-toggle')?.addEventListener('click', handleLangSwitch);
 
   // Theme toggle (sync Sun / Moon icon & browser theme-color cleanly)
   const themeToggle = document.getElementById('btn-theme-toggle');
@@ -506,15 +523,21 @@ function initGlobalEvents() {
         });
         showAppLayout();
         updateUserUI();
+        applyChromeRbac();
         refreshNotificationBadge(true);
         refreshShipmentStatusDots(true);
 
         const savedPath = sessionStorage.getItem('xnk_post_login_path');
         sessionStorage.removeItem('xnk_post_login_path');
-        const targetRoute = savedPath ? parseUrlString(savedPath) : { tab: 'dashboard', param: null };
-        const destTab = (!targetRoute.tab || targetRoute.tab === 'login') ? 'dashboard' : targetRoute.tab;
+        const targetRoute = savedPath ? parseUrlString(savedPath) : { tab: getDefaultLandingTab(), param: null };
+        let destTab = (!targetRoute.tab || targetRoute.tab === 'login') ? getDefaultLandingTab() : targetRoute.tab;
+        if (!canAccessTab(destTab, targetRoute.param)) {
+          destTab = getDefaultLandingTab();
+        }
         navigateTo(destTab, true, targetRoute.param);
-        setTimeout(() => showIncompleteShipmentsLoginPopup(), 450);
+        if (can('Shipments', 'canView') && can('Reports', 'canView')) {
+          setTimeout(() => showIncompleteShipmentsLoginPopup(), 450);
+        }
       } catch (err) {
         // Handled in api.js by toast
       } finally {
@@ -722,12 +745,14 @@ function initCommandPalette() {
 
   const renderList = () => {
     const q = input.value.trim().toLowerCase();
-    const matchedStatic = CMDK_COMMANDS.filter(cmd =>
-      !q ||
-      cmd.title.toLowerCase().includes(q) ||
-      cmd.sub.toLowerCase().includes(q) ||
-      cmd.badge.toLowerCase().includes(q)
-    );
+    const matchedStatic = CMDK_COMMANDS.filter(cmd => {
+      if (cmd.tab && !canAccessTab(cmd.tab)) return false;
+      if ((cmd.id === 'act-new-imp' || cmd.id === 'act-new-exp') && !can('Shipments', 'canCreate')) return false;
+      return !q ||
+        cmd.title.toLowerCase().includes(q) ||
+        cmd.sub.toLowerCase().includes(q) ||
+        cmd.badge.toLowerCase().includes(q);
+    });
 
     currentEntries = [...liveApiEntries, ...matchedStatic].slice(0, 16);
     if (activeIdx >= currentEntries.length) activeIdx = 0;
@@ -1036,7 +1061,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
     return;
   }
   if (tab === 'login') {
-    tab = 'dashboard';
+    tab = getDefaultLandingTab();
     param = null;
   }
   if (tab === 'shipment-detail' && currentTab && currentTab !== 'shipment-detail' && currentTab !== 'shipment-form') {
@@ -1047,6 +1072,7 @@ export function navigateTo(tab, updateHistory = true, param = null) {
   }
   currentTab = tab;
   currentParam = param;
+  applyChromeRbac();
   refreshNotificationBadge(false);
   refreshShipmentStatusDots(false);
 
@@ -1102,6 +1128,13 @@ export function navigateTo(tab, updateHistory = true, param = null) {
     } else {
       breadcrumbGroup.textContent = 'TỔNG QUAN';
     }
+  }
+
+  // Strict RBAC Route Guard
+  if (!canAccessTab(tab, param)) {
+    renderAccessDenied(mainContent, tab);
+    requestAnimationFrame(() => applyI18nToTree(mainContent));
+    return;
   }
 
   mainContent.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải dữ liệu phân hệ...</span></div>';
@@ -1271,7 +1304,11 @@ export function navigateTo(tab, updateHistory = true, param = null) {
       renderDashboard(mainContent);
   }
 
-  requestAnimationFrame(() => window.lucide?.createIcons());
+  enforceViewActionGuards(mainContent, tab);
+  requestAnimationFrame(() => {
+    window.lucide?.createIcons();
+    applyI18nToTree(document.body);
+  });
 }
 
 function renderSearchResults(data, container) {
@@ -1340,7 +1377,7 @@ function updateUserUI() {
   if (dropAvatar) dropAvatar.textContent = initial;
   if (dropName) dropName.textContent = displayName;
   if (dropEmail) dropEmail.textContent = user?.email || (user?.username ? `${user.username}@xnk-logistics.vn` : 'admin@xnk-logistics.vn');
-  if (dropRole) dropRole.textContent = user?.roleName || 'Administrator';
+  if (dropRole) dropRole.textContent = getRoleDisplayLabel(user?.roleName || 'Admin');
 }
 
 window.updateUserUI = updateUserUI;

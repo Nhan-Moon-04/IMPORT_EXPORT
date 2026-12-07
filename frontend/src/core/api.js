@@ -242,6 +242,7 @@ export async function request(endpoint, options = {}) {
       if (!isLoginCall) {
         setToken(null);
         localStorage.removeItem("xnk_user");
+        sessionStorage.removeItem("xnk_user");
         const now = Date.now();
         if (now - _lastSessionExpiredDispatch > 2000) {
           _lastSessionExpiredDispatch = now;

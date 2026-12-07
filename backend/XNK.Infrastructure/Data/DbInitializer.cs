@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using XNK.Core.Entities;
 using XNK.Core.Enums;
+using XNK.Core.Security;
 
 namespace XNK.Infrastructure.Data;
 
@@ -458,5 +459,99 @@ public static class DbInitializer
                 await context.SaveChangesAsync();
             }
         }
+    }
+
+    /// <summary>
+    /// Khởi tạo & đồng bộ 5 nhóm vai trò chuẩn RBAC chặt chẽ:
+    /// Admin, Accountant (Kế toán), ImportExport (Xuất nhập khẩu), Staff (Nhân viên), Worker (Người lao động).
+    /// Idempotent — bảo toàn mọi tài khoản hiện có và tự bổ sung các quyền còn thiếu.
+    /// </summary>
+    public static async Task SeedRbacRolesAsync(AppDbContext context)
+    {
+        var existingRoles = await context.Roles
+            .Include(r => r.Permissions)
+            .Include(r => r.Users)
+            .ToListAsync();
+
+        var changed = false;
+
+        // 1. Đảm bảo đủ 5 vai trò chuẩn
+        foreach (var (id, name, desc) in RbacCatalog.StandardRoles)
+        {
+            var role = existingRoles.FirstOrDefault(r =>
+                r.Id == id || string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+
+            if (role == null)
+            {
+                role = new Role
+                {
+                    Id = id,
+                    Name = name,
+                    Description = desc,
+                    CreatedAt = DateTime.UtcNow
+                };
+                context.Roles.Add(role);
+                existingRoles.Add(role);
+                changed = true;
+            }
+            else if (string.IsNullOrWhiteSpace(role.Description) ||
+                     role.Description is "Quản trị hệ thống" or "Nhân viên XNK" or "Kế toán")
+            {
+                role.Description = desc;
+                role.UpdatedAt = DateTime.UtcNow;
+                changed = true;
+            }
+
+            var defaults = RbacCatalog.BuildDefaultPermissionDtos(role.Name);
+            var hasCustomAudit = await context.AuditLogs
+                .AnyAsync(a => a.EntityType == "Role" && a.EntityId == role.Id);
+
+            foreach (var def in defaults)
+            {
+                var p = role.Permissions.FirstOrDefault(x =>
+                    string.Equals(x.Module, def.Module, StringComparison.OrdinalIgnoreCase));
+                if (p == null)
+                {
+                    var entity = RbacCatalog.BuildPermissionEntity(role.Id, def);
+                    context.Permissions.Add(entity);
+                    role.Permissions.Add(entity);
+                    changed = true;
+                }
+                else if (role.Name == "Admin" && (!p.CanView || !p.CanCreate || !p.CanEdit || !p.CanDelete || !p.CanUpload || !p.CanDownload || !p.CanExport))
+                {
+                    p.CanView = p.CanCreate = p.CanEdit = p.CanDelete = p.CanUpload = p.CanDownload = p.CanExport = true;
+                    p.UpdatedAt = DateTime.UtcNow;
+                    changed = true;
+                }
+                else if (!hasCustomAudit && role.Name != "Admin" &&
+                         (p.CanView != def.CanView || p.CanCreate != def.CanCreate || p.CanEdit != def.CanEdit ||
+                          p.CanDelete != def.CanDelete || p.CanUpload != def.CanUpload || p.CanDownload != def.CanDownload ||
+                          p.CanExport != def.CanExport))
+                {
+                    p.Name = def.Name;
+                    p.CanView = def.CanView;
+                    p.CanCreate = def.CanCreate;
+                    p.CanEdit = def.CanEdit;
+                    p.CanDelete = def.CanDelete;
+                    p.CanUpload = def.CanUpload;
+                    p.CanDownload = def.CanDownload;
+                    p.CanExport = def.CanExport;
+                    p.UpdatedAt = DateTime.UtcNow;
+                    changed = true;
+                }
+            }
+        }
+
+        // 2. Dọn vai trò Viewer cũ nếu chưa gán cho bất kỳ người dùng nào để danh sách gọn chuẩn 5 vai trò
+        var legacyViewer = existingRoles.FirstOrDefault(r =>
+            r.Id == RbacCatalog.LegacyViewerRoleId || string.Equals(r.Name, "Viewer", StringComparison.OrdinalIgnoreCase));
+        if (legacyViewer != null && !legacyViewer.Users.Any(u => !u.IsDeleted))
+        {
+            context.Roles.Remove(legacyViewer);
+            changed = true;
+        }
+
+        if (changed)
+            await context.SaveChangesAsync();
     }
 }

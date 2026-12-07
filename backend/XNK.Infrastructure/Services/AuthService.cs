@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 using XNK.Core.DTOs;
 using XNK.Core.Entities;
 using XNK.Core.Interfaces;
+using XNK.Core.Security;
 using XNK.Infrastructure.Data;
 
 namespace XNK.Infrastructure.Services;
@@ -33,6 +34,7 @@ public class AuthService : IAuthService
 
         var user = await _context.Users
             .Include(u => u.Role)
+                .ThenInclude(r => r.Permissions)
             .FirstOrDefaultAsync(u => u.Username == dto.Username && !u.IsDeleted);
 
         if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
@@ -105,7 +107,9 @@ public class AuthService : IAuthService
         if (await _context.Users.AnyAsync(u => u.Email == dto.Email))
             throw new InvalidOperationException("Email đã được sử dụng.");
 
-        var staffRole = await _context.Roles.FirstOrDefaultAsync(r => r.Name == "Staff")
+        var staffRole = await _context.Roles
+            .Include(r => r.Permissions)
+            .FirstOrDefaultAsync(r => r.Name == "Staff")
             ?? throw new InvalidOperationException("Role 'Staff' not found.");
 
         var user = new User
@@ -157,6 +161,7 @@ public class AuthService : IAuthService
     {
         var user = await _context.Users
             .Include(u => u.Role)
+                .ThenInclude(r => r.Permissions)
             .FirstOrDefaultAsync(u => u.RefreshToken == refreshToken && !u.IsDeleted);
 
         if (user == null || user.RefreshTokenExpiryTime <= DateTime.UtcNow)
@@ -204,6 +209,7 @@ public class AuthService : IAuthService
     {
         var user = await _context.Users
             .Include(u => u.Role)
+                .ThenInclude(r => r.Permissions)
             .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted)
             ?? throw new KeyNotFoundException("Không tìm thấy tài khoản người dùng.");
         return MapToUserDto(user);
@@ -213,6 +219,7 @@ public class AuthService : IAuthService
     {
         var user = await _context.Users
             .Include(u => u.Role)
+                .ThenInclude(r => r.Permissions)
             .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted)
             ?? throw new KeyNotFoundException("Không tìm thấy tài khoản người dùng.");
 
@@ -438,17 +445,46 @@ public class AuthService : IAuthService
         return Convert.ToBase64String(randomBytes);
     }
 
-    private static UserDto MapToUserDto(User user) => new()
+    private static UserDto MapToUserDto(User user)
     {
-        Id = user.Id,
-        FullName = user.FullName,
-        Username = user.Username,
-        Email = user.Email,
-        Phone = user.Phone,
-        Department = user.Department,
-        Position = user.Position,
-        IsActive = user.IsActive,
-        RoleName = user.Role.Name,
-        LastLoginAt = user.LastLoginAt
-    };
+        var roleName = user.Role?.Name ?? "Staff";
+        var defaults = RbacCatalog.BuildDefaultPermissionDtos(roleName);
+        var dbPerms = user.Role?.Permissions ?? new List<Permission>();
+
+        var resolvedPerms = defaults.Select(def =>
+        {
+            if (string.Equals(roleName, "Admin", StringComparison.OrdinalIgnoreCase))
+                return def;
+            var p = dbPerms.FirstOrDefault(x => string.Equals(x.Module, def.Module, StringComparison.OrdinalIgnoreCase));
+            if (p == null) return def;
+            return new RolePermissionItemDto
+            {
+                Module = def.Module,
+                Name = def.Name,
+                CanView = p.CanView,
+                CanCreate = p.CanView && p.CanCreate,
+                CanEdit = p.CanView && p.CanEdit,
+                CanDelete = p.CanView && p.CanDelete,
+                CanUpload = p.CanView && p.CanUpload,
+                CanDownload = p.CanView && p.CanDownload,
+                CanExport = p.CanView && p.CanExport
+            };
+        }).ToList();
+
+        return new UserDto
+        {
+            Id = user.Id,
+            FullName = user.FullName,
+            Username = user.Username,
+            Email = user.Email,
+            Phone = user.Phone,
+            Department = user.Department,
+            Position = user.Position,
+            IsActive = user.IsActive,
+            RoleName = roleName,
+            RoleDescription = user.Role?.Description,
+            LastLoginAt = user.LastLoginAt,
+            Permissions = resolvedPerms
+        };
+    }
 }

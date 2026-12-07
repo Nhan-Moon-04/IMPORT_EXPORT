@@ -205,6 +205,20 @@
   border-color: rgba(4, 120, 87, 0.22);
 }
 
+.sysx-role-pill.is-imex {
+  background: rgba(14, 116, 144, 0.11);
+  color: #0e7490;
+  border-color: rgba(14, 116, 144, 0.24);
+}
+[data-theme="dark"] .sysx-role-pill.is-imex { color: #67e8f9; }
+
+.sysx-role-pill.is-worker {
+  background: rgba(180, 83, 9, 0.1);
+  color: var(--amis-orange);
+  border-color: rgba(180, 83, 9, 0.24);
+}
+[data-theme="dark"] .sysx-role-pill.is-worker { color: #fcd34d; }
+
 .sysx-role-pill.is-other {
   background: var(--bg-subtle);
   color: var(--text-secondary);
@@ -295,7 +309,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .sysx-role-tab:hover {

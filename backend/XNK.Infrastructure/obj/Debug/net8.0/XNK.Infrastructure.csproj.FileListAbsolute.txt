@@ -16,7 +16,6 @@ D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\refint\XNK.Infrastructur
 D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\XNK.Infrastructure.pdb
 D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\XNK.Infrastructure.genruntimeconfig.cache
 D:\CODE\XNK\backend\XNK.Infrastructure\obj\Debug\net8.0\ref\XNK.Infrastructure.dll
-D:\CODE\XNK\backend\XNK.Infrastructure\bin\Debug\net8.0\XNK.Infrastructure.runtimeconfig.dev.json
 C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck\XNK.Infrastructure.deps.json
 C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck\XNK.Infrastructure.runtimeconfig.json
 C:\Users\Admin\.gemini\antigravity\brain\77613d6e-d075-465b-992b-f667e80f6573\scratch\buildcheck\XNK.Infrastructure.runtimeconfig.dev.json

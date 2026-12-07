@@ -43,14 +43,14 @@
   <link rel="stylesheet" href="/src/styles/customs.css">
   <link rel="stylesheet" href="/src/styles/customs-declarations.css?v=2">
   <link rel="stylesheet" href="/src/styles/system.css">
-  <link rel="stylesheet" href="/src/styles/system-admin.css?v=1">
+  <link rel="stylesheet" href="/src/styles/system-admin.css?v=2">
   <link rel="stylesheet" href="/src/styles/system-notifications.css?v=2">
   <link rel="stylesheet" href="/src/styles/finance.css?v=1">
   <link rel="stylesheet" href="/src/styles/company-profile.css?v=3">
   <link rel="stylesheet" href="/src/styles/export-pack.css?v=8">
   <link rel="stylesheet" href="/src/styles/search.css?v=1">
   <link rel="stylesheet" href="/src/styles/reports.css?v=2">
-  <link rel="stylesheet" href="/src/styles/login.css?v=10">
+  <link rel="stylesheet" href="/src/styles/login.css?v=12">
 
   <!-- Unified Enterprise Harmonization & Command Palette Layer -->
   <link rel="stylesheet" href="/src/styles/enterprise-ui.css?v=10">
@@ -105,55 +105,42 @@
               <div class="login-pillar-lbl">Đối chiếu giá mua bán &amp; cán cân thương mại</div>
             </div>
           </div>
-
-          <!-- CHÍNH SÁCH BẢO VỆ DỮ LIỆU CÁ NHÂN (NẰM NGAY DƯỚI MỤC THÔNG TIN LOGIN) -->
-          <section class="login-legal-card" aria-label="Thông báo &amp; Chính sách Bảo vệ Dữ liệu Cá nhân theo Luật số 91/2025/QH15">
-            <div class="login-legal-head">
-              <div class="login-legal-title-group">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  <path d="m9 12 2 2 4-4"></path>
-                </svg>
-                <span>Thông báo &amp; Chính sách Bảo vệ Dữ liệu Cá nhân</span>
-              </div>
-              <span class="login-legal-badge">Luật 91/2025/QH15</span>
-            </div>
-
-            <div class="login-legal-controller">
-              <div id="login-legal-controller-name" class="login-legal-ctrl-name">Đơn vị vận hành Hệ thống IMEX N</div>
-              <div id="login-legal-controller-meta" class="login-legal-ctrl-meta">Nghị định 356/2025/NĐ-CP · Hiệu lực từ 01/01/2026</div>
-            </div>
-
-            <ul class="login-legal-points">
-              <li><strong>Dữ liệu &amp; Mục đích (Đ.9.2, Đ.11):</strong> Chỉ xử lý thông tin tài khoản, phân quyền, địa chỉ IP và Audit Log phục vụ xác thực, vận hành nghiệp vụ XNK; không gắn cookie quảng cáo/theo dõi bên thứ ba.</li>
-              <li><strong>Đồng ý chủ động &amp; tách biệt (Đ.9.4):</strong> Không tích sẵn checkbox; <em>im lặng hoặc không phản hồi không được coi là sự đồng ý</em>; tùy chọn duy trì phiên tách biệt hoàn toàn.</li>
-              <li><strong>Quyền Chủ thể (Đ.4, 10, 13, 14):</strong> Quyền được biết, đồng ý/từ chối, rút lại sự đồng ý, xem/xuất bản sao JSON, chỉnh sửa, xóa/hủy, hạn chế xử lý &amp; khiếu nại.</li>
-              <li><strong>An toàn &amp; Sự cố (Đ.12, 23):</strong> BCrypt + JWT + PostgreSQL nội bộ; cam kết thông báo sự cố vi phạm tới Cục A05 (Bộ Công an) &amp; chủ thể trong <strong>≤ 72 giờ</strong>.</li>
-            </ul>
-
-            <div class="login-legal-actions">
-              <button type="button" class="login-legal-btn is-primary" data-open-pdp="policy">
-                <span>Toàn văn Chính sách (11 Điều)</span>
-              </button>
-              <button type="button" class="login-legal-btn" data-open-pdp="audit">
-                <span>Đối chiếu vn-law-check</span>
-              </button>
-              <button type="button" class="login-legal-btn" id="btn-print-login-policy" title="In hoặc lưu bản PDF theo Điều 9 khoản 2">
-                <span>In bản sao</span>
-              </button>
-            </div>
-          </section>
         </div>
 
-        <div class="login-showcase-foot">
-          <span>IMEX N Trade &amp; Logistics ERP · PDP-91/2025-v1.0</span>
-          <span>&copy; 2026 &middot; Tuân thủ Luật 91/2025/QH15</span>
-        </div>
+        <footer class="login-showcase-foot">
+          <nav class="login-legal-nav" aria-label="Chính sách và điều khoản pháp lý">
+            <button type="button" class="login-legal-link" data-open-pdp="policy">Chính sách Bảo vệ Dữ liệu Cá nhân (Luật 91/2025/QH15)</button>
+            <span class="login-legal-dot" aria-hidden="true">·</span>
+            <button type="button" class="login-legal-link" data-open-pdp="policy" data-pdp-sec="sec-11">Điều khoản sử dụng</button>
+            <span class="login-legal-dot" aria-hidden="true">·</span>
+            <button type="button" class="login-legal-link" data-open-pdp="rights">Quyền Chủ thể dữ liệu</button>
+            <span class="login-legal-dot" aria-hidden="true">·</span>
+            <button type="button" class="login-legal-link" data-open-pdp="audit">Tiêu chuẩn tuân thủ</button>
+          </nav>
+          <div class="login-foot-meta">
+            <span>&copy; 2026 IMEX N Enterprise · <span id="login-legal-controller-name" data-no-i18n>CÔNG TY TNHH HIỆP LỢI</span></span>
+            <span class="login-foot-law">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <path d="m9 12 2 2 4-4"></path>
+              </svg>
+              <span>Luật 91/2025/QH15 · NĐ 356/2025/NĐ-CP</span>
+            </span>
+          </div>
+        </footer>
       </div>
 
       <div class="login-auth-pane">
         <div class="login-seam-blend" aria-hidden="true"></div>
         <div class="login-auth-topbar">
+          <button type="button" id="btn-login-lang-toggle" class="login-lang-trigger" title="Đổi ngôn ngữ VN/EN" aria-label="Đổi ngôn ngữ hiển thị">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+            <span data-lang-label>VN</span>
+          </button>
           <button type="button" id="btn-open-login-modal" class="login-open-trigger">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
               stroke-linecap="round" stroke-linejoin="round">

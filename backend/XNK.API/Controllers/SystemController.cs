@@ -10,6 +10,7 @@ using Npgsql;
 using XNK.Core.DTOs;
 using XNK.Core.Entities;
 using XNK.Core.Enums;
+using XNK.Core.Security;
 using XNK.Infrastructure.Data;
 
 namespace XNK.API.Controllers;
@@ -411,69 +412,44 @@ public class SystemController : ControllerBase
     [HttpGet("roles")]
     public async Task<IActionResult> GetRoles()
     {
+        await DbInitializer.SeedRbacRolesAsync(_db);
+
         var roles = await _db.Roles
             .Include(r => r.Permissions)
             .Include(r => r.Users)
-            .OrderBy(r => r.CreatedAt)
             .ToListAsync();
 
-        var seededAny = false;
-        foreach (var r in roles)
-        {
-            if (r.Permissions.Count == 0)
-            {
-                seededAny = true;
-                var isAdmin = r.Name == "Admin";
-                var isStaff = r.Name == "Staff";
-                var isAccountant = r.Name == "Accountant";
+        var ordered = roles
+            .OrderBy(r => RbacCatalog.RoleSortOrder(r.Name))
+            .ThenBy(r => r.Name)
+            .ToList();
 
-                foreach (var (mod, label) in DefaultModules)
+        var result = ordered.Select(r =>
+        {
+            var defaults = RbacCatalog.BuildDefaultPermissionDtos(r.Name);
+            return new RoleDto
+            {
+                Id = r.Id,
+                Name = r.Name,
+                Description = r.Description,
+                UserCount = r.Users.Count(u => !u.IsDeleted),
+                Permissions = defaults.Select(def =>
                 {
-                    var canWrite = isAdmin || (isStaff && mod != "System") || (isAccountant && mod is "Reports" or "Pricing" or "Documents" or "Partners");
-                    var perm = new Permission
+                    var p = r.Permissions.FirstOrDefault(x => string.Equals(x.Module, def.Module, StringComparison.OrdinalIgnoreCase));
+                    return new RolePermissionItemDto
                     {
-                        Id = Guid.NewGuid(),
-                        RoleId = r.Id,
-                        Module = mod,
-                        Name = label,
-                        CanView = true,
-                        CanCreate = canWrite && (isAdmin || mod != "System"),
-                        CanEdit = canWrite && (isAdmin || mod != "System"),
-                        CanDelete = isAdmin || (isStaff && mod is "Documents"),
-                        CanUpload = isAdmin || isStaff || (isAccountant && mod is "Documents"),
-                        CanDownload = true,
-                        CanExport = true,
-                        CreatedAt = DateTime.UtcNow
+                        Module = def.Module,
+                        Name = def.Name,
+                        CanView = p?.CanView ?? def.CanView,
+                        CanCreate = p?.CanCreate ?? def.CanCreate,
+                        CanEdit = p?.CanEdit ?? def.CanEdit,
+                        CanDelete = p?.CanDelete ?? def.CanDelete,
+                        CanUpload = p?.CanUpload ?? def.CanUpload,
+                        CanDownload = p?.CanDownload ?? def.CanDownload,
+                        CanExport = p?.CanExport ?? def.CanExport
                     };
-                    _db.Permissions.Add(perm);
-                }
-            }
-        }
-
-        if (seededAny) await _db.SaveChangesAsync();
-
-        var result = roles.Select(r => new RoleDto
-        {
-            Id = r.Id,
-            Name = r.Name,
-            Description = r.Description,
-            UserCount = r.Users.Count(u => !u.IsDeleted),
-            Permissions = DefaultModules.Select(m =>
-            {
-                var p = r.Permissions.FirstOrDefault(x => x.Module == m.Module);
-                return new RolePermissionItemDto
-                {
-                    Module = m.Module,
-                    Name = m.Label,
-                    CanView = p?.CanView ?? true,
-                    CanCreate = p?.CanCreate ?? false,
-                    CanEdit = p?.CanEdit ?? false,
-                    CanDelete = p?.CanDelete ?? false,
-                    CanUpload = p?.CanUpload ?? false,
-                    CanDownload = p?.CanDownload ?? true,
-                    CanExport = p?.CanExport ?? true
-                };
-            }).ToList()
+                }).ToList()
+            };
         }).ToList();
 
         return Ok(ApiResponse<List<RoleDto>>.Ok(result));
@@ -486,9 +462,25 @@ public class SystemController : ControllerBase
         if (role == null)
             return NotFound(ApiResponse<object>.Error("Không tìm thấy vai trò."));
 
+        var isAdminRole = string.Equals(role.Name, "Admin", StringComparison.OrdinalIgnoreCase);
+
         foreach (var item in dto.Permissions)
         {
-            var existing = role.Permissions.FirstOrDefault(p => p.Module == item.Module);
+            // Chống tự khóa quyền quản trị của vai trò Admin
+            var canView = item.CanView;
+            var canCreate = canView && item.CanCreate;
+            var canEdit = canView && item.CanEdit;
+            var canDelete = canView && item.CanDelete;
+            var canUpload = canView && item.CanUpload;
+            var canDownload = canView && item.CanDownload;
+            var canExport = canView && item.CanExport;
+
+            if (isAdminRole && string.Equals(item.Module, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                canView = canCreate = canEdit = canDelete = canUpload = canDownload = canExport = true;
+            }
+
+            var existing = role.Permissions.FirstOrDefault(p => string.Equals(p.Module, item.Module, StringComparison.OrdinalIgnoreCase));
             if (existing == null)
             {
                 _db.Permissions.Add(new Permission
@@ -497,25 +489,25 @@ public class SystemController : ControllerBase
                     RoleId = role.Id,
                     Module = item.Module,
                     Name = string.IsNullOrWhiteSpace(item.Name) ? item.Module : item.Name,
-                    CanView = item.CanView,
-                    CanCreate = item.CanCreate,
-                    CanEdit = item.CanEdit,
-                    CanDelete = item.CanDelete,
-                    CanUpload = item.CanUpload,
-                    CanDownload = item.CanDownload,
-                    CanExport = item.CanExport,
+                    CanView = canView,
+                    CanCreate = canCreate,
+                    CanEdit = canEdit,
+                    CanDelete = canDelete,
+                    CanUpload = canUpload,
+                    CanDownload = canDownload,
+                    CanExport = canExport,
                     CreatedAt = DateTime.UtcNow
                 });
             }
             else
             {
-                existing.CanView = item.CanView;
-                existing.CanCreate = item.CanCreate;
-                existing.CanEdit = item.CanEdit;
-                existing.CanDelete = item.CanDelete;
-                existing.CanUpload = item.CanUpload;
-                existing.CanDownload = item.CanDownload;
-                existing.CanExport = item.CanExport;
+                existing.CanView = canView;
+                existing.CanCreate = canCreate;
+                existing.CanEdit = canEdit;
+                existing.CanDelete = canDelete;
+                existing.CanUpload = canUpload;
+                existing.CanDownload = canDownload;
+                existing.CanExport = canExport;
                 existing.UpdatedAt = DateTime.UtcNow;
             }
         }
@@ -535,6 +527,52 @@ public class SystemController : ControllerBase
         await _db.SaveChangesAsync();
 
         return Ok(ApiResponse<object>.Ok(null!, $"Đã lưu phân quyền cho vai trò {role.Name}"));
+    }
+
+    [HttpPost("roles/{roleId}/reset-defaults")]
+    public async Task<IActionResult> ResetRoleDefaults(Guid roleId)
+    {
+        var role = await _db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Id == roleId);
+        if (role == null)
+            return NotFound(ApiResponse<object>.Error("Không tìm thấy vai trò."));
+
+        var defaults = RbacCatalog.BuildDefaultPermissionDtos(role.Name);
+        foreach (var def in defaults)
+        {
+            var existing = role.Permissions.FirstOrDefault(p => string.Equals(p.Module, def.Module, StringComparison.OrdinalIgnoreCase));
+            if (existing == null)
+            {
+                _db.Permissions.Add(RbacCatalog.BuildPermissionEntity(role.Id, def));
+            }
+            else
+            {
+                existing.Name = def.Name;
+                existing.CanView = def.CanView;
+                existing.CanCreate = def.CanCreate;
+                existing.CanEdit = def.CanEdit;
+                existing.CanDelete = def.CanDelete;
+                existing.CanUpload = def.CanUpload;
+                existing.CanDownload = def.CanDownload;
+                existing.CanExport = def.CanExport;
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            UserName = CurrentUsername,
+            Timestamp = DateTime.UtcNow,
+            Action = AuditAction.Update,
+            Module = "System",
+            EntityType = "Role",
+            EntityId = role.Id,
+            IpAddress = ClientIp,
+            Description = $"Khôi phục ma trận phân quyền chuẩn cho vai trò [{role.Name}]"
+        });
+        await _db.SaveChangesAsync();
+
+        return Ok(ApiResponse<object>.Ok(null!, $"Đã khôi phục quyền chuẩn cho vai trò {role.Name}"));
     }
 
     // ==================== 3. AUDIT LOGS ====================

@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 3,
   "targets": {
     "net8.0": {
       "BCrypt.Net-Next/4.2.0": {
@@ -3215,11 +3215,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "d:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
+      "projectUniqueName": "D:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
       "projectName": "XNK.API",
-      "projectPath": "d:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
+      "projectPath": "D:\\CODE\\XNK\\backend\\XNK.API\\XNK.API.csproj",
       "packagesPath": "C:\\Users\\Admin\\.nuget\\packages\\",
-      "outputPath": "d:\\CODE\\XNK\\backend\\XNK.API\\obj\\",
+      "outputPath": "D:\\CODE\\XNK\\backend\\XNK.API\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\Admin\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -3232,14 +3232,13 @@
       },
       "frameworks": {
         "net8.0": {
-          "framework": "net8.0",
           "targetAlias": "net8.0",
           "projectReferences": {
-            "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
-              "projectPath": "d:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj"
+            "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj": {
+              "projectPath": "D:\\CODE\\XNK\\backend\\XNK.Core\\XNK.Core.csproj"
             },
-            "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj": {
-              "projectPath": "d:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj"
+            "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj": {
+              "projectPath": "D:\\CODE\\XNK\\backend\\XNK.Infrastructure\\XNK.Infrastructure.csproj"
             }
           }
         }
@@ -3253,12 +3252,10 @@
         "enableAudit": "true",
         "auditLevel": "low",
         "auditMode": "direct"
-      },
-      "SdkAnalysisLevel": "11.0.100"
+      }
     },
     "frameworks": {
       "net8.0": {
-        "framework": "net8.0",
         "targetAlias": "net8.0",
         "dependencies": {
           "Microsoft.AspNetCore.Authentication.JwtBearer": {
@@ -3287,24 +3284,6 @@
         ],
         "assetTargetFallback": true,
         "warn": true,
-        "downloadDependencies": [
-          {
-            "name": "Microsoft.AspNetCore.App.Ref",
-            "version": "[8.0.34, 8.0.34]"
-          },
-          {
-            "name": "Microsoft.NETCore.App.Host.win-x64",
-            "version": "[8.0.34, 8.0.34]"
-          },
-          {
-            "name": "Microsoft.NETCore.App.Ref",
-            "version": "[8.0.34, 8.0.34]"
-          },
-          {
-            "name": "Microsoft.WindowsDesktop.App.Ref",
-            "version": "[8.0.34, 8.0.34]"
-          }
-        ],
         "frameworkReferences": {
           "Microsoft.AspNetCore.App": {
             "privateAssets": "none"
@@ -3313,7 +3292,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\8.0.425/PortableRuntimeIdentifierGraph.json"
       }
     }
   }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using XNK.API.Filters;
 using XNK.Core.Interfaces;
 using XNK.Infrastructure.Data;
 using XNK.Infrastructure.Repositories;
@@ -68,8 +69,12 @@ builder.Services.AddCors(options =>
     });
 });
 
-// ========== Controllers ==========
-builder.Services.AddControllers()
+// ========== Controllers & Strict Global RBAC Filter ==========
+builder.Services.AddScoped<RbacAuthorizationFilter>();
+builder.Services.AddControllers(options =>
+{
+    options.Filters.AddService<RbacAuthorizationFilter>();
+})
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -342,6 +347,7 @@ using (var scope = app.Services.CreateScope())
     ");
     await DbInitializer.SeedAsync(db);
     await DbInitializer.SeedExportDefaultsAsync(db);
+    await DbInitializer.SeedRbacRolesAsync(db);
 }
 
 app.Run();
