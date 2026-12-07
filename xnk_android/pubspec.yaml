@@ -1,7 +1,7 @@
 name: xnk_android
 description: "IMEX N — Hệ thống Quản lý Xuất Nhập Khẩu Sợi & Chứng từ Ngoại thương (Android)"
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.5+6
 
 environment:
   sdk: ^3.12.2

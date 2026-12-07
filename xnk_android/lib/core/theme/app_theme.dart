@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +28,10 @@ class XColors extends ThemeExtension<XColors> {
   final Color dangerSoft;
   final Color neutral; // draft / unknown
   final Color neutralSoft;
-  final Color ink; // deep harbor ink used for the login hero only
+  final Color ink; // deep harbor ink used for hero headers
+  final Color heroStart;
+  final Color heroEnd;
+  final Color cardShadow;
 
   const XColors({
     required this.canvas,
@@ -50,6 +54,9 @@ class XColors extends ThemeExtension<XColors> {
     required this.neutral,
     required this.neutralSoft,
     required this.ink,
+    required this.heroStart,
+    required this.heroEnd,
+    required this.cardShadow,
   });
 
   /// Import shipments share the primary harbor blue.
@@ -59,49 +66,55 @@ class XColors extends ThemeExtension<XColors> {
   Color get successSoft => exportSoft;
 
   static const light = XColors(
-    canvas: Color(0xFFF3F5F7),
+    canvas: Color(0xFFF4F6FA),
     surface: Color(0xFFFFFFFF),
-    subtle: Color(0xFFF0F3F6),
-    border: Color(0xFFDDE3EA),
-    borderStrong: Color(0xFFC3CDD8),
-    text: Color(0xFF13202E),
+    subtle: Color(0xFFF0F4F9),
+    border: Color(0xFFE3E8F0),
+    borderStrong: Color(0xFFC8D2E0),
+    text: Color(0xFF0F1E2E),
     textSub: Color(0xFF3E4E5F),
-    muted: Color(0xFF5B6B7C),
-    primary: Color(0xFF1D5FA8),
+    muted: Color(0xFF64748B),
+    primary: Color(0xFF1660B8),
     onPrimary: Color(0xFFFFFFFF),
-    primarySoft: Color(0xFFE6EFF9),
-    export: Color(0xFF0E7468),
-    exportSoft: Color(0xFFE3F3F0),
-    warn: Color(0xFF9A5B05),
-    warnSoft: Color(0xFFFCF1DE),
-    danger: Color(0xFFBF2F2A),
-    dangerSoft: Color(0xFFFBE9E8),
-    neutral: Color(0xFF5B6B7C),
-    neutralSoft: Color(0xFFEDF0F3),
-    ink: Color(0xFF0F2233),
+    primarySoft: Color(0xFFE8F1FC),
+    export: Color(0xFF0B8073),
+    exportSoft: Color(0xFFE4F6F3),
+    warn: Color(0xFFB46308),
+    warnSoft: Color(0xFFFEF4E3),
+    danger: Color(0xFFD63230),
+    dangerSoft: Color(0xFFFDECEB),
+    neutral: Color(0xFF64748B),
+    neutralSoft: Color(0xFFEEF2F6),
+    ink: Color(0xFF0D223B),
+    heroStart: Color(0xFF0D2847),
+    heroEnd: Color(0xFF1B5DA8),
+    cardShadow: Color(0x0D0F1E2E),
   );
 
   static const dark = XColors(
-    canvas: Color(0xFF0D141C),
-    surface: Color(0xFF151F2A),
-    subtle: Color(0xFF1B2834),
-    border: Color(0xFF273645),
-    borderStrong: Color(0xFF364A5E),
-    text: Color(0xFFE8EEF4),
+    canvas: Color(0xFF0B121B),
+    surface: Color(0xFF131D29),
+    subtle: Color(0xFF1A2736),
+    border: Color(0xFF253546),
+    borderStrong: Color(0xFF364B61),
+    text: Color(0xFFECF1F7),
     textSub: Color(0xFFC0CCD8),
-    muted: Color(0xFF9AAABB),
-    primary: Color(0xFF6AA8F0),
-    onPrimary: Color(0xFF0B1A2B),
-    primarySoft: Color(0xFF1A2E45),
-    export: Color(0xFF3CC5B3),
-    exportSoft: Color(0xFF123331),
-    warn: Color(0xFFF0B44C),
-    warnSoft: Color(0xFF3A2C12),
-    danger: Color(0xFFF27C74),
-    dangerSoft: Color(0xFF3D1C1B),
-    neutral: Color(0xFF9AAABB),
-    neutralSoft: Color(0xFF1F2B37),
-    ink: Color(0xFF0A1622),
+    muted: Color(0xFF8FA3B8),
+    primary: Color(0xFF64A8F5),
+    onPrimary: Color(0xFF091829),
+    primarySoft: Color(0xFF182D46),
+    export: Color(0xFF3AD0BE),
+    exportSoft: Color(0xFF113533),
+    warn: Color(0xFFF3B74E),
+    warnSoft: Color(0xFF3A2B11),
+    danger: Color(0xFFF47D77),
+    dangerSoft: Color(0xFF3D1B1A),
+    neutral: Color(0xFF8FA3B8),
+    neutralSoft: Color(0xFF1E2B38),
+    ink: Color(0xFF091522),
+    heroStart: Color(0xFF091829),
+    heroEnd: Color(0xFF143559),
+    cardShadow: Color(0x33000000),
   );
 
   @override
@@ -132,6 +145,9 @@ class XColors extends ThemeExtension<XColors> {
       neutral: l(neutral, other.neutral),
       neutralSoft: l(neutralSoft, other.neutralSoft),
       ink: l(ink, other.ink),
+      heroStart: l(heroStart, other.heroStart),
+      heroEnd: l(heroEnd, other.heroEnd),
+      cardShadow: l(cardShadow, other.cardShadow),
     );
   }
 }
@@ -164,8 +180,8 @@ extension XColorsX on BuildContext {
 /// Spacing (4/8 rhythm) and radius tokens.
 class Sp {
   static const double xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32;
-  static const double rCard = 12, rInput = 10, rChip = 6, rSheet = 20;
-  static const page = EdgeInsets.fromLTRB(16, 12, 16, 24);
+  static const double rCard = 16, rInput = 12, rChip = 8, rSheet = 24;
+  static const page = EdgeInsets.fromLTRB(16, 12, 16, 28);
 }
 
 class AppTheme {
@@ -249,6 +265,14 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: text,
+      splashFactory: InkSparkle.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: x.surface,
         foregroundColor: x.text,

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,8 +8,54 @@ import '../utils/formatters.dart';
 
 // ═════════════════════════ Navigation & feedback ═════════════════════════
 
+/// Silky iOS/fintech-style horizontal slide route with native swipe-back gesture.
 Future<T?> pushPage<T>(BuildContext context, Widget page) =>
-    Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
+    Navigator.of(context).push<T>(CupertinoPageRoute(builder: (_) => page));
+
+/// Subtle tactile spring-scale button wrapper (like MoMo / banking quick tiles).
+class PressScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final double scale;
+  final BorderRadius? borderRadius;
+
+  const PressScale({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.scale = 0.95,
+    this.borderRadius,
+  });
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: widget.onTap == null ? null : (_) => setState(() => _down = true),
+      onTapUp: widget.onTap == null
+          ? null
+          : (_) {
+              setState(() => _down = false);
+              HapticFeedback.selectionClick();
+              widget.onTap?.call();
+            },
+      onTapCancel: () => setState(() => _down = false),
+      child: AnimatedScale(
+        scale: _down ? widget.scale : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
+    );
+  }
+}
 
 /// Floating snackbar. Uses the root ScaffoldMessenger so it shows above sheets.
 void showSnack(BuildContext context, String message, {bool error = false}) {
@@ -219,14 +266,22 @@ class XCard extends StatelessWidget {
     }
     return Padding(
       padding: margin ?? EdgeInsets.zero,
-      child: Material(
-        color: color ?? c.surface,
-        shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(Sp.rCard),
-          side: BorderSide(color: c.border),
+          boxShadow: [
+            BoxShadow(color: c.cardShadow, blurRadius: 16, offset: const Offset(0, 4)),
+          ],
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(onTap: onTap, onLongPress: onLongPress, child: content),
+        child: Material(
+          color: color ?? c.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Sp.rCard),
+            side: BorderSide(color: c.border.withValues(alpha: 0.7)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: onTap, onLongPress: onLongPress, child: content),
+        ),
       ),
     );
   }
@@ -388,7 +443,7 @@ class TypeBadge extends StatelessWidget {
     return StatusChip(
       imp ? 'Nhập' : 'Xuất',
       tone: imp ? Tone.primary : Tone.export,
-      icon: imp ? LucideIcons.arrowDownLeft : LucideIcons.arrowUpRight,
+      icon: imp ? Icons.south_west_rounded : Icons.north_east_rounded,
       dense: dense,
     );
   }
@@ -568,13 +623,13 @@ class XListRow extends StatelessWidget {
           child: Row(children: [
             if (icon != null) ...[
               Container(
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: (iconColor ?? c.textSub).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(9),
+                  color: (iconColor ?? c.textSub).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, size: 18, color: iconColor ?? c.textSub),
+                child: Icon(icon, size: 20, color: iconColor ?? c.textSub),
               ),
               const SizedBox(width: 12),
             ],
@@ -590,7 +645,7 @@ class XListRow extends StatelessWidget {
               ]),
             ),
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-            if (showChevron) ...[const SizedBox(width: 4), Icon(LucideIcons.chevronRight, size: 18, color: c.muted)],
+            if (showChevron) ...[const SizedBox(width: 4), Icon(Icons.chevron_right_rounded, size: 20, color: c.muted)],
           ]),
         ),
       ),

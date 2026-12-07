@@ -3,13 +3,40 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:xnk_android/core/config/server_config.dart';
 import 'package:xnk_android/core/network/api_client.dart';
 import 'package:xnk_android/core/services/app_update_service.dart';
 import 'package:xnk_android/core/widgets/ui.dart';
 import 'package:xnk_android/features/auth/auth_provider.dart';
 import 'package:xnk_android/features/auth/login_screen.dart';
+import 'package:xnk_android/features/notifications/alerts_provider.dart';
+import 'package:xnk_android/features/shell/app_shell.dart';
 import 'package:xnk_android/features/shipments/widgets/shipment_card.dart';
+
+class _TestAuthNotifier extends AuthNotifier {
+  _TestAuthNotifier(super.ref) {
+    state = const AuthState(
+      status: AuthStatus.authenticated,
+      user: {'fullName': 'System Admin', 'username': 'admin', 'roleName': 'Admin'},
+    );
+  }
+  @override
+  Future<void> checkSession() async {}
+}
+
+class _EmptyApiAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions o, Stream<List<int>>? s, Future<void>? c) async {
+    return ResponseBody.fromString(
+      '{"success":true,"data":{"items":[],"totalCount":0,"page":1,"pageSize":20}}',
+      200,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    );
+  }
+  @override
+  void close({bool force = false}) {}
+}
 
 class _FakeAdapter implements HttpClientAdapter {
   int calls = 0;
@@ -32,6 +59,10 @@ class _FakeAdapter implements HttpClientAdapter {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    await initializeDateFormatting('vi_VN', null);
+  });
 
   setUp(() {
     const channel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
@@ -185,6 +216,39 @@ void main() {
       ));
       expect(find.text('IMEX N'), findsOneWidget);
       expect(find.text('Đăng nhập'), findsWidgets);
+    });
+
+    testWidgets('AppShell switches cleanly between Thêm, Tổng quan and Lô hàng', (tester) async {
+      final api = ApiClient()..dioForTest.httpClientAdapter = _EmptyApiAdapter();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          authProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+          alertsProvider.overrideWith((ref) async => const AlertsData([], [], 3)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const AppShell(),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Tap "Thêm" tab
+      await tester.tap(find.text('Thêm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nghiệp vụ'), findsOneWidget);
+
+      // Tap "Tổng quan" tab — MenuScreen must be offstage (not covering Dashboard)
+      await tester.tap(find.text('Tổng quan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nghiệp vụ'), findsNothing);
+      expect(find.textContaining('Xin chào'), findsOneWidget);
+
+      // Tap "Lô hàng" tab — ShipmentsScreen must show
+      await tester.tap(find.text('Lô hàng'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tạo lô hàng'), findsWidgets);
+      expect(find.text('Nghiệp vụ'), findsNothing);
     });
   });
 }
