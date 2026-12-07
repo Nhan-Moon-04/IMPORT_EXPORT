@@ -59,6 +59,8 @@ if ! git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "$REPO
 fi
 
 echo "=== [IMEX N] [1/4] Pull code moi nhat tu GitHub ==="
+# Khoi phuc cac file bin/obj da xoa tiet kiem o cung (neu repo cu con track) de git pull khong bao xung dot
+git -C "$REPO_DIR" checkout -- backend/XNK.API/bin backend/XNK.API/obj backend/XNK.Core/bin backend/XNK.Core/obj backend/XNK.Infrastructure/bin backend/XNK.Infrastructure/obj >/dev/null 2>&1 || true
 git -C "$REPO_DIR" fetch --all --prune
 git -C "$REPO_DIR" pull --ff-only
 NEW_REV="$(git -C "$REPO_DIR" rev-parse HEAD)"
