@@ -2,7 +2,7 @@
  * On-demand Vendor JS & Route CSS Loader with unified cache-busting & cascade ordering.
  * Keeps cold-load (/login and initial route) minimal while preventing FOUC (CLS = 0).
  */
-export const ASSET_VERSION = (typeof window !== 'undefined' && window.__XNK_ASSET_V) || '20261207';
+export const ASSET_VERSION = (typeof window !== 'undefined' && window.__XNK_ASSET_V) || '20261207-2';
 
 const _scriptPromises = new Map();
 const _stylePromises = new Map();
@@ -118,43 +118,47 @@ export function ensureStyles(fileNames = []) {
 
 export const ROUTE_STYLES = {
   'dashboard': ['dashboard.css'],
-  'products': ['products.css'],
+  'products': ['products.css', 'hs-codes.css'],
   'product-history': ['products.css'],
   'hs-codes': ['products.css', 'hs-codes.css'],
   'purchase-prices': ['products.css', 'purchase-prices.css'],
   'sale-prices': ['products.css', 'sale-prices.css'],
   'pricing-summary': ['products.css', 'pricing-summary.css'],
-  'shipments': ['shipments.css', 'shipments-import.css'],
-  'shipments-import': ['shipments.css', 'shipments-import.css'],
-  'shipments-export': ['shipments.css', 'shipments-import.css'],
-  'shipment-detail': ['shipments.css', 'shipment-detail.css', 'documents.css'],
+  'shipments': ['shipments.css', 'shipments-import.css', 'shipment-form.css', 'search.css'],
+  'shipments-import': ['shipments.css', 'shipments-import.css', 'shipment-form.css', 'search.css'],
+  'shipments-export': ['shipments.css', 'shipments-import.css', 'shipment-form.css', 'search.css'],
+  'shipment-detail': [
+    'shipments.css', 'shipment-detail.css', 'shipment-form.css', 'documents.css',
+    'export-pack.css', 'invoices.css', 'sales-contracts.css',
+    'customs-declarations.css', 'bill-of-lading.css', 'company-profile.css', 'admin-center.css'
+  ],
   'shipment-form': ['shipments.css', 'shipment-form.css'],
-  'export-docs': ['export-pack.css'],
+  'export-docs': ['export-pack.css', 'company-profile.css', 'admin-center.css'],
   'company-profile': ['partners.css', 'company-profile.css'],
-  'orders': ['invoices.css', 'shipments.css'],
-  'invoices': ['invoices.css'],
-  'packing-lists': ['invoices.css'],
+  'orders': ['invoices.css', 'shipments.css', 'shipments-import.css'],
+  'invoices': ['invoices.css', 'sales-contracts.css', 'shipment-detail.css'],
+  'packing-lists': ['invoices.css', 'sales-contracts.css', 'shipment-detail.css'],
   'sales-contracts': ['invoices.css', 'sales-contracts.css'],
-  'bill-of-lading': ['bill-of-lading.css', 'shipments.css'],
+  'bill-of-lading': ['bill-of-lading.css', 'shipments.css', 'sales-contracts.css'],
   'certificate-of-origin': ['certificate-of-origin.css', 'documents.css'],
   'documents': ['documents.css'],
   'booking': ['shipments.css'],
   'containers': ['shipments.css'],
   'tracking': ['shipments.css'],
   'customs-declarations': ['customs.css', 'customs-declarations.css'],
-  'customs-accounts': ['customs.css'],
-  'customs-taxes': ['customs.css'],
+  'customs-accounts': ['customs.css', 'customs-declarations.css'],
+  'customs-taxes': ['customs.css', 'customs-declarations.css'],
   'partners-suppliers': ['partners.css'],
   'partners-customers': ['partners.css'],
   'forwarders': ['partners.css'],
   'costs': ['finance.css'],
   'payments': ['finance.css'],
   'cost-allocation': ['finance.css'],
-  'reports-import': ['reports.css'],
-  'reports-export': ['reports.css'],
-  'reports-summary': ['reports.css'],
+  'reports-import': ['reports.css', 'search.css', 'partners.css'],
+  'reports-export': ['reports.css', 'search.css', 'partners.css'],
+  'reports-summary': ['reports.css', 'search.css', 'partners.css'],
   'excel': ['system.css'],
-  'system-notifications': ['system.css', 'system-notifications.css'],
+  'system-notifications': ['system.css', 'system-admin.css', 'system-notifications.css'],
   'users': ['system.css', 'system-admin.css'],
   'audit-logs': ['system.css', 'system-admin.css'],
   'backup': ['system.css', 'system-admin.css'],
@@ -163,13 +167,13 @@ export const ROUTE_STYLES = {
   'profile': ['system.css', 'system-admin.css'],
   'user-profile': ['system.css', 'system-admin.css'],
   'change-password': ['system.css', 'system-admin.css'],
-  'search': ['search.css'],
-  'search-products': ['search.css'],
-  'search-suppliers': ['search.css'],
-  'search-customers': ['search.css'],
-  'search-invoices': ['search.css'],
-  'search-customs': ['search.css'],
-  'search-containers': ['search.css'],
+  'search': ['search.css', 'reports.css', 'partners.css'],
+  'search-products': ['search.css', 'reports.css', 'partners.css'],
+  'search-suppliers': ['search.css', 'reports.css', 'partners.css'],
+  'search-customers': ['search.css', 'reports.css', 'partners.css'],
+  'search-invoices': ['search.css', 'reports.css', 'partners.css'],
+  'search-customs': ['search.css', 'reports.css', 'partners.css'],
+  'search-containers': ['search.css', 'reports.css', 'partners.css'],
   'admin-center': ['admin-center.css', 'system-admin.css']
 };
 

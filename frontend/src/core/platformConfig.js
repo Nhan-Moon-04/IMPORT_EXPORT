@@ -6,6 +6,7 @@
  */
 import { api, API_BASE } from './api.js';
 import { auth } from './auth.js';
+import { ensureStyles } from './vendorLoader.js';
 
 const STORAGE_KEY_CFG = 'xnk_platform_cfg_cache_v1';
 const DISMISSED_ANN_KEY = 'xnk_dismissed_ann_v1';
@@ -611,6 +612,8 @@ export async function loadAndRenderAnnouncements() {
       host.innerHTML = '';
       return;
     }
+
+    await ensureStyles(['admin-center.css']);
 
     const sevLabel = {
       info: 'Thông báo',
