@@ -50,7 +50,7 @@
   <link rel="stylesheet" href="/src/styles/export-pack.css?v=8">
   <link rel="stylesheet" href="/src/styles/search.css?v=1">
   <link rel="stylesheet" href="/src/styles/reports.css?v=2">
-  <link rel="stylesheet" href="/src/styles/login.css?v=12">
+  <link rel="stylesheet" href="/src/styles/login.css?v=14">
 
   <!-- Unified Enterprise Harmonization & Command Palette Layer -->
   <link rel="stylesheet" href="/src/styles/enterprise-ui.css?v=10">
@@ -109,22 +109,22 @@
 
         <footer class="login-showcase-foot">
           <nav class="login-legal-nav" aria-label="Chính sách và điều khoản pháp lý">
-            <button type="button" class="login-legal-link" data-open-pdp="policy">Chính sách Bảo vệ Dữ liệu Cá nhân (Luật 91/2025/QH15)</button>
+            <button type="button" class="login-legal-link" data-open-pdp="policy" title="Chính sách Bảo vệ Dữ liệu Cá nhân (Luật 91/2025/QH15)">Bảo mật DLCN (91/2025)</button>
             <span class="login-legal-dot" aria-hidden="true">·</span>
-            <button type="button" class="login-legal-link" data-open-pdp="policy" data-pdp-sec="sec-11">Điều khoản sử dụng</button>
+            <button type="button" class="login-legal-link" data-open-pdp="policy" data-pdp-sec="sec-11">Điều khoản</button>
             <span class="login-legal-dot" aria-hidden="true">·</span>
-            <button type="button" class="login-legal-link" data-open-pdp="rights">Quyền Chủ thể dữ liệu</button>
+            <button type="button" class="login-legal-link" data-open-pdp="rights">Quyền dữ liệu</button>
             <span class="login-legal-dot" aria-hidden="true">·</span>
-            <button type="button" class="login-legal-link" data-open-pdp="audit">Tiêu chuẩn tuân thủ</button>
+            <button type="button" class="login-legal-link" data-open-pdp="audit">Tuân thủ</button>
           </nav>
           <div class="login-foot-meta">
-            <span>&copy; 2026 IMEX N Enterprise · <span id="login-legal-controller-name" data-no-i18n>CÔNG TY TNHH HIỆP LỢI</span></span>
+            <span>&copy; 2026 IMEX N · <span id="login-legal-controller-name" data-no-i18n>CÔNG TY TNHH HIỆP LỢI</span></span>
             <span class="login-foot-law">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                 <path d="m9 12 2 2 4-4"></path>
               </svg>
-              <span>Luật 91/2025/QH15 · NĐ 356/2025/NĐ-CP</span>
+              <span>NĐ 356/2025</span>
             </span>
           </div>
         </footer>
@@ -133,6 +133,20 @@
       <div class="login-auth-pane">
         <div class="login-seam-blend" aria-hidden="true"></div>
         <div class="login-auth-topbar">
+          <button type="button" id="btn-login-theme-toggle" class="login-theme-trigger" title="Chuyển đổi giao diện Sáng / Tối" aria-label="Chuyển đổi giao diện Sáng / Tối">
+            <svg id="login-theme-toggle-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <span id="login-theme-toggle-label">Sáng</span>
+          </button>
           <button type="button" id="btn-login-lang-toggle" class="login-lang-trigger" title="Đổi ngôn ngữ VN/EN" aria-label="Đổi ngôn ngữ hiển thị">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10"></circle>
