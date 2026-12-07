@@ -81,18 +81,22 @@ SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=
 SMTP_PASSWORD=
-EMAIL_FROM_NAME=Hiep Loi HR
+EMAIL_FROM_NAME="Hiep Loi HR"
 EOF
   chown root:hieploi "$ENV_FILE"
   chmod 640 "$ENV_FILE"
   echo "[OK] Da tao DB hieploi_hr + file $ENV_FILE (nho dien SMTP neu can gui mail)."
 else
+  # Sua loi neu .env cu co EMAIL_FROM_NAME khong boc ngoac kep
+  sed -i 's/^EMAIL_FROM_NAME=Hiep Loi HR$/EMAIL_FROM_NAME="Hiep Loi HR"/' "$ENV_FILE"
   echo "[OK] Giu nguyen file $ENV_FILE hien co."
 fi
 
-echo "=== [4/7] Cai Python venv & thu vien FastAPI ==="
+echo "=== [4/7] Cai Python venv Linux & thu vien FastAPI ==="
 cd "$APP_DIR/backend"
-if [[ ! -d "venv" ]]; then
+# Xoa venv cu neu bi commit tu Windows (khong co venv/bin/pip)
+if [[ ! -x "venv/bin/pip" ]]; then
+  rm -rf venv
   python3 -m venv venv
 fi
 ./venv/bin/pip install --upgrade pip
@@ -140,7 +144,12 @@ echo "=== [7/7] Bat Nginx HTTPS Port 444 cho Hiep Loi HR ==="
 sed "s/hieploivn\.duckdns\.org/${DOMAIN}/g" /opt/imex-n/repo/deploy/nginx-hieploi-444.conf > /etc/nginx/sites-available/hieploi-444
 ln -sfn /etc/nginx/sites-available/hieploi-444 /etc/nginx/sites-enabled/hieploi-444
 nginx -t
-systemctl reload nginx
+if ! systemctl restart nginx; then
+  echo "[WARN] Nginx chua khoi dong duoc (kha nang cao Xray/3x-ui dang giu port 443!)."
+  echo "Chay lenh sau de kiem tra ai dang giu port 443:"
+  ss -tulpn | grep -E ':80|:443|:444' || true
+  echo "Hay doi Inbound port 443 trong 3x-ui sang 127.0.0.1:10000 (WS) roi chay: systemctl restart nginx"
+fi
 
 sleep 2
 systemctl is-active --quiet hieploi.service && echo "[OK] hieploi.service dang chay!"
