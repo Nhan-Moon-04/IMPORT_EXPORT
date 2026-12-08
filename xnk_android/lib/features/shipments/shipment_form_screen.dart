@@ -137,6 +137,11 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
         final p = safeStr(def['defaultPortOfLoading']);
         if (p.isNotEmpty) _defaultExportPol = p;
       } catch (_) {}
+      try {
+        final sys = extractMap(await api.get('/api/system/settings'));
+        final fx = safeNum(sys['exchangeRate']);
+        if (fx > 1000) _defaultExchangeRate = fx;
+      } catch (_) {}
 
       _suppliers = res[0];
       _customers = res[1];
@@ -260,11 +265,13 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
     });
   }
 
+  double _defaultExchangeRate = 25450.0;
+
   double _convertPrice(double price, String fromCur, double? rate) {
     final f = fromCur.toUpperCase();
     final t = _currency.toUpperCase();
     if (f == t) return price;
-    final r = (rate != null && rate > 0) ? rate : 25450.0;
+    final r = (rate != null && rate > 0) ? rate : _defaultExchangeRate;
     if (f == 'USD' && t == 'VND') return price * r;
     if (f == 'VND' && t == 'USD') return price / r;
     return price;
@@ -293,8 +300,12 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
         });
       }
     } else if (!imp && _partnerId != null) {
+      final normPartner = (_partnerName ?? '').trim().toLowerCase();
       for (final sp in _sellPrices) {
-        if (safeStr(sp['customerId']) != _partnerId) continue;
+        final spCid = safeStr(sp['customerId']);
+        final spCname = safeStr(sp['customerName']).toLowerCase();
+        final matchesCustomer = spCid == _partnerId || (spCid.isEmpty && normPartner.isNotEmpty && spCname == normPartner);
+        if (!matchesCustomer) continue;
         final prod = productBySku[safeStr(sp['inputProductSku']).toUpperCase()];
         final pid = safeStr(prod?['id']);
         if (pid.isEmpty || alreadyIds.contains(pid)) continue; // never fall back to purchasePriceId
@@ -398,7 +409,7 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
           'portOfDischarge': strOrNull(_pod.text),
           'deliveryTerm': _term,
           'currency': _currency,
-          'requireCO': _requireCo,
+          'requireCO': isImport(_type) ? _requireCo : false,
           'notes': strOrNull(_notes.text),
           'supplierId': isImport(_type) ? _partnerId : null,
           'customerId': isImport(_type) ? null : _partnerId,
@@ -495,10 +506,14 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
                 ? XError(message: _loadError!, onRetry: _bootstrap)
                 : Form(
                     key: _form,
-                    onChanged: () => _dirty = true,
-                    child: ListView(
-                      padding: Sp.page,
-                      children: [
+                    onChanged: () {
+                      if (!_dirty) setState(() => _dirty = true);
+                    },
+                    child: XConstrainedBody(
+                      maxWidth: 760,
+                      child: ListView(
+                        padding: Sp.page,
+                        children: [
                         const FormGroupTitle('Thông tin chung'),
                         if (!typeLocked)
                           Padding(
@@ -524,10 +539,23 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
                               label: 'Tiền tệ',
                               value: _currency,
                               items: const [('USD', 'USD'), ('VND', 'VND')],
-                              onChanged: (v) => setState(() {
-                                _currency = v ?? 'USD';
-                                _dirty = true;
-                              }),
+                              onChanged: (v) {
+                                final nextCur = v ?? 'USD';
+                                if (nextCur == _currency) return;
+                                final prevCur = _currency;
+                                setState(() {
+                                  _currency = nextCur;
+                                  for (final l in _lines) {
+                                    if (l.unitPrice > 0) {
+                                      l.unitPrice = double.parse(
+                                        _convertPrice(l.unitPrice, prevCur, _defaultExchangeRate)
+                                            .toStringAsFixed(nextCur == 'VND' ? 0 : 4),
+                                      );
+                                    }
+                                  }
+                                  _dirty = true;
+                                });
+                              },
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -651,6 +679,7 @@ class _ShipmentFormScreenState extends ConsumerState<ShipmentFormScreen> {
                         const SizedBox(height: 16),
                         XTextField(controller: _notes, label: 'Ghi chú lô hàng', maxLines: 3),
                       ],
+                    ),
                     ),
                   ),
         bottomNavigationBar: _loading || _loadError != null

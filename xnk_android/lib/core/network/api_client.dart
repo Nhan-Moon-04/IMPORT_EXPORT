@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -116,13 +117,19 @@ class ApiClient {
         if (code == 401 &&
             !alreadyRetried &&
             !path.contains('/auth/login') &&
-            !path.contains('/auth/refresh-token')) {
+            !path.contains('/auth/refresh-token') &&
+            !path.contains('/admin/security/unlock')) {
           final refreshed = await _tryRefreshToken();
           if (refreshed) {
             final newToken = await TokenStore.getAccessToken();
             final req = err.requestOptions;
             req.extra['_retried'] = true;
             req.headers['Authorization'] = 'Bearer $newToken';
+            // Rebuild FormData on multipart retry so Dio never throws "FormData already finalized"
+            final formFactory = req.extra['_formFactory'];
+            if (formFactory is Future<FormData> Function()) {
+              req.data = await formFactory();
+            }
             try {
               final clone = await _dio.fetch(req);
               return handler.resolve(clone);
@@ -167,7 +174,12 @@ class ApiClient {
     try {
       final refreshToken = await TokenStore.getRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) return false;
-      final bare = Dio(BaseOptions(baseUrl: kProductionServerUrl));
+      final bare = Dio(BaseOptions(
+        baseUrl: kProductionServerUrl,
+        connectTimeout: const Duration(seconds: 12),
+        receiveTimeout: const Duration(seconds: 15),
+        sendTimeout: const Duration(seconds: 15),
+      ));
       final res = await bare.post(
         '/api/auth/refresh-token',
         data: {'refreshToken': refreshToken},
@@ -187,8 +199,23 @@ class ApiClient {
   }
 
   String _extractError(DioException e) {
-    final data = e.response?.data;
+    dynamic data = e.response?.data;
     final code = e.response?.statusCode;
+    // Decode UTF-8 JSON error payloads returned when responseType is ResponseType.bytes (downloads)
+    if (data is List<int> && data.isNotEmpty) {
+      try {
+        final txt = utf8.decode(data, allowMalformed: true).trim();
+        if (txt.startsWith('{') || txt.startsWith('[')) {
+          data = jsonDecode(txt);
+        } else if (txt.isNotEmpty && txt.length < 300) {
+          data = txt;
+        }
+      } catch (_) {}
+    }
+    if (code == 503 && data is Map && data['code'] == 'MODULE_MAINTENANCE') {
+      final m = data['message']?.toString().trim();
+      return (m != null && m.isNotEmpty) ? m : 'Phân hệ này đang tạm bảo trì. Vui lòng thử lại sau.';
+    }
     if (code == 403 && (data is! Map || data['message'] == null)) {
       return 'Bạn không có quyền thực hiện thao tác này.';
     }
@@ -317,14 +344,17 @@ class ApiClient {
   }) async {
     invalidateCache();
     try {
-      final form = FormData.fromMap({
-        ...?extraFields,
-        fieldName: await MultipartFile.fromFile(filePath, filename: fileName),
-      });
+      Future<FormData> buildForm() async => FormData.fromMap({
+            ...?extraFields,
+            fieldName: await MultipartFile.fromFile(filePath, filename: fileName),
+          });
       final res = await _dio.post(
         path,
-        data: form,
-        options: Options(contentType: 'multipart/form-data'),
+        data: await buildForm(),
+        options: Options(
+          contentType: 'multipart/form-data',
+          extra: {'_formFactory': buildForm},
+        ),
       );
       return res.data;
     } on DioException catch (e) {

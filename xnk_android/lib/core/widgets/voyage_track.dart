@@ -7,7 +7,7 @@ import '../utils/formatters.dart';
 /// (Chuẩn bị → Booking → Vận chuyển → Hải quan → Thanh toán → Chốt sổ).
 ///
 /// * [compact] — thin rail for list cards, with the current stage named on the left.
-/// * full — larger rail with a label under every stop (detail header).
+/// * full — detailed milestone rail with crisp responsive single-line labels.
 class VoyageTrack extends StatelessWidget {
   final dynamic status;
   final dynamic type;
@@ -38,20 +38,26 @@ class VoyageTrack extends StatelessWidget {
     return LayoutBuilder(builder: (ctx, box) {
       final n = kVoyageStages.length;
       final step = (box.maxWidth - dot) / (n - 1);
-      final ship = dot + 10;
+      final ship = dot + 12;
       return SizedBox(
-        height: compact ? dot + 2 : ship,
+        height: compact ? dot + 4 : ship + 4,
         child: Stack(alignment: Alignment.centerLeft, clipBehavior: Clip.none, children: [
           Positioned(
             left: dot / 2,
             right: dot / 2,
-            child: Container(height: line, decoration: BoxDecoration(color: c.border, borderRadius: BorderRadius.circular(line))),
+            child: Container(
+              height: line,
+              decoration: BoxDecoration(color: c.border, borderRadius: BorderRadius.circular(line)),
+            ),
           ),
           if (!cancelled && stage > 0)
             Positioned(
               left: dot / 2,
               width: step * stage,
-              child: Container(height: line, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(line))),
+              child: Container(
+                height: line,
+                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(line)),
+              ),
             ),
           for (var i = 0; i < n; i++)
             Positioned(
@@ -60,9 +66,19 @@ class VoyageTrack extends StatelessWidget {
                   ? Container(
                       width: ship,
                       height: ship,
-                      decoration: BoxDecoration(color: accent, shape: BoxShape.circle,
-                          border: Border.all(color: c.surface, width: 2)),
-                      child: Icon(stage == n - 1 ? LucideIcons.anchor : LucideIcons.ship, size: ship * 0.52, color: c.surface),
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.surface, width: 2),
+                        boxShadow: [
+                          BoxShadow(color: accent.withValues(alpha: 0.28), blurRadius: 6, spreadRadius: 1),
+                        ],
+                      ),
+                      child: Icon(
+                        stage == n - 1 ? LucideIcons.anchor : LucideIcons.ship,
+                        size: ship * 0.50,
+                        color: c.onPrimary,
+                      ),
                     )
                   : Container(
                       width: dot,
@@ -70,7 +86,10 @@ class VoyageTrack extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: !cancelled && i <= stage ? accent : c.surface,
-                        border: Border.all(color: !cancelled && i <= stage ? accent : c.borderStrong, width: 1.5),
+                        border: Border.all(
+                          color: !cancelled && i <= stage ? accent : c.borderStrong,
+                          width: i == stage && !cancelled ? 2 : 1.5,
+                        ),
                       ),
                     ),
             ),
@@ -83,41 +102,49 @@ class VoyageTrack extends StatelessWidget {
     final c = context.c;
     return Row(children: [
       SizedBox(
-        width: 92,
+        width: 86,
         child: Text(
           cancelled ? 'Đã huỷ' : kVoyageStages[stage],
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: context.tt.labelMedium?.copyWith(color: cancelled ? c.muted : accent),
+          style: context.tt.labelSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: cancelled ? c.muted : accent,
+          ),
         ),
       ),
-      Expanded(child: _rail(context, stage, accent, cancelled, dot: 8, line: 2)),
+      Expanded(child: _rail(context, stage, accent, cancelled, dot: 7.5, line: 2)),
     ]);
   }
 
   Widget _full(BuildContext context, int stage, Color accent, bool cancelled) {
     final c = context.c;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      // Align each stop with the centre of its label column below.
       LayoutBuilder(
         builder: (ctx, box) => Padding(
           padding: EdgeInsets.symmetric(horizontal: (box.maxWidth / (kVoyageStages.length * 2) - 6).clamp(0, 999)),
-          child: _rail(context, stage, accent, cancelled, dot: 12, line: 3),
+          child: _rail(context, stage, accent, cancelled, dot: 11, line: 2.5),
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 7),
       Row(children: [
         for (var i = 0; i < kVoyageStages.length; i++)
           Expanded(
-            child: Text(
-              kVoyageStages[i],
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              style: TextStyle(
-                fontSize: 11.5,
-                height: 1.2,
-                fontWeight: i == stage ? FontWeight.w700 : FontWeight.w500,
-                color: cancelled ? c.muted : (i == stage ? accent : (i < stage ? c.textSub : c.muted)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  kVoyageStages[i],
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.2,
+                    fontWeight: i == stage ? FontWeight.w700 : FontWeight.w500,
+                    color: cancelled ? c.muted : (i == stage ? accent : (i < stage ? c.textSub : c.muted)),
+                  ),
+                ),
               ),
             ),
           ),

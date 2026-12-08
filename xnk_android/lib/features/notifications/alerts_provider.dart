@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
-import '../../core/utils/formatters.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/formatters.dart';
+import '../auth/auth_provider.dart';
 
 /// One actionable alert about an open shipment.
 class ShipmentAlert {
@@ -31,22 +32,52 @@ class AlertsData {
   final List<Map<String, dynamic>> openShipments;
   final List<ShipmentAlert> alerts;
   final int warnDays;
-  const AlertsData(this.openShipments, this.alerts, this.warnDays);
+  final double exchangeRate;
+
+  const AlertsData(
+    this.openShipments,
+    this.alerts,
+    this.warnDays, {
+    this.exchangeRate = 25450,
+  });
 
   int get urgentCount => alerts.where((a) => a.severity >= 2).length;
   int get actionCount => alerts.where((a) => a.severity >= 1).length;
 }
 
-/// Open (not completed / cancelled) shipments + derived alerts.
-/// Invalidate with `ref.invalidate(alertsProvider)` after data changes.
-final alertsProvider = FutureProvider<AlertsData>((ref) async {
-  final api = ref.read(apiClientProvider);
-  var warnDays = 3;
+/// Shared system settings (exchange rate & ETA warning window) with safe fallbacks.
+final systemSettingsSnapshotProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  final auth = ref.watch(authProvider);
+  if (auth.status != AuthStatus.authenticated) return const {};
   try {
-    final s = extractMap(await api.get('/api/system/settings'));
+    return extractMap(await ref.read(apiClientProvider).get('/api/system/settings'));
+  } catch (_) {
+    return const {};
+  }
+});
+
+/// Open (not completed / cancelled) shipments + derived alerts.
+/// Safely skips fetching when user lacks Shipments:CanView (prevents 403 noise).
+final alertsProvider = FutureProvider<AlertsData>((ref) async {
+  final auth = ref.watch(authProvider);
+  if (auth.status != AuthStatus.authenticated) {
+    return const AlertsData([], [], 3);
+  }
+
+  var warnDays = 3;
+  var exchangeRate = 25450.0;
+  try {
+    final s = await ref.watch(systemSettingsSnapshotProvider.future);
     warnDays = safeInt(s['notifyEtaDays'], 3).clamp(1, 30);
+    final fx = safeNum(s['exchangeRate']);
+    if (fx > 1000) exchangeRate = fx;
   } catch (_) {}
 
+  if (!auth.can(Mod.shipments)) {
+    return AlertsData(const [], const [], warnDays, exchangeRate: exchangeRate);
+  }
+
+  final api = ref.read(apiClientProvider);
   final all = await api.getAll('/api/shipments', pageSize: 200, maxItems: 2000);
   final open = all
       .where((s) => !isShipmentCompleted(s['status']) && !isShipmentCancelled(s['status']))
@@ -97,5 +128,5 @@ final alertsProvider = FutureProvider<AlertsData>((ref) async {
     }
   }
   alerts.sort((a, b) => b.severity.compareTo(a.severity));
-  return AlertsData(open, alerts, warnDays);
+  return AlertsData(open, alerts, warnDays, exchangeRate: exchangeRate);
 });

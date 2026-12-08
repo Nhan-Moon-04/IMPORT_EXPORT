@@ -215,16 +215,25 @@ class _OrderFormPageState extends ConsumerState<_OrderFormPage> {
   double _suggestPrice(Map<String, dynamic> product) {
     final pid = safeStr(product['id']);
     final sku = safeStr(product['sku']).toUpperCase();
+    final normPartner = (_partnerName ?? '').trim().toLowerCase();
     for (final pr in _prices) {
-      if (widget.isPurchase) {
-        if (safeStr(pr['productId']) == pid && (_partnerId == null || safeStr(pr['supplierId']) == _partnerId)) {
-          return safeNum(pr['unitPrice']);
-        }
-      } else {
-        if (safeStr(pr['inputProductSku']).toUpperCase() == sku && (_partnerId == null || safeStr(pr['customerId']) == _partnerId)) {
-          return safeNum(pr['unitPrice']);
-        }
-      }
+      final matches = widget.isPurchase
+          ? safeStr(pr['productId']) == pid && (_partnerId == null || safeStr(pr['supplierId']) == _partnerId)
+          : safeStr(pr['inputProductSku']).toUpperCase() == sku &&
+              (_partnerId == null ||
+                  safeStr(pr['customerId']) == _partnerId ||
+                  (safeStr(pr['customerId']).isEmpty &&
+                      normPartner.isNotEmpty &&
+                      safeStr(pr['customerName']).toLowerCase() == normPartner));
+      if (!matches) continue;
+      final raw = safeNum(pr['unitPrice']);
+      final fromCur = safeStr(pr['currency'], 'USD').toUpperCase();
+      final toCur = _currency.toUpperCase();
+      if (fromCur == toCur) return raw;
+      final fx = safeNum(pr['exchangeRate'], 25450);
+      if (fromCur == 'USD' && toCur == 'VND') return double.parse((raw * fx).toStringAsFixed(0));
+      if (fromCur == 'VND' && toCur == 'USD' && fx > 0) return double.parse((raw / fx).toStringAsFixed(4));
+      return raw;
     }
     return 0;
   }

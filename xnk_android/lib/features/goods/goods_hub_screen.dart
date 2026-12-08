@@ -13,8 +13,9 @@ import 'product_form_screen.dart';
 class _TabEntry {
   final String key;
   final String label;
+  final IconData icon;
   final Widget child;
-  const _TabEntry(this.key, this.label, this.child);
+  const _TabEntry(this.key, this.label, this.icon, this.child);
 }
 
 class GoodsHubScreen extends ConsumerStatefulWidget {
@@ -29,16 +30,24 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
   int _buyKey = 0;
   int _sellKey = 0;
 
+  void _refreshPricingAll() {
+    if (!mounted) return;
+    setState(() {
+      _buyKey++;
+      _sellKey++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final entries = <_TabEntry>[
-      if (auth.can(Mod.products)) _TabEntry('products', 'Sản phẩm', _ProductsTab(controller: _prodCtl)),
-      if (auth.can(Mod.pricing)) _TabEntry('buy', 'Giá mua', _PurchasePricesTab(key: ValueKey(_buyKey))),
-      if (auth.can(Mod.pricing)) _TabEntry('sell', 'Giá bán', _SalePricesTab(key: ValueKey(_sellKey))),
-      if (auth.can(Mod.pricing)) _TabEntry('summary', 'Tổng hợp giá', _PricingSummaryTab(key: ValueKey('$_buyKey|$_sellKey'))),
-      if (auth.can(Mod.products)) const _TabEntry('history', 'Lịch sử XNK', _ProductHistoryTab()),
-      if (auth.can(Mod.products)) const _TabEntry('hs', 'HS Code', _HsCodesTab()),
+      if (auth.can(Mod.products)) _TabEntry('products', 'Sản phẩm', LucideIcons.package, _ProductsTab(controller: _prodCtl)),
+      if (auth.can(Mod.pricing)) _TabEntry('buy', 'Giá mua', LucideIcons.arrowDownLeft, _PurchasePricesTab(key: ValueKey(_buyKey), onMutated: _refreshPricingAll)),
+      if (auth.can(Mod.pricing)) _TabEntry('sell', 'Giá bán', LucideIcons.arrowUpRight, _SalePricesTab(key: ValueKey(_sellKey), onMutated: _refreshPricingAll)),
+      if (auth.can(Mod.pricing)) _TabEntry('summary', 'Tổng hợp giá', LucideIcons.layoutGrid, _PricingSummaryTab(key: ValueKey('$_buyKey|$_sellKey'))),
+      if (auth.can(Mod.products)) const _TabEntry('history', 'Lịch sử XNK', LucideIcons.history, _ProductHistoryTab()),
+      if (auth.can(Mod.products)) const _TabEntry('hs', 'HS Code', LucideIcons.bookOpen, _HsCodesTab()),
     ];
 
     if (entries.isEmpty) {
@@ -94,7 +103,19 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               appBar: AppBar(
                 title: const Text('Hàng & Giá'),
                 actions: const [ShellActions()],
-                bottom: TabBar(isScrollable: true, tabs: [for (final e in entries) Tab(text: e.label)]),
+                bottom: TabBar(
+                  isScrollable: true,
+                  tabs: [
+                    for (final e in entries)
+                      Tab(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(e.icon, size: 15),
+                          const SizedBox(width: 6),
+                          Text(e.label),
+                        ]),
+                      ),
+                  ],
+                ),
               ),
               body: TabBarView(children: [for (final e in entries) e.child]),
               floatingActionButton: fab,
@@ -195,7 +216,8 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> with AutomaticKeepAl
 // ═════════════════════════ Tab 2: Purchase Prices ═════════════════════════
 
 class _PurchasePricesTab extends ConsumerStatefulWidget {
-  const _PurchasePricesTab({super.key});
+  final VoidCallback onMutated;
+  const _PurchasePricesTab({super.key, required this.onMutated});
 
   @override
   ConsumerState<_PurchasePricesTab> createState() => _PurchasePricesTabState();
@@ -203,7 +225,6 @@ class _PurchasePricesTab extends ConsumerStatefulWidget {
 
 class _PurchasePricesTabState extends ConsumerState<_PurchasePricesTab> with AutomaticKeepAliveClientMixin {
   String _search = '';
-  int _reloadKey = 0;
 
   @override
   bool get wantKeepAlive => true;
@@ -216,7 +237,7 @@ class _PurchasePricesTabState extends ConsumerState<_PurchasePricesTab> with Aut
       expand: true,
       builder: (_) => _PriceHistorySheet(id: safeStr(bp['id']), isPurchase: true, summary: bp),
     );
-    if (changed == true && mounted) setState(() => _reloadKey++);
+    if (changed == true && mounted) widget.onMutated();
   }
 
   @override
@@ -225,10 +246,9 @@ class _PurchasePricesTabState extends ConsumerState<_PurchasePricesTab> with Aut
     final c = context.c;
     final api = ref.read(apiClientProvider);
     return Column(children: [
-      XSearchField(hint: 'Tìm SKU, sản phẩm, nhà cung cấp…', onChanged: (v) => setState(() => _search = v)),
+      XConstrainedBody(child: XSearchField(hint: 'Tìm SKU, sản phẩm, nhà cung cấp…', onChanged: (v) => setState(() => _search = v))),
       Expanded(
         child: AsyncView<List<Map<String, dynamic>>>(
-          key: ValueKey(_reloadKey),
           load: (f) async => extractList(await api.get('/api/purchase-prices', forceRefresh: f)),
           builder: (ctx, rows, reload) {
             final list = filterRows(rows, _search, ['productSku', 'productName', 'supplierName', 'countryOfOrigin']);
@@ -276,7 +296,8 @@ class _PurchasePricesTabState extends ConsumerState<_PurchasePricesTab> with Aut
 // ═════════════════════════ Tab 3: Sale Prices (with Batch Adjust) ═════════════════════════
 
 class _SalePricesTab extends ConsumerStatefulWidget {
-  const _SalePricesTab({super.key});
+  final VoidCallback onMutated;
+  const _SalePricesTab({super.key, required this.onMutated});
 
   @override
   ConsumerState<_SalePricesTab> createState() => _SalePricesTabState();
@@ -286,7 +307,6 @@ class _SalePricesTabState extends ConsumerState<_SalePricesTab> with AutomaticKe
   String _search = '';
   String _custType = 'ALL';
   final Set<String> _selectedIds = {};
-  int _reloadKey = 0;
 
   @override
   bool get wantKeepAlive => true;
@@ -313,10 +333,8 @@ class _SalePricesTabState extends ConsumerState<_SalePricesTab> with AutomaticKe
       builder: (_) => _BatchSaleAdjustSheet(rows: selectedRows),
     );
     if (ok == true && mounted) {
-      setState(() {
-        _selectedIds.clear();
-        _reloadKey++;
-      });
+      _selectedIds.clear();
+      widget.onMutated();
     }
   }
 
@@ -328,7 +346,6 @@ class _SalePricesTabState extends ConsumerState<_SalePricesTab> with AutomaticKe
     final api = ref.read(apiClientProvider);
 
     return AsyncView<List<Map<String, dynamic>>>(
-      key: ValueKey(_reloadKey),
       load: (f) async => extractList(await api.get('/api/sale-prices', forceRefresh: f)),
       builder: (ctx, rows, reload) {
         final filtered = filterRows(rows, _search, ['outputSku', 'outputProductName', 'inputProductSku', 'customerName'])
@@ -357,9 +374,16 @@ class _SalePricesTabState extends ConsumerState<_SalePricesTab> with AutomaticKe
                 color: c.exportSoft,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 child: Row(children: [
-                  Text('Đã chọn ${_selectedIds.length} giá', style: ctx.tt.titleSmall?.copyWith(color: c.export)),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(
+                      'Đã chọn ${_selectedIds.length} giá',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ctx.tt.titleSmall?.copyWith(color: c.export),
+                    ),
+                  ),
                   TextButton(onPressed: () => setState(() => _selectedIds.clear()), child: const Text('Huỷ')),
+                  const SizedBox(width: 4),
                   FilledButton(onPressed: () => _openBatchAdjust(rows), child: const Text('Điều chỉnh')),
                 ]),
               ),
@@ -397,17 +421,24 @@ class _SalePricesTabState extends ConsumerState<_SalePricesTab> with AutomaticKe
                               expand: true,
                               builder: (_) => _PriceHistorySheet(id: id, isPurchase: false, summary: r),
                             );
-                            if (changed == true && mounted) setState(() => _reloadKey++);
+                            if (changed == true && mounted) widget.onMutated();
                           },
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Row(children: [
                               if (sel) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(LucideIcons.circleCheck, size: 17, color: c.export)),
-                              StatusChip(safeStr(r['outputSku']), tone: Tone.export, dense: true),
+                              Flexible(child: StatusChip(safeStr(r['outputSku']), tone: Tone.export, dense: true)),
                               const SizedBox(width: 6),
-                              Text('← ${safeStr(r['inputProductSku'])}', style: AppTheme.num(size: 12, color: c.muted)),
-                              const Spacer(),
+                              Flexible(
+                                child: Text(
+                                  '← ${safeStr(r['inputProductSku'])}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTheme.mono(size: 11.5, color: c.muted),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               Text(fmtMoney(r['unitPrice'], safeStr(r['currency'], 'USD'), 3),
-                                  style: AppTheme.num(size: 15, weight: FontWeight.w700, color: c.export)),
+                                  style: AppTheme.num(size: 14.5, weight: FontWeight.w700, color: c.export)),
                             ]),
                             const SizedBox(height: 6),
                             Text(safeStr(r['customerName'], 'Khách hàng chung'),
@@ -656,21 +687,25 @@ class _PurchasePriceFormSheetState extends ConsumerState<_PurchasePriceFormSheet
               onTap: _isAdjust
                   ? null
                   : () async {
-                      final all = await api.getAll('/api/products');
-                      if (!context.mounted) return;
-                      final p = await pickFromList(
-                        context,
-                        title: 'Chọn sản phẩm',
-                        loader: (q) async => filterRows(all, q, ['sku', 'name']),
-                        titleOf: (r) => '${safeStr(r['sku'])} · ${safeStr(r['name'])}',
-                        subtitleOf: (r) => fmtCountry(safeStr(r['countryOfOrigin'])),
-                      );
-                      if (p != null) {
-                        setState(() {
-                          _productId = safeStr(p['id']);
-                          _productLabel = '${safeStr(p['sku'])} · ${safeStr(p['name'])}';
-                          _productOrigin = safeStr(p['countryOfOrigin']);
-                        });
+                      try {
+                        final all = await api.getAll('/api/products');
+                        if (!context.mounted) return;
+                        final p = await pickFromList(
+                          context,
+                          title: 'Chọn sản phẩm',
+                          loader: (q) async => filterRows(all, q, ['sku', 'name']),
+                          titleOf: (r) => '${safeStr(r['sku'])} · ${safeStr(r['name'])}',
+                          subtitleOf: (r) => fmtCountry(safeStr(r['countryOfOrigin'])),
+                        );
+                        if (p != null) {
+                          setState(() {
+                            _productId = safeStr(p['id']);
+                            _productLabel = '${safeStr(p['sku'])} · ${safeStr(p['name'])}';
+                            _productOrigin = safeStr(p['countryOfOrigin']);
+                          });
+                        }
+                      } catch (e) {
+                        if (context.mounted) showSnack(context, e.toString(), error: true);
                       }
                     },
             ),
@@ -681,20 +716,24 @@ class _PurchasePriceFormSheetState extends ConsumerState<_PurchasePriceFormSheet
               onTap: _isAdjust
                   ? null
                   : () async {
-                      final all = await api.getAll('/api/suppliers');
-                      if (!context.mounted) return;
-                      final s = await pickFromList(
-                        context,
-                        title: 'Chọn nhà cung cấp',
-                        loader: (q) async => filterRows(all, q, ['companyName', 'tradeName', 'country']),
-                        titleOf: (r) => safeStr(r['companyName']),
-                        subtitleOf: (r) => fmtCountry(safeStr(r['country'])),
-                      );
-                      if (s != null) {
-                        setState(() {
-                          _supplierId = safeStr(s['id']);
-                          _supplierName = safeStr(s['companyName']);
-                        });
+                      try {
+                        final all = await api.getAll('/api/suppliers');
+                        if (!context.mounted) return;
+                        final s = await pickFromList(
+                          context,
+                          title: 'Chọn nhà cung cấp',
+                          loader: (q) async => filterRows(all, q, ['companyName', 'tradeName', 'country']),
+                          titleOf: (r) => safeStr(r['companyName']),
+                          subtitleOf: (r) => fmtCountry(safeStr(r['country'])),
+                        );
+                        if (s != null) {
+                          setState(() {
+                            _supplierId = safeStr(s['id']);
+                            _supplierName = safeStr(s['companyName']);
+                          });
+                        }
+                      } catch (e) {
+                        if (context.mounted) showSnack(context, e.toString(), error: true);
                       }
                     },
             ),
@@ -735,7 +774,8 @@ class _PurchasePriceFormSheetState extends ConsumerState<_PurchasePriceFormSheet
               if (_cascadeMode != 'none')
                 XNumberField(
                   controller: _cascadeDelta,
-                  label: _cascadeMode == 'percent' ? 'Mức thay đổi (%)' : 'Mức thay đổi',
+                  allowNegative: true,
+                  label: _cascadeMode == 'percent' ? 'Mức thay đổi (% — âm để giảm)' : 'Mức thay đổi (âm để giảm)',
                   suffixText: _cascadeMode == 'percent' ? '%' : _currency,
                 ),
             ],
@@ -857,24 +897,28 @@ class _SalePriceFormSheetState extends ConsumerState<_SalePriceFormSheet> {
               onTap: _isAdjust
                   ? null
                   : () async {
-                      final all = extractList(await api.get('/api/purchase-prices'));
-                      if (!context.mounted) return;
-                      final p = await pickFromList(
-                        context,
-                        title: 'Chọn giá mua đầu vào',
-                        loader: (q) async => filterRows(all, q, ['productSku', 'productName', 'supplierName']),
-                        titleOf: (r) => '${safeStr(r['productSku'])} · ${safeStr(r['productName'])}',
-                        subtitleOf: (r) =>
-                            '${safeStr(r['supplierName'])} · ${fmtMoney(r['unitPrice'], safeStr(r['currency'], 'USD'), 3)}',
-                      );
-                      if (p != null) {
-                        setState(() {
-                          _purchasePriceId = safeStr(p['id']);
-                          _purchaseLabel =
-                              '${safeStr(p['productSku'])} · ${fmtMoney(p['unitPrice'], safeStr(p['currency'], 'USD'), 3)}';
-                          if (_outSku.text.isEmpty) _outSku.text = safeStr(p['productSku']);
-                          if (_outName.text.isEmpty) _outName.text = safeStr(p['productName']);
-                        });
+                      try {
+                        final all = extractList(await api.get('/api/purchase-prices'));
+                        if (!context.mounted) return;
+                        final p = await pickFromList(
+                          context,
+                          title: 'Chọn giá mua đầu vào',
+                          loader: (q) async => filterRows(all, q, ['productSku', 'productName', 'supplierName']),
+                          titleOf: (r) => '${safeStr(r['productSku'])} · ${safeStr(r['productName'])}',
+                          subtitleOf: (r) =>
+                              '${safeStr(r['supplierName'])} · ${fmtMoney(r['unitPrice'], safeStr(r['currency'], 'USD'), 3)}',
+                        );
+                        if (p != null) {
+                          setState(() {
+                            _purchasePriceId = safeStr(p['id']);
+                            _purchaseLabel =
+                                '${safeStr(p['productSku'])} · ${fmtMoney(p['unitPrice'], safeStr(p['currency'], 'USD'), 3)}';
+                            if (_outSku.text.isEmpty) _outSku.text = safeStr(p['productSku']);
+                            if (_outName.text.isEmpty) _outName.text = safeStr(p['productName']);
+                          });
+                        }
+                      } catch (e) {
+                        if (context.mounted) showSnack(context, e.toString(), error: true);
                       }
                     },
             ),
@@ -886,21 +930,25 @@ class _SalePriceFormSheetState extends ConsumerState<_SalePriceFormSheet> {
               onTap: _isAdjust
                   ? null
                   : () async {
-                      final all = await api.getAll('/api/customers');
-                      if (!context.mounted) return;
-                      final cu = await pickFromList(
-                        context,
-                        title: 'Chọn khách hàng',
-                        loader: (q) async => filterRows(all, q, ['companyName', 'country']),
-                        titleOf: (r) => safeStr(r['companyName']),
-                        subtitleOf: (r) => fmtCountry(safeStr(r['country'])),
-                      );
-                      if (cu != null) {
-                        setState(() {
-                          _customerId = safeStr(cu['id']);
-                          _customerName = safeStr(cu['companyName']);
-                          _destCountry = strOrNull(safeStr(cu['country']));
-                        });
+                      try {
+                        final all = await api.getAll('/api/customers');
+                        if (!context.mounted) return;
+                        final cu = await pickFromList(
+                          context,
+                          title: 'Chọn khách hàng',
+                          loader: (q) async => filterRows(all, q, ['companyName', 'country']),
+                          titleOf: (r) => safeStr(r['companyName']),
+                          subtitleOf: (r) => fmtCountry(safeStr(r['country'])),
+                        );
+                        if (cu != null) {
+                          setState(() {
+                            _customerId = safeStr(cu['id']);
+                            _customerName = safeStr(cu['companyName']);
+                            _destCountry = strOrNull(safeStr(cu['country']));
+                          });
+                        }
+                      } catch (e) {
+                        if (context.mounted) showSnack(context, e.toString(), error: true);
                       }
                     },
             ),
@@ -974,9 +1022,8 @@ class _BatchSaleAdjustSheetState extends ConsumerState<_BatchSaleAdjustSheet> {
 
   double _nextPrice(double old) {
     final d = safeNum(_delta.text);
-    return _mode == 'percent'
-        ? double.parse((old * (1 + d / 100)).toStringAsFixed(4))
-        : double.parse((old + d).toStringAsFixed(4));
+    final raw = _mode == 'percent' ? old * (1 + d / 100) : old + d;
+    return double.parse((raw < 0 ? 0.0 : raw).toStringAsFixed(4));
   }
 
   Future<void> _submit() async {
@@ -1019,7 +1066,8 @@ class _BatchSaleAdjustSheetState extends ConsumerState<_BatchSaleAdjustSheet> {
       const SizedBox(height: 14),
       XNumberField(
         controller: _delta,
-        label: _mode == 'percent' ? 'Thay đổi (%)' : 'Thay đổi giá (âm để giảm)',
+        allowNegative: true,
+        label: _mode == 'percent' ? 'Thay đổi (% — âm để giảm)' : 'Thay đổi giá (âm để giảm)',
         onChanged: (_) => setState(() {}),
       ),
       XTextField(controller: _notes, label: 'Lý do điều chỉnh'),
@@ -1074,16 +1122,22 @@ class _PricingSummaryTabState extends ConsumerState<_PricingSummaryTab> with Aut
         final mappedBuyIds = data.sells.map((s) => safeStr(s['purchasePriceId'])).toSet();
         final unmapped = data.buys.where((b) => !mappedBuyIds.contains(safeStr(b['id']))).toList();
 
-        double? sameCurMargin(Map<String, dynamic> sp) {
+        double? calcMarginPct(Map<String, dynamic> sp) {
           final bCur = safeStr(sp['inputCurrency'], 'USD').toUpperCase();
           final sCur = safeStr(sp['currency'], 'USD').toUpperCase();
           final buy = safeNum(sp['inputUnitPrice']);
-          if (bCur != sCur || buy <= 0) return null;
-          return ((safeNum(sp['unitPrice']) - buy) / buy) * 100;
+          final sell = safeNum(sp['unitPrice']);
+          if (buy <= 0) return null;
+          final rate = safeNum(sp['exchangeRate'], 25450);
+          var costInSale = buy;
+          if (bCur == 'USD' && sCur == 'VND') costInSale = buy * rate;
+          if (bCur == 'VND' && sCur == 'USD') costInSale = rate > 0 ? buy / rate : 0;
+          if (costInSale <= 0) return null;
+          return ((sell - costInSale) / costInSale) * 100;
         }
 
         final riskCount = data.sells.where((s) {
-          final m = sameCurMargin(s);
+          final m = calcMarginPct(s);
           return m != null && m < 3;
         }).length;
 
@@ -1132,22 +1186,28 @@ class _PricingSummaryTabState extends ConsumerState<_PricingSummaryTab> with Aut
               else
                 for (final sp in data.sells.where((s) {
                   if (_filter == 'RISK') {
-                    final m = sameCurMargin(s);
+                    final m = calcMarginPct(s);
                     return m != null && m < 3;
                   }
                   return true;
                 }))
                   Builder(builder: (ctx) {
-                    final m = sameCurMargin(sp);
+                    final m = calcMarginPct(sp);
                     return XCard(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
-                          Text('${safeStr(sp['inputProductSku'])} → ${safeStr(sp['outputSku'])}',
-                              style: AppTheme.num(size: 13.5, weight: FontWeight.w700, color: c.text)),
-                          const Spacer(),
+                          Expanded(
+                            child: Text(
+                              '${safeStr(sp['inputProductSku'])} → ${safeStr(sp['outputSku'])}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.mono(size: 13, weight: FontWeight.w700, color: c.text),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           m == null
-                              ? const StatusChip('Khác tiền tệ', dense: true)
+                              ? const StatusChip('N/A', dense: true)
                               : StatusChip('${m >= 0 ? '+' : ''}${m.toStringAsFixed(1)}%',
                                   tone: m < 0 ? Tone.danger : (m < 3 ? Tone.warn : Tone.export), dense: true),
                         ]),
@@ -1169,6 +1229,7 @@ class _PricingSummaryTabState extends ConsumerState<_PricingSummaryTab> with Aut
             ] else if (_view == 'supplier') ...[
               for (final entry in _groupBy(data.buys, 'supplierName').entries)
                 XCard(
+                  padding: EdgeInsets.zero,
                   margin: const EdgeInsets.only(bottom: 8),
                   child: XListRow(
                     icon: LucideIcons.factory,
@@ -1181,6 +1242,7 @@ class _PricingSummaryTabState extends ConsumerState<_PricingSummaryTab> with Aut
             ] else ...[
               for (final entry in _groupBy(data.sells, 'customerName').entries)
                 XCard(
+                  padding: EdgeInsets.zero,
                   margin: const EdgeInsets.only(bottom: 8),
                   child: XListRow(
                     icon: LucideIcons.building2,
@@ -1242,11 +1304,25 @@ class _ProductHistoryTabState extends ConsumerState<_ProductHistoryTab> with Aut
         ),
       ),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: Row(children: [
-          Expanded(child: XDateField(label: 'Từ ngày', value: _from, onChanged: (d) => setState(() => _from = d))),
+          Expanded(
+            child: XDateField(
+              label: 'Từ ngày',
+              margin: EdgeInsets.zero,
+              value: _from,
+              onChanged: (d) => setState(() => _from = d),
+            ),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: XDateField(label: 'Đến ngày', value: _to, onChanged: (d) => setState(() => _to = d))),
+          Expanded(
+            child: XDateField(
+              label: 'Đến ngày',
+              margin: EdgeInsets.zero,
+              value: _to,
+              onChanged: (d) => setState(() => _to = d),
+            ),
+          ),
         ]),
       ),
       Expanded(
@@ -1290,8 +1366,14 @@ class _ProductHistoryTabState extends ConsumerState<_ProductHistoryTab> with Aut
                             Row(children: [
                               TypeBadge(h['shipmentType']),
                               const SizedBox(width: 6),
-                              Text(safeStr(h['sku']), style: AppTheme.num(size: 13, weight: FontWeight.w700, color: c.text)),
-                              Text(' · ${safeStr(h['shipmentCode'])}', style: AppTheme.num(size: 12.5, color: c.primary)),
+                              Flexible(
+                                child: Text(
+                                  '${safeStr(h['sku'])} · ${safeStr(h['shipmentCode'])}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTheme.mono(size: 12.5, weight: FontWeight.w700, color: c.text),
+                                ),
+                              ),
                             ]),
                             const SizedBox(height: 4),
                             Text('${safeStr(h['productName'])} · ${safeStr(h['partnerName'], '—')}',

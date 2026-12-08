@@ -11,6 +11,14 @@ import '../shipments/shipment_detail_screen.dart';
 import 'document_actions.dart';
 import 'invoice_detail_screen.dart';
 
+class _DocTabEntry {
+  final String key;
+  final String label;
+  final IconData icon;
+  final Widget child;
+  const _DocTabEntry(this.key, this.label, this.icon, this.child);
+}
+
 class DocumentsHubScreen extends ConsumerStatefulWidget {
   const DocumentsHubScreen({super.key});
 
@@ -18,100 +26,86 @@ class DocumentsHubScreen extends ConsumerStatefulWidget {
   ConsumerState<DocumentsHubScreen> createState() => _DocumentsHubScreenState();
 }
 
-class _DocumentsHubScreenState extends ConsumerState<DocumentsHubScreen> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 7, vsync: this);
-  int _tabIdx = 0;
-
+class _DocumentsHubScreenState extends ConsumerState<DocumentsHubScreen> {
   final _invCtl = PagedListController();
   final _scCtl = PagedListController();
   final _blCtl = PagedListController();
-  final _plCtl = PagedListController();
   final _cusCtl = PagedListController();
   final _docCtl = PagedListController();
+  int _plRefresh = 0;
   int _coRefresh = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _tabs.addListener(() {
-      if (_tabs.index != _tabIdx && mounted) setState(() => _tabIdx = _tabs.index);
-    });
-  }
-
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
-
-  Widget? _buildFab(AuthState auth) {
-    switch (_tabIdx) {
-      case 0:
+  Widget? _buildFab(BuildContext ctx, String activeKey, AuthState auth) {
+    switch (activeKey) {
+      case 'inv':
         if (!auth.can(Mod.documents, Act.create)) return null;
         return FloatingActionButton.extended(
           heroTag: 'fab_inv',
           onPressed: () async {
-            if (await openInvoiceForm(context, type: 'CommercialInvoice') == true) _invCtl.refresh();
+            if (await openInvoiceForm(ctx, type: 'CommercialInvoice') == true) _invCtl.refresh();
           },
           icon: const Icon(LucideIcons.plus, size: 18),
           label: const Text('Tạo Invoice'),
         );
-      case 1:
+      case 'sc':
         if (!auth.can(Mod.documents, Act.create)) return null;
         return FloatingActionButton.extended(
           heroTag: 'fab_sc',
           onPressed: () async {
-            if (await openInvoiceForm(context, type: 'SalesContract') == true) _scCtl.refresh();
+            if (await openInvoiceForm(ctx, type: 'SalesContract') == true) _scCtl.refresh();
           },
           icon: const Icon(LucideIcons.plus, size: 18),
           label: const Text('Tạo hợp đồng'),
         );
-      case 2:
+      case 'bl':
         if (!auth.can(Mod.documents, Act.create)) return null;
         return FloatingActionButton.extended(
           heroTag: 'fab_bl',
           onPressed: () async {
-            if (await openInvoiceForm(context, type: 'BillOfLading') == true) _blCtl.refresh();
+            if (await openInvoiceForm(ctx, type: 'BillOfLading') == true) _blCtl.refresh();
           },
           icon: const Icon(LucideIcons.plus, size: 18),
           label: const Text('Tạo B/L'),
         );
-      case 3:
-        if (!auth.can(Mod.system, Act.create) && !auth.isAdmin) return null;
+      case 'pl':
+        if (!auth.isAdmin && !auth.can(Mod.system, Act.create) && !auth.can(Mod.documents, Act.create)) return null;
         return FloatingActionButton.extended(
           heroTag: 'fab_pl',
           onPressed: () async {
-            if (await openPackingListForm(context) == true) _plCtl.refresh();
+            final ok = (auth.isAdmin || auth.can(Mod.system, Act.create))
+                ? await openPackingListForm(ctx)
+                : await openInvoiceForm(ctx, type: 'PackingList');
+            if (ok == true && mounted) setState(() => _plRefresh++);
           },
           icon: const Icon(LucideIcons.plus, size: 18),
           label: const Text('Tạo Packing List'),
         );
-      case 4:
+      case 'cus':
         if (!auth.can(Mod.customs, Act.create)) return null;
         return FloatingActionButton.extended(
           heroTag: 'fab_cus',
           onPressed: () async {
-            if (await openCustomsForm(context) == true) _cusCtl.refresh();
+            if (await openCustomsForm(ctx) == true) _cusCtl.refresh();
           },
           icon: const Icon(LucideIcons.plus, size: 18),
           label: const Text('Tạo tờ khai'),
         );
-      case 5:
+      case 'co':
         if (!auth.can(Mod.documents, Act.upload)) return null;
         return FloatingActionButton.extended(
           heroTag: 'fab_co',
           onPressed: () async {
-            if (await openUploadCoSheet(context) == true && mounted) setState(() => _coRefresh++);
+            if (await openUploadCoSheet(ctx) == true && mounted) setState(() => _coRefresh++);
           },
           icon: const Icon(LucideIcons.upload, size: 18),
           label: const Text('Tải lên C/O'),
         );
-      case 6:
+      case 'vault':
         if (!auth.can(Mod.documents, Act.upload)) return null;
         return FloatingActionButton.extended(
           heroTag: 'fab_doc',
           onPressed: () async {
-            if (await openUploadDocument(context) == true) _docCtl.refresh();
+            if (await openUploadDocument(ctx) == true) _docCtl.refresh();
           },
           icon: const Icon(LucideIcons.upload, size: 18),
           label: const Text('Tải tệp lên'),
@@ -124,37 +118,55 @@ class _DocumentsHubScreenState extends ConsumerState<DocumentsHubScreen> with Si
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Chứng từ'),
-        actions: const [ShellActions()],
-        bottom: TabBar(
-          controller: _tabs,
-          isScrollable: true,
-          tabs: const [
-            Tab(text: 'Invoice'),
-            Tab(text: 'Hợp đồng'),
-            Tab(text: 'Vận đơn B/L'),
-            Tab(text: 'Packing List'),
-            Tab(text: 'Tờ khai HQ'),
-            Tab(text: 'C/O'),
-            Tab(text: 'Kho tệp'),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          _InvoiceListTab(mode: 'invoice', controller: _invCtl),
-          _InvoiceListTab(mode: 'contract', controller: _scCtl),
-          _InvoiceListTab(mode: 'bl', controller: _blCtl),
-          _PackingListTab(controller: _plCtl),
-          _CustomsTab(controller: _cusCtl),
-          _CoTab(key: ValueKey(_coRefresh)),
-          _DocumentVaultTab(controller: _docCtl),
-        ],
-      ),
-      floatingActionButton: _buildFab(auth),
+    final entries = <_DocTabEntry>[
+      if (auth.can(Mod.documents)) _DocTabEntry('inv', 'Invoice', LucideIcons.receiptText, _InvoiceListTab(mode: 'invoice', controller: _invCtl)),
+      if (auth.can(Mod.documents)) _DocTabEntry('sc', 'Hợp đồng', LucideIcons.fileSignature, _InvoiceListTab(mode: 'contract', controller: _scCtl)),
+      if (auth.can(Mod.documents)) _DocTabEntry('bl', 'Vận đơn B/L', LucideIcons.ship, _InvoiceListTab(mode: 'bl', controller: _blCtl)),
+      if (auth.can(Mod.documents)) _DocTabEntry('pl', 'Packing List', LucideIcons.packageCheck, _PackingListTab(key: ValueKey(_plRefresh))),
+      if (auth.can(Mod.customs)) _DocTabEntry('cus', 'Tờ khai HQ', LucideIcons.shieldCheck, _CustomsTab(controller: _cusCtl)),
+      if (auth.can(Mod.documents)) _DocTabEntry('co', 'C/O', LucideIcons.award, _CoTab(key: ValueKey(_coRefresh))),
+      if (auth.can(Mod.documents)) _DocTabEntry('vault', 'Kho tệp', LucideIcons.folderOpen, _DocumentVaultTab(controller: _docCtl)),
+    ];
+
+    if (entries.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Chứng từ'), actions: const [ShellActions()]),
+        body: const XEmpty(icon: LucideIcons.lock, title: 'Chưa có quyền truy cập phân hệ Chứng từ'),
+      );
+    }
+
+    return DefaultTabController(
+      length: entries.length,
+      child: Builder(builder: (ctx) {
+        final tabCtl = DefaultTabController.of(ctx);
+        return AnimatedBuilder(
+          animation: tabCtl,
+          builder: (ctx, _) {
+            final activeKey = entries[tabCtl.index.clamp(0, entries.length - 1)].key;
+            return Scaffold(
+              appBar: AppBar(
+                title: const Text('Chứng từ'),
+                actions: const [ShellActions()],
+                bottom: TabBar(
+                  isScrollable: true,
+                  tabs: [
+                    for (final e in entries)
+                      Tab(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(e.icon, size: 15),
+                          const SizedBox(width: 6),
+                          Text(e.label),
+                        ]),
+                      ),
+                  ],
+                ),
+              ),
+              body: TabBarView(children: [for (final e in entries) e.child]),
+              floatingActionButton: _buildFab(ctx, activeKey, auth),
+            );
+          },
+        );
+      }),
     );
   }
 }
@@ -250,6 +262,7 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> with Automatic
               ('CommercialInvoice', 'Commercial'),
               ('ProformaInvoice', 'Proforma'),
               ('DebitNote', 'Debit Note'),
+              ('CreditNote', 'Credit Note'),
             ],
             selected: _subType,
             onChanged: (v) => setState(() => _subType = v),
@@ -348,8 +361,7 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> with Automatic
 // ═════════════════════════ Packing Lists Tab ═════════════════════════
 
 class _PackingListTab extends ConsumerStatefulWidget {
-  final PagedListController controller;
-  const _PackingListTab({required this.controller});
+  const _PackingListTab({super.key});
 
   @override
   ConsumerState<_PackingListTab> createState() => _PackingListTabState();
@@ -357,64 +369,145 @@ class _PackingListTab extends ConsumerStatefulWidget {
 
 class _PackingListTabState extends ConsumerState<_PackingListTab> with AutomaticKeepAliveClientMixin {
   String _search = '';
+  int _reloadKey = 0;
 
   @override
   bool get wantKeepAlive => true;
+
+  /// Unified Packing List loader: merges `/api/packinglists` entities AND Web-created
+  /// `Invoice(Type == PackingList)` records so Web & Android stay 100% in sync!
+  Future<List<Map<String, dynamic>>> _loadUnified(bool force) async {
+    final api = ref.read(apiClientProvider);
+    Future<List<Map<String, dynamic>>> loadEntities() async {
+      try {
+        final rows = await api.getAll('/api/packinglists', pageSize: 100, maxItems: 500, forceRefresh: force);
+        return rows.map((r) => {...r, '_source': 'entity'}).toList();
+      } catch (_) {
+        return [];
+      }
+    }
+
+    Future<List<Map<String, dynamic>>> loadInvoicePls() async {
+      try {
+        final rows = await api.getAll('/api/invoices', pageSize: 100, maxItems: 500, forceRefresh: force);
+        return rows
+            .where((r) => safeStr(r['type']).toLowerCase().contains('packinglist'))
+            .map((r) => {
+                  ...r,
+                  '_source': 'invoice',
+                  'packingListNumber': safeStr(r['invoiceNumber'], 'Packing List'),
+                  'date': r['invoiceDate'] ?? r['createdAt'],
+                })
+            .toList();
+      } catch (_) {
+        return [];
+      }
+    }
+
+    final parts = await Future.wait([loadEntities(), loadInvoicePls()]);
+    final combined = [...parts[0], ...parts[1]];
+    combined.sort((a, b) {
+      final da = parseDate(a['date']) ?? parseDate(a['createdAt']) ?? DateTime(2000);
+      final db = parseDate(b['date']) ?? parseDate(b['createdAt']) ?? DateTime(2000);
+      return db.compareTo(da);
+    });
+    return combined;
+  }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final c = context.c;
-    final api = ref.read(apiClientProvider);
     final auth = ref.watch(authProvider);
 
     return Column(children: [
-      XSearchField(hint: 'Tìm số Packing List…', onChanged: (v) => setState(() => _search = v)),
+      XConstrainedBody(child: XSearchField(hint: 'Tìm số Packing List, mã lô…', onChanged: (v) => setState(() => _search = v))),
       Expanded(
-        child: PagedList(
-          key: ValueKey(_search),
-          controller: widget.controller,
-          fetch: (page, size) => api.getPage('/api/packinglists', page: page, pageSize: size, query: {'search': _search}),
-          empty: const XEmpty(icon: LucideIcons.packageCheck, title: 'Chưa có Packing List'),
-          itemBuilder: (ctx, r, _) {
-            final id = safeStr(r['id']);
-            final shipId = safeStr(r['shipmentId']);
-            return XCard(
-              onTap: () async {
-                final changed = await openPackingListDetail(ctx, id, canDelete: auth.isAdmin || auth.can(Mod.system, Act.delete));
-                if (changed == true) widget.controller.refresh();
-              },
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(
-                    child: Text(safeStr(r['packingListNumber'], '—'),
-                        style: AppTheme.num(size: 15, weight: FontWeight.w700, color: c.text)),
-                  ),
-                  Text(fmtDate(r['date']), style: context.tt.bodySmall?.copyWith(color: c.muted)),
-                ]),
-                const SizedBox(height: 6),
-                Row(children: [
-                  if (safeStr(r['shipmentCode']).isNotEmpty)
-                    InkWell(
-                      onTap: shipId.isEmpty
-                          ? null
-                          : () => pushPage(ctx, ShipmentDetailScreen(shipmentId: shipId, initialTab: 2)),
-                      child: Text(safeStr(r['shipmentCode']),
-                          style: AppTheme.num(size: 13, weight: FontWeight.w600, color: c.primary)),
-                    ),
-                  if (safeStr(r['invoiceNumber']).isNotEmpty) ...[
-                    Text(' · ', style: TextStyle(color: c.muted)),
-                    Text(safeStr(r['invoiceNumber']), style: context.tt.bodySmall?.copyWith(color: c.textSub)),
-                  ],
-                ]),
-                const SizedBox(height: 8),
-                Row(children: [
-                  StatusChip('${safeInt(r['totalPackages'])} kiện', dense: true),
-                  const SizedBox(width: 8),
-                  Text('NW ${fmtQty(r['totalNetWeight'])} · GW ${fmtQty(r['totalGrossWeight'])}',
-                      style: AppTheme.num(size: 12.5, weight: FontWeight.w500, color: c.muted)),
-                ]),
-              ]),
+        child: AsyncView<List<Map<String, dynamic>>>(
+          key: ValueKey(_reloadKey),
+          load: _loadUnified,
+          builder: (ctx, rows, reload) {
+            final list = filterRows(rows, _search, ['packingListNumber', 'shipmentCode', 'invoiceNumber', 'partnerName']);
+            if (list.isEmpty) {
+              return const XEmpty(icon: LucideIcons.packageCheck, title: 'Chưa có Packing List');
+            }
+            return XConstrainedBody(
+              child: RefreshIndicator(
+                onRefresh: reload,
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                  itemCount: list.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (ctx, i) {
+                    final r = list[i];
+                    final id = safeStr(r['id']);
+                    final shipId = safeStr(r['shipmentId']);
+                    final isInvPl = r['_source'] == 'invoice';
+                    return XCard(
+                      onTap: () async {
+                        final changed = isInvPl
+                            ? await pushPage<bool>(ctx, InvoiceDetailScreen(invoiceId: id))
+                            : await openPackingListDetail(
+                                ctx,
+                                id,
+                                canDelete: auth.isAdmin || auth.can(Mod.system, Act.delete),
+                              );
+                        if (changed == true && mounted) setState(() => _reloadKey++);
+                      },
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              safeStr(r['packingListNumber'], '—'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.mono(size: 14, weight: FontWeight.w700, color: c.text),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(fmtDate(r['date']), style: context.tt.bodySmall?.copyWith(color: c.muted)),
+                        ]),
+                        const SizedBox(height: 6),
+                        Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          if (safeStr(r['shipmentCode']).isNotEmpty)
+                            InkWell(
+                              onTap: shipId.isEmpty
+                                  ? null
+                                  : () => pushPage(ctx, ShipmentDetailScreen(shipmentId: shipId, initialTab: 2)),
+                              child: Text(
+                                safeStr(r['shipmentCode']),
+                                style: AppTheme.mono(size: 12.5, weight: FontWeight.w600, color: c.primary),
+                              ),
+                            ),
+                          if (!isInvPl && safeStr(r['invoiceNumber']).isNotEmpty)
+                            Text('· ${safeStr(r['invoiceNumber'])}', style: context.tt.bodySmall?.copyWith(color: c.textSub)),
+                          if (isInvPl && safeStr(r['partnerName']).isNotEmpty)
+                            Text('· ${safeStr(r['partnerName'])}', style: context.tt.bodySmall?.copyWith(color: c.textSub)),
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          StatusChip(
+                            isInvPl ? 'Chứng từ PL' : '${safeInt(r['totalPackages'])} kiện',
+                            tone: isInvPl ? Tone.primary : Tone.export,
+                            dense: true,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isInvPl
+                                  ? 'Đồng bộ từ chứng từ lô hàng'
+                                  : 'NW ${fmtQty(r['totalNetWeight'])} · GW ${fmtQty(r['totalGrossWeight'])}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.num(size: 12.5, weight: FontWeight.w500, color: c.muted),
+                            ),
+                          ),
+                        ]),
+                      ]),
+                    );
+                  },
+                ),
+              ),
             );
           },
         ),
@@ -536,16 +629,20 @@ class _CustomsTabState extends ConsumerState<_CustomsTab> with AutomaticKeepAliv
                   const Spacer(),
                   Text(fmtDate(r['declarationDate']), style: context.tt.bodySmall?.copyWith(color: c.muted)),
                 ]),
-                if (safeStr(r['customsBranch']).isNotEmpty || meta?['totalTaxVnd'] != null) ...[
+                if (safeStr(r['customsBranch']).isNotEmpty || (meta?['totalTaxAmount'] ?? meta?['totalTaxVnd']) != null) ...[
                   const SizedBox(height: 6),
                   Row(children: [
                     Expanded(
                       child: Text(safeStr(r['customsBranch']),
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.bodySmall?.copyWith(color: c.muted)),
                     ),
-                    if (meta?['totalTaxVnd'] != null)
-                      Text('Thuế ${fmtMoney(meta!['totalTaxVnd'], 'VND')}',
-                          style: AppTheme.num(size: 12.5, weight: FontWeight.w600, color: c.danger)),
+                    if ((meta?['totalTaxAmount'] ?? meta?['totalTaxVnd']) != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        'Thuế ${fmtMoney(meta!['totalTaxAmount'] ?? meta['totalTaxVnd'], 'VND')}',
+                        style: AppTheme.num(size: 12.5, weight: FontWeight.w600, color: c.danger),
+                      ),
+                    ],
                   ]),
                 ],
               ]),
@@ -574,8 +671,14 @@ class _CoTabState extends ConsumerState<_CoTab> with AutomaticKeepAliveClientMix
 
   Future<({List<Map<String, dynamic>> missing, List<Map<String, dynamic>> uploaded})> _load(bool force) async {
     final api = ref.read(apiClientProvider);
+    final auth = ref.read(authProvider);
     final docs = await api.getAll('/api/documents', query: {'category': 'CertificateOfOrigin'}, forceRefresh: force);
-    final ships = await api.getAll('/api/shipments', forceRefresh: force);
+    List<Map<String, dynamic>> ships = [];
+    if (auth.can(Mod.shipments)) {
+      try {
+        ships = await api.getAll('/api/shipments', forceRefresh: force);
+      } catch (_) {}
+    }
     final hasCoIds = docs.map((d) => safeStr(d['shipmentId'])).where((e) => e.isNotEmpty).toSet();
     final missing = ships
         .where((s) =>
@@ -824,12 +927,19 @@ class _DocumentVaultTabState extends ConsumerState<_DocumentVaultTab> with Autom
             color: c.primarySoft,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(children: [
-              Text('Đã chọn ${_selected.length} tệp', style: context.tt.titleSmall?.copyWith(color: c.primary)),
-              const Spacer(),
+              Expanded(
+                child: Text(
+                  'Đã chọn ${_selected.length} tệp',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.tt.titleSmall?.copyWith(color: c.primary),
+                ),
+              ),
               TextButton(onPressed: () => setState(() => _selected.clear()), child: const Text('Bỏ chọn')),
+              const SizedBox(width: 4),
               FilledButton.icon(
                 onPressed: _downloadZip,
-                icon: const Icon(LucideIcons.archive, size: 16),
+                icon: const Icon(LucideIcons.archive, size: 15),
                 label: const Text('Tải ZIP'),
               ),
             ]),

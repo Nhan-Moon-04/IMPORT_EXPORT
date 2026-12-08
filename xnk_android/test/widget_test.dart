@@ -250,5 +250,53 @@ void main() {
       expect(find.text('Tạo lô hàng'), findsWidgets);
       expect(find.text('Nghiệp vụ'), findsNothing);
     });
+
+    testWidgets('Precision Harbor tokens match Web palette and XNumberField allows negatives when enabled', (tester) async {
+      expect(XColors.light.primary, const Color(0xFF154D86));
+      expect(XColors.light.export, const Color(0xFF0D736B));
+      expect(XColors.light.danger, const Color(0xFFBE123C));
+      expect(XColors.dark.primary, const Color(0xFF58AAF0));
+      expect(XColors.dark.onDanger, isNot(Colors.white));
+
+      final formKey = GlobalKey<FormState>();
+      final ctl = TextEditingController(text: '-0.05');
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Form(
+            key: formKey,
+            child: XNumberField(controller: ctl, label: 'Điều chỉnh', allowNegative: true),
+          ),
+        ),
+      ));
+      expect(formKey.currentState!.validate(), isTrue);
+      ctl.dispose();
+    });
+
+    testWidgets('AppShell adapts to tablet Maritime NavigationRail and narrow 360px phones without overflow', (tester) async {
+      final api = ApiClient()..dioForTest.httpClientAdapter = _EmptyApiAdapter();
+      // Narrow 360px phone check
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          authProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+          alertsProvider.overrideWith((ref) async => const AlertsData([], [], 3)),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const AppShell()),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Tổng quan'), findsWidgets);
+
+      // Tablet 900x700 check (Deep Maritime Navy NavigationRail)
+      tester.view.physicalSize = const Size(900, 700);
+      await tester.pumpAndSettle();
+      expect(find.text('IMEX N'), findsWidgets);
+      expect(find.text('Lô hàng'), findsWidgets);
+    });
   });
 }

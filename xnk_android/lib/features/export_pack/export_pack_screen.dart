@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/ui.dart';
+import '../auth/auth_provider.dart';
 import '../notifications/alerts_provider.dart';
 
 class ExportPackScreen extends ConsumerStatefulWidget {
@@ -317,15 +318,44 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
     }
   }
 
+  void _markDirty() {
+    if (!_dirty) {
+      setState(() => _dirty = true);
+    }
+  }
+
   Future<void> _addLot() async {
     final cid = safeStr(_pack['customerId']);
+    final cname = _buyerName.text.trim().toLowerCase();
     final prodBySku = {for (final p in _products) safeStr(p['sku']).toUpperCase(): p};
-    final prices = _salePrices.where((sp) => cid.isEmpty || safeStr(sp['customerId']) == cid).toList();
+    final matchedPrices = _salePrices.where((sp) {
+      if (cid.isEmpty) return true;
+      final spCid = safeStr(sp['customerId']);
+      final spCname = safeStr(sp['customerName']).toLowerCase();
+      return spCid == cid || (spCid.isEmpty && cname.isNotEmpty && spCname == cname);
+    }).toList();
+
+    final useProductsFallback = matchedPrices.isEmpty;
+    final catalog = useProductsFallback
+        ? [
+            for (final p in _products)
+              {
+                'outputSku': safeStr(p['sku']),
+                'inputProductSku': safeStr(p['sku']),
+                'outputProductName': safeStr(p['name']),
+                'inputProductName': safeStr(p['name']),
+                'unitPrice': 0.0,
+                'currency': 'USD',
+                'productId': p['id'],
+              },
+          ]
+        : matchedPrices;
+
     final picked = await pickFromList(
       context,
-      title: 'Thêm mã hàng (Lot)',
+      title: useProductsFallback ? 'Chọn sản phẩm (chưa có bảng giá riêng)' : 'Thêm mã hàng (Lot)',
       hint: 'Tìm SKU, tên hàng…',
-      loader: (q) async => filterRows(prices, q, ['outputSku', 'outputProductName', 'inputProductSku']),
+      loader: (q) async => filterRows(catalog, q, ['outputSku', 'outputProductName', 'inputProductSku']),
       titleOf: (sp) => safeStr(sp['outputSku'], safeStr(sp['inputProductSku'])),
       subtitleOf: (sp) =>
           '${safeStr(sp['outputProductName'], safeStr(sp['inputProductName']))} · ${fmtMoney(sp['unitPrice'], safeStr(sp['currency'], 'USD'), 3)}',
@@ -337,18 +367,22 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
       (cs) => safeStr(cs['itemCode']).toUpperCase() == safeStr(picked['outputSku']).toUpperCase(),
       orElse: () => const {},
     );
+    final rawPrice = safeNum(picked['unitPrice']);
+    final priceCur = safeStr(picked['currency'], 'USD').toUpperCase();
+    final fx = safeNum(picked['exchangeRate'], 25450);
+    final unitPriceUsd = (priceCur == 'VND' || priceCur == 'VNĐ') && fx > 0 ? rawPrice / fx : rawPrice;
     setState(() {
       _lots.add({
-        'productId': prod?['id'],
+        'productId': picked['productId'] ?? prod?['id'],
         'itemCode': safeStr(picked['outputSku'], safeStr(picked['inputProductSku'])),
         'goodsName': safeStr(picked['outputProductName'], safeStr(picked['inputProductName'])),
         'chineseName': safeStr(spec['chineseName']),
-        'unitPrice': safeNum(picked['unitPrice']),
+        'unitPrice': double.parse(unitPriceUsd.toStringAsFixed(4)),
         'colorBelt': safeStr(spec['colorBelt']),
         'colorCone': safeStr(spec['colorCone']),
         'weightPerCone': safeNum(spec['weightPerCone']),
         'cartons': [
-          {'cartonNo': startNo, 'sortOrder': 1, 'netWeight': 25.0, 'grossWeight': 27.0, 'colorBelt': '', 'colorCone': '', 'weightPerCone': 0.0},
+          {'cartonNo': startNo, 'sortOrder': 1, 'netWeight': 25.0, 'grossWeight': 27.0, 'colorBelt': '', 'colorCone': '', 'weightPerCone': safeNum(spec['weightPerCone'])},
         ],
       });
       _dirty = true;
@@ -439,6 +473,12 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final auth = ref.watch(authProvider);
+    final canEdit = !_locked && auth.can(Mod.documents, Act.edit);
+    final canUpload = !_locked && auth.can(Mod.documents, Act.upload);
+    final canDownload = auth.can(Mod.documents, Act.download);
+    final canSync = !_locked && auth.can(Mod.documents, Act.create);
+
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
@@ -456,8 +496,9 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
         appBar: AppBar(
           title: Text('Bộ chứng từ · ${widget.shipmentCode}'),
           actions: [
-            IconButton(tooltip: 'Tải tệp .xlsm', icon: const Icon(LucideIcons.download), onPressed: _loading ? null : _downloadXlsm),
-            if (!_locked)
+            if (canDownload)
+              IconButton(tooltip: 'Tải tệp .xlsm', icon: const Icon(LucideIcons.download), onPressed: _loading ? null : _downloadXlsm),
+            if (canUpload)
               IconButton(tooltip: 'Nạp từ Excel', icon: const Icon(LucideIcons.upload), onPressed: _loading ? null : _uploadExcel),
             IconButton(tooltip: 'Lịch sử nạp Excel', icon: const Icon(LucideIcons.history), onPressed: _loading ? null : _openHistory),
           ],
@@ -475,28 +516,17 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
             ? const XLoadingList()
             : _error != null
                 ? XError(message: _error!, onRetry: _load)
-                : Column(children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                      child: MetricGrid([
-                        MetricTile(label: 'Tổng thùng', value: '$_totalCartons'),
-                        MetricTile(label: 'Tổng tiền (USD)', value: fmtMoney(_totalAmount, 'USD'), tone: Tone.export),
-                        MetricTile(label: 'Net Weight', value: fmtQty(_totalNw)),
-                        MetricTile(label: 'Gross Weight', value: fmtQty(_totalGw)),
-                      ]),
+                : XConstrainedBody(
+                    child: TabBarView(
+                      controller: _tabs,
+                      children: [
+                        _buildDetailPlTab(c, canEdit: canEdit, canSync: canSync),
+                        _buildPreviewTab(c),
+                        _buildConfigTab(c, canEdit: canEdit, canSync: canSync),
+                      ],
                     ),
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabs,
-                        children: [
-                          _buildDetailPlTab(c),
-                          _buildPreviewTab(c),
-                          _buildConfigTab(c),
-                        ],
-                      ),
-                    ),
-                  ]),
-        bottomNavigationBar: _loading || _error != null || _locked
+                  ),
+        bottomNavigationBar: _loading || _error != null || !canEdit
             ? null
             : XBottomBar(children: [
                 XButton(
@@ -510,32 +540,43 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
     );
   }
 
-  Widget _buildDetailPlTab(XColors c) {
+  Widget _buildDetailPlTab(XColors c, {required bool canEdit, required bool canSync}) {
     return ListView(padding: Sp.page, children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: MetricGrid([
+          MetricTile(label: 'Tổng thùng', value: '$_totalCartons', icon: LucideIcons.boxes),
+          MetricTile(label: 'Tổng tiền (USD)', value: fmtMoney(_totalAmount, 'USD'), tone: Tone.export, icon: LucideIcons.dollarSign),
+          MetricTile(label: 'Net Weight', value: fmtQty(_totalNw), icon: LucideIcons.scale),
+          MetricTile(label: 'Gross Weight', value: fmtQty(_totalGw), icon: LucideIcons.package),
+        ]),
+      ),
       if (_locked)
         const Padding(
           padding: EdgeInsets.only(bottom: 12),
           child: XBanner(tone: Tone.export, message: 'Lô hàng đã chốt sổ — chỉ xem.'),
         )
-      else
+      else if (canEdit || canSync)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _addLot,
-                icon: const Icon(LucideIcons.plus, size: 16),
-                label: const Text('Thêm mã hàng'),
+            if (canEdit)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _addLot,
+                  icon: const Icon(LucideIcons.plus, size: 16),
+                  label: const Text('Thêm mã hàng'),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _runSync('/api/export-packs/${widget.shipmentId}/sync-items-from-shipment', 'đồng bộ từ lô XK'),
-                icon: const Icon(LucideIcons.refreshCw, size: 16),
-                label: const Text('Đồng bộ lô XK'),
+            if (canEdit && canSync) const SizedBox(width: 8),
+            if (canSync)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _runSync('/api/export-packs/${widget.shipmentId}/sync-items-from-shipment', 'đồng bộ từ lô XK'),
+                  icon: const Icon(LucideIcons.refreshCw, size: 16),
+                  label: const Text('Đồng bộ lô XK'),
+                ),
               ),
-            ),
           ]),
         ),
       if (_lots.isEmpty)
@@ -634,54 +675,54 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
     ]);
   }
 
-  Widget _buildConfigTab(XColors c) {
+  Widget _buildConfigTab(XColors c, {required bool canEdit, required bool canSync}) {
     return ListView(padding: Sp.page, children: [
       const FormGroupTitle('Bên bán (Party A) & vận chuyển'),
       XDropdown<String>(
         label: 'Hồ sơ công ty (Bên A)',
         value: _companyProfileId,
         items: [for (final p in _profiles) (safeStr(p['id']), safeStr(p['companyName']))],
-        onChanged: _locked
+        onChanged: !canEdit
             ? null
             : (v) => setState(() {
                   _companyProfileId = v;
                   _dirty = true;
                 }),
       ),
-      XTextField(controller: _contractNo, label: 'Số hợp đồng / Invoice', enabled: !_locked, onChanged: (_) => _dirty = true),
-      XTextField(controller: _shipTerm, label: 'Shipping Term', enabled: !_locked, onChanged: (_) => _dirty = true),
+      XTextField(controller: _contractNo, label: 'Số hợp đồng / Invoice', enabled: canEdit, onChanged: (_) => _markDirty()),
+      XTextField(controller: _shipTerm, label: 'Shipping Term', enabled: canEdit, onChanged: (_) => _markDirty()),
       Row(children: [
-        Expanded(child: XTextField(controller: _pol, label: 'Port of Loading', enabled: !_locked, onChanged: (_) => _dirty = true)),
+        Expanded(child: XTextField(controller: _pol, label: 'Port of Loading', enabled: canEdit, onChanged: (_) => _markDirty())),
         const SizedBox(width: 10),
-        Expanded(child: XTextField(controller: _pod, label: 'Port of Destination', enabled: !_locked, onChanged: (_) => _dirty = true)),
+        Expanded(child: XTextField(controller: _pod, label: 'Port of Destination', enabled: canEdit, onChanged: (_) => _markDirty())),
       ]),
       Row(children: [
-        Expanded(child: XTextField(controller: _container, label: 'Container No.', enabled: !_locked, onChanged: (_) => _dirty = true)),
+        Expanded(child: XTextField(controller: _container, label: 'Container No.', enabled: canEdit, onChanged: (_) => _markDirty())),
         const SizedBox(width: 10),
-        Expanded(child: XTextField(controller: _seal, label: 'Seal No.', enabled: !_locked, onChanged: (_) => _dirty = true)),
+        Expanded(child: XTextField(controller: _seal, label: 'Seal No.', enabled: canEdit, onChanged: (_) => _markDirty())),
       ]),
       Row(children: [
         const Expanded(child: FormGroupTitle('Bên mua (Party B)')),
-        if (!_locked)
+        if (canSync)
           TextButton.icon(
             onPressed: () => _runSync('/api/export-packs/${widget.shipmentId}/sync-buyer', 'đồng bộ từ khách hàng'),
             icon: const Icon(LucideIcons.refreshCw, size: 15),
             label: const Text('Đồng bộ từ KH'),
           ),
       ]),
-      XTextField(controller: _buyerName, label: 'Tên công ty mua', enabled: !_locked, onChanged: (_) => _dirty = true),
-      XTextField(controller: _buyerAddr, label: 'Địa chỉ', enabled: !_locked, maxLines: 2, onChanged: (_) => _dirty = true),
-      XTextField(controller: _buyerRep, label: 'Người đại diện', enabled: !_locked, onChanged: (_) => _dirty = true),
+      XTextField(controller: _buyerName, label: 'Tên công ty mua', enabled: canEdit, onChanged: (_) => _markDirty()),
+      XTextField(controller: _buyerAddr, label: 'Địa chỉ', enabled: canEdit, maxLines: 2, onChanged: (_) => _markDirty()),
+      XTextField(controller: _buyerRep, label: 'Người đại diện', enabled: canEdit, onChanged: (_) => _markDirty()),
       Row(children: [
-        Expanded(child: XTextField(controller: _buyerBank, label: 'Ngân hàng', enabled: !_locked, onChanged: (_) => _dirty = true)),
+        Expanded(child: XTextField(controller: _buyerBank, label: 'Ngân hàng', enabled: canEdit, onChanged: (_) => _markDirty())),
         const SizedBox(width: 10),
-        Expanded(child: XTextField(controller: _buyerAcct, label: 'Số tài khoản', enabled: !_locked, onChanged: (_) => _dirty = true)),
+        Expanded(child: XTextField(controller: _buyerAcct, label: 'Số tài khoản', enabled: canEdit, onChanged: (_) => _markDirty())),
       ]),
       const FormGroupTitle('Điều khoản hợp đồng (Art. 2 – 4)'),
-      XTextField(controller: _art2, label: safeStr(_pack['art2Title'], 'Article 2'), maxLines: 3, enabled: !_locked, onChanged: (_) => _dirty = true),
-      XTextField(controller: _art3, label: safeStr(_pack['art3Title'], 'Article 3'), maxLines: 3, enabled: !_locked, onChanged: (_) => _dirty = true),
-      XTextField(controller: _art4, label: safeStr(_pack['art4Title'], 'Article 4'), maxLines: 3, enabled: !_locked, onChanged: (_) => _dirty = true),
-      if (!_locked)
+      XTextField(controller: _art2, label: safeStr(_pack['art2Title'], 'Article 2'), maxLines: 3, enabled: canEdit, onChanged: (_) => _markDirty()),
+      XTextField(controller: _art3, label: safeStr(_pack['art3Title'], 'Article 3'), maxLines: 3, enabled: canEdit, onChanged: (_) => _markDirty()),
+      XTextField(controller: _art4, label: safeStr(_pack['art4Title'], 'Article 4'), maxLines: 3, enabled: canEdit, onChanged: (_) => _markDirty()),
+      if (canEdit)
         XSwitchRow(
           title: 'Lưu điều khoản này về hồ sơ khách hàng',
           value: _saveTermsToCustomer,
@@ -708,6 +749,8 @@ class _LotEditorSheetState extends State<_LotEditorSheet> {
   late final _cnName = TextEditingController(text: safeStr(widget.lot['chineseName']));
   late final _belt = TextEditingController(text: safeStr(widget.lot['colorBelt']));
   late final _cone = TextEditingController(text: safeStr(widget.lot['colorCone']));
+  late final _weightPerCone = TextEditingController(
+      text: safeNum(widget.lot['weightPerCone']) > 0 ? '${safeNum(widget.lot['weightPerCone'])}' : '');
   late final _bulkNw = TextEditingController(text: '25');
   late final _bulkGw = TextEditingController(text: '27');
   late final _addCount = TextEditingController(text: '10');
@@ -724,6 +767,7 @@ class _LotEditorSheetState extends State<_LotEditorSheet> {
     _cnName.dispose();
     _belt.dispose();
     _cone.dispose();
+    _weightPerCone.dispose();
     _bulkNw.dispose();
     _bulkGw.dispose();
     _addCount.dispose();
@@ -744,6 +788,8 @@ class _LotEditorSheetState extends State<_LotEditorSheet> {
       _cnName.text = safeStr(match['chineseName']);
       _belt.text = safeStr(match['colorBelt']);
       _cone.text = safeStr(match['colorCone']);
+      final wpc = safeNum(match['weightPerCone']);
+      if (wpc > 0) _weightPerCone.text = '$wpc';
     });
     showSnack(context, 'Đã điền quy cách từ đơn trước');
   }
@@ -801,6 +847,12 @@ class _LotEditorSheetState extends State<_LotEditorSheet> {
             const SizedBox(width: 10),
             Expanded(child: XTextField(controller: _cone, label: 'Màu lõi (Cone)', enabled: !widget.locked)),
           ]),
+          XNumberField(
+            controller: _weightPerCone,
+            label: 'Trọng lượng / ống sợi (Weight/Cone)',
+            suffixText: 'kg',
+            enabled: !widget.locked,
+          ),
           if (!widget.locked) ...[
             const FormGroupTitle('Thêm nhanh / điền hàng loạt'),
             Row(children: [
@@ -858,6 +910,7 @@ class _LotEditorSheetState extends State<_LotEditorSheet> {
               next['chineseName'] = _cnName.text.trim();
               next['colorBelt'] = _belt.text.trim();
               next['colorCone'] = _cone.text.trim();
+              next['weightPerCone'] = safeNum(_weightPerCone.text);
               next['cartons'] = _cartons;
               Navigator.pop(context, next);
             },

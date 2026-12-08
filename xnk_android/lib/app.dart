@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -23,6 +24,7 @@ class ImexApp extends ConsumerWidget {
       if (prev?.status == AuthStatus.authenticated && next.status == AuthStatus.unauthenticated) {
         ref.invalidate(shellTabProvider);
         ref.invalidate(alertsProvider);
+        ref.invalidate(systemSettingsSnapshotProvider);
       }
     });
 
@@ -89,21 +91,36 @@ class _SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Scaffold(
-      backgroundColor: c.ink,
-      body: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(LucideIcons.ship, size: 40, color: Colors.white),
-          const SizedBox(height: 16),
-          Text('IMEX N',
-              style: context.tt.headlineSmall?.copyWith(color: Colors.white, letterSpacing: 1.2)),
-          const SizedBox(height: 24),
-          const SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
-          ),
-        ]),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+      child: Scaffold(
+        backgroundColor: c.ink,
+        body: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+              ),
+              child: const Icon(LucideIcons.ship, size: 32, color: Colors.white),
+            ),
+            const SizedBox(height: 16),
+            Text('IMEX N',
+                style: context.tt.headlineSmall?.copyWith(color: Colors.white, letterSpacing: 1.4)),
+            const SizedBox(height: 4),
+            Text('Quản lý Xuất Nhập Khẩu & Chứng từ',
+                style: context.tt.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.65))),
+            const SizedBox(height: 26),
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
+            ),
+          ]),
+        ),
       ),
     );
   }

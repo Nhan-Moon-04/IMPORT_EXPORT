@@ -12,18 +12,7 @@ class PagedListController {
 }
 
 /// Infinite-scroll list over a server-paged endpoint, with pull-to-refresh,
-/// skeleton loading, empty and error states.
-///
-/// To re-query when filters change, give it a new `key` (e.g. `ValueKey(filters)`).
-///
-/// ```dart
-/// PagedList(
-///   key: ValueKey('$type|$status|$search'),
-///   fetch: (page, size) => api.getPage('/api/shipments', page: page, pageSize: size,
-///       query: {'type': type, 'search': search}),
-///   itemBuilder: (ctx, item, i) => ShipmentCard(item),
-/// )
-/// ```
+/// structured skeleton loading, empty & error states, and responsive measure on tablets.
 class PagedList extends ConsumerStatefulWidget {
   final Future<PageResult> Function(int page, int pageSize) fetch;
   final Widget Function(BuildContext context, Map<String, dynamic> item, int index) itemBuilder;
@@ -34,6 +23,7 @@ class PagedList extends ConsumerStatefulWidget {
   final EdgeInsetsGeometry padding;
   final double spacing;
   final ValueChanged<PageResult>? onFirstPage;
+
   /// Optional client-side filter applied to each loaded page.
   final bool Function(Map<String, dynamic>)? where;
 
@@ -64,13 +54,14 @@ class _PagedListState extends ConsumerState<PagedList> {
   bool _loading = false;
   String? _error;
   int _seq = 0;
+  int _autoFetchBurst = 0;
 
   @override
   void initState() {
     super.initState();
     widget.controller?._refresh = _refresh;
     _scroll.addListener(_onScroll);
-    _loadMore();
+    _loadMore(resetBurst: true);
   }
 
   @override
@@ -86,7 +77,9 @@ class _PagedListState extends ConsumerState<PagedList> {
   }
 
   void _onScroll() {
-    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _loadMore();
+    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) {
+      _loadMore(resetBurst: true);
+    }
   }
 
   Future<void> _refresh() async {
@@ -99,11 +92,12 @@ class _PagedListState extends ConsumerState<PagedList> {
       _loading = false;
       _error = null;
     });
-    await _loadMore();
+    await _loadMore(resetBurst: true);
   }
 
-  Future<void> _loadMore() async {
+  Future<void> _loadMore({bool resetBurst = false}) async {
     if (_loading || !_hasMore) return;
+    if (resetBurst) _autoFetchBurst = 0;
     final seq = _seq;
     setState(() {
       _loading = true;
@@ -121,8 +115,11 @@ class _PagedListState extends ConsumerState<PagedList> {
         _loading = false;
       });
       if (_page == 1) widget.onFirstPage?.call(r);
-      // Keep loading if a client filter left the viewport empty.
-      if (_hasMore && _items.length < 8) _loadMore();
+      // Guard client-filter auto-fetch to max 3 consecutive pages so empty filters don't hammer API.
+      if (widget.where != null && _hasMore && _items.length < 8 && _autoFetchBurst < 3) {
+        _autoFetchBurst++;
+        _loadMore();
+      }
     } catch (e) {
       if (!mounted || seq != _seq) return;
       setState(() {
@@ -144,7 +141,7 @@ class _PagedListState extends ConsumerState<PagedList> {
         padding: EdgeInsets.zero,
         children: [
           ?widget.header,
-          const SizedBox(height: 480, child: XLoadingList()),
+          const XLoadingList(shrinkWrap: true),
         ],
       );
     } else if (_items.isEmpty && _error != null) {
@@ -176,7 +173,7 @@ class _PagedListState extends ConsumerState<PagedList> {
                 padding: const EdgeInsets.all(16),
                 child: Center(
                   child: TextButton.icon(
-                    onPressed: _loadMore,
+                    onPressed: () => _loadMore(resetBurst: true),
                     icon: const Icon(LucideIcons.refreshCw, size: 16),
                     label: const Text('Tải thêm thất bại — thử lại'),
                   ),
@@ -184,16 +181,26 @@ class _PagedListState extends ConsumerState<PagedList> {
               );
             }
             if (_hasMore) {
-              return const Padding(
-                padding: EdgeInsets.all(20),
-                child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+              return Padding(
+                padding: const EdgeInsets.all(18),
+                child: Center(
+                  child: _loading
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                      : TextButton.icon(
+                          onPressed: () => _loadMore(resetBurst: true),
+                          icon: const Icon(LucideIcons.chevronDown, size: 16),
+                          label: const Text('Tải thêm'),
+                        ),
+                ),
               );
             }
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Center(
-                child: Text('Đã hiển thị ${_items.length}${widget.where == null ? '/$_total' : ''} bản ghi',
-                    style: context.tt.bodySmall?.copyWith(color: c.muted)),
+                child: Text(
+                  'Đã hiển thị ${_items.length}${widget.where == null ? '/$_total' : ''} bản ghi',
+                  style: context.tt.bodySmall?.copyWith(color: c.muted),
+                ),
               ),
             );
           }
@@ -208,13 +215,12 @@ class _PagedListState extends ConsumerState<PagedList> {
       );
     }
 
-    return RefreshIndicator(onRefresh: _refresh, child: body);
+    return XConstrainedBody(child: RefreshIndicator(onRefresh: _refresh, child: body));
   }
 }
 
 /// Simple async loader for one-shot screens (detail pages, dashboards).
-/// Shows skeleton → content / error with retry, plus pull-to-refresh when
-/// [builder] returns a scrollable.
+/// Shows structured skeleton → content / error with retry; surfaces pull-to-refresh errors via SnackBar.
 class AsyncView<T> extends ConsumerStatefulWidget {
   final Future<T> Function(bool force) load;
   final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
@@ -251,10 +257,14 @@ class _AsyncViewState<T> extends ConsumerState<AsyncView<T>> {
       });
     } catch (e) {
       if (!mounted) return;
+      final hadData = _data != null;
       setState(() {
         _error = e.toString();
         _loading = false;
       });
+      if (hadData) {
+        showSnack(context, 'Không thể làm mới: $e', error: true);
+      }
     }
   }
 

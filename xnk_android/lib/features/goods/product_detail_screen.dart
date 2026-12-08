@@ -25,6 +25,7 @@ class ProductDetailScreen extends ConsumerStatefulWidget {
 
 class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   int _reloadKey = 0;
+  bool _changed = false;
 
   Future<_ProdBundle> _load(bool force) async {
     final api = ref.read(apiClientProvider);
@@ -70,7 +71,12 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
       body: AsyncView<_ProdBundle>(
         key: ValueKey(_reloadKey),
@@ -101,6 +107,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                         icon: const Icon(LucideIcons.pencil, size: 19),
                         onPressed: () async {
                           if (await pushPage<bool>(ctx, ProductFormScreen(existing: p)) == true && mounted) {
+                            _changed = true;
                             setState(() => _reloadKey++);
                           }
                         },
@@ -213,6 +220,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           );
         },
       ),
+    ),
     );
   }
 }

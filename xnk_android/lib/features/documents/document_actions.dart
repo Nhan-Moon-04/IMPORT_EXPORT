@@ -114,8 +114,8 @@ Future<Map<String, dynamic>?> _pickOpenShipment(BuildContext context, ApiClient 
     hint: 'Tìm mã lô, đối tác…',
     selectedId: selectedId,
     loader: (q) async {
-      final page = await api.getPage('/api/shipments', page: 1, pageSize: 60, query: {'search': q});
-      return page.items.where((s) => !isShipmentCompleted(s['status']) && !isShipmentCancelled(s['status'])).toList();
+      final all = await api.getAll('/api/shipments', pageSize: 200, maxItems: 500, query: {'search': q});
+      return all.where((s) => !isShipmentCompleted(s['status']) && !isShipmentCancelled(s['status'])).toList();
     },
     titleOf: (s) => safeStr(s['shipmentCode'], '—'),
     subtitleOf: (s) {
@@ -1056,8 +1056,11 @@ class _PackingListDetailSheet extends ConsumerWidget {
                     onTap: shipId.isEmpty
                         ? null
                         : () {
+                            final nav = Navigator.of(ctx, rootNavigator: true);
                             Navigator.pop(ctx);
-                            pushPage(ctx, ShipmentDetailScreen(shipmentId: shipId));
+                            nav.push(MaterialPageRoute<void>(
+                              builder: (_) => ShipmentDetailScreen(shipmentId: shipId),
+                            ));
                           },
                   ),
                 if (safeStr(pl['invoiceNumber']).isNotEmpty) InfoRow('Invoice', safeStr(pl['invoiceNumber'])),
@@ -1124,7 +1127,7 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
     super.initState();
     final e = widget.existing;
     if (e != null) {
-      _shipmentId = strOrNull(safeStr(e['shipmentId']));
+      _shipmentId = strOrNull(safeStr(e['shipmentId'])) ?? widget.shipmentId;
       _shipmentCode = strOrNull(safeStr(e['shipmentCode']));
       _number.text = safeStr(e['declarationNumber']);
       _declType = safeStr(e['declarationType'], 'A12');
@@ -1134,7 +1137,8 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
       final meta = tryParseJsonMap(e['notes']);
       if (meta != null) {
         _preservedJsonMeta = meta;
-        _notes.text = safeStr(meta['notes'] ?? meta['plainNotes']);
+        // Mirror Web vnaccsExcelParser.js: read userNotes first, fallback to notes/plainNotes
+        _notes.text = safeStr(meta['userNotes'] ?? meta['notes'] ?? meta['plainNotes']);
       } else {
         _notes.text = safeStr(e['notes']);
       }
@@ -1179,7 +1183,10 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
       String? notesOut;
       if (_preservedJsonMeta != null) {
         final copy = Map<String, dynamic>.from(_preservedJsonMeta!);
-        copy['notes'] = _notes.text.trim();
+        final txt = _notes.text.trim();
+        // Write BOTH userNotes (Web VNACCS key) & notes for 100% round-trip sync with Web
+        copy['userNotes'] = txt;
+        copy['notes'] = txt;
         notesOut = jsonEncode(copy);
       } else {
         notesOut = strOrNull(_notes.text);
@@ -1337,9 +1344,19 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
                   InfoRow('Tỷ giá tính thuế', fmtNum(_preservedJsonMeta!['exchangeRate']), numeric: true),
                 if (_preservedJsonMeta!['taxableValueVnd'] != null)
                   InfoRow('Trị giá tính thuế', fmtMoney(_preservedJsonMeta!['taxableValueVnd'], 'VND'), numeric: true),
-                if (_preservedJsonMeta!['totalTaxVnd'] != null)
-                  InfoRow('Tổng thuế', fmtMoney(_preservedJsonMeta!['totalTaxVnd'], 'VND'),
-                      numeric: true, valueColor: c.danger),
+                if (_preservedJsonMeta!['importTaxAmount'] != null)
+                  InfoRow('Thuế nhập khẩu', fmtMoney(_preservedJsonMeta!['importTaxAmount'], 'VND'), numeric: true),
+                if (_preservedJsonMeta!['vatAmount'] != null)
+                  InfoRow('Thuế GTGT (VAT)', fmtMoney(_preservedJsonMeta!['vatAmount'], 'VND'), numeric: true),
+                if (_preservedJsonMeta!['otherTaxAmount'] != null && safeNum(_preservedJsonMeta!['otherTaxAmount']) > 0)
+                  InfoRow('Thuế khác', fmtMoney(_preservedJsonMeta!['otherTaxAmount'], 'VND'), numeric: true),
+                if ((_preservedJsonMeta!['totalTaxAmount'] ?? _preservedJsonMeta!['totalTaxVnd']) != null)
+                  InfoRow(
+                    'Tổng thuế phải nộp',
+                    fmtMoney(_preservedJsonMeta!['totalTaxAmount'] ?? _preservedJsonMeta!['totalTaxVnd'], 'VND'),
+                    numeric: true,
+                    valueColor: c.danger,
+                  ),
               ]),
             ),
           ],

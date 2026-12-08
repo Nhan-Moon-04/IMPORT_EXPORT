@@ -73,7 +73,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> with SingleTick
         label: const Text('Thêm khách hàng'),
       );
     }
-    if (_idx == 3) {
+    if (_idx == 3 && auth.can(Mod.partners, Act.create)) {
       return FloatingActionButton.extended(
         heroTag: 'fab_fwd',
         onPressed: () async {
@@ -98,10 +98,10 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> with SingleTick
           controller: _tabs,
           isScrollable: true,
           tabs: const [
-            Tab(text: 'Bên A (Công ty)'),
-            Tab(text: 'Nhà cung cấp'),
-            Tab(text: 'Khách hàng'),
-            Tab(text: 'Hãng tàu'),
+            Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(LucideIcons.landmark, size: 15), SizedBox(width: 6), Text('Bên A')])),
+            Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(LucideIcons.factory, size: 15), SizedBox(width: 6), Text('Nhà cung cấp')])),
+            Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(LucideIcons.building2, size: 15), SizedBox(width: 6), Text('Khách hàng')])),
+            Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(LucideIcons.ship, size: 15), SizedBox(width: 6), Text('Hãng tàu')])),
           ],
         ),
       ),
@@ -289,10 +289,10 @@ class _PartnerListTabState extends ConsumerState<_PartnerListTab> with Automatic
         child: XFilterChips<String>(
           options: const [
             ('', 'Tất cả'),
-            ('China', 'Trung Quốc'),
-            ('Taiwan', 'Đài Loan'),
-            ('Vietnam', 'Việt Nam'),
-            ('South Korea', 'Hàn Quốc'),
+            ('Trung Quốc', 'Trung Quốc'),
+            ('Đài Loan', 'Đài Loan'),
+            ('Việt Nam', 'Việt Nam'),
+            ('Hàn Quốc', 'Hàn Quốc'),
           ],
           selected: _country,
           onChanged: (v) => setState(() => _country = v),
@@ -302,11 +302,13 @@ class _PartnerListTabState extends ConsumerState<_PartnerListTab> with Automatic
         child: PagedList(
           key: ValueKey('$_country|$_search'),
           controller: widget.controller,
+          // Client-normalized country filter matches both English ("China") & Vietnamese ("Trung Quốc") stored values
+          where: _country.isEmpty ? null : (p) => fmtCountry(safeStr(p['country'])) == _country,
           fetch: (page, size) => api.getPage(
             base,
             page: page,
             pageSize: size,
-            query: {'search': _search, 'country': _country},
+            query: {'search': _search},
           ),
           empty: XEmpty(
             icon: widget.isSupplier ? LucideIcons.factory : LucideIcons.building2,

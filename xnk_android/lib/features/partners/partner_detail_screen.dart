@@ -26,6 +26,7 @@ class PartnerDetailScreen extends ConsumerStatefulWidget {
 
 class _PartnerDetailScreenState extends ConsumerState<PartnerDetailScreen> {
   int _reloadKey = 0;
+  bool _changed = false;
 
   Future<_PartnerBundle> _load(bool force) async {
     final api = ref.read(apiClientProvider);
@@ -78,7 +79,12 @@ class _PartnerDetailScreenState extends ConsumerState<PartnerDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: Scaffold(
       appBar: AppBar(title: Text(widget.isSupplier ? 'Nhà cung cấp' : 'Khách hàng')),
       body: AsyncView<_PartnerBundle>(
         key: ValueKey(_reloadKey),
@@ -115,7 +121,10 @@ class _PartnerDetailScreenState extends ConsumerState<PartnerDetailScreen> {
                             ctx,
                             PartnerFormScreen(isSupplier: widget.isSupplier, existing: p),
                           );
-                          if (ok == true && mounted) setState(() => _reloadKey++);
+                          if (ok == true && mounted) {
+                            _changed = true;
+                            setState(() => _reloadKey++);
+                          }
                         },
                       ),
                     if (auth.can(Mod.partners, Act.delete))
@@ -219,6 +228,7 @@ class _PartnerDetailScreenState extends ConsumerState<PartnerDetailScreen> {
           );
         },
       ),
+    ),
     );
   }
 }

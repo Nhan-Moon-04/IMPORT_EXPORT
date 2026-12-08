@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/ui.dart';
 import '../auth/auth_provider.dart';
+import '../notifications/alerts_provider.dart';
 
 // ═════════════════════════ 1. System Settings (sends ALL fields on PUT) ═════════════════════════
 
@@ -67,6 +68,7 @@ class _SystemSettingsScreenState extends ConsumerState<SystemSettingsScreen> {
   }
 
   Future<void> _save() async {
+    if (!_loaded) return;
     if (!(_form.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
     try {
@@ -84,6 +86,8 @@ class _SystemSettingsScreenState extends ConsumerState<SystemSettingsScreen> {
         'autoBackup': _autoBackup,
         'backupRetentionDays': safeInt(_retention.text, 30).clamp(1, 365),
       });
+      ref.invalidate(alertsProvider);
+      ref.invalidate(systemSettingsSnapshotProvider);
       if (mounted) {
         setState(() => _saving = false);
         showSnack(context, 'Đã lưu cấu hình hệ thống');
@@ -108,63 +112,69 @@ class _SystemSettingsScreenState extends ConsumerState<SystemSettingsScreen> {
         load: (f) async => extractMap(await api.get('/api/system/settings', forceRefresh: f)),
         builder: (ctx, d, _) {
           _apply(d);
-          return Form(
-            key: _form,
-            child: ListView(padding: Sp.page, children: [
-              const FormGroupTitle('Thông tin doanh nghiệp'),
-              XTextField(controller: _company, label: 'Tên công ty', enabled: canEdit),
-              XTextField(controller: _tax, label: 'Mã số thuế', enabled: canEdit),
-              XTextField(controller: _address, label: 'Địa chỉ', maxLines: 2, enabled: canEdit),
-              Row(children: [
-                Expanded(child: XTextField(controller: _phone, label: 'Điện thoại', enabled: canEdit)),
-                const SizedBox(width: 12),
-                Expanded(child: XTextField(controller: _email, label: 'Email', enabled: canEdit)),
-              ]),
-              const FormGroupTitle('Mặc định nghiệp vụ'),
-              Row(children: [
-                Expanded(
-                  child: XDropdown<String>(
-                    label: 'Tiền tệ mặc định',
-                    value: _currency,
-                    items: const [('USD', 'USD'), ('VND', 'VND')],
-                    onChanged: canEdit ? (v) => setState(() => _currency = v ?? 'USD') : null,
-                  ),
+          return Column(children: [
+            Expanded(
+              child: XConstrainedBody(
+                maxWidth: 760,
+                child: Form(
+                  key: _form,
+                  child: ListView(padding: Sp.page, children: [
+                    const FormGroupTitle('Thông tin doanh nghiệp'),
+                    XTextField(controller: _company, label: 'Tên công ty', enabled: canEdit),
+                    XTextField(controller: _tax, label: 'Mã số thuế', enabled: canEdit),
+                    XTextField(controller: _address, label: 'Địa chỉ', maxLines: 2, enabled: canEdit),
+                    Row(children: [
+                      Expanded(child: XTextField(controller: _phone, label: 'Điện thoại', enabled: canEdit)),
+                      const SizedBox(width: 12),
+                      Expanded(child: XTextField(controller: _email, label: 'Email', enabled: canEdit)),
+                    ]),
+                    const FormGroupTitle('Mặc định nghiệp vụ'),
+                    Row(children: [
+                      Expanded(
+                        child: XDropdown<String>(
+                          label: 'Tiền tệ mặc định',
+                          value: _currency,
+                          items: const [('USD', 'USD'), ('VND', 'VND')],
+                          onChanged: canEdit ? (v) => setState(() => _currency = v ?? 'USD') : null,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: XNumberField(controller: _rate, label: 'Tỷ giá USD/VND', enabled: canEdit)),
+                    ]),
+                    Row(children: [
+                      Expanded(child: XTextField(controller: _customs, label: 'Chi cục HQ mặc định', enabled: canEdit)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: XDropdown<String>(
+                          label: 'Incoterm mặc định',
+                          value: _incoterm,
+                          items: [for (final t in kDeliveryTerms) (t, t)],
+                          onChanged: canEdit ? (v) => setState(() => _incoterm = v ?? 'CIF') : null,
+                        ),
+                      ),
+                    ]),
+                    const FormGroupTitle('Cảnh báo & sao lưu'),
+                    Row(children: [
+                      Expanded(child: XNumberField(controller: _etaDays, label: 'Cảnh báo trước ETA (ngày)', integer: true, enabled: canEdit)),
+                      const SizedBox(width: 12),
+                      Expanded(child: XNumberField(controller: _retention, label: 'Giữ backup (ngày)', integer: true, enabled: canEdit)),
+                    ]),
+                    XSwitchRow(
+                      title: 'Tự động sao lưu CSDL',
+                      value: _autoBackup,
+                      onChanged: canEdit ? (v) => setState(() => _autoBackup = v) : null,
+                    ),
+                  ]),
                 ),
-                const SizedBox(width: 12),
-                Expanded(child: XNumberField(controller: _rate, label: 'Tỷ giá USD/VND', enabled: canEdit)),
-              ]),
-              Row(children: [
-                Expanded(child: XTextField(controller: _customs, label: 'Chi cục HQ mặc định', enabled: canEdit)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: XDropdown<String>(
-                    label: 'Incoterm mặc định',
-                    value: _incoterm,
-                    items: [for (final t in kDeliveryTerms) (t, t)],
-                    onChanged: canEdit ? (v) => setState(() => _incoterm = v ?? 'CIF') : null,
-                  ),
-                ),
-              ]),
-              const FormGroupTitle('Cảnh báo & sao lưu'),
-              Row(children: [
-                Expanded(child: XNumberField(controller: _etaDays, label: 'Cảnh báo trước ETA (ngày)', integer: true, enabled: canEdit)),
-                const SizedBox(width: 12),
-                Expanded(child: XNumberField(controller: _retention, label: 'Giữ backup (ngày)', integer: true, enabled: canEdit)),
-              ]),
-              XSwitchRow(
-                title: 'Tự động sao lưu CSDL',
-                value: _autoBackup,
-                onChanged: canEdit ? (v) => setState(() => _autoBackup = v) : null,
               ),
-            ]),
-          );
+            ),
+            if (canEdit)
+              XBottomBar(children: [
+                XButton(label: 'Lưu cấu hình', icon: LucideIcons.check, loading: _saving, onPressed: _save),
+              ]),
+          ]);
         },
       ),
-      bottomNavigationBar: canEdit
-          ? XBottomBar(children: [
-              XButton(label: 'Lưu cấu hình', icon: LucideIcons.check, loading: _saving, onPressed: _save),
-            ])
-          : null,
     );
   }
 }
@@ -278,6 +288,7 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> with Single
                 itemBuilder: (ctx, i) {
                   final r = data.roles[i];
                   return XCard(
+                    padding: EdgeInsets.zero,
                     onTap: () async {
                       final changed = await pushPage<bool>(ctx, _RolePermissionsScreen(role: r));
                       if (changed == true && mounted) setState(() => _reloadKey++);
@@ -328,7 +339,7 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> with Single
         if (auth.can(Mod.system, Act.edit)) const SheetAction('edit', 'Sửa thông tin & vai trò', LucideIcons.pencil),
         if (auth.can(Mod.system, Act.edit))
           SheetAction('toggle', active ? 'Khoá tài khoản' : 'Mở khoá tài khoản', active ? LucideIcons.lock : LucideIcons.lockOpen),
-        if (auth.can(Mod.system, Act.edit)) const SheetAction('reset', 'Đặt lại mật khẩu', LucideIcons.keyRound),
+        if (auth.can(Mod.system, Act.create)) const SheetAction('reset', 'Đặt lại mật khẩu', LucideIcons.keyRound),
         if (auth.can(Mod.system, Act.delete)) const SheetAction('del', 'Xoá người dùng', LucideIcons.trash2, danger: true),
       ],
     );
@@ -612,12 +623,14 @@ class _RolePermissionsScreenState extends ConsumerState<_RolePermissionsScreen> 
 
   @override
   Widget build(BuildContext context) {
-    final canEdit = !_isAdminRole && ref.watch(authProvider).can(Mod.system, Act.edit);
+    final auth = ref.watch(authProvider);
+    final canEdit = !_isAdminRole && auth.can(Mod.system, Act.edit);
+    final canReset = !_isAdminRole && auth.can(Mod.system, Act.create);
     return Scaffold(
       appBar: AppBar(
         title: Text('Quyền · ${safeStr(widget.role['name'])}'),
         actions: [
-          if (canEdit)
+          if (canReset)
             IconButton(tooltip: 'Khôi phục mặc định', icon: const Icon(LucideIcons.rotateCcw), onPressed: _resetDefaults),
         ],
       ),
@@ -924,7 +937,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (typed == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(apiClientProvider).post('/api/system/backups/$fileName/restore');
+      await ref.read(apiClientProvider).post('/api/system/backups/${Uri.encodeComponent(fileName)}/restore');
       if (mounted) {
         showSnack(context, 'Đã khôi phục cơ sở dữ liệu thành công');
         setState(() {
@@ -950,7 +963,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     );
     if (!ok) return;
     try {
-      await ref.read(apiClientProvider).delete('/api/system/backups/$fileName');
+      await ref.read(apiClientProvider).delete('/api/system/backups/${Uri.encodeComponent(fileName)}');
       if (mounted) {
         showSnack(context, 'Đã xoá bản sao lưu');
         setState(() => _key++);
@@ -1002,7 +1015,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   actions: [
                     if (auth.can(Mod.system, Act.download))
                       const SheetAction('dl', 'Tải & chia sẻ tệp', LucideIcons.download),
-                    if (auth.can(Mod.system, Act.edit))
+                    if (auth.can(Mod.system, Act.create))
                       const SheetAction('restore', 'Khôi phục từ bản này', LucideIcons.rotateCcw, danger: true),
                     if (auth.can(Mod.system, Act.delete))
                       const SheetAction('del', 'Xoá tệp sao lưu', LucideIcons.trash2, danger: true),
@@ -1010,7 +1023,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 );
                 if (!ctx.mounted || act == null) return;
                 if (act == 'dl') {
-                  await downloadAndOpen(ctx, api, '/api/system/backups/$fn/download', fileName: fn, share: true);
+                  await downloadAndOpen(ctx, api, '/api/system/backups/${Uri.encodeComponent(fn)}/download', fileName: fn, share: true);
                 } else if (act == 'restore') {
                   await _restore(fn);
                 } else if (act == 'del') {

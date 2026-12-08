@@ -119,9 +119,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Row(children: [
-                                    Text(a.code, style: AppTheme.num(size: 14, weight: FontWeight.w700, color: c.text)),
+                                    Expanded(
+                                      child: Text(
+                                        a.code,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTheme.mono(size: 13.5, weight: FontWeight.w700, color: c.text),
+                                      ),
+                                    ),
                                     const SizedBox(width: 8),
-                                    StatusChip(a.title, tone: a.tone, dense: true),
+                                    Flexible(flex: 0, child: StatusChip(a.title, tone: a.tone, dense: true)),
                                   ]),
                                   const SizedBox(height: 4),
                                   Text(a.detail, style: ctx.tt.bodySmall?.copyWith(color: c.textSub)),

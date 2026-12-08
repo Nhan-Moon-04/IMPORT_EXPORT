@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/ui.dart';
 import '../auth/auth_provider.dart';
 import '../notifications/alerts_provider.dart';
-import '../orders/orders_screen.dart';
 import '../shell/app_shell.dart';
 import 'shipment_detail_screen.dart';
 import 'shipment_form_screen.dart';
@@ -25,6 +25,9 @@ class _ShipmentsScreenState extends ConsumerState<ShipmentsScreen> {
   String _search = '';
   String _sortBy = ''; // '' (createdAt) | date | value | code
   bool _sortDesc = true;
+  DateTime? _fromDate;
+  DateTime? _toDate;
+  String? _dateLabel;
 
   String? get _serverStatus => (_statusGroup == 'Completed' || _statusGroup == 'Cancelled') ? _statusGroup : null;
 
@@ -42,6 +45,86 @@ class _ShipmentsScreenState extends ConsumerState<ShipmentsScreen> {
         return (s) => voyageStage(s['status']) == 4;
       default:
         return null;
+    }
+  }
+
+  Future<void> _pickDateFilter() async {
+    final now = DateTime.now();
+    final choice = await showActionSheet<String>(
+      context,
+      title: 'Lọc lô hàng theo thời gian',
+      actions: [
+        const SheetAction('all', 'Toàn thời gian', LucideIcons.calendarOff),
+        SheetAction('this_month', 'Tháng này (${now.month}/${now.year})', LucideIcons.calendar),
+        SheetAction('last_month', 'Tháng trước', LucideIcons.calendarClock),
+        SheetAction('this_quarter', 'Quý này', LucideIcons.calendarRange),
+        SheetAction('this_year', 'Năm ${now.year}', LucideIcons.calendarDays),
+        const SheetAction('custom', 'Chọn khoảng ngày tuỳ chỉnh…', LucideIcons.slidersHorizontal),
+      ],
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'all') {
+      setState(() {
+        _fromDate = null;
+        _toDate = null;
+        _dateLabel = null;
+      });
+      return;
+    }
+    if (choice == 'this_month') {
+      setState(() {
+        _fromDate = DateTime(now.year, now.month, 1);
+        _toDate = DateTime(now.year, now.month + 1, 0);
+        _dateLabel = 'Tháng ${now.month}/${now.year}';
+      });
+      return;
+    }
+    if (choice == 'last_month') {
+      final prev = DateTime(now.year, now.month - 1, 1);
+      setState(() {
+        _fromDate = prev;
+        _toDate = DateTime(prev.year, prev.month + 1, 0);
+        _dateLabel = 'Tháng ${prev.month}/${prev.year}';
+      });
+      return;
+    }
+    if (choice == 'this_quarter') {
+      final qStartMonth = ((now.month - 1) ~/ 3) * 3 + 1;
+      setState(() {
+        _fromDate = DateTime(now.year, qStartMonth, 1);
+        _toDate = DateTime(now.year, qStartMonth + 3, 0);
+        _dateLabel = 'Quý ${(qStartMonth - 1) ~/ 3 + 1}/${now.year}';
+      });
+      return;
+    }
+    if (choice == 'this_year') {
+      setState(() {
+        _fromDate = DateTime(now.year, 1, 1);
+        _toDate = DateTime(now.year, 12, 31);
+        _dateLabel = 'Năm ${now.year}';
+      });
+      return;
+    }
+    if (choice == 'custom') {
+      final picked = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(now.year - 5),
+        lastDate: DateTime(now.year + 2),
+        initialDateRange: (_fromDate != null && _toDate != null)
+            ? DateTimeRange(start: _fromDate!, end: _toDate!)
+            : DateTimeRange(start: DateTime(now.year, now.month, 1), end: now),
+        helpText: 'Chọn khoảng thời gian',
+        cancelText: 'Huỷ',
+        confirmText: 'Áp dụng',
+      );
+      if (picked != null && mounted) {
+        final fmt = DateFormat('dd/MM/yy');
+        setState(() {
+          _fromDate = picked.start;
+          _toDate = picked.end;
+          _dateLabel = '${fmt.format(picked.start)} – ${fmt.format(picked.end)}';
+        });
+      }
     }
   }
 
@@ -219,57 +302,93 @@ class _ShipmentsScreenState extends ConsumerState<ShipmentsScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final api = ref.read(apiClientProvider);
+    final c = context.c;
+    final hasDateFilter = _fromDate != null || _toDate != null;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lô hàng'),
         actions: [
           IconButton(
-            tooltip: 'Đơn PO / SO',
-            icon: const Icon(LucideIcons.clipboardList),
-            onPressed: () => pushPage(context, const OrdersScreen()),
+            tooltip: 'Lọc theo thời gian',
+            icon: Stack(clipBehavior: Clip.none, children: [
+              Icon(LucideIcons.calendarRange, size: 19, color: hasDateFilter ? c.primary : c.text),
+              if (hasDateFilter)
+                Positioned(
+                  top: -2,
+                  right: -2,
+                  child: Container(width: 7, height: 7, decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle)),
+                ),
+            ]),
+            onPressed: _pickDateFilter,
           ),
           IconButton(
             tooltip: 'Sắp xếp',
-            icon: const Icon(LucideIcons.arrowUpDown),
+            icon: Icon(LucideIcons.arrowUpDown, size: 19, color: _sortBy.isNotEmpty ? c.primary : c.text),
             onPressed: _pickSort,
           ),
           const ShellActions(),
         ],
       ),
       body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-          child: SizedBox(
-            width: double.infinity,
-            child: XSegmented<String>(
-              options: const [('ALL', 'Tất cả'), ('Import', 'Nhập khẩu'), ('Export', 'Xuất khẩu')],
-              selected: _type,
-              onChanged: (v) => setState(() => _type = v),
+        XConstrainedBody(
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: XSegmented<String>(
+                options: const [('ALL', 'Tất cả'), ('Import', 'Nhập khẩu'), ('Export', 'Xuất khẩu')],
+                selected: _type,
+                onChanged: (v) => setState(() => _type = v),
+              ),
             ),
-          ),
-        ),
-        XSearchField(hint: 'Tìm mã lô, nhà cung cấp, khách hàng…', onChanged: (v) => setState(() => _search = v)),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: XFilterChips<String>(
-            options: const [
-              ('OPEN', 'Đang mở'),
-              ('ALL', 'Tất cả'),
-              ('PREP', 'Chuẩn bị'),
-              ('TRANSIT', 'Vận chuyển'),
-              ('CUSTOMS', 'Hải quan'),
-              ('PAY', 'Thanh toán'),
-              ('Completed', 'Đã chốt'),
-              ('Cancelled', 'Đã huỷ'),
-            ],
-            selected: _statusGroup,
-            onChanged: (v) => setState(() => _statusGroup = v),
-          ),
+            XSearchField(hint: 'Tìm mã lô, nhà cung cấp, khách hàng…', onChanged: (v) => setState(() => _search = v)),
+            if (_dateLabel != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Row(children: [
+                  StatusChip(
+                    'Thời gian: $_dateLabel',
+                    tone: Tone.primary,
+                    icon: LucideIcons.calendar,
+                  ),
+                  const SizedBox(width: 6),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => setState(() {
+                      _fromDate = null;
+                      _toDate = null;
+                      _dateLabel = null;
+                    }),
+                    child: const Text('Xoá lọc'),
+                  ),
+                ]),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: XFilterChips<String>(
+                options: const [
+                  ('OPEN', 'Đang mở'),
+                  ('ALL', 'Tất cả'),
+                  ('PREP', 'Chuẩn bị'),
+                  ('TRANSIT', 'Vận chuyển'),
+                  ('CUSTOMS', 'Hải quan'),
+                  ('PAY', 'Thanh toán'),
+                  ('Completed', 'Đã chốt'),
+                  ('Cancelled', 'Đã huỷ'),
+                ],
+                selected: _statusGroup,
+                onChanged: (v) => setState(() => _statusGroup = v),
+              ),
+            ),
+          ]),
         ),
         Expanded(
           child: PagedList(
-            key: ValueKey('$_type|$_statusGroup|$_search|$_sortBy|$_sortDesc'),
+            key: ValueKey('$_type|$_statusGroup|$_search|$_sortBy|$_sortDesc|$_fromDate|$_toDate'),
             controller: _listCtl,
             pageSize: 25,
             where: _clientFilter,
@@ -283,12 +402,14 @@ class _ShipmentsScreenState extends ConsumerState<ShipmentsScreen> {
                 'status': _serverStatus,
                 'sortBy': _sortBy,
                 'sortDesc': _sortDesc.toString(),
+                if (_fromDate != null) 'fromDate': toIsoDate(_fromDate!),
+                if (_toDate != null) 'toDate': toIsoDate(_toDate!),
               },
             ),
             empty: XEmpty(
               icon: LucideIcons.ship,
               title: 'Không có lô hàng phù hợp',
-              message: 'Thử đổi bộ lọc trạng thái hoặc từ khoá tìm kiếm.',
+              message: 'Thử đổi bộ lọc trạng thái, thời gian hoặc từ khoá tìm kiếm.',
               actionLabel: auth.can(Mod.shipments, Act.create) ? 'Tạo lô hàng' : null,
               onAction: auth.can(Mod.shipments, Act.create) ? _createShipment : null,
             ),
@@ -299,10 +420,16 @@ class _ShipmentsScreenState extends ConsumerState<ShipmentsScreen> {
                 if (changed == true) _listCtl.refresh();
               },
               onLongPress: () => _openActions(s),
-              trailingAction: IconButton(
-                tooltip: 'Tuỳ chọn lô hàng',
-                icon: Icon(LucideIcons.ellipsisVertical, size: 18, color: ctx.c.muted),
-                onPressed: () => _openActions(s),
+              trailingAction: SizedBox(
+                width: 32,
+                height: 32,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  tooltip: 'Tuỳ chọn lô hàng',
+                  icon: Icon(LucideIcons.ellipsisVertical, size: 17, color: ctx.c.muted),
+                  onPressed: () => _openActions(s),
+                ),
               ),
             ),
           ),

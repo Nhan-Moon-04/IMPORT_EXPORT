@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/network/api_client.dart';
@@ -49,7 +50,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final c = context.c;
     final auth = ref.watch(authProvider);
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+      child: Scaffold(
       backgroundColor: c.ink,
       body: SafeArea(
         bottom: false,
@@ -159,7 +162,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   void _showPolicy(BuildContext context) {
@@ -204,27 +207,27 @@ class _Hero extends StatelessWidget {
         // Echo of the voyage track: Đài Loan / Trung Quốc → Việt Nam.
         ExcludeSemantics(
           child: Row(children: [
-            Text('TW · CN', style: AppTheme.num(size: 12, color: Colors.white70)),
+            Text('TW · CN', style: AppTheme.mono(size: 11.5, color: Colors.white70)),
             const SizedBox(width: 10),
             Expanded(
               child: Row(children: [
                 for (var i = 0; i < 6; i++) ...[
                   Container(
-                    width: i == 2 ? 14 : 7,
-                    height: i == 2 ? 14 : 7,
+                    width: i == 2 ? 12 : 6.5,
+                    height: i == 2 ? 12 : 6.5,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: i <= 2 ? const Color(0xFF6AA8F0) : Colors.transparent,
-                      border: Border.all(color: i <= 2 ? const Color(0xFF6AA8F0) : Colors.white38, width: 1.5),
+                      color: i <= 2 ? XColors.dark.primary : Colors.transparent,
+                      border: Border.all(color: i <= 2 ? XColors.dark.primary : Colors.white38, width: 1.5),
                     ),
                   ),
                   if (i < 5)
-                    Expanded(child: Container(height: 2, color: i < 2 ? const Color(0xFF6AA8F0) : Colors.white24)),
+                    Expanded(child: Container(height: 2, color: i < 2 ? XColors.dark.primary : Colors.white24)),
                 ],
               ]),
             ),
             const SizedBox(width: 10),
-            Text('VN', style: AppTheme.num(size: 12, color: Colors.white70)),
+            Text('VN', style: AppTheme.mono(size: 11.5, color: Colors.white70)),
           ]),
         ),
       ]),
@@ -261,14 +264,25 @@ class _CheckRow extends StatelessWidget {
   }
 }
 
-class _PolicyBody extends ConsumerWidget {
+class _PolicyBody extends ConsumerStatefulWidget {
   const _PolicyBody();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PolicyBody> createState() => _PolicyBodyState();
+}
+
+class _PolicyBodyState extends ConsumerState<_PolicyBody> {
+  late final Future<Map<String, dynamic>> _future = ref
+      .read(apiClientProvider)
+      .get('/api/auth/legal-info')
+      .then(extractMap)
+      .catchError((_) => <String, dynamic>{});
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.c;
     return FutureBuilder<Map<String, dynamic>>(
-      future: ref.read(apiClientProvider).get('/api/auth/legal-info').then(extractMap),
+      future: _future,
       builder: (ctx, snap) {
         final d = snap.data ?? const {};
         final items = <(String, String)>[

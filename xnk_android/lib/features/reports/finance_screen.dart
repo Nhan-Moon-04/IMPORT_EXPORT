@@ -127,7 +127,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> with SingleTicker
               return XCard(
                 accent: ctx.tone(tone),
                 margin: const EdgeInsets.only(bottom: 8),
-                onTap: () => pushPage(ctx, ShipmentDetailScreen(shipmentId: safeStr(s['id']), initialTab: 4)),
+                onTap: () async {
+                  final changed = await pushPage<bool>(
+                    ctx,
+                    ShipmentDetailScreen(shipmentId: safeStr(s['id']), initialTab: 4),
+                  );
+                  if (changed == true) reload();
+                },
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(
@@ -251,7 +257,7 @@ class _CostAllocationTabState extends ConsumerState<_CostAllocationTab> {
         ]),
         const SizedBox(height: 14),
         if (_loadingItems)
-          const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+          const XLoadingList(count: 3, height: 64, shrinkWrap: true)
         else if (_items.isEmpty)
           const XEmpty(icon: LucideIcons.package, title: 'Lô này chưa có dòng hàng chi tiết')
         else
@@ -261,13 +267,19 @@ class _CostAllocationTabState extends ConsumerState<_CostAllocationTab> {
             child: InfoList([
               for (final it in _items)
                 Builder(builder: (ctx) {
-                  final landedUsd = safeNum(it['unitPrice']) + extraPerKgUsd;
+                  final shipCur = safeStr(_selectedShipment?['currency'], 'USD').toUpperCase();
+                  final isVndShip = shipCur == 'VND' || shipCur == 'VNĐ';
+                  final rawPrice = safeNum(it['unitPrice']);
+                  final baseUsd = isVndShip ? (rate > 0 ? rawPrice / rate : 0.0) : rawPrice;
+                  final landedUsd = baseUsd + extraPerKgUsd;
+                  final landedVnd = isVndShip ? (rawPrice + extraPerKgUsd * rate) : (landedUsd * rate);
                   return XListRow(
                     title: '${safeStr(it['sku'])} · ${safeStr(it['productName'])}',
-                    subtitle: '${fmtQty(it['quantity'])} · Giá mua ${fmtMoney(it['unitPrice'], 'USD', 3)}',
+                    subtitle: '${fmtQty(it['quantity'])} · Giá mua ${fmtMoney(rawPrice, shipCur, isVndShip ? 0 : 3)}',
                     trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-                      Text('${fmtMoney(landedUsd, 'USD', 3)}/kg', style: AppTheme.num(size: 13.5, weight: FontWeight.w700, color: c.primary)),
-                      Text('${fmtMoney(landedUsd * rate, 'VND')}/kg', style: AppTheme.num(size: 12, color: c.muted)),
+                      Text('${fmtMoney(landedUsd, 'USD', 3)}/kg',
+                          style: AppTheme.num(size: 13.5, weight: FontWeight.w700, color: c.primary)),
+                      Text('${fmtMoney(landedVnd, 'VND')}/kg', style: AppTheme.num(size: 12, color: c.muted)),
                     ]),
                   );
                 }),

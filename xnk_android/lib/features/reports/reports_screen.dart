@@ -15,7 +15,8 @@ import '../shipments/shipment_detail_screen.dart';
 class _ReportData {
   final List<Map<String, dynamic>> shipments;
   final List<Map<String, dynamic>> historyItems;
-  const _ReportData(this.shipments, this.historyItems);
+  final double exchangeRate;
+  const _ReportData(this.shipments, this.historyItems, this.exchangeRate);
 }
 
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -29,6 +30,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   String _flow = 'ALL'; // ALL | Import | Export
   String _period = 'YEAR'; // MONTH | QUARTER | YEAR | ALL
   String _view = 'summary'; // summary | partner | product | monthly
+  String _chartCur = 'USD'; // USD | VND
 
   bool _inPeriod(dynamic rawDate) {
     if (_period == 'ALL') return true;
@@ -88,7 +90,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           final h = extractMap(await api.get('/api/products/history', forceRefresh: f));
           hist = listOf(h['items']);
         } catch (_) {}
-        return _ReportData(ships, hist);
+        var fx = 25450.0;
+        try {
+          final s = extractMap(await api.get('/api/system/settings', forceRefresh: f));
+          final r = safeNum(s['exchangeRate']);
+          if (r > 1000) fx = r;
+        } catch (_) {}
+        return _ReportData(ships, hist, fx);
       },
       loading: Scaffold(appBar: AppBar(title: const Text('Báo cáo XNK')), body: const XLoadingList()),
       builder: (ctx, data, reload) {
@@ -151,13 +159,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 MetricTile(label: 'Kim ngạch VND', value: fmtCompactMoney(vndVal, 'VND'), tone: Tone.export),
               ]),
               const SizedBox(height: 14),
-              XFilterChips<String>(
-                padding: EdgeInsets.zero,
+              XSegmented<String>(
                 options: const [
-                  ('summary', 'Danh sách lô'),
-                  ('partner', 'Theo đối tác'),
-                  ('product', 'Theo mặt hàng'),
-                  ('monthly', 'Theo tháng'),
+                  ('summary', 'Lô hàng'),
+                  ('partner', 'Đối tác'),
+                  ('product', 'Mặt hàng'),
+                  ('monthly', 'Biểu đồ'),
                 ],
                 selected: _view,
                 onChanged: (v) => setState(() => _view = v),
@@ -166,7 +173,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               if (_view == 'summary')
                 ..._buildShipmentsView(ctx, filtered)
               else if (_view == 'partner')
-                ..._buildPartnerView(ctx, filtered, c)
+                ..._buildPartnerView(ctx, filtered, c, data.exchangeRate)
               else if (_view == 'product')
                 ..._buildProductView(ctx, data.historyItems, c)
               else
@@ -192,7 +199,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 Row(children: [
                   TypeBadge(s['type']),
                   const SizedBox(width: 6),
-                  Text(safeStr(s['shipmentCode']), style: AppTheme.num(size: 14, weight: FontWeight.w700)),
+                  Expanded(
+                    child: Text(
+                      safeStr(s['shipmentCode']),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.mono(size: 13.5, weight: FontWeight.w700),
+                    ),
+                  ),
                 ]),
                 const SizedBox(height: 3),
                 Text(
@@ -216,7 +230,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     ];
   }
 
-  List<Widget> _buildPartnerView(BuildContext ctx, List<Map<String, dynamic>> rows, XColors c) {
+  List<Widget> _buildPartnerView(BuildContext ctx, List<Map<String, dynamic>> rows, XColors c, double fx) {
     final map = <String, ({int count, double qty, double usd, double vnd})>{};
     for (final s in rows) {
       final name = isImport(s['type']) ? safeStr(s['supplierName'], 'Chưa gán NCC') : safeStr(s['customerName'], 'Chưa gán KH');
@@ -230,7 +244,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         vnd: prev.vnd + ((cur == 'VND' || cur == 'VNĐ') ? v : 0),
       );
     }
-    final ranked = map.entries.toList()..sort((a, b) => (b.value.usd + b.value.vnd / 25450).compareTo(a.value.usd + a.value.vnd / 25450));
+    final rate = fx > 1000 ? fx : 25450.0;
+    final ranked = map.entries.toList()..sort((a, b) => (b.value.usd + b.value.vnd / rate).compareTo(a.value.usd + a.value.vnd / rate));
     if (ranked.isEmpty) return [const XEmpty(icon: LucideIcons.building2, title: 'Chưa có dữ liệu đối tác')];
 
     return [
@@ -256,16 +271,20 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   List<Widget> _buildProductView(BuildContext ctx, List<Map<String, dynamic>> hist, XColors c) {
-    final map = <String, ({String name, double qty, double usd, int tx})>{};
+    final map = <String, ({String name, double qty, double usd, double vnd, int tx})>{};
     for (final h in hist) {
       if (_flow != 'ALL' && safeStr(h['shipmentType']).toLowerCase() != _flow.toLowerCase()) continue;
       if (!_inPeriod(h['date'])) continue;
       final sku = safeStr(h['sku'], '—');
-      final prev = map[sku] ?? (name: safeStr(h['productName']), qty: 0.0, usd: 0.0, tx: 0);
+      final cur = safeStr(h['currency'], 'USD').toUpperCase();
+      final amt = safeNum(h['totalAmount']);
+      final isVnd = cur == 'VND' || cur == 'VNĐ';
+      final prev = map[sku] ?? (name: safeStr(h['productName']), qty: 0.0, usd: 0.0, vnd: 0.0, tx: 0);
       map[sku] = (
         name: prev.name.isEmpty ? safeStr(h['productName']) : prev.name,
         qty: prev.qty + safeNum(h['quantity']),
-        usd: prev.usd + (safeStr(h['currency'], 'USD').toUpperCase() == 'VND' ? 0 : safeNum(h['totalAmount'])),
+        usd: prev.usd + (isVnd ? 0 : amt),
+        vnd: prev.vnd + (isVnd ? amt : 0),
         tx: prev.tx + 1,
       );
     }
@@ -288,6 +307,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(fmtQty(e.value.qty), style: AppTheme.num(size: 14, weight: FontWeight.w700, color: c.text)),
               if (e.value.usd > 0) Text(fmtCompactMoney(e.value.usd, 'USD'), style: AppTheme.num(size: 12.5, color: c.primary)),
+              if (e.value.vnd > 0) Text(fmtCompactMoney(e.value.vnd, 'VND'), style: AppTheme.num(size: 12, color: c.export)),
             ]),
           ]),
         ),
@@ -298,7 +318,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final imp = List<double>.filled(12, 0);
     final exp = List<double>.filled(12, 0);
     for (final s in rows) {
-      if (safeStr(s['currency'], 'USD').toUpperCase() == 'VND') continue;
+      final cur = safeStr(s['currency'], 'USD').toUpperCase();
+      final isVnd = cur == 'VND' || cur == 'VNĐ';
+      if ((_chartCur == 'VND') != isVnd) continue;
       final dt = parseDate(s['createdAt']);
       if (dt == null) continue;
       final m = dt.month - 1;
@@ -311,7 +333,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final maxY = [...imp, ...exp].fold(0.0, (a, b) => b > a ? b : a);
     return XCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Kim ngạch USD theo tháng', style: ctx.tt.titleSmall),
+        Row(children: [
+          Expanded(child: Text('Kim ngạch $_chartCur theo tháng', style: ctx.tt.titleSmall)),
+          SizedBox(
+            width: 112,
+            child: XSegmented<String>(
+              options: const [('USD', 'USD'), ('VND', 'VND')],
+              selected: _chartCur,
+              onChanged: (v) => setState(() => _chartCur = v),
+            ),
+          ),
+        ]),
         const SizedBox(height: 8),
         Row(children: [
           _LegendDot(color: c.import, label: 'Nhập khẩu'),
@@ -322,11 +354,25 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         SizedBox(
           height: 220,
           child: maxY <= 0
-              ? const Center(child: Text('Chưa có số liệu USD'))
+              ? Center(child: Text('Chưa có số liệu $_chartCur'))
               : BarChart(
                   BarChartData(
-                    maxY: maxY * 1.15,
-                    gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: c.border, strokeWidth: 1)),
+                    maxY: maxY * 1.18,
+                    barTouchData: BarTouchData(
+                      enabled: true,
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipColor: (_) => c.ink,
+                        tooltipPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        getTooltipItem: (group, _, rod, rodIdx) {
+                          final dir = rodIdx == 0 ? 'Nhập' : 'Xuất';
+                          return BarTooltipItem(
+                            'T${group.x + 1} · $dir\n${fmtCompactMoney(rod.toY, _chartCur)}',
+                            const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
+                          );
+                        },
+                      ),
+                    ),
+                    gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: c.border, strokeWidth: 0.8)),
                     borderData: FlBorderData(show: false),
                     titlesData: FlTitlesData(
                       topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -334,8 +380,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                       leftTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: true,
-                          reservedSize: 48,
-                          getTitlesWidget: (v, _) => Text(fmtCompactMoney(v, 'USD'), style: TextStyle(fontSize: 10.5, color: c.muted)),
+                          reservedSize: 56,
+                          getTitlesWidget: (v, _) => Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Text(fmtCompactMoney(v, _chartCur), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: c.muted)),
+                          ),
                         ),
                       ),
                       bottomTitles: AxisTitles(
@@ -343,7 +392,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           showTitles: true,
                           getTitlesWidget: (v, _) => Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: Text('T${v.toInt() + 1}', style: TextStyle(fontSize: 11, color: c.muted)),
+                            child: Text('T${v.toInt() + 1}', style: TextStyle(fontSize: 10.5, color: c.muted)),
                           ),
                         ),
                       ),
@@ -351,8 +400,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     barGroups: [
                       for (var i = 0; i < 12; i++)
                         BarChartGroupData(x: i, barsSpace: 2, barRods: [
-                          BarChartRodData(toY: imp[i], color: c.import, width: 7, borderRadius: BorderRadius.circular(2)),
-                          BarChartRodData(toY: exp[i], color: c.export, width: 7, borderRadius: BorderRadius.circular(2)),
+                          BarChartRodData(toY: imp[i], color: c.import, width: 6.5, borderRadius: BorderRadius.circular(2.5)),
+                          BarChartRodData(toY: exp[i], color: c.export, width: 6.5, borderRadius: BorderRadius.circular(2.5)),
                         ]),
                     ],
                   ),

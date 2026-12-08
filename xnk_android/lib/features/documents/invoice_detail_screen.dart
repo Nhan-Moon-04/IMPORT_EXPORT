@@ -18,6 +18,7 @@ class InvoiceDetailScreen extends ConsumerStatefulWidget {
 
 class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
   int _reloadKey = 0;
+  bool _changed = false;
 
   Future<({Map<String, dynamic> inv, List<Map<String, dynamic>> docs})> _load(bool force) async {
     final api = ref.read(apiClientProvider);
@@ -59,7 +60,12 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
     final auth = ref.watch(authProvider);
     final api = ref.read(apiClientProvider);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text('Chi tiết chứng từ')),
       body: AsyncView(
         key: ValueKey(_reloadKey),
@@ -182,7 +188,11 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
                               entityType: 'Invoice',
                               entityId: widget.invoiceId,
                             );
-                            if (changed == true && mounted) setState(() => _reloadKey++);
+                            if (changed == true && mounted) {
+                              _changed = true;
+                              ref.invalidate(alertsProvider);
+                              setState(() => _reloadKey++);
+                            }
                           },
                           icon: const Icon(LucideIcons.upload, size: 16),
                           label: const Text('Tải lên'),
@@ -222,6 +232,7 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
           );
         },
       ),
+    ),
     );
   }
 }

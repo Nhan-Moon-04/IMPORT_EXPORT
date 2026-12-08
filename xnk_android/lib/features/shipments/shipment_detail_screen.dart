@@ -312,26 +312,31 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen> wit
                     child: XCard(
                       accent: imp ? c.import : c.export,
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Row(children: [
-                          TypeBadge(s['type'], dense: false),
-                          const SizedBox(width: 8),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(Sp.rChip),
-                            onTap: auth.can(Mod.shipments, Act.edit) ? () => _openStatusSheet(s) : null,
-                            child: StatusChip(
-                              status.label,
-                              tone: status.tone,
-                              icon: locked ? LucideIcons.lock : LucideIcons.chevronDown,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TypeBadge(s['type'], dense: false),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(Sp.rChip),
+                              onTap: auth.can(Mod.shipments, Act.edit) ? () => _openStatusSheet(s) : null,
+                              child: StatusChip(
+                                status.label,
+                                tone: status.tone,
+                                icon: locked ? LucideIcons.lock : LucideIcons.chevronDown,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          if (eta != null && eta.urgent) StatusChip(eta.label, tone: eta.tone, dense: true),
-                        ]),
+                            if (eta != null && eta.urgent) StatusChip(eta.label, tone: eta.tone, icon: LucideIcons.clock, dense: true),
+                          ],
+                        ),
                         const SizedBox(height: 10),
                         Text(partner.isEmpty ? 'Chưa gán đối tác' : partner,
                             style: ctx.tt.titleMedium?.copyWith(color: partner.isEmpty ? c.muted : c.text)),
                         const SizedBox(height: 4),
                         Row(children: [
+                          Icon(LucideIcons.mapPin, size: 13, color: c.muted),
+                          const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               '${safeStr(s['portOfLoading'], '—')}  →  ${safeStr(s['portOfDischarge'], '—')}',
@@ -342,11 +347,11 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen> wit
                           ),
                           const SizedBox(width: 8),
                           Text(fmtMoney(s['totalValue'], currency),
-                              style: AppTheme.num(size: 16, weight: FontWeight.w700, color: c.primary)),
+                              style: AppTheme.num(size: 16, weight: FontWeight.w700, color: imp ? c.import : c.export)),
                         ]),
                         const SizedBox(height: 14),
                         VoyageTrack(status: s['status'], type: s['type']),
-                        if (!imp && auth.can(Mod.documents, Act.export)) ...[
+                        if (!imp && auth.can(Mod.documents)) ...[
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
                             onPressed: () async {
@@ -551,13 +556,14 @@ class _ItemsTab extends ConsumerWidget {
           XCard(
             margin: const EdgeInsets.only(bottom: 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                if (safeStr(it['sku']).isNotEmpty) ...[
-                  StatusChip(safeStr(it['sku']), tone: Tone.primary, dense: true),
-                  const SizedBox(width: 8),
-                ],
-                if (safeStr(it['hsCode']).isNotEmpty) StatusChip('HS ${safeStr(it['hsCode'])}', dense: true),
-                const Spacer(),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Wrap(spacing: 6, runSpacing: 4, children: [
+                    if (safeStr(it['sku']).isNotEmpty) StatusChip(safeStr(it['sku']), tone: Tone.primary, dense: true),
+                    if (safeStr(it['hsCode']).isNotEmpty) StatusChip('HS ${safeStr(it['hsCode'])}', dense: true),
+                  ]),
+                ),
+                const SizedBox(width: 8),
                 Text(fmtMoney(it['totalValue'], cur), style: AppTheme.num(size: 14.5, weight: FontWeight.w700, color: c.text)),
               ]),
               const SizedBox(height: 6),
@@ -598,12 +604,19 @@ class _DocsTab extends ConsumerWidget {
 
     final contracts = bundle.invoices.where((i) => safeStr(i['type']).toLowerCase().contains('contract')).toList();
     final bls = bundle.invoices.where((i) => safeStr(i['type']).toLowerCase().contains('billoflading')).toList();
+    final invoicePls = bundle.invoices.where((i) => safeStr(i['type']).toLowerCase().contains('packinglist')).toList();
     final invs = bundle.invoices
         .where((i) =>
             !safeStr(i['type']).toLowerCase().contains('contract') &&
             !safeStr(i['type']).toLowerCase().contains('billoflading') &&
             !safeStr(i['type']).toLowerCase().contains('packinglist'))
         .toList();
+    final totalPlCount = bundle.packingLists.length + invoicePls.length;
+
+    Widget emptyLine(String msg) => XCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Text(msg, style: context.tt.bodySmall?.copyWith(color: c.muted)),
+        );
 
     Widget addBtn(String label, Future<bool?> Function() fn) => TextButton.icon(
           onPressed: () async {
@@ -622,7 +635,7 @@ class _DocsTab extends ConsumerWidget {
             : null,
         boxed: contracts.isNotEmpty,
         child: contracts.isEmpty
-            ? const XCard(child: Text('Chưa có hợp đồng'))
+            ? emptyLine('Chưa có hợp đồng cho lô này')
             : InfoList([
                 for (final r in contracts)
                   XListRow(
@@ -644,7 +657,7 @@ class _DocsTab extends ConsumerWidget {
             : null,
         boxed: invs.isNotEmpty,
         child: invs.isEmpty
-            ? const XCard(child: Text('Chưa có Invoice'))
+            ? emptyLine('Chưa có Invoice nào')
             : InfoList([
                 for (final r in invs)
                   XListRow(
@@ -668,7 +681,7 @@ class _DocsTab extends ConsumerWidget {
             : null,
         boxed: bls.isNotEmpty,
         child: bls.isEmpty
-            ? const XCard(child: Text('Chưa có vận đơn B/L'))
+            ? emptyLine('Chưa có vận đơn B/L')
             : InfoList([
                 for (final r in bls)
                   XListRow(
@@ -684,19 +697,25 @@ class _DocsTab extends ConsumerWidget {
               ]),
       ),
       XSection(
-        title: 'Packing List (${bundle.packingLists.length})',
-        trailing: (!locked && (auth.isAdmin || auth.can(Mod.system, Act.create)))
-            ? addBtn('Tạo', () => openPackingListForm(context, shipmentId: sid))
+        title: 'Packing List ($totalPlCount)',
+        trailing: (!locked && (auth.isAdmin || auth.can(Mod.system, Act.create) || auth.can(Mod.documents, Act.create)))
+            ? addBtn(
+                'Tạo',
+                () => (auth.isAdmin || auth.can(Mod.system, Act.create))
+                    ? openPackingListForm(context, shipmentId: sid)
+                    : openInvoiceForm(context, shipmentId: sid, type: 'PackingList'),
+              )
             : null,
-        boxed: bundle.packingLists.isNotEmpty,
-        child: bundle.plForbidden
-            ? const XCard(child: Text('Tài khoản chưa có quyền xem Packing List'))
-            : bundle.packingLists.isEmpty
-                ? const XCard(child: Text('Chưa có Packing List'))
+        boxed: totalPlCount > 0,
+        child: (totalPlCount == 0 && bundle.plForbidden)
+            ? emptyLine('Tài khoản chỉ hiển thị Packing List dạng chứng từ (chưa có dữ liệu)')
+            : totalPlCount == 0
+                ? emptyLine('Chưa có Packing List')
                 : InfoList([
                     for (final pl in bundle.packingLists)
                       XListRow(
                         icon: LucideIcons.packageCheck,
+                        iconColor: c.export,
                         title: safeStr(pl['packingListNumber']),
                         subtitle:
                             '${safeInt(pl['totalPackages'])} kiện · NW ${fmtQty(pl['totalNetWeight'])} · GW ${fmtQty(pl['totalGrossWeight'])}',
@@ -710,6 +729,19 @@ class _DocsTab extends ConsumerWidget {
                           if (ok == true) onRefresh();
                         },
                       ),
+                    for (final ipl in invoicePls)
+                      XListRow(
+                        icon: LucideIcons.packageCheck,
+                        iconColor: c.primary,
+                        title: safeStr(ipl['invoiceNumber'], 'Packing List'),
+                        subtitle: 'Chứng từ PL · Ngày ${fmtDate(ipl['invoiceDate'])}',
+                        showChevron: true,
+                        onTap: () async {
+                          if (await pushPage<bool>(context, InvoiceDetailScreen(invoiceId: safeStr(ipl['id']))) == true) {
+                            onRefresh();
+                          }
+                        },
+                      ),
                   ]),
       ),
       XSection(
@@ -719,7 +751,7 @@ class _DocsTab extends ConsumerWidget {
             : null,
         boxed: bundle.customs.isNotEmpty,
         child: bundle.customs.isEmpty
-            ? const XCard(child: Text('Chưa có tờ khai hải quan'))
+            ? emptyLine('Chưa có tờ khai hải quan')
             : InfoList([
                 for (final cd in bundle.customs)
                   XListRow(
@@ -877,9 +909,10 @@ class _ProgressTab extends StatelessWidget {
     required this.onJumpTab,
   });
 
-  bool _hasDocCategory(List<String> cats) => bundle.documents.any((d) {
-        final dc = safeStr(d['category']).toLowerCase();
-        return cats.any((k) => dc.contains(k));
+  /// Exact normalized category match (prevents substring bug like `'contract'.contains('co')`).
+  bool _hasExactDocCategory(Set<String> exactCats) => bundle.documents.any((d) {
+        final dc = safeStr(d['category']).toLowerCase().replaceAll('_', '').replaceAll(' ', '');
+        return exactCats.contains(dc);
       });
 
   @override
@@ -888,27 +921,28 @@ class _ProgressTab extends StatelessWidget {
     final s = bundle.shipment;
     final cur = safeStr(s['currency'], 'USD');
     final total = safeNum(s['totalValue']);
-    final needCo = s['requireCO'] == true;
+    final needCo = isImport(s['type']) && s['requireCO'] == true;
 
-    final hasContract = bundle.invoices.any((i) => safeStr(i['type']).toLowerCase().contains('contract'));
+    final hasContract = bundle.invoices.any((i) => safeStr(i['type']).toLowerCase() == 'salescontract');
     final hasInvoice = bundle.invoices.any((i) {
       final t = safeStr(i['type']).toLowerCase();
-      return t.contains('commercial') || t.contains('proforma');
+      return t == 'commercialinvoice' || t == 'proformainvoice';
     });
-    final hasBl = bundle.invoices.any((i) => safeStr(i['type']).toLowerCase().contains('billoflading')) ||
+    final hasBl = bundle.invoices.any((i) => safeStr(i['type']).toLowerCase() == 'billoflading') ||
         safeStr(s['blNumber']).isNotEmpty;
-    final hasPl = bundle.packingLists.isNotEmpty || _hasDocCategory(['packing']);
+    final hasPl = bundle.packingLists.isNotEmpty ||
+        bundle.invoices.any((i) => safeStr(i['type']).toLowerCase() == 'packinglist');
     final hasCustoms = bundle.customs.isNotEmpty;
 
     final checks = <(String, bool, int)>[
       ('Hàng hoá (${listOf(s['items']).length} dòng)', listOf(s['items']).isNotEmpty, 1),
       ('Ngày dự kiến ETA (${fmtDate(s['expectedDate'])})', parseDate(s['expectedDate']) != null, 0),
-      ('Hợp đồng & tệp', hasContract && _hasDocCategory(['contract']), 2),
-      ('Invoice & tệp', hasInvoice && _hasDocCategory(['invoice']), 2),
-      ('Packing List & tệp', hasPl && _hasDocCategory(['packing']), 2),
-      ('Vận đơn B/L & tệp', hasBl && _hasDocCategory(['bill', 'booking']), 2),
-      ('Tờ khai HQ & tệp', hasCustoms && _hasDocCategory(['customs']), 2),
-      if (needCo) ('Chứng nhận C/O', _hasDocCategory(['origin', 'co']), 3),
+      ('Hợp đồng & tệp', hasContract && _hasExactDocCategory({'contract', 'salescontract'}), 2),
+      ('Invoice & tệp', hasInvoice && _hasExactDocCategory({'commercialinvoice', 'proformainvoice'}), 2),
+      ('Packing List & tệp', hasPl && _hasExactDocCategory({'packinglist'}), 2),
+      ('Vận đơn B/L & tệp', hasBl && _hasExactDocCategory({'billoflading'}), 2),
+      ('Tờ khai HQ & tệp', hasCustoms && _hasExactDocCategory({'customsdeclaration'}), 2),
+      if (needCo) ('Chứng nhận C/O', _hasExactDocCategory({'certificateoforigin'}), 3),
     ];
     final doneCount = checks.where((e) => e.$2).length;
 
