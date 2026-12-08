@@ -44,8 +44,9 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> with SingleTicker
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tài chính nhập khẩu'),
-        bottom: TabBar(
+        bottom: XPillTabBar(
           controller: _tabs,
+          isScrollable: false,
           tabs: const [
             Tab(text: 'Giá trị & thanh toán'),
             Tab(text: 'Phân bổ giá vốn'),

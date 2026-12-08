@@ -94,13 +94,17 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               XCard(
                 accent: c.primary,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    StatusChip(safeStr(p['sku'], '—'), tone: Tone.primary),
-                    if (safeStr(p['hsCode']).isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      StatusChip('HS ${safeStr(p['hsCode'])}'),
-                    ],
-                    const Spacer(),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          StatusChip(safeStr(p['sku'], '—'), tone: Tone.primary),
+                          if (safeStr(p['hsCode']).isNotEmpty) StatusChip('HS ${safeStr(p['hsCode'])}'),
+                        ],
+                      ),
+                    ),
                     if (auth.can(Mod.products, Act.edit))
                       IconButton(
                         tooltip: 'Sửa sản phẩm',

@@ -369,7 +369,7 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen> wit
                 SliverPersistentHeader(
                   pinned: true,
                   delegate: _TabHeaderDelegate(
-                    TabBar(
+                    XPillTabBar(
                       controller: _tabs,
                       isScrollable: true,
                       tabs: [
@@ -380,7 +380,8 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen> wit
                         const Tab(text: 'Tiến độ & chốt'),
                       ],
                     ),
-                    c.surface,
+                    c.canvas,
+                    c.primary,
                   ),
                 ),
               ],
@@ -410,9 +411,10 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen> wit
 }
 
 class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
-  final TabBar tabBar;
+  final PreferredSizeWidget tabBar;
   final Color bg;
-  _TabHeaderDelegate(this.tabBar, this.bg);
+  final Color accent;
+  _TabHeaderDelegate(this.tabBar, this.bg, this.accent);
 
   @override
   double get minExtent => tabBar.preferredSize.height;
@@ -424,7 +426,7 @@ class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
       Container(color: bg, child: tabBar);
 
   @override
-  bool shouldRebuild(covariant _TabHeaderDelegate old) => old.bg != bg;
+  bool shouldRebuild(covariant _TabHeaderDelegate old) => old.bg != bg || old.accent != accent;
 }
 
 // ═════════════════════════ Tab 0: Overview ═════════════════════════

@@ -11,6 +11,7 @@ import 'package:xnk_android/core/widgets/ui.dart';
 import 'package:xnk_android/features/auth/auth_provider.dart';
 import 'package:xnk_android/features/auth/login_screen.dart';
 import 'package:xnk_android/features/notifications/alerts_provider.dart';
+import 'package:xnk_android/features/settings/appearance_screen.dart';
 import 'package:xnk_android/features/shell/app_shell.dart';
 import 'package:xnk_android/features/shipments/widgets/shipment_card.dart';
 
@@ -242,7 +243,8 @@ void main() {
       await tester.tap(find.text('Tổng quan'));
       await tester.pumpAndSettle();
       expect(find.text('Nghiệp vụ'), findsNothing);
-      expect(find.textContaining('Xin chào'), findsOneWidget);
+      expect(find.textContaining('Chào buổi'), findsOneWidget);
+      expect(find.text('System Admin'), findsOneWidget);
 
       // Tap "Lô hàng" tab — ShipmentsScreen must show
       await tester.tap(find.text('Lô hàng'));
@@ -251,17 +253,23 @@ void main() {
       expect(find.text('Nghiệp vụ'), findsNothing);
     });
 
-    testWidgets('Precision Harbor tokens match Web palette and XNumberField allows negatives when enabled', (tester) async {
-      expect(XColors.light.primary, const Color(0xFF154D86));
-      expect(XColors.light.export, const Color(0xFF0D736B));
-      expect(XColors.light.danger, const Color(0xFFBE123C));
-      expect(XColors.dark.primary, const Color(0xFF58AAF0));
+    testWidgets('Dynamic Fintech theme derives RGB colors cleanly and XNumberField allows negatives', (tester) async {
+      expect(XColors.light.primary, const Color(0xFF1A6BFF));
+      expect(XColors.light.export, const Color(0xFF00A86B));
       expect(XColors.dark.onDanger, isNot(Colors.white));
+
+      const emeraldApp = AppearanceState(
+        primaryColorValue: 0xFF00A86B,
+        fontStyle: AppFontStyle.beVietnam,
+        navStyle: AppNavStyle.docked,
+      );
+      final emeraldLight = XColors.fromAppearance(emeraldApp, Brightness.light);
+      expect(emeraldLight.primary, const Color(0xFF00A86B));
 
       final formKey = GlobalKey<FormState>();
       final ctl = TextEditingController(text: '-0.05');
       await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light(),
+        theme: AppTheme.light(emeraldApp),
         home: Scaffold(
           body: Form(
             key: formKey,
@@ -271,6 +279,22 @@ void main() {
       ));
       expect(formKey.currentState!.validate(), isTrue);
       ctl.dispose();
+    });
+
+    testWidgets('AppearanceScreen renders all client-side customization controls cleanly', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const AppearanceScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Giao diện & Cá nhân hóa'), findsOneWidget);
+      expect(find.text('Màu chủ đạo'), findsOneWidget);
+      expect(find.textContaining('Chọn màu RGB'), findsOneWidget);
     });
 
     testWidgets('AppShell adapts to tablet Maritime NavigationRail and narrow 360px phones without overflow', (tester) async {

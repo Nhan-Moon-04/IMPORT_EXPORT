@@ -43,7 +43,35 @@ class V {
       (v) => (v ?? '').length < n ? '$label tối thiểu $n ký tự' : null;
 }
 
-/// Labelled text field with visible label (never placeholder-only).
+/// Clean Fintech top-label wrapper — labels sit cleanly above the rounded input
+/// so long Vietnamese labels NEVER collide with borders or truncate.
+class _FieldLabel extends StatelessWidget {
+  final String label;
+  final bool required;
+  const _FieldLabel(this.label, {this.required = false});
+
+  @override
+  Widget build(BuildContext context) {
+    if (label.trim().isEmpty) return const SizedBox.shrink();
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: 6),
+      child: Text.rich(
+        TextSpan(children: [
+          TextSpan(
+            text: label,
+            style: context.tt.labelMedium?.copyWith(color: c.textSub, fontWeight: FontWeight.w600),
+          ),
+          if (required) TextSpan(text: ' *', style: TextStyle(color: c.danger, fontWeight: FontWeight.w700)),
+        ]),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
+/// Modern top-labelled soft-filled text field.
 class XTextField extends StatelessWidget {
   final TextEditingController? controller;
   final String label;
@@ -96,35 +124,41 @@ class XTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: margin,
-      child: TextFormField(
-        controller: controller,
-        initialValue: controller == null ? initialValue : null,
-        keyboardType: keyboardType,
-        maxLines: obscureText ? 1 : maxLines,
-        minLines: 1,
-        readOnly: readOnly,
-        enabled: enabled,
-        onTap: onTap,
-        onChanged: onChanged,
-        obscureText: obscureText,
-        inputFormatters: inputFormatters,
-        textCapitalization: textCapitalization,
-        textInputAction: textInputAction ?? (maxLines > 1 ? TextInputAction.newline : TextInputAction.next),
-        autofillHints: autofillHints,
-        validator: validator ?? (required ? V.required(label) : null),
-        decoration: InputDecoration(
-          labelText: required ? '$label *' : label,
-          hintText: hint,
-          helperText: helper,
-          suffixIcon: suffix,
-          prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 17),
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _FieldLabel(label, required: required),
+          TextFormField(
+            controller: controller,
+            initialValue: controller == null ? initialValue : null,
+            keyboardType: keyboardType,
+            maxLines: obscureText ? 1 : maxLines,
+            minLines: 1,
+            readOnly: readOnly,
+            enabled: enabled,
+            onTap: onTap,
+            onChanged: onChanged,
+            obscureText: obscureText,
+            inputFormatters: inputFormatters,
+            textCapitalization: textCapitalization,
+            textInputAction: textInputAction ?? (maxLines > 1 ? TextInputAction.newline : TextInputAction.next),
+            autofillHints: autofillHints,
+            validator: validator ?? (required ? V.required(label) : null),
+            decoration: InputDecoration(
+              hintText: hint ?? (label.isNotEmpty ? 'Nhập ${label.toLowerCase()}…' : null),
+              helperText: helper,
+              suffixIcon: suffix,
+              prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 17),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Decimal/integer number field (accepts `1,234.5` and optionally negative values when [allowNegative]).
+/// Decimal/integer number field (supports negative values when [allowNegative]).
 class XNumberField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
@@ -160,24 +194,31 @@ class XNumberField extends StatelessWidget {
     final pattern = integer ? (allowNegative ? r'[0-9\-]' : r'[0-9]') : r'[0-9.,\-]';
     return Padding(
       padding: margin,
-      child: TextFormField(
-        controller: controller,
-        enabled: enabled,
-        onChanged: onChanged,
-        keyboardType: TextInputType.numberWithOptions(decimal: !integer, signed: allowNegative),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(pattern))],
-        style: AppTheme.num(size: 14.5, weight: FontWeight.w500, color: context.c.text),
-        validator: validator ??
-            (v) {
-              if ((v ?? '').trim().isEmpty) return required ? '$label là bắt buộc' : null;
-              if (allowNegative) return V.anyNumber(label)(v);
-              return positive ? V.positive(label)(v) : V.nonNegative(label)(v);
-            },
-        decoration: InputDecoration(
-          labelText: required ? '$label *' : label,
-          suffixText: suffixText,
-          helperText: helper,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _FieldLabel(label, required: required),
+          TextFormField(
+            controller: controller,
+            enabled: enabled,
+            onChanged: onChanged,
+            keyboardType: TextInputType.numberWithOptions(decimal: !integer, signed: allowNegative),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(pattern))],
+            style: AppTheme.num(size: 14.5, weight: FontWeight.w600, color: context.c.text),
+            validator: validator ??
+                (v) {
+                  if ((v ?? '').trim().isEmpty) return required ? '$label là bắt buộc' : null;
+                  if (allowNegative) return V.anyNumber(label)(v);
+                  return positive ? V.positive(label)(v) : V.nonNegative(label)(v);
+                },
+            decoration: InputDecoration(
+              hintText: '0',
+              suffixText: suffixText,
+              helperText: helper,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -210,58 +251,66 @@ class XDateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
     final text = value == null ? '' : DateFormat('dd/MM/yyyy').format(value!);
     return Padding(
       padding: margin,
-      child: FormField<DateTime>(
-        initialValue: value,
-        validator: (_) => required && value == null ? '$label là bắt buộc' : null,
-        builder: (state) => InkWell(
-          borderRadius: BorderRadius.circular(Sp.rInput),
-          onTap: !enabled
-              ? null
-              : () async {
-                  final now = DateTime.now();
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: value ?? now,
-                    firstDate: firstDate ?? DateTime(now.year - 10),
-                    lastDate: lastDate ?? DateTime(now.year + 5),
-                    helpText: label,
-                    cancelText: 'Huỷ',
-                    confirmText: 'Chọn',
-                  );
-                  if (picked != null) {
-                    onChanged(picked);
-                    state.didChange(picked);
-                  }
-                },
-          child: InputDecorator(
-            isEmpty: text.isEmpty,
-            decoration: InputDecoration(
-              labelText: required ? '$label *' : label,
-              errorText: state.errorText,
-              enabled: enabled,
-              suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-              suffixIcon: clearable && value != null && enabled
-                  ? IconButton(
-                      tooltip: 'Xoá ngày',
-                      icon: const Icon(LucideIcons.x, size: 16),
-                      onPressed: () {
-                        onChanged(null);
-                        state.didChange(null);
-                      },
-                    )
-                  : const Icon(LucideIcons.calendar, size: 17),
-            ),
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.num(size: 14.5, weight: FontWeight.w500, color: context.c.text),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _FieldLabel(label, required: required),
+          FormField<DateTime>(
+            initialValue: value,
+            validator: (_) => required && value == null ? '$label là bắt buộc' : null,
+            builder: (state) => InkWell(
+              borderRadius: BorderRadius.circular(Sp.rInput),
+              onTap: !enabled
+                  ? null
+                  : () async {
+                      final now = DateTime.now();
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: value ?? now,
+                        firstDate: firstDate ?? DateTime(now.year - 10),
+                        lastDate: lastDate ?? DateTime(now.year + 5),
+                        helpText: label,
+                        cancelText: 'Huỷ',
+                        confirmText: 'Chọn',
+                      );
+                      if (picked != null) {
+                        onChanged(picked);
+                        state.didChange(picked);
+                      }
+                    },
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  errorText: state.errorText,
+                  enabled: enabled,
+                  suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  suffixIcon: clearable && value != null && enabled
+                      ? IconButton(
+                          tooltip: 'Xoá ngày',
+                          icon: const Icon(LucideIcons.x, size: 16),
+                          onPressed: () {
+                            onChanged(null);
+                            state.didChange(null);
+                          },
+                        )
+                      : const Icon(LucideIcons.calendar, size: 17),
+                ),
+                child: Text(
+                  text.isEmpty ? 'Chọn ngày…' : text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.isEmpty
+                      ? TextStyle(fontSize: 13.5, color: c.muted)
+                      : AppTheme.num(size: 14.5, weight: FontWeight.w600, color: c.text),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -291,24 +340,32 @@ class XDropdown<T> extends StatelessWidget {
     final has = items.any((e) => e.$1 == value);
     return Padding(
       padding: margin,
-      child: DropdownButtonFormField<T>(
-        initialValue: has ? value : null,
-        isExpanded: true,
-        onChanged: onChanged,
-        validator: (v) => required && v == null ? '$label là bắt buộc' : null,
-        decoration: InputDecoration(labelText: required ? '$label *' : label),
-        borderRadius: BorderRadius.circular(Sp.rCard),
-        dropdownColor: context.c.surface,
-        items: [
-          for (final i in items)
-            DropdownMenuItem<T>(value: i.$1, child: Text(i.$2, overflow: TextOverflow.ellipsis)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _FieldLabel(label, required: required),
+          DropdownButtonFormField<T>(
+            initialValue: has ? value : null,
+            isExpanded: true,
+            onChanged: onChanged,
+            validator: (v) => required && v == null ? '$label là bắt buộc' : null,
+            decoration: const InputDecoration(),
+            icon: Icon(LucideIcons.chevronDown, size: 17, color: context.c.muted),
+            borderRadius: BorderRadius.circular(16),
+            dropdownColor: context.c.surface,
+            items: [
+              for (final i in items)
+                DropdownMenuItem<T>(value: i.$1, child: Text(i.$2, overflow: TextOverflow.ellipsis)),
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-/// Field that looks like an input and opens a picker (use with [pickFromList]).
+/// Field that looks like a soft input and opens a picker sheet.
 class XPickerField extends StatelessWidget {
   final String label;
   final String? valueLabel;
@@ -333,33 +390,43 @@ class XPickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
     final has = (valueLabel ?? '').isNotEmpty;
     return Padding(
       padding: margin,
-      child: FormField<String>(
-        validator: (_) => required && !has ? '$label là bắt buộc' : null,
-        builder: (state) => InkWell(
-          borderRadius: BorderRadius.circular(Sp.rInput),
-          onTap: onTap,
-          child: InputDecorator(
-            isEmpty: !has,
-            decoration: InputDecoration(
-              labelText: required ? '$label *' : label,
-              errorText: errorText ?? state.errorText,
-              enabled: onTap != null,
-              suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-              suffixIcon: has && onClear != null && onTap != null
-                  ? IconButton(tooltip: 'Bỏ chọn', icon: const Icon(LucideIcons.x, size: 16), onPressed: onClear)
-                  : Icon(icon, size: 17),
-            ),
-            child: Text(
-              valueLabel ?? '',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14.5, color: onTap == null ? context.c.muted : context.c.text),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _FieldLabel(label, required: required),
+          FormField<String>(
+            validator: (_) => required && !has ? '$label là bắt buộc' : null,
+            builder: (state) => InkWell(
+              borderRadius: BorderRadius.circular(Sp.rInput),
+              onTap: onTap,
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  errorText: errorText ?? state.errorText,
+                  enabled: onTap != null,
+                  suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  suffixIcon: has && onClear != null && onTap != null
+                      ? IconButton(tooltip: 'Bỏ chọn', icon: const Icon(LucideIcons.x, size: 16), onPressed: onClear)
+                      : Icon(icon, size: 17),
+                ),
+                child: Text(
+                  has ? valueLabel! : 'Chọn ${label.toLowerCase()}…',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: has ? FontWeight.w600 : FontWeight.w500,
+                    color: !has ? c.muted : (onTap == null ? c.muted : c.text),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -376,7 +443,7 @@ class XSwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SwitchListTile(
+    return SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
       title: Text(title, style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
       subtitle: subtitle == null ? null : Text(subtitle!, style: context.tt.bodySmall?.copyWith(color: context.c.muted)),
@@ -393,21 +460,21 @@ class FormGroupTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 10),
+        padding: const EdgeInsets.only(top: 12, bottom: 10),
         child: Row(children: [
           Container(
-            width: 3,
-            height: 15,
+            width: 4,
+            height: 16,
             decoration: BoxDecoration(
               color: context.c.primary,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(3),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 9),
           Expanded(
             child: Text(
               text,
-              style: context.tt.titleSmall?.copyWith(color: context.c.primary, letterSpacing: 0.1),
+              style: context.tt.titleSmall?.copyWith(color: context.c.primary, letterSpacing: -0.1),
             ),
           ),
         ]),
@@ -558,7 +625,7 @@ class _PickerBodyState extends State<_PickerBody> {
                     : ListView.separated(
                         padding: const EdgeInsets.only(bottom: 24),
                         itemCount: _rows.length,
-                        separatorBuilder: (_, _) => Divider(height: 1, indent: 16, color: c.border),
+                        separatorBuilder: (_, _) => Divider(height: 1, indent: 16, endIndent: 16, color: c.border),
                         itemBuilder: (_, i) {
                           final r = _rows[i];
                           final sel = widget.selectedId != null && safeStr(r['id']) == widget.selectedId;
@@ -577,7 +644,7 @@ class _PickerBodyState extends State<_PickerBody> {
   }
 }
 
-/// Debounced surfaced search box for list screens.
+/// Debounced elevated pill search box for list screens.
 class XSearchField extends StatefulWidget {
   final String hint;
   final ValueChanged<String> onChanged;
@@ -589,9 +656,9 @@ class XSearchField extends StatefulWidget {
     super.key,
     required this.hint,
     required this.onChanged,
-    this.debounce = const Duration(milliseconds: 320),
+    this.debounce = const Duration(milliseconds: 300),
     this.initial = '',
-    this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    this.padding = const EdgeInsets.fromLTRB(16, 6, 16, 8),
   });
 
   @override
@@ -614,34 +681,50 @@ class _XSearchFieldState extends State<XSearchField> {
     final c = context.c;
     return Padding(
       padding: widget.padding,
-      child: TextField(
-        controller: _ctl,
-        textInputAction: TextInputAction.search,
-        onChanged: (v) {
-          setState(() {});
-          _t?.cancel();
-          _t = Timer(widget.debounce, () => widget.onChanged(v.trim()));
-        },
-        onSubmitted: (v) {
-          _t?.cancel();
-          widget.onChanged(v.trim());
-        },
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          fillColor: c.surface,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          prefixIcon: const Icon(LucideIcons.search, size: 17),
-          suffixIcon: _ctl.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Xoá tìm kiếm',
-                  icon: const Icon(LucideIcons.x, size: 16),
-                  onPressed: () {
-                    _ctl.clear();
-                    setState(() {});
-                    widget.onChanged('');
-                  },
-                ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(color: c.cardShadow, blurRadius: 12, offset: const Offset(0, 3)),
+          ],
+        ),
+        child: TextField(
+          controller: _ctl,
+          textInputAction: TextInputAction.search,
+          onChanged: (v) {
+            setState(() {});
+            _t?.cancel();
+            _t = Timer(widget.debounce, () => widget.onChanged(v.trim()));
+          },
+          onSubmitted: (v) {
+            _t?.cancel();
+            widget.onChanged(v.trim());
+          },
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            fillColor: c.surface,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: c.border.withValues(alpha: 0.75), width: 0.8),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: c.primary, width: 1.5),
+            ),
+            prefixIcon: Icon(LucideIcons.search, size: 17, color: c.muted),
+            suffixIcon: _ctl.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Xoá tìm kiếm',
+                    icon: const Icon(LucideIcons.x, size: 16),
+                    onPressed: () {
+                      _ctl.clear();
+                      setState(() {});
+                      widget.onChanged('');
+                    },
+                  ),
+          ),
         ),
       ),
     );

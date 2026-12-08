@@ -230,8 +230,9 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> with Single
         return Scaffold(
           appBar: AppBar(
             title: const Text('Người dùng & phân quyền'),
-            bottom: TabBar(
+            bottom: XPillTabBar(
               controller: _tabs,
+              isScrollable: false,
               tabs: [
                 Tab(text: 'Người dùng (${data.users.length})'),
                 Tab(text: 'Vai trò (${data.roles.length})'),
@@ -307,7 +308,7 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> with Single
             ),
           ]),
           floatingActionButton: (_tabIdx == 0 && auth.can(Mod.system, Act.create))
-              ? FloatingActionButton.extended(
+              ? XGradientFab(
                   heroTag: 'fab_user',
                   onPressed: () async {
                     final ok = await showXSheet<bool>(
@@ -318,8 +319,8 @@ class _UsersRolesScreenState extends ConsumerState<UsersRolesScreen> with Single
                     );
                     if (ok == true && mounted) setState(() => _reloadKey++);
                   },
-                  icon: const Icon(LucideIcons.userPlus, size: 18),
-                  label: const Text('Thêm người dùng'),
+                  icon: LucideIcons.userPlus,
+                  label: 'Thêm người dùng',
                 )
               : null,
         );

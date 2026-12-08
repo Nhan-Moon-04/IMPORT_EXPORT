@@ -39,37 +39,37 @@ class _DocumentsHubScreenState extends ConsumerState<DocumentsHubScreen> {
     switch (activeKey) {
       case 'inv':
         if (!auth.can(Mod.documents, Act.create)) return null;
-        return FloatingActionButton.extended(
+        return XGradientFab(
           heroTag: 'fab_inv',
           onPressed: () async {
             if (await openInvoiceForm(ctx, type: 'CommercialInvoice') == true) _invCtl.refresh();
           },
-          icon: const Icon(LucideIcons.plus, size: 18),
-          label: const Text('Tạo Invoice'),
+          icon: LucideIcons.plus,
+          label: 'Tạo Invoice',
         );
       case 'sc':
         if (!auth.can(Mod.documents, Act.create)) return null;
-        return FloatingActionButton.extended(
+        return XGradientFab(
           heroTag: 'fab_sc',
           onPressed: () async {
             if (await openInvoiceForm(ctx, type: 'SalesContract') == true) _scCtl.refresh();
           },
-          icon: const Icon(LucideIcons.plus, size: 18),
-          label: const Text('Tạo hợp đồng'),
+          icon: LucideIcons.plus,
+          label: 'Tạo hợp đồng',
         );
       case 'bl':
         if (!auth.can(Mod.documents, Act.create)) return null;
-        return FloatingActionButton.extended(
+        return XGradientFab(
           heroTag: 'fab_bl',
           onPressed: () async {
             if (await openInvoiceForm(ctx, type: 'BillOfLading') == true) _blCtl.refresh();
           },
-          icon: const Icon(LucideIcons.plus, size: 18),
-          label: const Text('Tạo B/L'),
+          icon: LucideIcons.plus,
+          label: 'Tạo B/L',
         );
       case 'pl':
         if (!auth.isAdmin && !auth.can(Mod.system, Act.create) && !auth.can(Mod.documents, Act.create)) return null;
-        return FloatingActionButton.extended(
+        return XGradientFab(
           heroTag: 'fab_pl',
           onPressed: () async {
             final ok = (auth.isAdmin || auth.can(Mod.system, Act.create))
@@ -77,38 +77,38 @@ class _DocumentsHubScreenState extends ConsumerState<DocumentsHubScreen> {
                 : await openInvoiceForm(ctx, type: 'PackingList');
             if (ok == true && mounted) setState(() => _plRefresh++);
           },
-          icon: const Icon(LucideIcons.plus, size: 18),
-          label: const Text('Tạo Packing List'),
+          icon: LucideIcons.plus,
+          label: 'Tạo Packing List',
         );
       case 'cus':
         if (!auth.can(Mod.customs, Act.create)) return null;
-        return FloatingActionButton.extended(
+        return XGradientFab(
           heroTag: 'fab_cus',
           onPressed: () async {
             if (await openCustomsForm(ctx) == true) _cusCtl.refresh();
           },
-          icon: const Icon(LucideIcons.plus, size: 18),
-          label: const Text('Tạo tờ khai'),
+          icon: LucideIcons.plus,
+          label: 'Tạo tờ khai',
         );
       case 'co':
         if (!auth.can(Mod.documents, Act.upload)) return null;
-        return FloatingActionButton.extended(
+        return XGradientFab(
           heroTag: 'fab_co',
           onPressed: () async {
             if (await openUploadCoSheet(ctx) == true && mounted) setState(() => _coRefresh++);
           },
-          icon: const Icon(LucideIcons.upload, size: 18),
-          label: const Text('Tải lên C/O'),
+          icon: LucideIcons.upload,
+          label: 'Tải lên C/O',
         );
       case 'vault':
         if (!auth.can(Mod.documents, Act.upload)) return null;
-        return FloatingActionButton.extended(
+        return XGradientFab(
           heroTag: 'fab_doc',
           onPressed: () async {
             if (await openUploadDocument(ctx) == true) _docCtl.refresh();
           },
-          icon: const Icon(LucideIcons.upload, size: 18),
-          label: const Text('Tải tệp lên'),
+          icon: LucideIcons.upload,
+          label: 'Tải tệp lên',
         );
       default:
         return null;
@@ -147,7 +147,7 @@ class _DocumentsHubScreenState extends ConsumerState<DocumentsHubScreen> {
               appBar: AppBar(
                 title: const Text('Chứng từ'),
                 actions: const [ShellActions()],
-                bottom: TabBar(
+                bottom: XPillTabBar(
                   isScrollable: true,
                   tabs: [
                     for (final e in entries)

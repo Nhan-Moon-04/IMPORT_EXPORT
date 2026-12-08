@@ -12,6 +12,7 @@ import '../reports/finance_screen.dart';
 import '../reports/reports_screen.dart';
 import '../shell/app_shell.dart';
 import 'account_screens.dart';
+import 'appearance_screen.dart';
 import 'system_admin_screens.dart';
 
 class MenuScreen extends ConsumerWidget {
@@ -20,8 +21,9 @@ class MenuScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
+    final dark = context.isDark;
     final auth = ref.watch(authProvider);
-    final themeMode = ref.watch(themeModeProvider);
+    final app = ref.watch(appearanceProvider);
     final upd = ref.watch(appUpdateProvider);
     final host = Uri.tryParse(kProductionServerUrl)?.host ?? kProductionServerUrl;
 
@@ -72,71 +74,76 @@ class MenuScreen extends ConsumerWidget {
       body: XConstrainedBody(
         maxWidth: 780,
         child: ListView(
-          padding: Sp.page,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
           children: [
-            // Compact Deep Maritime Navy Profile Identity Card
+            // Dynamic Brand / Photo Profile Hero Card
             PressScale(
               onTap: () => pushPage(context, const ProfileScreen()),
               child: Container(
-                padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [c.heroStart, c.heroEnd],
-                  ),
-                  borderRadius: BorderRadius.circular(Sp.rCard + 2),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                      color: c.primaryDark.withValues(alpha: dark ? 0.30 : 0.16),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
-                child: Row(children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-                    ),
-                    child: Text(
-                      auth.initials,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16),
-                    ),
-                  ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(
-                        auth.fullName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.tt.titleMedium?.copyWith(color: Colors.white),
+                child: AppHeaderBackdrop(
+                  borderRadius: BorderRadius.circular(22),
+                  padding: const EdgeInsets.all(16),
+                  child: Row(children: [
+                    Container(
+                      width: 50,
+                      height: 50,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.20),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.55), width: 1.6),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '@${auth.username} · ${auth.roleLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.tt.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.78)),
+                      child: Text(
+                        auth.initials,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17),
                       ),
-                    ]),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('Hồ sơ', style: context.tt.labelSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 3),
-                      const Icon(LucideIcons.chevronRight, size: 14, color: Colors.white),
-                    ]),
-                  ),
-                ]),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          auth.fullName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.tt.titleMedium?.copyWith(color: Colors.white, fontSize: 16.5),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '@${auth.username} · ${auth.roleLabel}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.tt.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.84)),
+                        ),
+                      ]),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.20),
+                        borderRadius: BorderRadius.circular(Sp.rPill),
+                      ),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text('Hồ sơ', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                        SizedBox(width: 3),
+                        Icon(LucideIcons.chevronRight, size: 14, color: Colors.white),
+                      ]),
+                    ),
+                  ]),
+                ),
               ),
             ),
 
-            // 2-Column Visual Module Hub (mirrors Web Sidebar)
+            // 2-Column Visual Module Hub
             if (modules.isNotEmpty)
               XSection(
                 title: 'Nghiệp vụ',
@@ -145,10 +152,10 @@ class MenuScreen extends ConsumerWidget {
                   final cols = box.maxWidth >= 560 ? 4 : 2;
                   final rows = <Widget>[];
                   for (var i = 0; i < modules.length; i += cols) {
-                    if (i > 0) rows.add(const SizedBox(height: 10));
+                    if (i > 0) rows.add(const SizedBox(height: 11));
                     rows.add(Row(children: [
                       for (var j = 0; j < cols; j++) ...[
-                        if (j > 0) const SizedBox(width: 10),
+                        if (j > 0) const SizedBox(width: 11),
                         Expanded(
                           child: i + j < modules.length
                               ? _ModuleCard(data: modules[i + j])
@@ -160,6 +167,47 @@ class MenuScreen extends ConsumerWidget {
                   return Column(children: rows);
                 }),
               ),
+
+            // Personalization & Appearance Hub
+            XSection(
+              title: 'Giao diện & Cá nhân hóa',
+              child: InfoList([
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('Chế độ hiển thị', style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 10),
+                    XSegmented<ThemeMode>(
+                      options: const [
+                        (ThemeMode.light, 'Sáng'),
+                        (ThemeMode.dark, 'Tối'),
+                        (ThemeMode.system, 'Hệ thống'),
+                      ],
+                      selected: app.themeMode,
+                      onChanged: (m) => ref.read(appearanceProvider.notifier).setThemeMode(m),
+                    ),
+                  ]),
+                ),
+                XListRow(
+                  icon: LucideIcons.palette,
+                  iconColor: c.primary,
+                  title: 'Màu sắc, ảnh nền & phông chữ',
+                  subtitle: '${app.primaryHex} · ${app.headerSummary} · ${app.fontStyle.label}',
+                  trailing: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: app.primaryColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: c.surface, width: 2),
+                      boxShadow: [BoxShadow(color: app.primaryColor.withValues(alpha: 0.35), blurRadius: 6)],
+                    ),
+                  ),
+                  showChevron: true,
+                  onTap: () => pushPage(context, const AppearanceScreen()),
+                ),
+              ]),
+            ),
 
             if (auth.can(Mod.system))
               XSection(
@@ -230,22 +278,6 @@ class MenuScreen extends ConsumerWidget {
             XSection(
               title: 'Ứng dụng & Đồng bộ',
               child: InfoList([
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text('Giao diện hiển thị', style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
-                    XSegmented<ThemeMode>(
-                      options: const [
-                        (ThemeMode.light, 'Sáng'),
-                        (ThemeMode.dark, 'Tối'),
-                        (ThemeMode.system, 'Hệ thống'),
-                      ],
-                      selected: themeMode,
-                      onChanged: (m) => ref.read(themeModeProvider.notifier).setMode(m),
-                    ),
-                  ]),
-                ),
                 XListRow(
                   icon: LucideIcons.server,
                   iconColor: c.export,
@@ -273,7 +305,7 @@ class MenuScreen extends ConsumerWidget {
               ]),
             ),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             XButton(
               label: 'Đăng xuất',
               icon: LucideIcons.logOut,
@@ -321,35 +353,36 @@ class _ModuleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return XCard(
+    return PressScale(
       onTap: data.onTap,
-      padding: const EdgeInsets.all(13),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: data.bg,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: data.color.withValues(alpha: 0.16), width: 0.8),
+      child: XCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: data.bg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(data.icon, size: 21, color: data.color),
           ),
-          child: Icon(data.icon, size: 19, color: data.color),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          data.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.tt.titleSmall?.copyWith(color: c.text),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          data.subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 11.5),
-        ),
-      ]),
+          const SizedBox(height: 12),
+          Text(
+            data.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.tt.titleSmall?.copyWith(color: c.text),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            data.subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 11.5),
+          ),
+        ]),
+      ),
     );
   }
 }

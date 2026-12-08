@@ -5,7 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'core/services/app_update_service.dart';
 import 'core/services/app_update_sheet.dart';
-import 'core/theme/app_theme.dart';
+import 'core/widgets/ui.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/login_screen.dart';
 import 'features/notifications/alerts_provider.dart';
@@ -16,7 +16,7 @@ class ImexApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider);
+    final appearance = ref.watch(appearanceProvider);
     final auth = ref.watch(authProvider);
 
     // Reset per-session UI state on logout.
@@ -31,12 +31,9 @@ class ImexApp extends ConsumerWidget {
     return MaterialApp(
       title: 'IMEX N',
       debugShowCheckedModeBanner: false,
-      scrollBehavior: const MaterialScrollBehavior().copyWith(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-      ),
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: themeMode,
+      theme: AppTheme.light(appearance),
+      darkTheme: AppTheme.dark(appearance),
+      themeMode: appearance.themeMode,
       locale: const Locale('vi', 'VN'),
       supportedLocales: const [Locale('vi', 'VN'), Locale('en', 'US')],
       localizationsDelegates: const [
@@ -45,7 +42,9 @@ class ImexApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       home: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
+        duration: const Duration(milliseconds: 260),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
         child: switch (auth.status) {
           AuthStatus.checking => const _SplashScreen(key: ValueKey('splash')),
           AuthStatus.authenticated => const _UpdateGate(key: ValueKey('shell'), child: AppShell()),
@@ -90,36 +89,48 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
-        backgroundColor: c.ink,
-        body: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        body: AppHeaderBackdrop(
+          borderRadius: BorderRadius.zero,
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.4),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 24,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: const Icon(LucideIcons.ship, size: 34, color: Colors.white),
               ),
-              child: const Icon(LucideIcons.ship, size: 32, color: Colors.white),
-            ),
-            const SizedBox(height: 16),
-            Text('IMEX N',
-                style: context.tt.headlineSmall?.copyWith(color: Colors.white, letterSpacing: 1.4)),
-            const SizedBox(height: 4),
-            Text('Quản lý Xuất Nhập Khẩu & Chứng từ',
-                style: context.tt.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.65))),
-            const SizedBox(height: 26),
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
-            ),
-          ]),
+              const SizedBox(height: 18),
+              Text(
+                'IMEX N',
+                style: context.tt.headlineSmall?.copyWith(color: Colors.white, letterSpacing: 1.2),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Quản lý Xuất Nhập Khẩu & Chứng từ',
+                style: context.tt.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.78)),
+              ),
+              const SizedBox(height: 28),
+              const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+              ),
+            ]),
+          ),
         ),
       ),
     );

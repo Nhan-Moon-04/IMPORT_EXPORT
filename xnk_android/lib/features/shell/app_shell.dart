@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,10 +39,10 @@ class _AppShellState extends ConsumerState<AppShell> with SingleTickerProviderSt
   final Set<ShellTab> _mounted = {ShellTab.dashboard};
   late final AnimationController _tabAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 160),
+    duration: const Duration(milliseconds: 180),
     value: 1.0,
   );
-  late final Animation<double> _fade = Tween<double>(begin: 0.86, end: 1.0).animate(
+  late final Animation<double> _fade = Tween<double>(begin: 0.90, end: 1.0).animate(
     CurvedAnimation(parent: _tabAnim, curve: Curves.easeOutCubic),
   );
 
@@ -101,6 +102,7 @@ class _AppShellState extends ConsumerState<AppShell> with SingleTickerProviderSt
       }
     });
     final auth = ref.watch(authProvider);
+    final navStyle = ref.watch(appearanceProvider.select((s) => s.navStyle));
     final tabs = _tabs(auth);
     var current = ref.watch(shellTabProvider);
     if (!tabs.any((t) => t.id == current)) current = ShellTab.dashboard;
@@ -124,6 +126,8 @@ class _AppShellState extends ConsumerState<AppShell> with SingleTickerProviderSt
       ),
     );
 
+    final floating = navStyle == AppNavStyle.floating;
+
     return PopScope(
       canPop: current == ShellTab.dashboard,
       onPopInvokedWithResult: (didPop, _) {
@@ -132,7 +136,7 @@ class _AppShellState extends ConsumerState<AppShell> with SingleTickerProviderSt
       child: isTablet
           ? Scaffold(
               body: Row(children: [
-                _MaritimeNavRail(
+                _AdaptiveNavRail(
                   tabs: tabs,
                   selectedIndex: index,
                   hasShipmentAlert: hasShipmentAlert,
@@ -142,26 +146,34 @@ class _AppShellState extends ConsumerState<AppShell> with SingleTickerProviderSt
               ]),
             )
           : Scaffold(
+              extendBody: floating,
               body: content,
-              bottomNavigationBar: _PrecisionBottomBar(
-                tabs: tabs,
-                selectedIndex: index,
-                hasShipmentAlert: hasShipmentAlert,
-                onSelect: (i) => _selectTab(tabs[i].id),
-              ),
+              bottomNavigationBar: floating
+                  ? _FloatingPillBottomBar(
+                      tabs: tabs,
+                      selectedIndex: index,
+                      hasShipmentAlert: hasShipmentAlert,
+                      onSelect: (i) => _selectTab(tabs[i].id),
+                    )
+                  : _DockedPillBottomBar(
+                      tabs: tabs,
+                      selectedIndex: index,
+                      hasShipmentAlert: hasShipmentAlert,
+                      onSelect: (i) => _selectTab(tabs[i].id),
+                    ),
             ),
     );
   }
 }
 
-/// Tablet Deep Maritime Navy Rail mirroring the IMEX N Web sidebar.
-class _MaritimeNavRail extends StatelessWidget {
+/// Clean elevated Tablet NavigationRail synced with dynamic accent theme.
+class _AdaptiveNavRail extends StatelessWidget {
   final List<_TabDef> tabs;
   final int selectedIndex;
   final bool hasShipmentAlert;
   final ValueChanged<int> onSelect;
 
-  const _MaritimeNavRail({
+  const _AdaptiveNavRail({
     required this.tabs,
     required this.selectedIndex,
     required this.hasShipmentAlert,
@@ -172,34 +184,41 @@ class _MaritimeNavRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     return Container(
-      width: 84,
+      width: 88,
       decoration: BoxDecoration(
-        color: c.ink,
-        border: Border(right: BorderSide(color: Colors.white.withValues(alpha: 0.08))),
+        color: c.surface,
+        border: Border(right: BorderSide(color: c.border, width: 0.8)),
+        boxShadow: [BoxShadow(color: c.cardShadow, blurRadius: 14, offset: const Offset(2, 0))],
       ),
       child: SafeArea(
         right: false,
         child: Column(children: [
           const SizedBox(height: 14),
           Container(
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: c.primaryGradient,
+              ),
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: [
+                BoxShadow(color: c.primary.withValues(alpha: 0.28), blurRadius: 10, offset: const Offset(0, 4)),
+              ],
             ),
-            child: const Icon(LucideIcons.ship, size: 20, color: Colors.white),
+            child: Icon(LucideIcons.ship, size: 21, color: c.onPrimary),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             'IMEX N',
-            style: AppTheme.mono(size: 10, weight: FontWeight.w700, color: Colors.white.withValues(alpha: 0.72)),
+            style: AppTheme.num(size: 10.5, weight: FontWeight.w800, color: c.textSub),
           ),
           const SizedBox(height: 18),
           Expanded(
             child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               itemCount: tabs.length,
               separatorBuilder: (_, _) => const SizedBox(height: 6),
               itemBuilder: (_, i) {
@@ -210,26 +229,20 @@ class _MaritimeNavRail extends StatelessWidget {
                   button: true,
                   selected: active,
                   label: t.label,
-                  child: InkWell(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: () => onSelect(i),
-                    borderRadius: BorderRadius.circular(10),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
                       decoration: BoxDecoration(
-                        color: active ? const Color(0xFF58AAF0).withValues(alpha: 0.20) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        border: active
-                            ? Border.all(color: const Color(0xFF58AAF0).withValues(alpha: 0.35), width: 0.8)
-                            : null,
+                        color: active ? c.primarySoft : Colors.transparent,
+                        borderRadius: BorderRadius.circular(15),
                       ),
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         Stack(clipBehavior: Clip.none, children: [
-                          Icon(
-                            t.icon,
-                            size: 20,
-                            color: active ? Colors.white : const Color(0xFF95ABC4),
-                          ),
+                          Icon(t.icon, size: 21, color: active ? c.primary : c.muted),
                           if (showDot)
                             Positioned(
                               top: -2,
@@ -240,7 +253,7 @@ class _MaritimeNavRail extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: c.danger,
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: c.ink, width: 1.5),
+                                  border: Border.all(color: c.surface, width: 1.5),
                                 ),
                               ),
                             ),
@@ -254,7 +267,7 @@ class _MaritimeNavRail extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                            color: active ? Colors.white : const Color(0xFF95ABC4),
+                            color: active ? c.primary : c.muted,
                           ),
                         ),
                       ]),
@@ -270,14 +283,14 @@ class _MaritimeNavRail extends StatelessWidget {
   }
 }
 
-/// Crisp architectural bottom bar (unified Lucide iconography, hairline border, gliding indicator).
-class _PrecisionBottomBar extends StatelessWidget {
+/// Floating frosted glass pill bottom bar (default HyperOS/iOS modern style).
+class _FloatingPillBottomBar extends StatelessWidget {
   final List<_TabDef> tabs;
   final int selectedIndex;
   final bool hasShipmentAlert;
   final ValueChanged<int> onSelect;
 
-  const _PrecisionBottomBar({
+  const _FloatingPillBottomBar({
     required this.tabs,
     required this.selectedIndex,
     required this.hasShipmentAlert,
@@ -287,61 +300,113 @@ class _PrecisionBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Container(
-      decoration: BoxDecoration(
-        color: c.surface,
-        border: Border(top: BorderSide(color: c.border, width: 0.9)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 62,
-          child: LayoutBuilder(builder: (ctx, box) {
-            final count = tabs.length;
-            final slotW = box.maxWidth / count;
-            const barW = 28.0;
-            final barLeft = slotW * selectedIndex + (slotW - barW) / 2;
-            return Stack(children: [
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                top: 0,
-                left: barLeft,
-                child: Container(
-                  width: barW,
-                  height: 2.5,
-                  decoration: BoxDecoration(
-                    color: c.primary,
-                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
-                  ),
+    final dark = context.isDark;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(14, 0, 14, bottomInset > 8 ? bottomInset + 6 : 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.42 : 0.10),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              decoration: BoxDecoration(
+                color: c.surface.withValues(alpha: dark ? 0.88 : 0.94),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: dark ? Colors.white.withValues(alpha: 0.08) : c.border.withValues(alpha: 0.85),
+                  width: 0.9,
                 ),
               ),
-              Row(children: [
-                for (var i = 0; i < count; i++)
-                  Expanded(
-                    child: _NavItem(
-                      tab: tabs[i],
-                      active: i == selectedIndex,
-                      showDot: tabs[i].id == ShellTab.shipments && hasShipmentAlert,
-                      onTap: () => onSelect(i),
+              child: Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    Expanded(
+                      child: _PillNavItem(
+                        tab: tabs[i],
+                        active: i == selectedIndex,
+                        showDot: tabs[i].id == ShellTab.shipments && hasShipmentAlert,
+                        onTap: () => onSelect(i),
+                      ),
                     ),
-                  ),
-              ]),
-            ]);
-          }),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _NavItem extends StatelessWidget {
+/// Classic docked full-width pill bottom bar (Expense Manager style).
+class _DockedPillBottomBar extends StatelessWidget {
+  final List<_TabDef> tabs;
+  final int selectedIndex;
+  final bool hasShipmentAlert;
+  final ValueChanged<int> onSelect;
+
+  const _DockedPillBottomBar({
+    required this.tabs,
+    required this.selectedIndex,
+    required this.hasShipmentAlert,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.border, width: 0.7)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: context.isDark ? 0.30 : 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      padding: EdgeInsets.fromLTRB(6, 6, 6, bottomInset > 6 ? bottomInset : 8),
+      child: Row(
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            Expanded(
+              child: _PillNavItem(
+                tab: tabs[i],
+                active: i == selectedIndex,
+                showDot: tabs[i].id == ShellTab.shipments && hasShipmentAlert,
+                onTap: () => onSelect(i),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PillNavItem extends StatelessWidget {
   final _TabDef tab;
   final bool active;
   final bool showDot;
   final VoidCallback onTap;
 
-  const _NavItem({
+  const _PillNavItem({
     required this.tab,
     required this.active,
     required this.showDot,
@@ -357,25 +422,29 @@ class _NavItem extends StatelessWidget {
       button: true,
       selected: active,
       label: tab.label,
-      child: InkWell(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        splashColor: c.primary.withValues(alpha: 0.08),
-        highlightColor: Colors.transparent,
         child: Padding(
-          padding: const EdgeInsets.only(top: 7, bottom: 5),
+          padding: const EdgeInsets.symmetric(vertical: 3),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: const Duration(milliseconds: 210),
                 curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3.5),
+                padding: EdgeInsets.symmetric(horizontal: active ? 16 : 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: active ? c.primarySoft : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(15),
                 ),
                 child: Stack(clipBehavior: Clip.none, children: [
-                  Icon(tab.icon, size: 20, color: fg),
+                  AnimatedScale(
+                    scale: active ? 1.06 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(tab.icon, size: 20.5, color: fg),
+                  ),
                   if (showDot)
                     Positioned(
                       top: -2,
@@ -398,7 +467,7 @@ class _NavItem extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.8,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                   color: fg,
                   height: 1.15,
@@ -412,8 +481,7 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// Unified crisp top actions (Search + Alerts bell) using Lucide icons.
-/// Pass `onDark: true` on Deep Maritime Navy headers.
+/// Circular translucent/soft-elevated top actions (Search + Alerts bell).
 class ShellActions extends ConsumerWidget {
   final bool onDark;
   const ShellActions({super.key, this.onDark = false});
@@ -425,8 +493,7 @@ class ShellActions extends ConsumerWidget {
     final n = alerts?.actionCount ?? 0;
     final urgent = (alerts?.urgentCount ?? 0) > 0;
 
-    final bg = onDark ? Colors.white.withValues(alpha: 0.12) : c.subtle;
-    final border = onDark ? Colors.white.withValues(alpha: 0.16) : c.border;
+    final bg = onDark ? Colors.white.withValues(alpha: 0.18) : c.surface;
     final fg = onDark ? Colors.white : c.text;
 
     Widget actionBtn({
@@ -439,13 +506,16 @@ class ShellActions extends ConsumerWidget {
           child: PressScale(
             onTap: onTap,
             child: Container(
-              width: 38,
-              height: 38,
+              width: 40,
+              height: 40,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: border, width: 0.8),
+                shape: BoxShape.circle,
+                border: onDark ? null : Border.all(color: c.border.withValues(alpha: 0.8), width: 0.8),
+                boxShadow: onDark
+                    ? null
+                    : [BoxShadow(color: c.cardShadow, blurRadius: 8, offset: const Offset(0, 2))],
               ),
               child: icon,
             ),
@@ -463,7 +533,7 @@ class ShellActions extends ConsumerWidget {
         tooltip: n > 0 ? 'Cảnh báo ($n cần xử lý)' : 'Cảnh báo',
         onTap: () => pushPage(context, const NotificationsScreen()),
         icon: Stack(clipBehavior: Clip.none, children: [
-          Icon(LucideIcons.bell, size: 18, color: fg),
+          Icon(LucideIcons.bell, size: 18.5, color: fg),
           if (n > 0)
             Positioned(
               top: -6,
@@ -473,13 +543,13 @@ class ShellActions extends ConsumerWidget {
                 constraints: const BoxConstraints(minWidth: 16),
                 decoration: BoxDecoration(
                   color: urgent ? c.danger : c.warn,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: onDark ? c.ink : c.surface, width: 1.4),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: onDark ? c.heroMid : c.surface, width: 1.4),
                 ),
                 child: Text(
                   n > 99 ? '99+' : '$n',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.15),
+                  style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1.15),
                 ),
               ),
             ),

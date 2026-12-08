@@ -12,7 +12,7 @@ import '../utils/formatters.dart';
 Future<T?> pushPage<T>(BuildContext context, Widget page) =>
     Navigator.of(context).push<T>(CupertinoPageRoute(builder: (_) => page));
 
-/// Responsive centering wrapper so wide tablet screens keep comfortable ERP measure.
+/// Responsive centering wrapper so wide tablet screens keep comfortable reading measure.
 class XConstrainedBody extends StatelessWidget {
   final Widget child;
   final double maxWidth;
@@ -41,7 +41,7 @@ class PressScale extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.scale = 0.97,
+    this.scale = 0.965,
     this.borderRadius,
   });
 
@@ -68,7 +68,7 @@ class _PressScaleState extends State<PressScale> {
       onTapCancel: () => setState(() => _down = false),
       child: AnimatedScale(
         scale: (_down && !reduce) ? widget.scale : 1.0,
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 110),
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 115),
         curve: Curves.easeOutCubic,
         child: widget.child,
       ),
@@ -91,6 +91,7 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
         const SizedBox(width: 10),
         Expanded(child: Text(message)),
       ]),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       duration: Duration(milliseconds: error ? 4500 : 2600),
     ));
 }
@@ -146,7 +147,7 @@ Future<String?> promptText(
           autofocus: true,
           obscureText: obscure,
           keyboardType: keyboardType,
-          decoration: InputDecoration(labelText: label, errorText: err),
+          decoration: InputDecoration(hintText: label, errorText: err),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
@@ -188,11 +189,11 @@ Future<T?> showXSheet<T>(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 8, 10),
+              padding: const EdgeInsets.fromLTRB(20, 0, 10, 12),
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: ctx.tt.titleMedium),
+                    Text(title, style: ctx.tt.titleMedium?.copyWith(fontSize: 16.5)),
                     if (subtitle != null && subtitle.trim().isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -200,10 +201,17 @@ Future<T?> showXSheet<T>(
                       ),
                   ]),
                 ),
-                IconButton(
-                  tooltip: 'Đóng',
-                  onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(LucideIcons.x, size: 19),
+                Material(
+                  color: ctx.c.subtle,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.pop(ctx),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(LucideIcons.x, size: 17, color: ctx.c.textSub),
+                    ),
+                  ),
                 ),
               ]),
             ),
@@ -247,13 +255,13 @@ Future<T?> showActionSheet<T>(BuildContext context, {String? title, required Lis
         for (final a in actions)
           ListTile(
             leading: Container(
-              width: 36,
-              height: 36,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                color: a.danger ? ctx.c.dangerSoft : ctx.c.subtle,
-                borderRadius: BorderRadius.circular(10),
+                color: a.danger ? ctx.c.dangerSoft : ctx.c.primarySoft,
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(a.icon, size: 18, color: a.danger ? ctx.c.danger : ctx.c.textSub),
+              child: Icon(a.icon, size: 18, color: a.danger ? ctx.c.danger : ctx.c.primary),
             ),
             title: Text(
               a.label,
@@ -263,9 +271,12 @@ Future<T?> showActionSheet<T>(BuildContext context, {String? title, required Lis
               ),
             ),
             subtitle: a.subtitle == null ? null : Text(a.subtitle!, style: ctx.tt.bodySmall?.copyWith(color: ctx.c.muted)),
-            onTap: () => Navigator.pop(ctx, a.value),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              Navigator.pop(ctx, a.value);
+            },
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
       ]),
     ),
   );
@@ -273,13 +284,12 @@ Future<T?> showActionSheet<T>(BuildContext context, {String? title, required Lis
 
 // ═════════════════════════ Surfaces ═════════════════════════
 
-/// Precision Ledger Card: crisp 1px hairline border + subtle architectural depth.
-/// Optional [accent] adds a restrained 2px top highlight hairline (zero noisy Bootstrap left bars).
+/// Modern Soft-Depth Card (`rCard: 20`, airy ambient shadow, whisper-thin edge).
 class XCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final Color? accent;
   final Color? color;
@@ -289,7 +299,7 @@ class XCard extends StatelessWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.padding = const EdgeInsets.all(14),
+    this.padding,
     this.margin,
     this.accent,
     this.color,
@@ -298,41 +308,49 @@ class XCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    Widget content = Padding(padding: padding, child: child);
-    if (accent != null) {
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(height: 2.5, color: accent!.withValues(alpha: 0.78)),
-          content,
-        ],
-      );
-    }
+    final defaultPad = c.compact ? const EdgeInsets.all(12) : const EdgeInsets.all(15);
+    final effectivePad = padding ?? defaultPad;
+    final radius = c.compact ? 16.0 : Sp.rCard;
+
     return Padding(
       padding: margin ?? EdgeInsets.zero,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Sp.rCard),
+          borderRadius: BorderRadius.circular(radius),
           boxShadow: [
-            BoxShadow(color: c.cardShadow, blurRadius: 8, offset: const Offset(0, 2)),
+            BoxShadow(
+              color: accent != null ? accent!.withValues(alpha: context.isDark ? 0.16 : 0.08) : c.cardShadow,
+              blurRadius: 16,
+              offset: const Offset(0, 5),
+            ),
           ],
         ),
         child: Material(
           color: color ?? c.surface,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Sp.rCard),
-            side: BorderSide(color: c.border, width: 0.9),
+            borderRadius: BorderRadius.circular(radius),
+            side: BorderSide(
+              color: accent != null
+                  ? accent!.withValues(alpha: context.isDark ? 0.34 : 0.22)
+                  : c.border.withValues(alpha: context.isDark ? 0.9 : 0.65),
+              width: accent != null ? 1.0 : 0.8,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(onTap: onTap, onLongPress: onLongPress, child: content),
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            splashColor: c.primary.withValues(alpha: 0.07),
+            highlightColor: c.primary.withValues(alpha: 0.03),
+            child: Padding(padding: effectivePad, child: child),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Titled ledger group: crisp header row + content (optionally boxed in a hairline card).
+/// Titled section group: clean bold heading + content (optionally wrapped in a soft card).
 class XSection extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -358,14 +376,14 @@ class XSection extends StatelessWidget {
       padding: padding,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 8),
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: context.tt.titleSmall?.copyWith(color: c.text)),
+                Text(title, style: context.tt.titleMedium?.copyWith(color: c.text)),
                 if (subtitle != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 1),
+                    padding: const EdgeInsets.only(top: 2),
                     child: Text(subtitle!, style: context.tt.bodySmall?.copyWith(color: c.muted)),
                   ),
               ]),
@@ -379,7 +397,7 @@ class XSection extends StatelessWidget {
   }
 }
 
-/// Label/value ledger line used in detail views. Long-press copies when [copyable].
+/// Label/value line used in detail views. Long-press copies when [copyable].
 class InfoRow extends StatelessWidget {
   final String label;
   final String value;
@@ -404,7 +422,7 @@ class InfoRow extends StatelessWidget {
     final v = value.trim().isEmpty ? '—' : value;
     final style = numeric
         ? AppTheme.num(size: 13.5, weight: FontWeight.w600, color: valueColor ?? c.text)
-        : context.tt.bodyMedium?.copyWith(color: valueColor ?? c.text, fontWeight: FontWeight.w500);
+        : context.tt.bodyMedium?.copyWith(color: valueColor ?? c.text, fontWeight: FontWeight.w600);
     return InkWell(
       onTap: onTap,
       onLongPress: copyable && v != '—'
@@ -414,10 +432,10 @@ class InfoRow extends StatelessWidget {
             }
           : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 100, maxWidth: 136),
+            constraints: const BoxConstraints(minWidth: 100, maxWidth: 138),
             child: Text(label, style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 13)),
           ),
           const SizedBox(width: 10),
@@ -428,7 +446,7 @@ class InfoRow extends StatelessWidget {
               children: [
                 Flexible(child: Text(v, style: style, textAlign: TextAlign.right)),
                 if (copyable && v != '—' && onTap == null) ...[
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 6),
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Icon(LucideIcons.copy, size: 12, color: c.muted.withValues(alpha: 0.7)),
@@ -450,7 +468,7 @@ class InfoRow extends StatelessWidget {
   }
 }
 
-/// Stack of [InfoRow]s separated by crisp hairlines (put inside an [XSection]).
+/// Stack of rows separated by soft inset dividers.
 class InfoList extends StatelessWidget {
   final List<Widget> rows;
   const InfoList(this.rows, {super.key});
@@ -459,16 +477,16 @@ class InfoList extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = <Widget>[];
     for (var i = 0; i < rows.length; i++) {
-      if (i > 0) items.add(Divider(height: 1, indent: 14, endIndent: 14, color: context.c.border));
+      if (i > 0) items.add(Divider(height: 1, indent: 16, endIndent: 16, color: context.c.border));
       items.add(rows[i]);
     }
     return Column(children: items);
   }
 }
 
-// ═════════════════════════ Badges & chips ═════════════════════════
+// ═════════════════════════ Badges, Chips & Pill Tabs ═════════════════════════
 
-/// Tinted hairline status chip. Always carries text so colour is never the only signal.
+/// Soft pill status chip — clean tinted capsule without heavy harsh outlines.
 class StatusChip extends StatelessWidget {
   final String label;
   final Tone tone;
@@ -484,11 +502,10 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = context.tone(tone);
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: dense ? 7 : 9, vertical: dense ? 2.5 : 4),
+      padding: EdgeInsets.symmetric(horizontal: dense ? 8.5 : 10.5, vertical: dense ? 3.5 : 5),
       decoration: BoxDecoration(
         color: context.toneSoft(tone),
-        borderRadius: BorderRadius.circular(Sp.rChip),
-        border: Border.all(color: fg.withValues(alpha: 0.22), width: 0.8),
+        borderRadius: BorderRadius.circular(Sp.rPill),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: dense ? 11.5 : 13, color: fg), const SizedBox(width: 4)],
@@ -497,7 +514,7 @@ class StatusChip extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: dense ? 11.5 : 12, fontWeight: FontWeight.w600, color: fg, height: 1.2),
+            style: TextStyle(fontSize: dense ? 11.5 : 12, fontWeight: FontWeight.w700, color: fg, height: 1.15),
           ),
         ),
       ]),
@@ -505,7 +522,7 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-/// "Nhập" / "Xuất" badge with unified Lucide direction arrow.
+/// "Nhập" / "Xuất" pill badge with Lucide arrow.
 class TypeBadge extends StatelessWidget {
   final dynamic type;
   final bool dense;
@@ -523,7 +540,7 @@ class TypeBadge extends StatelessWidget {
   }
 }
 
-/// Crisp horizontal single-select filter pills (Precision Ledger style).
+/// Sleek horizontal stadium filter pills with active primary glow.
 class XFilterChips<T> extends StatelessWidget {
   final List<(T, String)> options;
   final T selected;
@@ -545,10 +562,11 @@ class XFilterChips<T> extends StatelessWidget {
     final c = context.c;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
       padding: padding,
       child: Row(children: [
         for (final o in options) ...[
-          _LedgerFilterChip(
+          _PillFilterChip(
             label: o.$2,
             count: counts?[o.$1],
             selected: o.$1 == selected,
@@ -558,21 +576,21 @@ class XFilterChips<T> extends StatelessWidget {
             },
             c: c,
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 8),
         ],
       ]),
     );
   }
 }
 
-class _LedgerFilterChip extends StatelessWidget {
+class _PillFilterChip extends StatelessWidget {
   final String label;
   final int? count;
   final bool selected;
   final VoidCallback onTap;
   final XColors c;
 
-  const _LedgerFilterChip({
+  const _PillFilterChip({
     required this.label,
     required this.count,
     required this.selected,
@@ -582,52 +600,57 @@ class _LedgerFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? c.primary : c.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Sp.rChip + 2),
-        side: BorderSide(color: selected ? c.primary : c.border, width: 0.9),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? c.onPrimary : c.textSub,
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? c.primary : c.surface,
+          borderRadius: BorderRadius.circular(Sp.rPill),
+          border: Border.all(
+            color: selected ? c.primary : c.border.withValues(alpha: 0.9),
+            width: 0.9,
+          ),
+          boxShadow: selected
+              ? [BoxShadow(color: c.primary.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 3))]
+              : [BoxShadow(color: c.cardShadow, blurRadius: 6, offset: const Offset(0, 2))],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: selected ? c.onPrimary : c.textSub,
+            ),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: selected ? c.onPrimary.withValues(alpha: 0.20) : c.subtle,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$count',
+                style: AppTheme.num(
+                  size: 11,
+                  weight: FontWeight.w700,
+                  color: selected ? c.onPrimary : c.muted,
+                ),
               ),
             ),
-            if (count != null) ...[
-              const SizedBox(width: 5),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: selected ? c.onPrimary.withValues(alpha: 0.18) : c.subtle,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$count',
-                  style: AppTheme.num(
-                    size: 11,
-                    weight: FontWeight.w700,
-                    color: selected ? c.onPrimary : c.muted,
-                  ),
-                ),
-              ),
-            ],
-          ]),
-        ),
+          ],
+        ]),
       ),
     );
   }
 }
 
-/// Calm recessed sliding segmented control (2–4 options), matching Web ledger tabs.
+/// Smooth recessed sliding pill segmented control (2–4 options).
 class XSegmented<T> extends StatelessWidget {
   final List<(T, String)> options;
   final T selected;
@@ -639,11 +662,10 @@ class XSegmented<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: c.subtle,
-        borderRadius: BorderRadius.circular(Sp.rInput),
-        border: Border.all(color: c.border, width: 0.8),
+        borderRadius: BorderRadius.circular(15),
       ),
       child: Row(children: [
         for (final o in options)
@@ -657,15 +679,14 @@ class XSegmented<T> extends StatelessWidget {
                 }
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
+                duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                 decoration: BoxDecoration(
                   color: o.$1 == selected ? c.surface : Colors.transparent,
-                  borderRadius: BorderRadius.circular(Sp.rInput - 2),
-                  border: o.$1 == selected ? Border.all(color: c.border, width: 0.7) : null,
+                  borderRadius: BorderRadius.circular(12),
                   boxShadow: o.$1 == selected
-                      ? [BoxShadow(color: c.cardShadow, blurRadius: 4, offset: const Offset(0, 1))]
+                      ? [BoxShadow(color: c.cardShadow, blurRadius: 8, offset: const Offset(0, 2))]
                       : null,
                 ),
                 alignment: Alignment.center,
@@ -675,7 +696,7 @@ class XSegmented<T> extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
-                    fontWeight: o.$1 == selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: o.$1 == selected ? FontWeight.w700 : FontWeight.w600,
                     color: o.$1 == selected ? c.primary : c.textSub,
                   ),
                 ),
@@ -687,9 +708,112 @@ class XSegmented<T> extends StatelessWidget {
   }
 }
 
+/// Modern scrollable Pill TabBar replacing dated Material underline tabs.
+class XPillTabBar extends StatelessWidget implements PreferredSizeWidget {
+  final List<Widget> tabs;
+  final TabController? controller;
+  final bool isScrollable;
+
+  const XPillTabBar({
+    super.key,
+    required this.tabs,
+    this.controller,
+    this.isScrollable = true,
+  });
+
+  @override
+  Size get preferredSize => const Size.fromHeight(50);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      height: 50,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      color: c.canvas,
+      child: TabBar(
+        controller: controller,
+        isScrollable: isScrollable,
+        tabAlignment: isScrollable ? TabAlignment.start : TabAlignment.fill,
+        splashBorderRadius: BorderRadius.circular(Sp.rPill),
+        dividerColor: Colors.transparent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: EdgeInsets.zero,
+        indicator: BoxDecoration(
+          color: c.primary,
+          borderRadius: BorderRadius.circular(Sp.rPill),
+          boxShadow: [
+            BoxShadow(color: c.primary.withValues(alpha: 0.24), blurRadius: 10, offset: const Offset(0, 3)),
+          ],
+        ),
+        labelColor: c.onPrimary,
+        unselectedLabelColor: c.textSub,
+        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        tabs: tabs,
+      ),
+    );
+  }
+}
+
+/// Sleek gradient pill Floating Action Button with primary glow.
+class XGradientFab extends StatelessWidget {
+  final String heroTag;
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  const XGradientFab({
+    super.key,
+    required this.heroTag,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Hero(
+      tag: heroTag,
+      child: PressScale(
+        onTap: onPressed,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: c.primaryGradient,
+            ),
+            borderRadius: BorderRadius.circular(Sp.rPill),
+            boxShadow: [
+              BoxShadow(
+                color: c.primary.withValues(alpha: 0.36),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: c.onPrimary),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.onPrimary),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 // ═════════════════════════ Metrics ═════════════════════════
 
-/// Compact executive KPI figure: tracked label above, bold tabular number below.
+/// Crisp KPI metric cell.
 class MetricTile extends StatelessWidget {
   final String label;
   final String value;
@@ -709,32 +833,32 @@ class MetricTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(Sp.rCard),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
             if (icon != null) ...[
               Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(6)),
-                child: Icon(icon, size: 13.5, color: tone == null ? c.textSub : fg),
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(8)),
+                child: Icon(icon, size: 14, color: tone == null ? c.textSub : fg),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 8),
             ],
             Expanded(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 12, fontWeight: FontWeight.w500),
+                style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),
           ]),
-          const SizedBox(height: 7),
+          const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(value, style: AppTheme.num(size: 19, weight: FontWeight.w700, color: fg)),
+            child: Text(value, style: AppTheme.num(size: 19, weight: FontWeight.w800, color: fg)),
           ),
           if (sub != null) ...[
             const SizedBox(height: 2),
@@ -746,7 +870,7 @@ class MetricTile extends StatelessWidget {
   }
 }
 
-/// Responsive hairline-divided KPI ledger grid (2 cols on phone, 4 cols on tablet >= 600dp).
+/// Responsive hairline-divided KPI card grid (2 cols phone, 4 cols tablet).
 class MetricGrid extends StatelessWidget {
   final List<MetricTile> tiles;
   const MetricGrid(this.tiles, {super.key});
@@ -773,7 +897,7 @@ class MetricGrid extends StatelessWidget {
 
 // ═════════════════════════ List rows ═════════════════════════
 
-/// Standard tappable list row inside cards/lists (unified Lucide icons & chevrons).
+/// Tappable settings/list row with soft tinted squircle icon badge.
 class XListRow extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
@@ -799,26 +923,26 @@ class XListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final tint = iconColor ?? c.textSub;
+    final tint = iconColor ?? c.primary;
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
+        constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
           child: Row(children: [
             if (icon != null) ...[
               Container(
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: tint.withValues(alpha: context.isDark ? 0.18 : 0.11),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(icon, size: 18, color: tint),
+                child: Icon(icon, size: 19, color: tint),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 13),
             ],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -834,7 +958,7 @@ class XListRow extends StatelessWidget {
                     subtitle!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: context.tt.bodySmall?.copyWith(color: c.muted),
+                    style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 12),
                   ),
                 ],
               ]),
@@ -848,7 +972,7 @@ class XListRow extends StatelessWidget {
   }
 }
 
-// ═════════════════════════ States & Skeletons ═════════════════════════
+// ═════════════════════════ States & Real Shimmer Skeletons ═════════════════════════
 
 class XEmpty extends StatelessWidget {
   final IconData icon;
@@ -871,27 +995,30 @@ class XEmpty extends StatelessWidget {
     final c = context.c;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
-            width: 56,
-            height: 56,
+            width: 64,
+            height: 64,
             decoration: BoxDecoration(
-              color: c.subtle,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.border),
+              color: c.primarySoft,
+              borderRadius: BorderRadius.circular(20),
             ),
-            child: Icon(icon, size: 26, color: c.muted),
+            child: Icon(icon, size: 28, color: c.primary),
           ),
           const SizedBox(height: 14),
-          Text(title, textAlign: TextAlign.center, style: context.tt.titleSmall),
+          Text(title, textAlign: TextAlign.center, style: context.tt.titleMedium),
           if (message != null) ...[
-            const SizedBox(height: 5),
+            const SizedBox(height: 6),
             Text(message!, textAlign: TextAlign.center, style: context.tt.bodySmall?.copyWith(color: c.muted)),
           ],
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 16),
-            OutlinedButton.icon(onPressed: onAction, icon: const Icon(LucideIcons.plus, size: 16), label: Text(actionLabel!)),
+            FilledButton.tonalIcon(
+              onPressed: onAction,
+              icon: const Icon(LucideIcons.plus, size: 16),
+              label: Text(actionLabel!),
+            ),
           ],
         ]),
       ),
@@ -912,21 +1039,20 @@ class XError extends StatelessWidget {
         padding: const EdgeInsets.all(28),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
-            width: 56,
-            height: 56,
+            width: 64,
+            height: 64,
             decoration: BoxDecoration(
               color: c.dangerSoft,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.danger.withValues(alpha: 0.25)),
+              borderRadius: BorderRadius.circular(20),
             ),
-            child: Icon(LucideIcons.cloudOff, size: 26, color: c.danger),
+            child: Icon(LucideIcons.cloudOff, size: 28, color: c.danger),
           ),
           const SizedBox(height: 14),
-          Text('Không tải được dữ liệu', style: context.tt.titleSmall),
+          Text('Không tải được dữ liệu', style: context.tt.titleMedium),
           const SizedBox(height: 6),
           Text(message, textAlign: TextAlign.center, style: context.tt.bodySmall?.copyWith(color: c.muted)),
           if (onRetry != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(LucideIcons.refreshCw, size: 16),
@@ -939,7 +1065,7 @@ class XError extends StatelessWidget {
   }
 }
 
-/// Structured anatomy card skeleton while loading lists.
+/// Real animated skeleton cards — Shimmer applies strictly to placeholder bars inside each card.
 class XLoadingList extends StatelessWidget {
   final int count;
   final double height;
@@ -956,40 +1082,43 @@ class XLoadingList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
-    final bar = c.border;
-    return Shimmer.fromColors(
-      baseColor: c.subtle,
-      highlightColor: c.surface,
-      child: ListView.separated(
-        shrinkWrap: shrinkWrap,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: padding,
-        itemCount: count,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (_, _) => Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(Sp.rCard),
-            border: Border.all(color: c.border),
-          ),
+    final dark = context.isDark;
+    final base = dark ? const Color(0xFF21283D) : const Color(0xFFE7ECF4);
+    final hi = dark ? const Color(0xFF313B58) : const Color(0xFFF6F8FC);
+
+    Widget bar(double w, double h, [double r = 6]) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(r)),
+        );
+
+    return ListView.separated(
+      shrinkWrap: shrinkWrap,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: padding,
+      itemCount: count,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, _) => XCard(
+        padding: const EdgeInsets.all(15),
+        child: Shimmer.fromColors(
+          baseColor: base,
+          highlightColor: hi,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Container(width: 52, height: 18, decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(6))),
+              bar(56, 20, 10),
               const SizedBox(width: 8),
-              Container(width: 118, height: 16, decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(6))),
+              bar(124, 16, 6),
               const Spacer(),
-              Container(width: 68, height: 18, decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(6))),
+              bar(68, 20, 10),
             ]),
-            const SizedBox(height: 10),
-            Container(width: 210, height: 13, decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(5))),
+            const SizedBox(height: 12),
+            bar(210, 14, 6),
             if (height >= 80) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(children: [
-                Container(width: 96, height: 12, decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(5))),
+                bar(96, 12, 6),
                 const Spacer(),
-                Container(width: 72, height: 12, decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(5))),
+                bar(78, 12, 6),
               ]),
             ],
           ]),
@@ -1013,15 +1142,22 @@ class XBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = context.tone(tone);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: context.toneSoft(tone),
-        borderRadius: BorderRadius.circular(Sp.rInput),
-        border: Border.all(color: fg.withValues(alpha: 0.25)),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon ?? (tone == Tone.danger ? LucideIcons.octagonAlert : LucideIcons.info), size: 18, color: fg),
-        const SizedBox(width: 10),
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: fg.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon ?? (tone == Tone.danger ? LucideIcons.octagonAlert : LucideIcons.info), size: 16, color: fg),
+        ),
+        const SizedBox(width: 11),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (title != null) Text(title!, style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700, color: fg)),
@@ -1058,7 +1194,7 @@ class XAvatar extends StatelessWidget {
   }
 }
 
-/// Sticky bottom action bar for forms/details (respects safe area & tablet measure).
+/// Sticky bottom action bar for forms/details (soft shadow, respects safe area & tablet measure).
 class XBottomBar extends StatelessWidget {
   final List<Widget> children;
   const XBottomBar({super.key, required this.children});
@@ -1067,13 +1203,19 @@ class XBottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     return Container(
-      decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.border, width: 0.8)),
+        boxShadow: [
+          BoxShadow(color: c.cardShadow, blurRadius: 16, offset: const Offset(0, -4)),
+        ],
+      ),
       child: SafeArea(
         top: false,
         child: XConstrainedBody(
           maxWidth: 780,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Row(children: [
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0) const SizedBox(width: 10),
@@ -1114,7 +1256,7 @@ class XButton extends StatelessWidget {
         ? SizedBox(
             width: 19,
             height: 19,
-            child: CircularProgressIndicator(strokeWidth: 2, color: spinnerColor),
+            child: CircularProgressIndicator(strokeWidth: 2.2, color: spinnerColor),
           )
         : Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[Icon(icon, size: 17), const SizedBox(width: 8)],
@@ -1127,7 +1269,8 @@ class XButton extends StatelessWidget {
         style: danger
             ? OutlinedButton.styleFrom(
                 foregroundColor: c.danger,
-                side: BorderSide(color: c.danger.withValues(alpha: 0.45)),
+                backgroundColor: c.dangerSoft.withValues(alpha: context.isDark ? 0.45 : 0.6),
+                side: BorderSide(color: c.danger.withValues(alpha: 0.35)),
               )
             : null,
         child: child,

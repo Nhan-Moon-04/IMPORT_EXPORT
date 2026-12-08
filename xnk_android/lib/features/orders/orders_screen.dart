@@ -115,13 +115,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         ),
       ]),
       floatingActionButton: auth.can(Mod.shipments, Act.create)
-          ? FloatingActionButton.extended(
+          ? XGradientFab(
               heroTag: 'fab_order',
               onPressed: () async {
                 if (await pushPage<bool>(context, _OrderFormPage(isPurchase: _isPurchase)) == true) _listCtl.refresh();
               },
-              icon: const Icon(LucideIcons.plus, size: 18),
-              label: Text(_isPurchase ? 'Tạo PO' : 'Tạo SO'),
+              icon: LucideIcons.plus,
+              label: _isPurchase ? 'Tạo PO' : 'Tạo SO',
             )
           : null,
     );

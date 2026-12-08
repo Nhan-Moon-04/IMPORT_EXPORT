@@ -67,35 +67,35 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
             final activeKey = entries[tabCtl.index.clamp(0, entries.length - 1)].key;
             Widget? fab;
             if (activeKey == 'products' && auth.can(Mod.products, Act.create)) {
-              fab = FloatingActionButton.extended(
+              fab = XGradientFab(
                 heroTag: 'fab_prod',
                 onPressed: () async {
                   if (await pushPage<bool>(ctx, const ProductFormScreen()) == true) _prodCtl.refresh();
                 },
-                icon: const Icon(LucideIcons.plus, size: 18),
-                label: const Text('Thêm sản phẩm'),
+                icon: LucideIcons.plus,
+                label: 'Thêm sản phẩm',
               );
             } else if (activeKey == 'buy' && auth.can(Mod.pricing, Act.create)) {
-              fab = FloatingActionButton.extended(
+              fab = XGradientFab(
                 heroTag: 'fab_buy',
                 onPressed: () async {
                   if (await showXSheet<bool>(ctx, title: 'Thiết lập giá mua', expand: true, builder: (_) => const _PurchasePriceFormSheet()) == true) {
                     setState(() => _buyKey++);
                   }
                 },
-                icon: const Icon(LucideIcons.plus, size: 18),
-                label: const Text('Thêm giá mua'),
+                icon: LucideIcons.plus,
+                label: 'Thêm giá mua',
               );
             } else if (activeKey == 'sell' && auth.can(Mod.pricing, Act.create)) {
-              fab = FloatingActionButton.extended(
+              fab = XGradientFab(
                 heroTag: 'fab_sell',
                 onPressed: () async {
                   if (await showXSheet<bool>(ctx, title: 'Thiết lập giá bán', expand: true, builder: (_) => const _SalePriceFormSheet()) == true) {
                     setState(() => _sellKey++);
                   }
                 },
-                icon: const Icon(LucideIcons.plus, size: 18),
-                label: const Text('Thêm giá bán'),
+                icon: LucideIcons.plus,
+                label: 'Thêm giá bán',
               );
             }
 
@@ -103,7 +103,7 @@ class _GoodsHubScreenState extends ConsumerState<GoodsHubScreen> {
               appBar: AppBar(
                 title: const Text('Hàng & Giá'),
                 actions: const [ShellActions()],
-                bottom: TabBar(
+                bottom: XPillTabBar(
                   isScrollable: true,
                   tabs: [
                     for (final e in entries)
@@ -187,21 +187,32 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> with AutomaticKeepAl
                 }
               },
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  StatusChip(safeStr(p['sku'], '—'), tone: Tone.primary, dense: true),
-                  if (safeStr(p['hsCode']).isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    StatusChip('HS ${safeStr(p['hsCode'])}', dense: true),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        StatusChip(safeStr(p['sku'], '—'), tone: Tone.primary, dense: true),
+                        if (safeStr(p['hsCode']).isNotEmpty) StatusChip('HS ${safeStr(p['hsCode'])}', dense: true),
+                      ],
+                    ),
+                  ),
+                  if (safeStr(p['countryOfOrigin']).isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    StatusChip(fmtCountry(safeStr(p['countryOfOrigin'])), tone: Tone.neutral, dense: true),
                   ],
-                  const Spacer(),
-                  Text(fmtCountry(safeStr(p['countryOfOrigin'])), style: ctx.tt.bodySmall?.copyWith(color: c.muted)),
                 ]),
-                const SizedBox(height: 6),
-                Text(safeStr(p['name'], '—'),
-                    maxLines: 2, overflow: TextOverflow.ellipsis, style: ctx.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                Text(
+                  safeStr(p['name'], '—'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: ctx.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.38),
+                ),
                 if (specLine.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: 5),
                     child: Text(specLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: ctx.tt.bodySmall?.copyWith(color: c.muted)),
                   ),
               ]),

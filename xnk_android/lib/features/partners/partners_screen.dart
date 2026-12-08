@@ -42,47 +42,47 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> with SingleTick
 
   Widget? _buildFab(AuthState auth) {
     if (_idx == 0 && auth.can(Mod.partners, Act.create)) {
-      return FloatingActionButton.extended(
+      return XGradientFab(
         heroTag: 'fab_comp',
         onPressed: () async {
           if (await pushPage<bool>(context, const CompanyProfileFormScreen()) == true && mounted) {
             setState(() => _profileKey++);
           }
         },
-        icon: const Icon(LucideIcons.plus, size: 18),
-        label: const Text('Thêm Bên A'),
+        icon: LucideIcons.plus,
+        label: 'Thêm Bên A',
       );
     }
     if (_idx == 1 && auth.can(Mod.partners, Act.create)) {
-      return FloatingActionButton.extended(
+      return XGradientFab(
         heroTag: 'fab_sup',
         onPressed: () async {
           if (await pushPage<bool>(context, const PartnerFormScreen(isSupplier: true)) == true) _supCtl.refresh();
         },
-        icon: const Icon(LucideIcons.plus, size: 18),
-        label: const Text('Thêm NCC'),
+        icon: LucideIcons.plus,
+        label: 'Thêm NCC',
       );
     }
     if (_idx == 2 && (auth.isAdmin || auth.can(Mod.partners, Act.create))) {
-      return FloatingActionButton.extended(
+      return XGradientFab(
         heroTag: 'fab_cus',
         onPressed: () async {
           if (await pushPage<bool>(context, const PartnerFormScreen(isSupplier: false)) == true) _cusCtl.refresh();
         },
-        icon: const Icon(LucideIcons.plus, size: 18),
-        label: const Text('Thêm khách hàng'),
+        icon: LucideIcons.plus,
+        label: 'Thêm khách hàng',
       );
     }
     if (_idx == 3 && auth.can(Mod.partners, Act.create)) {
-      return FloatingActionButton.extended(
+      return XGradientFab(
         heroTag: 'fab_fwd',
         onPressed: () async {
           if (await showXSheet<bool>(context, title: 'Thêm hãng tàu / Forwarder', builder: (_) => const _ForwarderFormSheet()) == true && mounted) {
             setState(() => _fwdKey++);
           }
         },
-        icon: const Icon(LucideIcons.plus, size: 18),
-        label: const Text('Thêm hãng tàu'),
+        icon: LucideIcons.plus,
+        label: 'Thêm hãng tàu',
       );
     }
     return null;
@@ -94,7 +94,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> with SingleTick
     return Scaffold(
       appBar: AppBar(
         title: const Text('Đối tác'),
-        bottom: TabBar(
+        bottom: XPillTabBar(
           controller: _tabs,
           isScrollable: true,
           tabs: const [

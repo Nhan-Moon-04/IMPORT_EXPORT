@@ -502,7 +502,7 @@ class _ExportPackScreenState extends ConsumerState<ExportPackScreen> with Single
               IconButton(tooltip: 'Nạp từ Excel', icon: const Icon(LucideIcons.upload), onPressed: _loading ? null : _uploadExcel),
             IconButton(tooltip: 'Lịch sử nạp Excel', icon: const Icon(LucideIcons.history), onPressed: _loading ? null : _openHistory),
           ],
-          bottom: TabBar(
+          bottom: XPillTabBar(
             controller: _tabs,
             isScrollable: true,
             tabs: [

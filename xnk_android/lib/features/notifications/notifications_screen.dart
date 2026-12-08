@@ -27,7 +27,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         actions: [
           IconButton(
             tooltip: 'Làm mới',
-            icon: const Icon(LucideIcons.refreshCw, size: 20),
+            icon: const Icon(LucideIcons.refreshCw, size: 19),
             onPressed: () {
               ref.read(apiClientProvider).invalidateCache();
               ref.invalidate(alertsProvider);
@@ -57,6 +57,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           };
 
           return RefreshIndicator(
+            color: c.primary,
+            backgroundColor: c.surface,
             onRefresh: () async {
               ref.read(apiClientProvider).invalidateCache();
               ref.invalidate(alertsProvider);
@@ -86,9 +88,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         message: 'Các lô hàng đang mở đều ổn định.',
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                         itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (ctx, i) {
                           final a = filtered[i];
                           final icon = switch (a.kind) {
@@ -105,36 +108,37 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                               );
                               if (changed == true) ref.invalidate(alertsProvider);
                             },
-                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                               Container(
-                                width: 36,
-                                height: 36,
+                                width: 42,
+                                height: 42,
                                 decoration: BoxDecoration(
                                   color: ctx.toneSoft(a.tone),
-                                  borderRadius: BorderRadius.circular(9),
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Icon(icon, size: 18, color: ctx.tone(a.tone)),
+                                child: Icon(icon, size: 20, color: ctx.tone(a.tone)),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 13),
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Row(children: [
-                                    Expanded(
-                                      child: Text(
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
                                         a.code,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTheme.mono(size: 13.5, weight: FontWeight.w700, color: c.text),
+                                        style: AppTheme.mono(size: 14, weight: FontWeight.w800, color: c.text),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Flexible(flex: 0, child: StatusChip(a.title, tone: a.tone, dense: true)),
-                                  ]),
+                                      StatusChip(a.title, tone: a.tone, dense: true),
+                                    ],
+                                  ),
                                   const SizedBox(height: 4),
                                   Text(a.detail, style: ctx.tt.bodySmall?.copyWith(color: c.textSub)),
                                 ]),
                               ),
-                              Icon(LucideIcons.chevronRight, size: 18, color: c.muted),
+                              const SizedBox(width: 6),
+                              Icon(LucideIcons.chevronRight, size: 17, color: c.muted),
                             ]),
                           );
                         },

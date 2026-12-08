@@ -11,8 +11,8 @@ class PagedListController {
   Future<void> refresh() async => _refresh?.call();
 }
 
-/// Infinite-scroll list over a server-paged endpoint, with pull-to-refresh,
-/// structured skeleton loading, empty & error states, and responsive measure on tablets.
+/// Infinite-scroll list over a server-paged endpoint, with crisp pull-to-refresh,
+/// animated skeleton shimmer, empty & error states, and responsive measure on tablets.
 class PagedList extends ConsumerStatefulWidget {
   final Future<PageResult> Function(int page, int pageSize) fetch;
   final Widget Function(BuildContext context, Map<String, dynamic> item, int index) itemBuilder;
@@ -35,8 +35,8 @@ class PagedList extends ConsumerStatefulWidget {
     this.header,
     this.empty,
     this.controller,
-    this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 96),
-    this.spacing = 10,
+    this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 108),
+    this.spacing = 12,
     this.onFirstPage,
     this.where,
   });
@@ -55,6 +55,8 @@ class _PagedListState extends ConsumerState<PagedList> {
   String? _error;
   int _seq = 0;
   int _autoFetchBurst = 0;
+
+  static const _physics = ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 
   @override
   void initState() {
@@ -115,7 +117,6 @@ class _PagedListState extends ConsumerState<PagedList> {
         _loading = false;
       });
       if (_page == 1) widget.onFirstPage?.call(r);
-      // Guard client-filter auto-fetch to max 3 consecutive pages so empty filters don't hammer API.
       if (widget.where != null && _hasMore && _items.length < 8 && _autoFetchBurst < 3) {
         _autoFetchBurst++;
         _loadMore();
@@ -137,7 +138,7 @@ class _PagedListState extends ConsumerState<PagedList> {
     Widget body;
     if (firstLoad) {
       body = ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: _physics,
         padding: EdgeInsets.zero,
         children: [
           ?widget.header,
@@ -146,12 +147,12 @@ class _PagedListState extends ConsumerState<PagedList> {
       );
     } else if (_items.isEmpty && _error != null) {
       body = ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: _physics,
         children: [?widget.header, XError(message: _error!, onRetry: _refresh)],
       );
     } else if (_items.isEmpty) {
       body = ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: _physics,
         children: [
           ?widget.header,
           widget.empty ?? const XEmpty(icon: LucideIcons.inbox, title: 'Chưa có dữ liệu'),
@@ -161,7 +162,7 @@ class _PagedListState extends ConsumerState<PagedList> {
       final headerCount = widget.header == null ? 0 : 1;
       body = ListView.builder(
         controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: _physics,
         padding: widget.padding,
         itemCount: headerCount + _items.length + 1,
         itemBuilder: (ctx, i) {
@@ -185,7 +186,7 @@ class _PagedListState extends ConsumerState<PagedList> {
                 padding: const EdgeInsets.all(18),
                 child: Center(
                   child: _loading
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2, color: c.primary))
                       : TextButton.icon(
                           onPressed: () => _loadMore(resetBurst: true),
                           icon: const Icon(LucideIcons.chevronDown, size: 16),
@@ -195,12 +196,10 @@ class _PagedListState extends ConsumerState<PagedList> {
               );
             }
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Text(
-                  'Đã hiển thị ${_items.length}${widget.where == null ? '/$_total' : ''} bản ghi',
-                  style: context.tt.bodySmall?.copyWith(color: c.muted),
-                ),
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 24),
+              child: Text(
+                'Đã hiển thị ${_items.length}${widget.where == null ? '/$_total' : ''} bản ghi',
+                style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 12),
               ),
             );
           }
@@ -215,12 +214,19 @@ class _PagedListState extends ConsumerState<PagedList> {
       );
     }
 
-    return XConstrainedBody(child: RefreshIndicator(onRefresh: _refresh, child: body));
+    return XConstrainedBody(
+      child: RefreshIndicator(
+        color: c.primary,
+        backgroundColor: c.surface,
+        displacement: 28,
+        onRefresh: _refresh,
+        child: body,
+      ),
+    );
   }
 }
 
 /// Simple async loader for one-shot screens (detail pages, dashboards).
-/// Shows structured skeleton → content / error with retry; surfaces pull-to-refresh errors via SnackBar.
 class AsyncView<T> extends ConsumerStatefulWidget {
   final Future<T> Function(bool force) load;
   final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;

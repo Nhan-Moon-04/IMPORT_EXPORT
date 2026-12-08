@@ -309,24 +309,56 @@ class _ShipmentsScreenState extends ConsumerState<ShipmentsScreen> {
       appBar: AppBar(
         title: const Text('Lô hàng'),
         actions: [
-          IconButton(
-            tooltip: 'Lọc theo thời gian',
-            icon: Stack(clipBehavior: Clip.none, children: [
-              Icon(LucideIcons.calendarRange, size: 19, color: hasDateFilter ? c.primary : c.text),
-              if (hasDateFilter)
-                Positioned(
-                  top: -2,
-                  right: -2,
-                  child: Container(width: 7, height: 7, decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle)),
+          PressScale(
+            onTap: _pickDateFilter,
+            child: Tooltip(
+              message: 'Lọc theo thời gian',
+              child: Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: hasDateFilter ? c.primarySoft : c.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: hasDateFilter ? c.primary.withValues(alpha: 0.4) : c.border.withValues(alpha: 0.8),
+                    width: 0.8,
+                  ),
                 ),
-            ]),
-            onPressed: _pickDateFilter,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Icon(LucideIcons.calendarRange, size: 18, color: hasDateFilter ? c.primary : c.text),
+                  if (hasDateFilter)
+                    Positioned(
+                      top: -2,
+                      right: -2,
+                      child: Container(width: 7, height: 7, decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle)),
+                    ),
+                ]),
+              ),
+            ),
           ),
-          IconButton(
-            tooltip: 'Sắp xếp',
-            icon: Icon(LucideIcons.arrowUpDown, size: 19, color: _sortBy.isNotEmpty ? c.primary : c.text),
-            onPressed: _pickSort,
+          const SizedBox(width: 8),
+          PressScale(
+            onTap: _pickSort,
+            child: Tooltip(
+              message: 'Sắp xếp',
+              child: Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _sortBy.isNotEmpty ? c.primarySoft : c.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: _sortBy.isNotEmpty ? c.primary.withValues(alpha: 0.4) : c.border.withValues(alpha: 0.8),
+                    width: 0.8,
+                  ),
+                ),
+                child: Icon(LucideIcons.arrowUpDown, size: 18, color: _sortBy.isNotEmpty ? c.primary : c.text),
+              ),
+            ),
           ),
+          const SizedBox(width: 8),
           const ShellActions(),
         ],
       ),
@@ -436,11 +468,11 @@ class _ShipmentsScreenState extends ConsumerState<ShipmentsScreen> {
         ),
       ]),
       floatingActionButton: auth.can(Mod.shipments, Act.create)
-          ? FloatingActionButton.extended(
+          ? XGradientFab(
               heroTag: 'fab_shipments',
               onPressed: _createShipment,
-              icon: const Icon(LucideIcons.plus, size: 18),
-              label: const Text('Tạo lô hàng'),
+              icon: LucideIcons.plus,
+              label: 'Tạo lô hàng',
             )
           : null,
     );

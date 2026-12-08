@@ -1,9 +1,11 @@
+import 'dart:ui';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shimmer/shimmer.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/ui.dart';
 import '../auth/auth_provider.dart';
@@ -47,8 +49,39 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  final ScrollController _scroll = ScrollController();
+  final ValueNotifier<double> _pinnedOpacity = ValueNotifier<double>(0);
   int _reloadKey = 0;
   String _chartCurrency = 'USD'; // USD | VND
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final t = ((_scroll.offset - 96) / 64).clamp(0.0, 1.0);
+    if ((t - _pinnedOpacity.value).abs() > 0.015) {
+      _pinnedOpacity.value = t;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    _pinnedOpacity.dispose();
+    super.dispose();
+  }
+
+  String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 12) return 'Chào buổi sáng';
+    if (h < 18) return 'Chào buổi chiều';
+    return 'Chào buổi tối';
+  }
 
   Future<_DashBundle> _load(bool force) async {
     final api = ref.read(apiClientProvider);
@@ -105,405 +138,502 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+    final hideAmounts = ref.watch(appearanceProvider.select((s) => s.hideAmounts));
     final c = context.c;
+    final dark = context.isDark;
     final todayStr = DateFormat('EEE, dd/MM/yyyy', 'vi_VN').format(DateTime.now());
     final topPad = MediaQuery.paddingOf(context).top;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+    return ValueListenableBuilder<double>(
+      valueListenable: _pinnedOpacity,
+      builder: (context, pinnedT, child) {
+        final useDarkStatusIcons = !dark && pinnedT > 0.55;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: (useDarkStatusIcons ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+              .copyWith(statusBarColor: Colors.transparent),
+          child: child!,
+        );
+      },
       child: Scaffold(
-        body: AsyncView<_DashBundle>(
-          key: ValueKey(_reloadKey),
-          load: _load,
-          loading: _DashboardSkeleton(topPad: topPad),
-          builder: (ctx, b, reload) {
-            final d = b.dash;
-            final open = b.openShipments;
-            final active = b.activeNonCancelled;
-            final urgentEta = open.where((s) => getEtaStatus(s, warnDays: b.warnDays)?.urgent == true).toList();
+        backgroundColor: c.canvas,
+        body: Stack(
+          children: [
+            AsyncView<_DashBundle>(
+              key: ValueKey(_reloadKey),
+              load: _load,
+              loading: _DashboardSkeleton(topPad: topPad),
+              builder: (ctx, b, reload) {
+                final d = b.dash;
+                final open = b.openShipments;
+                final active = b.activeNonCancelled;
+                final urgentEta = open.where((s) => getEtaStatus(s, warnDays: b.warnDays)?.urgent == true).toList();
 
-            // Accurate currency-separated aggregation (mirrors Web dashboard.js; never mixes VND into USD)
-            double impUsd = 0, expUsd = 0, impVnd = 0, expVnd = 0;
-            int impCount = 0, expCount = 0;
-            for (final s in active) {
-              final val = safeNum(s['totalValue']);
-              final curr = safeStr(s['currency'], 'USD').toUpperCase();
-              final imp = isImport(s['type']);
-              if (imp) {
-                impCount++;
-              } else {
-                expCount++;
-              }
-              if (curr == 'VND' || curr == 'VNĐ') {
-                if (imp) {
-                  impVnd += val;
-                } else {
-                  expVnd += val;
-                }
-              } else {
-                if (imp) {
-                  impUsd += val;
-                } else {
-                  expUsd += val;
-                }
-              }
-            }
-            if (active.isEmpty && d.isNotEmpty) {
-              impUsd = safeNum(d['totalImportValue']);
-              expUsd = safeNum(d['totalExportValue']);
-              impCount = safeInt(d['totalImportShipments']);
-              expCount = safeInt(d['totalExportShipments']);
-            }
-            final hasVnd = (impVnd + expVnd) > 0;
-            final hasUsd = (impUsd + expUsd) > 0;
-            final activeCurr = (!hasUsd && hasVnd) ? 'VND' : (_chartCurrency == 'VND' && hasVnd ? 'VND' : 'USD');
-
-            final stageCounts = List<int>.filled(6, 0);
-            for (final s in open) {
-              final idx = voyageStage(s['status']);
-              if (idx >= 0 && idx < 6) stageCounts[idx]++;
-            }
-
-            final productsCount = safeInt(d['totalProducts']);
-            final partnersCount = safeInt(d['totalSuppliers']) + safeInt(d['totalCustomers']);
-            final pendingCount = auth.can(Mod.shipments) ? open.length : safeInt(d['pendingShipments']);
-
-            // All 6 quick actions remain reachable (no silent .take(4) drop!)
-            final actions = <_QuickTileData>[
-              if (auth.can(Mod.shipments, Act.create))
-                _QuickTileData(
-                  icon: LucideIcons.arrowDownLeft,
-                  label: 'Tạo lô nhập',
-                  color: c.import,
-                  bg: c.importSoft,
-                  onTap: () async {
-                    if (await pushPage<bool>(ctx, const ShipmentFormScreen(fixedType: 'Import')) == true) {
-                      ref.invalidate(alertsProvider);
-                      if (mounted) setState(() => _reloadKey++);
+                // Currency-separated aggregation (mirrors Web dashboard.js)
+                double impUsd = 0, expUsd = 0, impVnd = 0, expVnd = 0;
+                int impCount = 0, expCount = 0;
+                for (final s in active) {
+                  final val = safeNum(s['totalValue']);
+                  final curr = safeStr(s['currency'], 'USD').toUpperCase();
+                  final imp = isImport(s['type']);
+                  if (imp) {
+                    impCount++;
+                  } else {
+                    expCount++;
+                  }
+                  if (curr == 'VND' || curr == 'VNĐ') {
+                    if (imp) {
+                      impVnd += val;
+                    } else {
+                      expVnd += val;
                     }
-                  },
-                ),
-              if (auth.can(Mod.shipments, Act.create))
-                _QuickTileData(
-                  icon: LucideIcons.arrowUpRight,
-                  label: 'Tạo lô xuất',
-                  color: c.export,
-                  bg: c.exportSoft,
-                  onTap: () async {
-                    if (await pushPage<bool>(ctx, const ShipmentFormScreen(fixedType: 'Export')) == true) {
-                      ref.invalidate(alertsProvider);
-                      if (mounted) setState(() => _reloadKey++);
+                  } else {
+                    if (imp) {
+                      impUsd += val;
+                    } else {
+                      expUsd += val;
                     }
-                  },
-                ),
-              if (auth.can(Mod.shipments))
-                _QuickTileData(
-                  icon: LucideIcons.clipboardList,
-                  label: 'Đơn PO / SO',
-                  color: c.accent,
-                  bg: c.accentSoft,
-                  onTap: () => pushPage(ctx, const OrdersScreen()),
-                ),
-              if (auth.can(Mod.partners))
-                _QuickTileData(
-                  icon: LucideIcons.building2,
-                  label: 'Đối tác',
-                  color: c.export,
-                  bg: c.exportSoft,
-                  onTap: () => pushPage(ctx, const PartnersScreen(initialTab: 1)),
-                ),
-              if (auth.can(Mod.reports))
-                _QuickTileData(
-                  icon: LucideIcons.wallet,
-                  label: 'Tài chính',
+                  }
+                }
+                if (active.isEmpty && d.isNotEmpty) {
+                  impUsd = safeNum(d['totalImportValue']);
+                  expUsd = safeNum(d['totalExportValue']);
+                  impCount = safeInt(d['totalImportShipments']);
+                  expCount = safeInt(d['totalExportShipments']);
+                }
+                final hasVnd = (impVnd + expVnd) > 0;
+                final hasUsd = (impUsd + expUsd) > 0;
+                final activeCurr = (!hasUsd && hasVnd) ? 'VND' : (_chartCurrency == 'VND' && hasVnd ? 'VND' : 'USD');
+
+                final stageCounts = List<int>.filled(6, 0);
+                for (final s in open) {
+                  final idx = voyageStage(s['status']);
+                  if (idx >= 0 && idx < 6) stageCounts[idx]++;
+                }
+
+                final productsCount = safeInt(d['totalProducts']);
+                final partnersCount = safeInt(d['totalSuppliers']) + safeInt(d['totalCustomers']);
+                final pendingCount = auth.can(Mod.shipments) ? open.length : safeInt(d['pendingShipments']);
+
+                final actions = <_QuickTileData>[
+                  if (auth.can(Mod.shipments, Act.create))
+                    _QuickTileData(
+                      icon: LucideIcons.arrowDownLeft,
+                      label: 'Tạo lô nhập',
+                      color: c.import,
+                      bg: c.importSoft,
+                      onTap: () async {
+                        if (await pushPage<bool>(ctx, const ShipmentFormScreen(fixedType: 'Import')) == true) {
+                          ref.invalidate(alertsProvider);
+                          if (mounted) setState(() => _reloadKey++);
+                        }
+                      },
+                    ),
+                  if (auth.can(Mod.shipments, Act.create))
+                    _QuickTileData(
+                      icon: LucideIcons.arrowUpRight,
+                      label: 'Tạo lô xuất',
+                      color: c.export,
+                      bg: c.exportSoft,
+                      onTap: () async {
+                        if (await pushPage<bool>(ctx, const ShipmentFormScreen(fixedType: 'Export')) == true) {
+                          ref.invalidate(alertsProvider);
+                          if (mounted) setState(() => _reloadKey++);
+                        }
+                      },
+                    ),
+                  if (auth.can(Mod.shipments))
+                    _QuickTileData(
+                      icon: LucideIcons.clipboardList,
+                      label: 'Đơn PO / SO',
+                      color: c.accent,
+                      bg: c.accentSoft,
+                      onTap: () => pushPage(ctx, const OrdersScreen()),
+                    ),
+                  if (auth.can(Mod.partners))
+                    _QuickTileData(
+                      icon: LucideIcons.building2,
+                      label: 'Đối tác',
+                      color: const Color(0xFF0D9488),
+                      bg: dark ? const Color(0xFF0D2D2B) : const Color(0xFFE6F7F5),
+                      onTap: () => pushPage(ctx, const PartnersScreen(initialTab: 1)),
+                    ),
+                  if (auth.can(Mod.reports))
+                    _QuickTileData(
+                      icon: LucideIcons.wallet,
+                      label: 'Tài chính',
+                      color: c.primary,
+                      bg: c.primarySoft,
+                      onTap: () => pushPage(ctx, const FinanceScreen()),
+                    ),
+                  if (auth.can(Mod.reports))
+                    _QuickTileData(
+                      icon: LucideIcons.chartColumn,
+                      label: 'Báo cáo',
+                      color: c.warn,
+                      bg: c.warnSoft,
+                      onTap: () => pushPage(ctx, const ReportsScreen()),
+                    ),
+                ];
+
+                return RefreshIndicator(
+                  onRefresh: reload,
                   color: c.primary,
-                  bg: c.primarySoft,
-                  onTap: () => pushPage(ctx, const FinanceScreen()),
-                ),
-              if (auth.can(Mod.reports))
-                _QuickTileData(
-                  icon: LucideIcons.chartColumn,
-                  label: 'Báo cáo',
-                  color: c.warn,
-                  bg: c.warnSoft,
-                  onTap: () => pushPage(ctx, const ReportsScreen()),
-                ),
-            ];
-
-            return RefreshIndicator(
-              edgeOffset: topPad + 56,
-              onRefresh: reload,
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 32),
-                children: [
-                  // ── Executive Maritime Command Header (non-overlapping, fontScale-safe) ──
-                  Container(
-                    padding: EdgeInsets.fromLTRB(16, topPad + 12, 4, 18),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [c.heroStart, c.heroEnd],
-                      ),
-                    ),
-                    child: XConstrainedBody(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Row(children: [
-                          PressScale(
-                            onTap: () => pushPage(ctx, const ProfileScreen()),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-                              ),
-                              child: Text(
-                                auth.initials,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
-                              ),
+                  backgroundColor: c.surface,
+                  edgeOffset: topPad + 8,
+                  displacement: 28,
+                  child: CustomScrollView(
+                    controller: _scroll,
+                    physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                    slivers: [
+                      // ── 1. Curved Brand/Photo Header Backdrop + Floating Hero Trade Card ──
+                      SliverToBoxAdapter(
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            AppHeaderBackdrop(
+                              height: topPad + 168,
+                              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(
-                                'Xin chào, ${auth.fullName}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: ctx.tt.titleMedium?.copyWith(color: Colors.white),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'IMEX N · ${auth.roleLabel} · $todayStr',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: ctx.tt.bodySmall?.copyWith(
-                                  color: Colors.white.withValues(alpha: 0.74),
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ]),
-                          ),
-                          const ShellActions(onDark: true),
-                        ]),
-                        if (d.isNotEmpty || active.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 12),
-                            child: _TradeSummaryPanel(
-                              impUsd: impUsd,
-                              expUsd: expUsd,
-                              impVnd: impVnd,
-                              expVnd: expVnd,
-                              impCount: impCount,
-                              expCount: expCount,
-                              pendingCount: pendingCount,
-                              productsCount: productsCount,
-                              partnersCount: partnersCount,
-                              selectedCurrency: activeCurr,
-                              showCurrencySwitch: hasUsd && hasVnd,
-                              onCurrencyChanged: (cur) => setState(() => _chartCurrency = cur),
-                              onTapShipments: () => ref.read(shellTabProvider.notifier).state = ShellTab.shipments,
-                              onTapGoods: () => ref.read(shellTabProvider.notifier).state = ShellTab.goods,
-                            ),
-                          ),
-                        ],
-                      ]),
-                    ),
-                  ),
-
-                  // ── Main Content Ledger ──
-                  XConstrainedBody(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Active announcements
-                          if (b.announcements.isNotEmpty) ...[
-                            XBanner(
-                              tone: safeStr(b.announcements.first['severity']).toLowerCase() == 'urgent'
-                                  ? Tone.danger
-                                  : Tone.primary,
-                              title: safeStr(b.announcements.first['title'], 'Thông báo hệ thống'),
-                              message: safeStr(b.announcements.first['message']),
-                              action: b.announcements.length > 1
-                                  ? TextButton(
-                                      onPressed: () => pushPage(ctx, const AnnouncementsScreen()),
-                                      child: Text('+${b.announcements.length - 1}'),
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-
-                          // Urgent ETA beacon (synced with system notifyEtaDays)
-                          if (urgentEta.isNotEmpty) ...[
-                            PressScale(
-                              onTap: () => pushPage(ctx, const NotificationsScreen()),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-                                decoration: BoxDecoration(
-                                  color: c.dangerSoft,
-                                  borderRadius: BorderRadius.circular(Sp.rCard),
-                                  border: Border.all(color: c.danger.withValues(alpha: 0.28)),
-                                ),
-                                child: Row(children: [
-                                  Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: c.danger.withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(9),
-                                    ),
-                                    child: Icon(LucideIcons.clockAlert, size: 19, color: c.danger),
-                                  ),
-                                  const SizedBox(width: 11),
-                                  Expanded(
-                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                      Text(
-                                        '${urgentEta.length} lô hàng cần chú ý ETA (≤${b.warnDays} ngày)',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: ctx.tt.titleSmall?.copyWith(color: c.danger),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        urgentEta
-                                            .take(2)
-                                            .map((s) =>
-                                                '${safeStr(s['shipmentCode'])} (${getEtaStatus(s, warnDays: b.warnDays)?.label ?? ''})')
-                                            .join(' · '),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: ctx.tt.bodySmall?.copyWith(color: c.textSub),
-                                      ),
-                                    ]),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Icon(LucideIcons.chevronRight, size: 17, color: c.danger),
-                                ]),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-
-                          // Complete Quick Module Grid (3 cols phone / 6 cols tablet)
-                          if (actions.isNotEmpty)
-                            XCard(
-                              padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
-                              child: _QuickActionGrid(items: actions),
-                            ),
-
-                          // Voyage stage breakdown
-                          if (open.isNotEmpty)
-                            XSection(
-                              title: 'Hải trình các lô đang mở (${open.length})',
-                              trailing: TextButton(
-                                onPressed: () => ref.read(shellTabProvider.notifier).state = ShellTab.shipments,
-                                child: const Text('Danh sách'),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(children: [
-                                  for (var i = 0; i < 5; i++) ...[
-                                    if (i > 0) const SizedBox(height: 11),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 0),
+                              child: XConstrainedBody(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    // Greeting row (clean circular avatar + white text + translucent action buttons)
                                     Row(children: [
-                                      SizedBox(
-                                        width: 86,
-                                        child: Text(
-                                          kVoyageStages[i],
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: ctx.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w500),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: TweenAnimationBuilder<double>(
-                                          tween: Tween(begin: 0, end: open.isEmpty ? 0 : stageCounts[i] / open.length),
-                                          duration: Duration(milliseconds: 320 + i * 50),
-                                          curve: Curves.easeOutCubic,
-                                          builder: (_, val, _) => ClipRRect(
-                                            borderRadius: BorderRadius.circular(4),
-                                            child: LinearProgressIndicator(
-                                              value: val,
-                                              minHeight: 7,
-                                              backgroundColor: c.subtle,
-                                              valueColor: AlwaysStoppedAnimation(
-                                                i == 3 ? c.warn : (i == 4 ? c.export : c.primary),
-                                              ),
+                                      PressScale(
+                                        onTap: () => pushPage(ctx, const ProfileScreen()),
+                                        child: Container(
+                                          width: 44,
+                                          height: 44,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Colors.white.withValues(alpha: 0.20),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(alpha: 0.55),
+                                              width: 1.6,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            auth.initials,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 15,
                                             ),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 28,
-                                        child: Text(
-                                          '${stageCounts[i]}',
-                                          textAlign: TextAlign.right,
-                                          style: AppTheme.num(
-                                            size: 13,
-                                            weight: FontWeight.w700,
-                                            color: stageCounts[i] > 0 ? c.text : c.muted,
-                                          ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${_greeting()} · $todayStr',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: Colors.white.withValues(alpha: 0.84),
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 1),
+                                            Text(
+                                              auth.fullName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 17.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: Colors.white,
+                                                letterSpacing: -0.3,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
+                                      const SizedBox(width: 6),
+                                      const ShellActions(onDark: true),
                                     ]),
+
+                                    if (d.isNotEmpty || active.isNotEmpty) ...[
+                                      const SizedBox(height: 14),
+                                      _TradeSummaryPanel(
+                                        impUsd: impUsd,
+                                        expUsd: expUsd,
+                                        impVnd: impVnd,
+                                        expVnd: expVnd,
+                                        impCount: impCount,
+                                        expCount: expCount,
+                                        pendingCount: pendingCount,
+                                        productsCount: productsCount,
+                                        partnersCount: partnersCount,
+                                        selectedCurrency: activeCurr,
+                                        showCurrencySwitch: hasUsd && hasVnd,
+                                        hideAmounts: hideAmounts,
+                                        onToggleHide: () => ref.read(appearanceProvider.notifier).toggleHideAmounts(),
+                                        onCurrencyChanged: (cur) => setState(() => _chartCurrency = cur),
+                                        onTapShipments: () => ref.read(shellTabProvider.notifier).state = ShellTab.shipments,
+                                        onTapGoods: () => ref.read(shellTabProvider.notifier).state = ShellTab.goods,
+                                      ),
+                                    ],
                                   ],
-                                ]),
+                                ),
                               ),
                             ),
+                          ],
+                        ),
+                      ),
 
-                          // Interactive Monthly Trade Chart (currency-accurate with tooltips)
-                          if (active.isNotEmpty || d.isNotEmpty)
-                            _MonthlyChartCard(
-                              shipments: active,
-                              dashFallback: d,
-                              currency: activeCurr,
-                              showCurrencySwitch: hasUsd && hasVnd,
-                              onCurrencyChanged: (cur) => setState(() => _chartCurrency = cur),
-                            ),
+                      // ── 2. Main Content Modules ──
+                      SliverToBoxAdapter(
+                        child: XConstrainedBody(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 114),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (b.announcements.isNotEmpty) ...[
+                                  XBanner(
+                                    tone: safeStr(b.announcements.first['severity']).toLowerCase() == 'urgent'
+                                        ? Tone.danger
+                                        : Tone.primary,
+                                    title: safeStr(b.announcements.first['title'], 'Thông báo hệ thống'),
+                                    message: safeStr(b.announcements.first['message']),
+                                    action: b.announcements.length > 1
+                                        ? TextButton(
+                                            onPressed: () => pushPage(ctx, const AnnouncementsScreen()),
+                                            child: Text('+${b.announcements.length - 1}'),
+                                          )
+                                        : null,
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
 
-                          // Recent shipments
-                          if (auth.can(Mod.shipments))
-                            XSection(
-                              title: 'Lô hàng gần đây',
-                              trailing: TextButton(
-                                onPressed: () => ref.read(shellTabProvider.notifier).state = ShellTab.shipments,
-                                child: const Text('Xem tất cả'),
-                              ),
-                              boxed: false,
-                              child: b.allShipments.isEmpty
-                                  ? const XCard(child: XEmpty(icon: LucideIcons.ship, title: 'Chưa có lô hàng nào'))
-                                  : Column(children: [
-                                      for (final s in b.allShipments.take(6))
-                                        Padding(
-                                          padding: const EdgeInsets.only(bottom: 10),
-                                          child: ShipmentCard(
-                                            s,
-                                            onTap: () async {
-                                              final changed = await pushPage<bool>(
-                                                ctx,
-                                                ShipmentDetailScreen(shipmentId: safeStr(s['id'])),
-                                              );
-                                              if (changed == true && mounted) setState(() => _reloadKey++);
-                                            },
+                                // Urgent ETA alert pill card
+                                if (urgentEta.isNotEmpty) ...[
+                                  PressScale(
+                                    onTap: () => pushPage(ctx, const NotificationsScreen()),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                                      decoration: BoxDecoration(
+                                        color: c.dangerSoft,
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(color: c.danger.withValues(alpha: 0.22), width: 0.9),
+                                      ),
+                                      child: Row(children: [
+                                        Container(
+                                          width: 38,
+                                          height: 38,
+                                          decoration: BoxDecoration(
+                                            color: c.danger.withValues(alpha: 0.14),
+                                            borderRadius: BorderRadius.circular(12),
                                           ),
+                                          child: Icon(LucideIcons.clockAlert, size: 19, color: c.danger),
                                         ),
-                                    ]),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                            Text(
+                                              '${urgentEta.length} lô hàng cần chú ý ETA (≤${b.warnDays} ngày)',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: ctx.tt.titleSmall?.copyWith(color: c.danger),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              urgentEta
+                                                  .take(2)
+                                                  .map((s) =>
+                                                      '${safeStr(s['shipmentCode'])} (${getEtaStatus(s, warnDays: b.warnDays)?.label ?? ''})')
+                                                  .join(' · '),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: ctx.tt.bodySmall?.copyWith(color: c.textSub),
+                                            ),
+                                          ]),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Icon(LucideIcons.chevronRight, size: 17, color: c.danger),
+                                      ]),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+
+                                // Bento Quick Actions
+                                if (actions.isNotEmpty)
+                                  XCard(
+                                    padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+                                    child: _QuickActionGrid(items: actions),
+                                  ),
+
+                                // Voyage Pipeline
+                                if (open.isNotEmpty)
+                                  XSection(
+                                    title: 'Hải trình các lô đang mở (${open.length})',
+                                    trailing: TextButton(
+                                      onPressed: () => ref.read(shellTabProvider.notifier).state = ShellTab.shipments,
+                                      child: const Text('Danh sách'),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(children: [
+                                        for (var i = 0; i < 5; i++) ...[
+                                          if (i > 0) const SizedBox(height: 12),
+                                          Row(children: [
+                                            SizedBox(
+                                              width: 88,
+                                              child: Text(
+                                                kVoyageStages[i],
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: ctx.tt.bodySmall?.copyWith(
+                                                  color: c.textSub,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: TweenAnimationBuilder<double>(
+                                                tween: Tween(begin: 0, end: open.isEmpty ? 0 : stageCounts[i] / open.length),
+                                                duration: Duration(milliseconds: 340 + i * 50),
+                                                curve: Curves.easeOutCubic,
+                                                builder: (_, val, _) => ClipRRect(
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  child: LinearProgressIndicator(
+                                                    value: val,
+                                                    minHeight: 8,
+                                                    backgroundColor: c.subtle,
+                                                    valueColor: AlwaysStoppedAnimation(
+                                                      i == 3 ? c.warn : (i == 4 ? c.export : c.primary),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            SizedBox(
+                                              width: 26,
+                                              child: Text(
+                                                '${stageCounts[i]}',
+                                                textAlign: TextAlign.right,
+                                                style: AppTheme.num(
+                                                  size: 13.5,
+                                                  weight: FontWeight.w700,
+                                                  color: stageCounts[i] > 0 ? c.text : c.muted,
+                                                ),
+                                              ),
+                                            ),
+                                          ]),
+                                        ],
+                                      ]),
+                                    ),
+                                  ),
+
+                                // Monthly Trade Chart
+                                if (active.isNotEmpty || d.isNotEmpty)
+                                  _MonthlyChartCard(
+                                    shipments: active,
+                                    dashFallback: d,
+                                    currency: activeCurr,
+                                    showCurrencySwitch: hasUsd && hasVnd,
+                                    onCurrencyChanged: (cur) => setState(() => _chartCurrency = cur),
+                                  ),
+
+                                // Recent shipments
+                                if (auth.can(Mod.shipments))
+                                  XSection(
+                                    title: 'Lô hàng gần đây',
+                                    trailing: TextButton(
+                                      onPressed: () => ref.read(shellTabProvider.notifier).state = ShellTab.shipments,
+                                      child: const Text('Xem tất cả'),
+                                    ),
+                                    boxed: false,
+                                    child: b.allShipments.isEmpty
+                                        ? const XCard(child: XEmpty(icon: LucideIcons.ship, title: 'Chưa có lô hàng nào'))
+                                        : Column(children: [
+                                            for (final s in b.allShipments.take(6))
+                                              Padding(
+                                                padding: const EdgeInsets.only(bottom: 12),
+                                                child: ShipmentCard(
+                                                  s,
+                                                  onTap: () async {
+                                                    final changed = await pushPage<bool>(
+                                                      ctx,
+                                                      ShipmentDetailScreen(shipmentId: safeStr(s['id'])),
+                                                    );
+                                                    if (changed == true && mounted) setState(() => _reloadKey++);
+                                                  },
+                                                ),
+                                              ),
+                                          ]),
+                                  ),
+                              ],
                             ),
-                        ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+
+            // ── 3. Smooth Scroll-Aware Frosted Top Bar (eliminates status bar text overlap!) ──
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _pinnedOpacity,
+                builder: (ctx, t, _) {
+                  if (t <= 0.01) return const SizedBox.shrink();
+                  return IgnorePointer(
+                    ignoring: t < 0.5,
+                    child: Opacity(
+                      opacity: t,
+                      child: ClipRect(
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                          child: Container(
+                            padding: EdgeInsets.fromLTRB(16, topPad + 8, 4, 8),
+                            decoration: BoxDecoration(
+                              color: c.surface.withValues(alpha: dark ? 0.88 : 0.92),
+                              border: Border(bottom: BorderSide(color: c.border.withValues(alpha: 0.7), width: 0.7)),
+                            ),
+                            child: Row(children: [
+                              Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(colors: c.primaryGradient),
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Icon(LucideIcons.ship, size: 15, color: c.onPrimary),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'IMEX N',
+                                  style: ctx.tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                              const ShellActions(onDark: false),
+                            ]),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
@@ -515,6 +645,8 @@ class _TradeSummaryPanel extends StatelessWidget {
   final int impCount, expCount, pendingCount, productsCount, partnersCount;
   final String selectedCurrency;
   final bool showCurrencySwitch;
+  final bool hideAmounts;
+  final VoidCallback onToggleHide;
   final ValueChanged<String> onCurrencyChanged;
   final VoidCallback onTapShipments;
   final VoidCallback onTapGoods;
@@ -531,6 +663,8 @@ class _TradeSummaryPanel extends StatelessWidget {
     required this.partnersCount,
     required this.selectedCurrency,
     required this.showCurrencySwitch,
+    required this.hideAmounts,
+    required this.onToggleHide,
     required this.onCurrencyChanged,
     required this.onTapShipments,
     required this.onTapGoods,
@@ -547,55 +681,92 @@ class _TradeSummaryPanel extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(Sp.rCard + 2),
-        border: Border.all(color: c.border),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.14), blurRadius: 14, offset: const Offset(0, 4))],
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: c.border.withValues(alpha: 0.75), width: 0.8),
+        boxShadow: [
+          BoxShadow(
+            color: c.primaryDark.withValues(alpha: context.isDark ? 0.30 : 0.12),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 13, 14, 10),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(
-                    child: Text(
-                      'Tổng kim ngạch ($selectedCurrency)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.tt.bodySmall?.copyWith(color: c.muted, fontWeight: FontWeight.w500),
-                    ),
-                  ),
-                  if (showCurrencySwitch) ...[
-                    const SizedBox(width: 8),
-                    _CurrencyTogglePill(selected: selectedCurrency, onChanged: onCurrencyChanged),
-                  ],
-                ]),
-                const SizedBox(height: 4),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    fmtCompactMoney(total, selectedCurrency),
-                    style: AppTheme.num(size: 24, weight: FontWeight.w800, color: c.text),
+          padding: const EdgeInsets.fromLTRB(16, 15, 14, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(color: c.primarySoft, borderRadius: BorderRadius.circular(9)),
+                child: Icon(LucideIcons.briefcaseBusiness, size: 15, color: c.primary),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Tổng kim ngạch ($selectedCurrency)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (showCurrencySwitch) ...[
+                _CurrencyTogglePill(selected: selectedCurrency, onChanged: onCurrencyChanged),
+                const SizedBox(width: 6),
+              ],
+              PressScale(
+                onTap: onToggleHide,
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(color: c.subtle, borderRadius: BorderRadius.circular(10)),
+                  child: Icon(
+                    hideAmounts ? LucideIcons.eyeOff : LucideIcons.eye,
+                    size: 16,
+                    color: c.textSub,
                   ),
                 ),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            PressScale(
-              onTap: onTapShipments,
-              child: StatusChip(
-                '$pendingCount lô mở',
-                tone: pendingCount > 0 ? Tone.warn : Tone.export,
-                icon: LucideIcons.ship,
               ),
-            ),
+            ]),
+            const SizedBox(height: 10),
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: Align(
+                    key: ValueKey('$hideAmounts|$selectedCurrency|$total'),
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        hideAmounts ? '••••••••' : fmtCompactMoney(total, selectedCurrency),
+                        style: AppTheme.num(
+                          size: 26,
+                          weight: FontWeight.w800,
+                          color: c.text,
+                          letterSpacing: hideAmounts ? 2.5 : -0.6,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PressScale(
+                onTap: onTapShipments,
+                child: StatusChip(
+                  '$pendingCount lô mở',
+                  tone: pendingCount > 0 ? Tone.warn : Tone.export,
+                  icon: LucideIcons.ship,
+                ),
+              ),
+            ]),
           ]),
         ),
-        Divider(height: 1, color: c.border),
+
+        // Twin Import / Export soft recessed cards
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: Row(children: [
             Expanded(
               child: _SubMetric(
@@ -603,36 +774,38 @@ class _TradeSummaryPanel extends StatelessWidget {
                 color: c.import,
                 bg: c.importSoft,
                 label: 'Nhập khẩu ($impCount)',
-                value: fmtCompactMoney(imp, selectedCurrency),
+                value: hideAmounts ? '••••••' : fmtCompactMoney(imp, selectedCurrency),
                 onTap: onTapShipments,
               ),
             ),
-            Container(width: 1, height: 34, color: c.border, margin: const EdgeInsets.symmetric(horizontal: 10)),
+            const SizedBox(width: 10),
             Expanded(
               child: _SubMetric(
                 icon: LucideIcons.arrowUpRight,
                 color: c.export,
                 bg: c.exportSoft,
                 label: 'Xuất khẩu ($expCount)',
-                value: fmtCompactMoney(exp, selectedCurrency),
+                value: hideAmounts ? '••••••' : fmtCompactMoney(exp, selectedCurrency),
                 onTap: onTapShipments,
               ),
             ),
           ]),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: c.subtle,
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(Sp.rCard + 1)),
-            border: Border(top: BorderSide(color: c.border)),
-          ),
-          child: InkWell(
-            onTap: onTapGoods,
+
+        // Compact footer link strip
+        InkWell(
+          onTap: onTapGoods,
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(21)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.subtle.withValues(alpha: context.isDark ? 0.65 : 0.75),
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(21)),
+            ),
             child: Row(children: [
-              Icon(LucideIcons.package, size: 14, color: c.muted),
-              const SizedBox(width: 5),
-              Flexible(
+              Icon(LucideIcons.package, size: 14, color: c.primary),
+              const SizedBox(width: 7),
+              Expanded(
                 child: Text(
                   '$productsCount sản phẩm sợi · $partnersCount đối tác',
                   maxLines: 1,
@@ -640,7 +813,6 @@ class _TradeSummaryPanel extends StatelessWidget {
                   style: context.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w600, fontSize: 12),
                 ),
               ),
-              const SizedBox(width: 6),
               Icon(LucideIcons.chevronRight, size: 15, color: c.muted),
             ]),
           ),
@@ -661,12 +833,16 @@ class _CurrencyTogglePill extends StatelessWidget {
     Widget opt(String cur) {
       final active = selected == cur;
       return GestureDetector(
-        onTap: () => onChanged(cur),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onChanged(cur);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
           decoration: BoxDecoration(
             color: active ? c.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(Sp.rPill),
           ),
           child: Text(
             cur,
@@ -681,11 +857,10 @@ class _CurrencyTogglePill extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(2.5),
       decoration: BoxDecoration(
         color: c.subtle,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: c.border, width: 0.7),
+        borderRadius: BorderRadius.circular(Sp.rPill),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [opt('USD'), opt('VND')]),
     );
@@ -711,31 +886,41 @@ class _SubMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    final c = context.c;
+    return PressScale(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Row(children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
-          child: Icon(icon, size: 16, color: color),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+        decoration: BoxDecoration(
+          color: c.subtle.withValues(alpha: context.isDark ? 0.55 : 0.65),
+          borderRadius: BorderRadius.circular(14),
         ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label,
+        child: Row(children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: 16, color: color),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.tt.bodySmall?.copyWith(color: context.c.muted, fontSize: 11.5)),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(value, style: AppTheme.num(size: 15.5, weight: FontWeight.w700, color: color)),
-            ),
-          ]),
-        ),
-      ]),
+                style: context.tt.bodySmall?.copyWith(color: c.muted, fontSize: 11),
+              ),
+              const SizedBox(height: 1),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(value, style: AppTheme.num(size: 15, weight: FontWeight.w700, color: color)),
+              ),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -759,7 +944,7 @@ class _QuickActionGrid extends StatelessWidget {
       final cols = box.maxWidth >= 540 ? items.length.clamp(3, 6) : 3;
       final rows = <Widget>[];
       for (var i = 0; i < items.length; i += cols) {
-        if (i > 0) rows.add(const SizedBox(height: 10));
+        if (i > 0) rows.add(const SizedBox(height: 14));
         rows.add(Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -786,25 +971,24 @@ class _QuickTileItem extends StatelessWidget {
     return PressScale(
       onTap: item.onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               color: item.bg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: item.color.withValues(alpha: 0.16), width: 0.8),
+              borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(item.icon, size: 20, color: item.color),
+            child: Icon(item.icon, size: 22, color: item.color),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 7),
           Text(
             item.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: context.tt.bodySmall?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w600, color: context.c.text),
+            style: context.tt.bodySmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w600, color: context.c.text),
           ),
         ]),
       ),
@@ -866,16 +1050,16 @@ class _MonthlyChartCard extends StatelessWidget {
       title: 'Kim ngạch theo tháng ($year · $currency)',
       trailing: showCurrencySwitch ? _CurrencyTogglePill(selected: currency, onChanged: onCurrencyChanged) : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 14, 12),
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Container(width: 10, height: 10, decoration: BoxDecoration(color: c.import, borderRadius: BorderRadius.circular(3))),
+            Container(width: 10, height: 10, decoration: BoxDecoration(color: c.import, borderRadius: BorderRadius.circular(4))),
             const SizedBox(width: 6),
-            Text('Nhập khẩu', style: context.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w500)),
+            Text('Nhập khẩu', style: context.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w600)),
             const SizedBox(width: 16),
-            Container(width: 10, height: 10, decoration: BoxDecoration(color: c.export, borderRadius: BorderRadius.circular(3))),
+            Container(width: 10, height: 10, decoration: BoxDecoration(color: c.export, borderRadius: BorderRadius.circular(4))),
             const SizedBox(width: 6),
-            Text('Xuất khẩu', style: context.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w500)),
+            Text('Xuất khẩu', style: context.tt.bodySmall?.copyWith(color: c.textSub, fontWeight: FontWeight.w600)),
             const Spacer(),
             Text('Chạm cột để xem', style: context.tt.labelSmall?.copyWith(color: c.muted, fontSize: 10.5)),
           ]),
@@ -888,13 +1072,14 @@ class _MonthlyChartCard extends StatelessWidget {
                 barTouchData: BarTouchData(
                   enabled: true,
                   touchTooltipData: BarTouchTooltipData(
-                    getTooltipColor: (_) => c.ink,
+                    getTooltipColor: (_) => const Color(0xFF151C2C),
+                    tooltipRoundedRadius: 10,
                     tooltipPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     getTooltipItem: (group, _, rod, rodIdx) {
                       final dir = rodIdx == 0 ? 'Nhập' : 'Xuất';
                       return BarTooltipItem(
                         'T${group.x + 1} · $dir\n${fmtCompactMoney(rod.toY, currency)}',
-                        const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
                       );
                     },
                   ),
@@ -902,7 +1087,7 @@ class _MonthlyChartCard extends StatelessWidget {
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) => FlLine(color: c.border, strokeWidth: 0.8),
+                  getDrawingHorizontalLine: (_) => FlLine(color: c.border, strokeWidth: 0.7),
                 ),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
@@ -935,9 +1120,19 @@ class _MonthlyChartCard extends StatelessWidget {
                 ),
                 barGroups: [
                   for (var i = 0; i < 12; i++)
-                    BarChartGroupData(x: i, barsSpace: 2, barRods: [
-                      BarChartRodData(toY: imp[i], color: c.import, width: 6, borderRadius: BorderRadius.circular(2.5)),
-                      BarChartRodData(toY: exp[i], color: c.export, width: 6, borderRadius: BorderRadius.circular(2.5)),
+                    BarChartGroupData(x: i, barsSpace: 2.5, barRods: [
+                      BarChartRodData(
+                        toY: imp[i],
+                        color: c.import,
+                        width: 6.5,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                      ),
+                      BarChartRodData(
+                        toY: exp[i],
+                        color: c.export,
+                        width: 6.5,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                      ),
                     ]),
                 ],
               ),
@@ -955,18 +1150,45 @@ class _DashboardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
+    final dark = context.isDark;
+    final base = dark ? const Color(0xFF21283D) : const Color(0xFFE7ECF4);
+    final hi = dark ? const Color(0xFF313B58) : const Color(0xFFF6F8FC);
+
     return ListView(
       physics: const NeverScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
       children: [
-        Container(
-          height: topPad + 210,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [c.heroStart, c.heroEnd]),
-          ),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            AppHeaderBackdrop(
+              height: topPad + 168,
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(16, topPad + 68, 16, 0),
+              child: XCard(
+                padding: const EdgeInsets.all(18),
+                child: Shimmer.fromColors(
+                  baseColor: base,
+                  highlightColor: hi,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(width: 130, height: 14, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(6))),
+                    const SizedBox(height: 12),
+                    Container(width: 170, height: 28, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(8))),
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      Expanded(child: Container(height: 48, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(12)))),
+                      const SizedBox(width: 10),
+                      Expanded(child: Container(height: 48, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(12)))),
+                    ]),
+                  ]),
+                ),
+              ),
+            ),
+          ],
         ),
-        const XLoadingList(count: 4, shrinkWrap: true),
+        const XLoadingList(count: 3, shrinkWrap: true),
       ],
     );
   }
