@@ -118,12 +118,30 @@ public class OrdersController : ControllerBase
     [HttpPost("purchase")]
     public async Task<IActionResult> CreatePurchaseOrder([FromBody] CreatePurchaseOrderDto dto)
     {
-        if (await _db.PurchaseOrders.AnyAsync(po => po.PONumber == dto.PONumber))
+        var poNumber = (dto.PONumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(poNumber))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập số PO"));
+
+        var norm = poNumber.ToLower();
+        if (await _db.PurchaseOrders.AnyAsync(po => po.PONumber.ToLower() == norm))
             return BadRequest(ApiResponse<object>.Error("Số PO đã tồn tại"));
+
+        var deletedPos = await _db.PurchaseOrders
+            .IgnoreQueryFilters()
+            .Where(po => po.IsDeleted && po.PONumber.ToLower() == norm)
+            .ToListAsync();
+        foreach (var old in deletedPos)
+        {
+            var suffix = $"_DEL_{old.Id.ToString()[..8]}";
+            var maxBase = Math.Max(0, 50 - suffix.Length);
+            old.PONumber = (old.PONumber.Length > maxBase ? old.PONumber[..maxBase] : old.PONumber) + suffix;
+        }
+        if (deletedPos.Count > 0)
+            await _db.SaveChangesAsync();
 
         var po = new PurchaseOrder
         {
-            PONumber = dto.PONumber,
+            PONumber = poNumber,
             PODate = dto.PODate,
             Currency = dto.Currency,
             DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt) ? dt : null,
@@ -279,12 +297,30 @@ public class OrdersController : ControllerBase
     [HttpPost("sales")]
     public async Task<IActionResult> CreateSalesOrder([FromBody] CreateSalesOrderDto dto)
     {
-        if (await _db.SalesOrders.AnyAsync(so => so.SONumber == dto.SONumber))
+        var soNumber = (dto.SONumber ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(soNumber))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập số SO"));
+
+        var norm = soNumber.ToLower();
+        if (await _db.SalesOrders.AnyAsync(so => so.SONumber.ToLower() == norm))
             return BadRequest(ApiResponse<object>.Error("Số SO đã tồn tại"));
+
+        var deletedSos = await _db.SalesOrders
+            .IgnoreQueryFilters()
+            .Where(so => so.IsDeleted && so.SONumber.ToLower() == norm)
+            .ToListAsync();
+        foreach (var old in deletedSos)
+        {
+            var suffix = $"_DEL_{old.Id.ToString()[..8]}";
+            var maxBase = Math.Max(0, 50 - suffix.Length);
+            old.SONumber = (old.SONumber.Length > maxBase ? old.SONumber[..maxBase] : old.SONumber) + suffix;
+        }
+        if (deletedSos.Count > 0)
+            await _db.SaveChangesAsync();
 
         var so = new SalesOrder
         {
-            SONumber = dto.SONumber,
+            SONumber = soNumber,
             SODate = dto.SODate,
             Currency = dto.Currency,
             DeliveryTerm = Enum.TryParse<DeliveryTerm>(dto.DeliveryTerm, true, out var dt) ? dt : null,

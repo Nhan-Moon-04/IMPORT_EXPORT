@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using XNK.Core.DTOs;
 using XNK.Core.Entities;
 using XNK.Core.Interfaces;
+using XNK.Infrastructure.Data;
 
 namespace XNK.API.Controllers;
 
@@ -12,8 +14,13 @@ namespace XNK.API.Controllers;
 public class ProductsController : ControllerBase
 {
     private readonly IUnitOfWork _uow;
+    private readonly AppDbContext _db;
 
-    public ProductsController(IUnitOfWork uow) => _uow = uow;
+    public ProductsController(IUnitOfWork uow, AppDbContext db)
+    {
+        _uow = uow;
+        _db = db;
+    }
 
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? search, [FromQuery] string? group,
@@ -55,15 +62,41 @@ public class ProductsController : ControllerBase
         return Ok(ApiResponse<ProductHistoryDto>.Ok(history));
     }
 
+    private async Task ReleaseSoftDeletedSkuAsync(string sku, Guid? excludeId = null)
+    {
+        var norm = sku.ToLower();
+        var deletedDuplicates = await _db.Products
+            .IgnoreQueryFilters()
+            .Where(p => p.IsDeleted && p.SKU.ToLower() == norm && (!excludeId.HasValue || p.Id != excludeId.Value))
+            .ToListAsync();
+
+        foreach (var old in deletedDuplicates)
+        {
+            var suffix = $"_DEL_{old.Id.ToString()[..8]}";
+            var maxBase = Math.Max(0, 50 - suffix.Length);
+            var prefix = old.SKU.Length > maxBase ? old.SKU[..maxBase] : old.SKU;
+            old.SKU = prefix + suffix;
+        }
+        if (deletedDuplicates.Count > 0)
+            await _db.SaveChangesAsync();
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateProductDto dto)
     {
-        if (await _uow.Products.SkuExistsAsync(dto.SKU))
+        var sku = (dto.SKU ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(sku))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập mã SKU"));
+
+        if (await _uow.Products.SkuExistsAsync(sku))
             return BadRequest(ApiResponse<object>.Error("Mã SKU đã tồn tại"));
+
+        // Release unique index IX_Products_SKU if a soft-deleted product previously used this SKU
+        await ReleaseSoftDeletedSkuAsync(sku);
 
         var product = new Product
         {
-            SKU = dto.SKU, Name = dto.Name, NameEn = dto.NameEn, NameVi = dto.NameVi,
+            SKU = sku, Name = dto.Name, NameEn = dto.NameEn, NameVi = dto.NameVi,
             ProductGroup = dto.ProductGroup, Description = dto.Description, Unit = dto.Unit,
             Composition = dto.Composition, Manufacturer = dto.Manufacturer,
             CountryOfOrigin = dto.CountryOfOrigin, HSCode = dto.HSCode, Notes = dto.Notes,
@@ -91,23 +124,35 @@ public class ProductsController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] CreateProductDto dto)
     {
-        var product = await _uow.Products.GetWithSpecificationAsync(id);
+        var product = await _db.Products
+            .Include(p => p.Specification)
+            .FirstOrDefaultAsync(p => p.Id == id);
         if (product == null) return NotFound(ApiResponse<object>.Error("Không tìm thấy sản phẩm"));
 
-        if (await _uow.Products.SkuExistsAsync(dto.SKU, id))
+        var sku = (dto.SKU ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(sku))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập mã SKU"));
+
+        if (await _uow.Products.SkuExistsAsync(sku, id))
             return BadRequest(ApiResponse<object>.Error("Mã SKU đã tồn tại"));
 
-        product.SKU = dto.SKU; product.Name = dto.Name; product.NameEn = dto.NameEn;
+        await ReleaseSoftDeletedSkuAsync(sku, id);
+
+        product.SKU = sku; product.Name = dto.Name; product.NameEn = dto.NameEn;
         product.NameVi = dto.NameVi; product.ProductGroup = dto.ProductGroup;
         product.Description = dto.Description; product.Unit = dto.Unit;
         product.Composition = dto.Composition; product.Manufacturer = dto.Manufacturer;
         product.CountryOfOrigin = dto.CountryOfOrigin; product.HSCode = dto.HSCode;
         product.Notes = dto.Notes; product.UpdatedBy = User.Identity?.Name;
+        product.UpdatedAt = DateTime.UtcNow;
 
         if (dto.Specification != null)
         {
             if (product.Specification == null)
+            {
                 product.Specification = new ProductSpecification { ProductId = product.Id };
+                _db.ProductSpecifications.Add(product.Specification);
+            }
             
             product.Specification.YarnType = dto.Specification.YarnType;
             product.Specification.Composition = dto.Specification.Composition;
@@ -123,7 +168,6 @@ public class ProductsController : ControllerBase
             product.Specification.Certifications = dto.Specification.Certifications;
         }
 
-        await _uow.Products.UpdateAsync(product);
         await _uow.SaveChangesAsync();
         return Ok(ApiResponse<ProductDto>.Ok(MapToDto(product), "Cập nhật sản phẩm thành công"));
     }

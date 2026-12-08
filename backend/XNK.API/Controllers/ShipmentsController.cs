@@ -57,15 +57,40 @@ public class ShipmentsController : ControllerBase
         };
     }
 
+    private async Task ReleaseSoftDeletedShipmentCodeAsync(string code, Guid? excludeId = null)
+    {
+        var norm = code.ToLower();
+        var deletedDuplicates = await _context.Shipments
+            .IgnoreQueryFilters()
+            .Where(s => s.IsDeleted && s.ShipmentCode.ToLower() == norm && (!excludeId.HasValue || s.Id != excludeId.Value))
+            .ToListAsync();
+
+        foreach (var old in deletedDuplicates)
+        {
+            var suffix = $"_DEL_{old.Id.ToString()[..8]}";
+            var maxBase = Math.Max(0, 50 - suffix.Length);
+            var prefix = old.ShipmentCode.Length > maxBase ? old.ShipmentCode[..maxBase] : old.ShipmentCode;
+            old.ShipmentCode = prefix + suffix;
+        }
+        if (deletedDuplicates.Count > 0)
+            await _context.SaveChangesAsync();
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateShipmentDto dto)
     {
-        if (await _uow.Shipments.CodeExistsAsync(dto.ShipmentCode))
+        var code = (dto.ShipmentCode ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập mã lô hàng"));
+
+        if (await _uow.Shipments.CodeExistsAsync(code))
             return BadRequest(ApiResponse<object>.Error("Mã lô hàng đã tồn tại"));
+
+        await ReleaseSoftDeletedShipmentCodeAsync(code);
 
         var entity = new Shipment
         {
-            ShipmentCode = dto.ShipmentCode,
+            ShipmentCode = code,
             Type = Enum.TryParse<ShipmentType>(dto.Type, true, out var st) ? st : ShipmentType.Import,
             ExpectedDate = ToUtcDate(dto.ExpectedDate), PortOfLoading = dto.PortOfLoading,
             PortOfDischarge = dto.PortOfDischarge,
@@ -90,10 +115,16 @@ public class ShipmentsController : ControllerBase
         if (entity.Status == ShipmentStatus.Completed)
             return BadRequest(ApiResponse<object>.Error("Lô hàng đã hoàn thành (đã chốt sổ), không thể chỉnh sửa thông tin. Vui lòng mở khóa (đổi trạng thái) trước khi sửa."));
 
-        if (await _uow.Shipments.CodeExistsAsync(dto.ShipmentCode, id))
+        var code = (dto.ShipmentCode ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(ApiResponse<object>.Error("Vui lòng nhập mã lô hàng"));
+
+        if (await _uow.Shipments.CodeExistsAsync(code, id))
             return BadRequest(ApiResponse<object>.Error("Mã lô hàng đã tồn tại"));
 
-        entity.ShipmentCode = dto.ShipmentCode;
+        await ReleaseSoftDeletedShipmentCodeAsync(code, id);
+
+        entity.ShipmentCode = code;
         // Lock shipment flow type (Import / Export cannot be switched after creation)
         entity.ExpectedDate = ToUtcDate(dto.ExpectedDate); entity.PortOfLoading = dto.PortOfLoading;
         entity.PortOfDischarge = dto.PortOfDischarge;

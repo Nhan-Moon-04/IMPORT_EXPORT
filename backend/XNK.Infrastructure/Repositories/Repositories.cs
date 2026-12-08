@@ -57,7 +57,8 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 
     public async Task<bool> SkuExistsAsync(string sku, Guid? excludeId = null)
     {
-        var query = _dbSet.IgnoreQueryFilters().Where(p => p.SKU == sku);
+        var norm = (sku ?? string.Empty).Trim().ToLower();
+        var query = _dbSet.AsNoTracking().Where(p => p.SKU.ToLower() == norm);
         if (excludeId.HasValue) query = query.Where(p => p.Id != excludeId.Value);
         return await query.AnyAsync();
     }
@@ -425,7 +426,8 @@ public class ShipmentRepository : GenericRepository<Shipment>, IShipmentReposito
 
     public async Task<bool> CodeExistsAsync(string code, Guid? excludeId = null)
     {
-        var query = _dbSet.IgnoreQueryFilters().Where(s => s.ShipmentCode == code);
+        var norm = (code ?? string.Empty).Trim().ToLower();
+        var query = _dbSet.AsNoTracking().Where(s => s.ShipmentCode.ToLower() == norm);
         if (excludeId.HasValue) query = query.Where(s => s.Id != excludeId.Value);
         return await query.AnyAsync();
     }
