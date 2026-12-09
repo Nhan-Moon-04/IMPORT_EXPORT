@@ -105,10 +105,10 @@ class _DocumentsHubScreenState extends ConsumerState<DocumentsHubScreen> {
         return XGradientFab(
           heroTag: 'fab_doc',
           onPressed: () async {
-            if (await openUploadDocument(ctx) == true) _docCtl.refresh();
+            if (await openUploadDocument(ctx, supplementaryOnly: true) == true) _docCtl.refresh();
           },
           icon: LucideIcons.upload,
-          label: 'Tải tệp lên',
+          label: 'Tải tệp bổ trợ',
         );
       default:
         return null;
@@ -791,16 +791,44 @@ class _CoTabState extends ConsumerState<_CoTab> with AutomaticKeepAliveClientMix
                                 ),
                               ]),
                             ),
-                            IconButton(
-                              tooltip: 'Tải xuống',
-                              icon: const Icon(LucideIcons.download, size: 18),
-                              onPressed: () => downloadAndOpen(
-                                ctx,
-                                api,
-                                '/api/documents/${d['id']}/download',
-                                fileName: safeStr(d['originalFileName'], safeStr(d['fileName'], 'CO.pdf')),
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(
+                                tooltip: 'Tải xuống',
+                                icon: const Icon(LucideIcons.download, size: 18),
+                                onPressed: () => downloadAndOpen(
+                                  ctx,
+                                  api,
+                                  '/api/documents/${d['id']}/download',
+                                  fileName: safeStr(d['originalFileName'], safeStr(d['fileName'], 'CO.pdf')),
+                                ),
                               ),
-                            ),
+                              if (auth.can(Mod.documents, Act.delete))
+                                IconButton(
+                                  tooltip: 'Xoá tệp C/O',
+                                  icon: Icon(LucideIcons.trash2, size: 17, color: c.danger),
+                                  onPressed: () async {
+                                    final name = safeStr(d['originalFileName'], safeStr(d['fileName'], 'C/O'));
+                                    final ok = await confirmAction(
+                                      ctx,
+                                      title: 'Xoá tệp C/O?',
+                                      message: 'Xoá "$name" khỏi lô hàng?',
+                                      confirmLabel: 'Xoá',
+                                      danger: true,
+                                    );
+                                    if (!ok) return;
+                                    try {
+                                      await api.delete('/api/documents/${d['id']}');
+                                      ref.invalidate(alertsProvider);
+                                      if (ctx.mounted) {
+                                        showSnack(ctx, 'Đã xoá tệp C/O');
+                                        reload();
+                                      }
+                                    } catch (e) {
+                                      if (ctx.mounted) showSnack(ctx, e.toString(), error: true);
+                                    }
+                                  },
+                                ),
+                            ]),
                           ]),
                         ),
                     ],

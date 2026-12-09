@@ -13,6 +13,7 @@ import 'package:xnk_android/features/auth/login_screen.dart';
 import 'package:xnk_android/features/notifications/alerts_provider.dart';
 import 'package:xnk_android/features/settings/appearance_screen.dart';
 import 'package:xnk_android/features/shell/app_shell.dart';
+import 'package:xnk_android/features/shipments/shipment_form_screen.dart';
 import 'package:xnk_android/features/shipments/widgets/shipment_card.dart';
 
 class _TestAuthNotifier extends AuthNotifier {
@@ -321,6 +322,132 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('IMEX N'), findsWidgets);
       expect(find.text('Lô hàng'), findsWidgets);
+    });
+
+    testWidgets('XBottomBar hugs content at bottom and never swallows Scaffold body', (tester) async {
+      tester.view.physicalSize = const Size(412, 860);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const bodyKey = Key('form-body');
+      const btnKey = Key('submit-btn');
+
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          appBar: AppBar(title: const Text('Form test')),
+          body: Container(
+            key: bodyKey,
+            alignment: Alignment.topLeft,
+            child: const Text('Form Content Visible'),
+          ),
+          bottomNavigationBar: XBottomBar(
+            children: [
+              XButton(
+                key: btnKey,
+                label: 'Tạo lô hàng',
+                onPressed: () {},
+              ),
+            ],
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final bodyRect = tester.getRect(find.byKey(bodyKey));
+      final btnRect = tester.getRect(find.byKey(btnKey));
+
+      expect(find.text('Form Content Visible'), findsOneWidget);
+      expect(bodyRect.height, greaterThan(500));
+      expect(btnRect.top, greaterThan(700));
+      expect(btnRect.height, lessThan(120));
+    });
+
+    testWidgets('ShipmentFormScreen renders form fields and bottom submit bar cleanly', (tester) async {
+      tester.view.physicalSize = const Size(412, 860);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = ApiClient()..dioForTest.httpClientAdapter = _EmptyApiAdapter();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          authProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const ShipmentFormScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(AppBar, 'Tạo lô hàng'), findsOneWidget);
+      expect(find.text('Thông tin chung'), findsOneWidget);
+      expect(find.textContaining('Mã lô hàng'), findsOneWidget);
+
+      final groupRect = tester.getRect(find.text('Thông tin chung'));
+      expect(groupRect.top, inInclusiveRange(40, 220));
+
+      final submitBtn = find.widgetWithText(XButton, 'Tạo lô hàng');
+      expect(submitBtn, findsOneWidget);
+      final submitRect = tester.getRect(submitBtn);
+      // Button must sit in the bottom bar, never pinned to the top status bar (y == 0)
+      expect(submitRect.top, greaterThan(680));
+    });
+  });
+
+  group('Web-synced trade constraints & vault rules', () {
+    test('resolvePartnerInvoicePolicy mirrors Web tradeConfig.js rules', () {
+      // Default: single invoice
+      expect(resolvePartnerInvoicePolicy(null).dualInvoice, isFalse);
+      expect(resolvePartnerInvoicePolicy({'paymentTerms': 'T/T 100%'}).dualInvoice, isFalse);
+
+      // Explicit dual tag
+      final dual = resolvePartnerInvoicePolicy({
+        'notes': 'Khách hàng VIP [2HD: PI+CI | Coc: 35% | Lech: 8%]',
+      });
+      expect(dual.dualInvoice, isTrue);
+      expect(dual.depositPercent, 35);
+      expect(dual.tolerancePercent, 8);
+
+      // Explicit OFF overrides split paymentTerms
+      final off = resolvePartnerInvoicePolicy({
+        'notes': '[2HD: OFF]',
+        'paymentTerms': '30% deposit, 70% balance',
+      });
+      expect(off.dualInvoice, isFalse);
+
+      // Explicit 1HD disables dual mode
+      expect(resolvePartnerInvoicePolicy({'notes': '[2HD: 1HD]'}).dualInvoice, isFalse);
+
+      // Inferred from paymentTerms
+      final inferred = resolvePartnerInvoicePolicy({'paymentTerms': 'T/T 30/70'});
+      expect(inferred.dualInvoice, isTrue);
+      expect(inferred.depositPercent, 30);
+    });
+
+    test('kSupplementaryDocCategories excludes Core 5 trade modules and detects core filenames', () {
+      final cats = kSupplementaryDocCategories.map((e) => e.$1).toSet();
+      expect(cats.contains('Contract'), isFalse);
+      expect(cats.contains('CommercialInvoice'), isFalse);
+      expect(cats.contains('PackingList'), isFalse);
+      expect(cats.contains('BillOfLading'), isFalse);
+      expect(cats.contains('CertificateOfOrigin'), isFalse);
+      expect(cats.contains('InsuranceCertificate'), isTrue);
+
+      // Core files flagged
+      expect(detectCoreDocModuleFromFilename('BL_COSCO_2026.pdf'), isNotNull);
+      expect(detectCoreDocModuleFromFilename('Commercial_Invoice_001.pdf'), isNotNull);
+      expect(detectCoreDocModuleFromFilename('Sales Contract 2026.pdf'), isNotNull);
+      expect(detectCoreDocModuleFromFilename('PKL_102.xlsx'), isNotNull);
+      expect(detectCoreDocModuleFromFilename('CO_Form_E_Shipment1.pdf'), isNotNull);
+
+      // Supplementary files allowed (even if they contain "invoice" or "certificate")
+      expect(detectCoreDocModuleFromFilename('Insurance_Invoice_2026.pdf'), isNull);
+      expect(detectCoreDocModuleFromFilename('SGS_Inspection_Certificate.pdf'), isNull);
+      expect(detectCoreDocModuleFromFilename('Swift_MT103_Payment.pdf'), isNull);
     });
   });
 }

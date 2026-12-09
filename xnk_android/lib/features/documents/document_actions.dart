@@ -41,16 +41,18 @@ Future<bool?> openUploadDocument(
   String? category,
   String? entityType,
   String? entityId,
+  bool supplementaryOnly = false,
 }) {
   return showXSheet<bool>(
     context,
-    title: 'Tải lên chứng từ',
+    title: supplementaryOnly ? 'Tải lên chứng từ bổ trợ' : 'Tải lên chứng từ',
     expand: true,
     builder: (_) => _UploadDocSheet(
       shipmentId: shipmentId,
       initialCategory: category,
       entityType: entityType,
       entityId: entityId,
+      supplementaryOnly: supplementaryOnly,
     ),
   );
 }
@@ -84,8 +86,25 @@ Map<String, dynamic>? tryParseJsonMap(dynamic raw) {
   return null;
 }
 
-String _guessCategory(String fileName) {
+String _guessCategory(String fileName, {bool supplementaryOnly = false}) {
   final l = fileName.toLowerCase();
+  if (supplementaryOnly) {
+    if (l.contains('insurance') || l.contains('baohiem') || l.contains('bao_hiem') || l.contains('survey')) {
+      return 'InsuranceCertificate';
+    }
+    if (l.contains('booking') || l.contains('arrival') || l.contains('vgm') || l.contains('telex')) {
+      return 'BookingConfirmation';
+    }
+    if (l.contains('sgs') || l.contains('coa') || l.contains('inspection') || l.contains('vinacontrol')) {
+      return 'InspectionCertificate';
+    }
+    if (l.contains('test') || l.contains('lab')) return 'TestReport';
+    if (l.contains('grs') || l.contains('tc_')) return 'GRS_TC';
+    if (l.contains('oeko')) return 'OekoTex';
+    if (l.contains('fumig') || l.contains('phyto') || l.contains('khutrung')) return 'FumigationCertificate';
+    if (l.contains('swift') || l.contains('mt103') || l.contains('tax') || l.contains('thue')) return 'TaxPayment';
+    return 'Correspondence';
+  }
   if (l.contains('contract') || l.contains('hopdong') || l.contains('hd_') || l.contains('sc_')) {
     return 'Contract';
   }
@@ -107,22 +126,68 @@ String _guessCategory(String fileName) {
   return 'Other';
 }
 
-Future<Map<String, dynamic>?> _pickOpenShipment(BuildContext context, ApiClient api, {String? selectedId}) {
+Future<Map<String, dynamic>?> _pickOpenShipment(
+  BuildContext context,
+  ApiClient api, {
+  String? selectedId,
+  Future<bool Function(Map<String, dynamic>)> Function()? buildFilter,
+  String Function(Map<String, dynamic>)? extraNoteOf,
+  String emptyText = 'Không có lô hàng khả dụng',
+}) {
   return pickFromList(
     context,
-    title: 'Chọn lô hàng',
+    title: 'Chọn lô hàng khả dụng',
     hint: 'Tìm mã lô, đối tác…',
     selectedId: selectedId,
+    emptyText: emptyText,
     loader: (q) async {
       final all = await api.getAll('/api/shipments', pageSize: 200, maxItems: 500, query: {'search': q});
-      return all.where((s) => !isShipmentCompleted(s['status']) && !isShipmentCancelled(s['status'])).toList();
+      final filter = buildFilter != null ? await buildFilter() : null;
+      return all.where((s) {
+        if (isShipmentCompleted(s['status']) || isShipmentCancelled(s['status'])) return false;
+        if (filter != null && !filter(s)) return false;
+        return true;
+      }).toList();
     },
     titleOf: (s) => safeStr(s['shipmentCode'], '—'),
     subtitleOf: (s) {
       final partner = isImport(s['type']) ? safeStr(s['supplierName']) : safeStr(s['customerName']);
-      return '${shipmentTypeLabel(s['type'])}${partner.isEmpty ? '' : ' · $partner'}';
+      final extra = extraNoteOf?.call(s) ?? '';
+      return '${shipmentTypeLabel(s['type'])}${partner.isEmpty ? '' : ' · $partner'}${extra.isEmpty ? '' : ' · $extra'}';
     },
     trailingOf: (s) => StatusChip.meta(shipmentStatusMeta(s['status']), dense: true),
+  );
+}
+
+bool _isTrueInvoiceType(dynamic rawType) {
+  final t = safeStr(rawType).toLowerCase();
+  return t != 'packinglist' && t != 'salescontract' && t != 'billoflading';
+}
+
+/// Fetches existing invoices + optional packing lists + partners to evaluate 1:1 Web document limits.
+Future<({
+  List<Map<String, dynamic>> invoices,
+  List<Map<String, dynamic>> packingLists,
+  Map<String, Map<String, dynamic>> suppliers,
+  Map<String, Map<String, dynamic>> customers,
+})> _loadInvoiceConstraintSnapshot(ApiClient api, {bool needPartners = false, bool needPackingLists = false}) async {
+  final futs = await Future.wait<List<Map<String, dynamic>>>([
+    api.getAll('/api/invoices', pageSize: 200, maxItems: 1000, forceRefresh: true).catchError((_) => <Map<String, dynamic>>[]),
+    needPackingLists
+        ? api.getAll('/api/packinglists', pageSize: 200, maxItems: 1000, forceRefresh: true).catchError((_) => <Map<String, dynamic>>[])
+        : Future.value(<Map<String, dynamic>>[]),
+    needPartners
+        ? api.getAll('/api/suppliers', pageSize: 200, maxItems: 500).catchError((_) => <Map<String, dynamic>>[])
+        : Future.value(<Map<String, dynamic>>[]),
+    needPartners
+        ? api.getAll('/api/customers', pageSize: 200, maxItems: 500).catchError((_) => <Map<String, dynamic>>[])
+        : Future.value(<Map<String, dynamic>>[]),
+  ]);
+  return (
+    invoices: futs[0],
+    packingLists: futs[1],
+    suppliers: {for (final x in futs[2]) safeStr(x['id']).toLowerCase(): x},
+    customers: {for (final x in futs[3]) safeStr(x['id']).toLowerCase(): x},
   );
 }
 
@@ -189,15 +254,21 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
   String? _shipmentCode;
   bool _loadingShip = false;
   bool _saving = false;
+  String? _blockReason;
+  bool _shipDualInvoice = false;
+  bool _shipHasPi = false;
+  bool _shipHasCi = false;
 
   bool get _isContract => _type == 'SalesContract';
+  bool get _isPacking => _type == 'PackingList';
+  bool get _isInvoiceMode => !_isContract && !_isPacking;
 
   @override
   void initState() {
     super.initState();
     _shipmentId = widget.shipmentId;
     final tag = DateFormat('yyyyMMdd').format(_date);
-    _number.text = _isContract ? 'SC-$tag' : 'INV-$tag';
+    _number.text = _isContract ? 'SC-$tag' : (_isPacking ? 'PL-$tag' : 'INV-$tag');
     if (_shipmentId != null) {
       _loadShipment(_shipmentId!);
     }
@@ -217,10 +288,61 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
   }
 
   Future<void> _loadShipment(String id) async {
-    setState(() => _loadingShip = true);
+    setState(() {
+      _loadingShip = true;
+      _blockReason = null;
+    });
     try {
       final api = ref.read(apiClientProvider);
-      final s = extractMap(await api.get('/api/shipments/$id'));
+      final s = extractMap(await api.get('/api/shipments/$id', forceRefresh: true));
+      final snap = await _loadInvoiceConstraintSnapshot(
+        api,
+        needPartners: _isInvoiceMode,
+        needPackingLists: _isPacking,
+      );
+      final sidLow = id.toLowerCase();
+      String? block;
+      var dual = false;
+      var hasPi = false;
+      var hasCi = false;
+      var nextType = _type;
+
+      if (isShipmentCompleted(s['status']) || isShipmentCancelled(s['status'])) {
+        block = 'Lô hàng đã chốt sổ hoặc đã huỷ — không thể tạo thêm chứng từ.';
+      } else if (_isContract) {
+        final exists = snap.invoices.any(
+          (i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'salescontract',
+        );
+        if (exists) block = 'Mỗi lô hàng chỉ được phép có 1 Hợp đồng (Sales Contract)! Vui lòng xoá bản hiện tại nếu muốn lập lại.';
+      } else if (_isPacking) {
+        final existsInv = snap.invoices.any(
+          (i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'packinglist',
+        );
+        final existsPl = snap.packingLists.any((p) => safeStr(p['shipmentId']).toLowerCase() == sidLow);
+        if (existsInv || existsPl) {
+          block = 'Mỗi lô hàng chỉ được phép có 1 Packing List! Vui lòng xoá bản hiện tại nếu muốn lập lại.';
+        }
+      } else {
+        final isExp = !isImport(s['type']);
+        final pid = isExp ? safeStr(s['customerId']).toLowerCase() : safeStr(s['supplierId']).toLowerCase();
+        final partner = isExp ? snap.customers[pid] : snap.suppliers[pid];
+        final pol = resolvePartnerInvoicePolicy(partner);
+        final existing = snap.invoices
+            .where((i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && _isTrueInvoiceType(i['type']))
+            .toList();
+        dual = pol.dualInvoice || existing.length >= 2;
+        hasPi = existing.any((i) => safeStr(i['type']).toLowerCase() == 'proformainvoice');
+        hasCi = existing.any((i) => safeStr(i['type']).toLowerCase() == 'commercialinvoice');
+        if (!dual && existing.isNotEmpty) {
+          block = 'Mỗi lô hàng chỉ được phép có 1 Hóa đơn (Invoice)! Vui lòng xoá hóa đơn hiện tại nếu muốn lập lại.';
+        } else if (dual && existing.length >= 2) {
+          block = 'Lô hàng này đã lập đủ 2/2 hóa đơn (Proforma + Commercial)! Vui lòng xoá bản cũ nếu muốn lập lại.';
+        } else if (dual) {
+          if (nextType == 'ProformaInvoice' && hasPi && !hasCi) nextType = 'CommercialInvoice';
+          if (nextType == 'CommercialInvoice' && hasCi && !hasPi) nextType = 'ProformaInvoice';
+        }
+      }
+
       var items = listOf(s['items']);
       if (items.isEmpty) {
         items = extractList(await api.get('/api/shipments/$id/items'));
@@ -246,8 +368,14 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
         _shipmentId = id;
         _shipmentCode = safeStr(s['shipmentCode']);
         _currency = safeStr(s['currency'], 'USD');
+        _blockReason = block;
+        _shipDualInvoice = dual;
+        _shipHasPi = hasPi;
+        _shipHasCi = hasCi;
+        _type = nextType;
         if (_number.text.endsWith(DateFormat('yyyyMMdd').format(_date)) && _shipmentCode!.isNotEmpty) {
-          _number.text = '${_isContract ? 'SC' : 'INV'}-$_shipmentCode';
+          final prefix = _isContract ? 'SC' : (_isPacking ? 'PL' : 'INV');
+          _number.text = '$prefix-$_shipmentCode';
         }
         _loadingShip = false;
       });
@@ -267,9 +395,46 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
       showSnack(context, 'Vui lòng chọn lô hàng', error: true);
       return;
     }
+    if (_blockReason != null) {
+      showSnack(context, _blockReason!, error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final api = ref.read(apiClientProvider);
+      // Fresh server-side uniqueness guard (1:1 with Web invoices.js / salesContracts.js)
+      final snap = await _loadInvoiceConstraintSnapshot(
+        api,
+        needPartners: _isInvoiceMode,
+        needPackingLists: _isPacking,
+      );
+      final sidLow = _shipmentId!.toLowerCase();
+      if (_isContract) {
+        if (snap.invoices.any((i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'salescontract')) {
+          throw Exception('Mỗi lô hàng chỉ được phép có 1 Hợp đồng (Sales Contract)!');
+        }
+      } else if (_isPacking) {
+        final hasPl = snap.packingLists.any((p) => safeStr(p['shipmentId']).toLowerCase() == sidLow) ||
+            snap.invoices.any((i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'packinglist');
+        if (hasPl) throw Exception('Mỗi lô hàng chỉ được phép có 1 Packing List!');
+      } else {
+        final existing = snap.invoices
+            .where((i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && _isTrueInvoiceType(i['type']))
+            .toList();
+        if (!_shipDualInvoice && existing.isNotEmpty) {
+          throw Exception('Mỗi lô hàng chỉ được phép có 1 Hóa đơn (Invoice)!');
+        }
+        if (_shipDualInvoice && existing.length >= 2) {
+          throw Exception('Lô hàng này đã lập đủ 2/2 hóa đơn (Proforma + Commercial)!');
+        }
+        if (_shipDualInvoice && _type == 'ProformaInvoice' && existing.any((i) => safeStr(i['type']).toLowerCase() == 'proformainvoice')) {
+          throw Exception('Lô hàng này đã có Proforma Invoice (PI) rồi!');
+        }
+        if (_shipDualInvoice && _type == 'CommercialInvoice' && existing.any((i) => safeStr(i['type']).toLowerCase() == 'commercialinvoice')) {
+          throw Exception('Lô hàng này đã có Commercial Invoice (CI) rồi!');
+        }
+      }
+
       final body = {
         'invoiceNumber': _number.text.trim(),
         'invoiceDate': toApiDate(_date),
@@ -315,7 +480,7 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
           await openUploadDocument(
             context,
             shipmentId: _shipmentId,
-            category: _isContract ? 'Contract' : 'CommercialInvoice',
+            category: _isContract ? 'Contract' : (_isPacking ? 'PackingList' : 'CommercialInvoice'),
             entityType: 'Invoice',
             entityId: newId,
           );
@@ -325,7 +490,7 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      showSnack(context, e.toString(), error: true);
+      showSnack(context, e.toString().replaceFirst('Exception: ', ''), error: true);
     }
   }
 
@@ -334,29 +499,88 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
     final c = context.c;
     final typeOptions = _isContract
         ? const [('SalesContract', 'Hợp đồng (Sales Contract)')]
-        : const [
-            ('CommercialInvoice', 'Commercial Invoice'),
-            ('ProformaInvoice', 'Proforma Invoice'),
-            ('DebitNote', 'Debit Note'),
-            ('CreditNote', 'Credit Note'),
-          ];
+        : _isPacking
+            ? const [('PackingList', 'Packing List')]
+            : [
+                if (!(_shipDualInvoice && _shipHasCi)) const ('CommercialInvoice', 'Commercial Invoice'),
+                if (!(_shipDualInvoice && _shipHasPi)) const ('ProformaInvoice', 'Proforma Invoice'),
+                const ('DebitNote', 'Debit Note'),
+                const ('CreditNote', 'Credit Note'),
+              ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isContract ? 'Tạo hợp đồng' : 'Tạo Invoice')),
+      appBar: AppBar(
+        title: Text(_isContract ? 'Tạo hợp đồng' : (_isPacking ? 'Tạo Packing List' : 'Tạo Invoice')),
+      ),
       body: Form(
         key: _form,
         child: ListView(
           padding: Sp.page,
           children: [
+            if (_blockReason != null) ...[
+              XBanner(tone: Tone.warn, title: 'Đã đạt giới hạn chứng từ', message: _blockReason!),
+              const SizedBox(height: 12),
+            ],
             const FormGroupTitle('Thông tin chứng từ'),
             XPickerField(
-              label: 'Lô hàng',
+              label: 'Lô hàng (chỉ hiện lô chưa đủ chứng từ)',
               required: true,
               valueLabel: _shipmentCode ?? (_loadingShip ? 'Đang tải…' : null),
               onTap: widget.shipmentId != null
                   ? null
                   : () async {
-                      final picked = await _pickOpenShipment(context, ref.read(apiClientProvider), selectedId: _shipmentId);
+                      final api = ref.read(apiClientProvider);
+                      final snap = await _loadInvoiceConstraintSnapshot(
+                        api,
+                        needPartners: _isInvoiceMode,
+                        needPackingLists: _isPacking,
+                      );
+                      if (!context.mounted) return;
+                      final picked = await _pickOpenShipment(
+                        context,
+                        api,
+                        selectedId: _shipmentId,
+                        emptyText: _isContract
+                            ? 'Tất cả lô đang mở đều đã có Hợp đồng'
+                            : (_isPacking
+                                ? 'Tất cả lô đang mở đều đã có Packing List'
+                                : 'Tất cả lô đang mở đều đã lập đủ Invoice'),
+                        buildFilter: () async => (s) {
+                          final sid = safeStr(s['id']).toLowerCase();
+                          if (_isContract) {
+                            return !snap.invoices.any(
+                              (i) => safeStr(i['shipmentId']).toLowerCase() == sid && safeStr(i['type']).toLowerCase() == 'salescontract',
+                            );
+                          }
+                          if (_isPacking) {
+                            final hasPl = snap.packingLists.any((p) => safeStr(p['shipmentId']).toLowerCase() == sid) ||
+                                snap.invoices.any(
+                                  (i) => safeStr(i['shipmentId']).toLowerCase() == sid && safeStr(i['type']).toLowerCase() == 'packinglist',
+                                );
+                            return !hasPl;
+                          }
+                          final isExp = !isImport(s['type']);
+                          final pid = isExp ? safeStr(s['customerId']).toLowerCase() : safeStr(s['supplierId']).toLowerCase();
+                          final pol = resolvePartnerInvoicePolicy(isExp ? snap.customers[pid] : snap.suppliers[pid]);
+                          final cnt = snap.invoices
+                              .where((i) => safeStr(i['shipmentId']).toLowerCase() == sid && _isTrueInvoiceType(i['type']))
+                              .length;
+                          return pol.dualInvoice ? cnt < 2 : cnt == 0;
+                        },
+                        extraNoteOf: _isInvoiceMode
+                            ? (s) {
+                                final sid = safeStr(s['id']).toLowerCase();
+                                final isExp = !isImport(s['type']);
+                                final pid = isExp ? safeStr(s['customerId']).toLowerCase() : safeStr(s['supplierId']).toLowerCase();
+                                final pol = resolvePartnerInvoicePolicy(isExp ? snap.customers[pid] : snap.suppliers[pid]);
+                                if (!pol.dualInvoice) return '';
+                                final cnt = snap.invoices
+                                    .where((i) => safeStr(i['shipmentId']).toLowerCase() == sid && _isTrueInvoiceType(i['type']))
+                                    .length;
+                                return '2 HĐ: $cnt/2';
+                              }
+                            : null,
+                      );
                       if (picked != null) _loadShipment(safeStr(picked['id']));
                     },
             ),
@@ -365,9 +589,13 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
               required: true,
               value: _type,
               items: typeOptions,
-              onChanged: _isContract ? null : (v) => setState(() => _type = v ?? 'CommercialInvoice'),
+              onChanged: (_isContract || _isPacking) ? null : (v) => setState(() => _type = v ?? 'CommercialInvoice'),
             ),
-            XTextField(controller: _number, label: _isContract ? 'Số hợp đồng' : 'Số Invoice', required: true),
+            XTextField(
+              controller: _number,
+              label: _isContract ? 'Số hợp đồng' : (_isPacking ? 'Số Packing List' : 'Số Invoice'),
+              required: true,
+            ),
             Row(children: [
               Expanded(
                 child: XDateField(
@@ -487,7 +715,12 @@ class _InvoiceFormPageState extends ConsumerState<_InvoiceFormPage> {
         ),
       ),
       bottomNavigationBar: XBottomBar(children: [
-        XButton(label: 'Lưu chứng từ', icon: LucideIcons.check, loading: _saving, onPressed: _save),
+        XButton(
+          label: 'Lưu chứng từ',
+          icon: LucideIcons.check,
+          loading: _saving,
+          onPressed: _blockReason != null ? null : _save,
+        ),
       ]),
     );
   }
@@ -523,6 +756,7 @@ class _BillOfLadingFormPageState extends ConsumerState<_BillOfLadingFormPage> {
   String _freightTerm = 'Freight Prepaid';
   String _status = 'Original';
   bool _saving = false;
+  String? _blockReason;
 
   @override
   void initState() {
@@ -548,12 +782,25 @@ class _BillOfLadingFormPageState extends ConsumerState<_BillOfLadingFormPage> {
 
   Future<void> _loadShipment(String id) async {
     try {
-      final s = extractMap(await ref.read(apiClientProvider).get('/api/shipments/$id'));
+      final api = ref.read(apiClientProvider);
+      final s = extractMap(await api.get('/api/shipments/$id', forceRefresh: true));
+      final snap = await _loadInvoiceConstraintSnapshot(api);
+      final sidLow = id.toLowerCase();
+      final hasBl = snap.invoices.any(
+        (i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'billoflading',
+      );
+      String? block;
+      if (isShipmentCompleted(s['status']) || isShipmentCancelled(s['status'])) {
+        block = 'Lô hàng đã chốt sổ hoặc đã huỷ — không thể thêm vận đơn B/L.';
+      } else if (hasBl) {
+        block = 'Mỗi lô hàng chỉ được phép có 1 Vận đơn (B/L)! Vui lòng xoá vận đơn hiện tại nếu muốn tạo lại.';
+      }
       if (!mounted) return;
       final term = safeStr(s['deliveryTerm']).toUpperCase();
       setState(() {
         _shipmentId = id;
         _shipmentCode = safeStr(s['shipmentCode']);
+        _blockReason = block;
         _pol.text = safeStr(s['portOfLoading']);
         _pod.text = safeStr(s['portOfDischarge']);
         if (s['totalGrossWeight'] != null) _gw.text = safeNum(s['totalGrossWeight']).toString();
@@ -568,8 +815,20 @@ class _BillOfLadingFormPageState extends ConsumerState<_BillOfLadingFormPage> {
       showSnack(context, 'Vui lòng chọn lô hàng', error: true);
       return;
     }
+    if (_blockReason != null) {
+      showSnack(context, _blockReason!, error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
+      final api = ref.read(apiClientProvider);
+      final snap = await _loadInvoiceConstraintSnapshot(api);
+      final sidLow = _shipmentId!.toLowerCase();
+      if (snap.invoices.any(
+        (i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'billoflading',
+      )) {
+        throw Exception('Mỗi lô hàng chỉ được phép có 1 Vận đơn (B/L)! Vui lòng xoá vận đơn hiện tại nếu muốn tạo lại.');
+      }
       final meta = {
         'blType': _blType,
         'shippingLine': _line.text.trim(),
@@ -584,7 +843,7 @@ class _BillOfLadingFormPageState extends ConsumerState<_BillOfLadingFormPage> {
         'status': _status,
         'notes': _notes.text.trim(),
       };
-      final res = await ref.read(apiClientProvider).post('/api/invoices', data: {
+      final res = await api.post('/api/invoices', data: {
         'invoiceNumber': _blNo.text.trim(),
         'invoiceDate': toApiDate(_date),
         'type': 'BillOfLading',
@@ -621,7 +880,7 @@ class _BillOfLadingFormPageState extends ConsumerState<_BillOfLadingFormPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      showSnack(context, e.toString(), error: true);
+      showSnack(context, e.toString().replaceFirst('Exception: ', ''), error: true);
     }
   }
 
@@ -632,15 +891,32 @@ class _BillOfLadingFormPageState extends ConsumerState<_BillOfLadingFormPage> {
       body: Form(
         key: _form,
         child: ListView(padding: Sp.page, children: [
-          const FormGroupTitle('Thông tin vận đơn'),
+          if (_blockReason != null) ...[
+            XBanner(tone: Tone.warn, title: 'Giới hạn 1 vận đơn B/L / lô hàng', message: _blockReason!),
+            const SizedBox(height: 12),
+          ],
+          const FormGroupTitle('Thông tin vận đơn (Tối đa 1 B/L mỗi lô)'),
           XPickerField(
-            label: 'Lô hàng',
+            label: 'Lô hàng (chỉ hiện lô chưa có B/L)',
             required: true,
             valueLabel: _shipmentCode,
             onTap: widget.shipmentId != null
                 ? null
                 : () async {
-                    final s = await _pickOpenShipment(context, ref.read(apiClientProvider), selectedId: _shipmentId);
+                    final api = ref.read(apiClientProvider);
+                    final snap = await _loadInvoiceConstraintSnapshot(api);
+                    final usedIds = snap.invoices
+                        .where((i) => safeStr(i['type']).toLowerCase() == 'billoflading')
+                        .map((i) => safeStr(i['shipmentId']).toLowerCase())
+                        .toSet();
+                    if (!context.mounted) return;
+                    final s = await _pickOpenShipment(
+                      context,
+                      api,
+                      selectedId: _shipmentId,
+                      emptyText: 'Tất cả lô hàng đang mở đều đã có vận đơn B/L',
+                      buildFilter: () async => (sh) => !usedIds.contains(safeStr(sh['id']).toLowerCase()),
+                    );
                     if (s != null) _loadShipment(safeStr(s['id']));
                   },
           ),
@@ -719,7 +995,12 @@ class _BillOfLadingFormPageState extends ConsumerState<_BillOfLadingFormPage> {
         ]),
       ),
       bottomNavigationBar: XBottomBar(children: [
-        XButton(label: 'Lưu vận đơn', icon: LucideIcons.check, loading: _saving, onPressed: _save),
+        XButton(
+          label: 'Lưu vận đơn',
+          icon: LucideIcons.check,
+          loading: _saving,
+          onPressed: _blockReason != null ? null : _save,
+        ),
       ]),
     );
   }
@@ -784,6 +1065,7 @@ class _PackingListFormPageState extends ConsumerState<_PackingListFormPage> {
   String? _shipmentId;
   String? _shipmentCode;
   bool _saving = false;
+  String? _blockReason;
 
   @override
   void initState() {
@@ -811,7 +1093,19 @@ class _PackingListFormPageState extends ConsumerState<_PackingListFormPage> {
   Future<void> _loadShipment(String id) async {
     try {
       final api = ref.read(apiClientProvider);
-      final s = extractMap(await api.get('/api/shipments/$id'));
+      final s = extractMap(await api.get('/api/shipments/$id', forceRefresh: true));
+      final snap = await _loadInvoiceConstraintSnapshot(api, needPackingLists: true);
+      final sidLow = id.toLowerCase();
+      final hasPl = snap.packingLists.any((p) => safeStr(p['shipmentId']).toLowerCase() == sidLow) ||
+          snap.invoices.any(
+            (i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'packinglist',
+          );
+      String? block;
+      if (isShipmentCompleted(s['status']) || isShipmentCancelled(s['status'])) {
+        block = 'Lô hàng đã chốt sổ hoặc đã huỷ — không thể lập Packing List.';
+      } else if (hasPl) {
+        block = 'Mỗi lô hàng chỉ được phép có 1 Packing List! Vui lòng xoá bản hiện tại nếu muốn lập lại.';
+      }
       var items = listOf(s['items']);
       if (items.isEmpty) items = extractList(await api.get('/api/shipments/$id/items'));
       if (!mounted) return;
@@ -840,6 +1134,7 @@ class _PackingListFormPageState extends ConsumerState<_PackingListFormPage> {
       setState(() {
         _shipmentId = id;
         _shipmentCode = safeStr(s['shipmentCode']);
+        _blockReason = block;
         if (_shipmentCode!.isNotEmpty) _number.text = 'PL-$_shipmentCode';
         if (sumPkg > 0) _totalPkg.text = '$sumPkg';
         if (sumNw > 0) _nw.text = sumNw.toStringAsFixed(2);
@@ -856,10 +1151,23 @@ class _PackingListFormPageState extends ConsumerState<_PackingListFormPage> {
       showSnack(context, 'Vui lòng chọn lô hàng', error: true);
       return;
     }
+    if (_blockReason != null) {
+      showSnack(context, _blockReason!, error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final api = ref.read(apiClientProvider);
-      await api.post('/api/packinglists', data: {
+      final snap = await _loadInvoiceConstraintSnapshot(api, needPackingLists: true);
+      final sidLow = _shipmentId!.toLowerCase();
+      final hasPl = snap.packingLists.any((p) => safeStr(p['shipmentId']).toLowerCase() == sidLow) ||
+          snap.invoices.any(
+            (i) => safeStr(i['shipmentId']).toLowerCase() == sidLow && safeStr(i['type']).toLowerCase() == 'packinglist',
+          );
+      if (hasPl) {
+        throw Exception('Mỗi lô hàng chỉ được phép có 1 Packing List! Vui lòng xoá bản hiện tại nếu muốn lập lại.');
+      }
+      final res = await api.post('/api/packinglists', data: {
         'packingListNumber': _number.text.trim(),
         'date': toApiDate(_date),
         'totalPackages': safeInt(_totalPkg.text),
@@ -884,14 +1192,34 @@ class _PackingListFormPageState extends ConsumerState<_PackingListFormPage> {
               },
         ],
       });
+      final created = extractMap(res);
       ref.invalidate(alertsProvider);
       if (!mounted) return;
       showSnack(context, 'Đã tạo Packing List ${_number.text.trim()}');
-      Navigator.pop(context, true);
+      final newId = safeStr(created['id']);
+      if (newId.isNotEmpty) {
+        final attach = await confirmAction(
+          context,
+          title: 'Đính kèm bản scan Packing List?',
+          message: 'Bạn có muốn tải tệp PDF/Excel cho Packing List vừa tạo không?',
+          confirmLabel: 'Tải tệp lên',
+          cancelLabel: 'Để sau',
+        );
+        if (attach && mounted) {
+          await openUploadDocument(
+            context,
+            shipmentId: _shipmentId,
+            category: 'PackingList',
+            entityType: 'PackingList',
+            entityId: newId,
+          );
+        }
+      }
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      showSnack(context, e.toString(), error: true);
+      showSnack(context, e.toString().replaceFirst('Exception: ', ''), error: true);
     }
   }
 
@@ -903,15 +1231,33 @@ class _PackingListFormPageState extends ConsumerState<_PackingListFormPage> {
       body: Form(
         key: _form,
         child: ListView(padding: Sp.page, children: [
-          const FormGroupTitle('Thông tin đóng gói'),
+          if (_blockReason != null) ...[
+            XBanner(tone: Tone.warn, title: 'Giới hạn 1 Packing List / lô hàng', message: _blockReason!),
+            const SizedBox(height: 12),
+          ],
+          const FormGroupTitle('Thông tin đóng gói (Tối đa 1 PL mỗi lô)'),
           XPickerField(
-            label: 'Lô hàng',
+            label: 'Lô hàng (chỉ hiện lô chưa có Packing List)',
             required: true,
             valueLabel: _shipmentCode,
             onTap: widget.shipmentId != null
                 ? null
                 : () async {
-                    final s = await _pickOpenShipment(context, ref.read(apiClientProvider), selectedId: _shipmentId);
+                    final api = ref.read(apiClientProvider);
+                    final snap = await _loadInvoiceConstraintSnapshot(api, needPackingLists: true);
+                    final usedIds = <String>{
+                      for (final p in snap.packingLists) safeStr(p['shipmentId']).toLowerCase(),
+                      for (final i in snap.invoices)
+                        if (safeStr(i['type']).toLowerCase() == 'packinglist') safeStr(i['shipmentId']).toLowerCase(),
+                    };
+                    if (!context.mounted) return;
+                    final s = await _pickOpenShipment(
+                      context,
+                      api,
+                      selectedId: _shipmentId,
+                      emptyText: 'Tất cả lô hàng đang mở đều đã có Packing List',
+                      buildFilter: () async => (sh) => !usedIds.contains(safeStr(sh['id']).toLowerCase()),
+                    );
                     if (s != null) _loadShipment(safeStr(s['id']));
                   },
           ),
@@ -983,7 +1329,12 @@ class _PackingListFormPageState extends ConsumerState<_PackingListFormPage> {
         ]),
       ),
       bottomNavigationBar: XBottomBar(children: [
-        XButton(label: 'Lưu Packing List', icon: LucideIcons.check, loading: _saving, onPressed: _save),
+        XButton(
+          label: 'Lưu Packing List',
+          icon: LucideIcons.check,
+          loading: _saving,
+          onPressed: _blockReason != null ? null : _save,
+        ),
       ]),
     );
   }
@@ -1119,6 +1470,7 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
   DateTime _date = DateTime.now();
   Map<String, dynamic>? _preservedJsonMeta;
   bool _saving = false;
+  String? _blockReason;
 
   bool get _isEdit => widget.existing != null;
 
@@ -1160,13 +1512,27 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
 
   Future<void> _loadShipment(String id) async {
     try {
-      final s = extractMap(await ref.read(apiClientProvider).get('/api/shipments/$id'));
+      final api = ref.read(apiClientProvider);
+      final s = extractMap(await api.get('/api/shipments/$id', forceRefresh: true));
+      String? block;
+      if (!_isEdit) {
+        final existingDecls = await api
+            .getAll('/api/customsdeclarations', pageSize: 200, maxItems: 1000, forceRefresh: true)
+            .catchError((_) => <Map<String, dynamic>>[]);
+        final sidLow = id.toLowerCase();
+        if (isShipmentCompleted(s['status']) || isShipmentCancelled(s['status'])) {
+          block = 'Lô hàng đã chốt sổ hoặc đã huỷ — không thể khai báo tờ khai.';
+        } else if (existingDecls.any((d) => safeStr(d['shipmentId']).toLowerCase() == sidLow)) {
+          block = 'Mỗi lô hàng chỉ có 1 Tờ khai Hải quan! Vui lòng sửa hoặc xoá tờ khai hiện tại nếu muốn khai báo lại.';
+        }
+      }
       if (!mounted) return;
       final isExp = !isImport(s['type']);
       setState(() {
         _shipmentId = id;
         _shipmentCode = safeStr(s['shipmentCode']);
         _shipmentType = isExp ? 'Export' : 'Import';
+        _blockReason = block;
         if (!_isEdit) _declType = isExp ? 'B11' : 'A12';
       });
     } catch (_) {}
@@ -1178,13 +1544,26 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
       showSnack(context, 'Vui lòng chọn lô hàng', error: true);
       return;
     }
+    if (!_isEdit && _blockReason != null) {
+      showSnack(context, _blockReason!, error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
+      final api = ref.read(apiClientProvider);
+      if (!_isEdit) {
+        final existingDecls = await api
+            .getAll('/api/customsdeclarations', pageSize: 200, maxItems: 1000, forceRefresh: true)
+            .catchError((_) => <Map<String, dynamic>>[]);
+        final sidLow = _shipmentId!.toLowerCase();
+        if (existingDecls.any((d) => safeStr(d['shipmentId']).toLowerCase() == sidLow)) {
+          throw Exception('Mỗi lô hàng chỉ được gắn 1 Tờ khai Hải quan!');
+        }
+      }
       String? notesOut;
       if (_preservedJsonMeta != null) {
         final copy = Map<String, dynamic>.from(_preservedJsonMeta!);
         final txt = _notes.text.trim();
-        // Write BOTH userNotes (Web VNACCS key) & notes for 100% round-trip sync with Web
         copy['userNotes'] = txt;
         copy['notes'] = txt;
         notesOut = jsonEncode(copy);
@@ -1201,7 +1580,6 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
         'notes': notesOut,
         'shipmentId': _shipmentId,
       };
-      final api = ref.read(apiClientProvider);
       String? createdId;
       if (_isEdit) {
         await api.put('/api/customsdeclarations/${widget.existing!['id']}', data: body);
@@ -1235,7 +1613,7 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      showSnack(context, e.toString(), error: true);
+      showSnack(context, e.toString().replaceFirst('Exception: ', ''), error: true);
     }
   }
 
@@ -1252,15 +1630,31 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
       body: Form(
         key: _form,
         child: ListView(padding: Sp.page, children: [
-          const FormGroupTitle('Thông tin tờ khai'),
+          if (!_isEdit && _blockReason != null) ...[
+            XBanner(tone: Tone.warn, title: 'Giới hạn 1 tờ khai HQ / lô hàng', message: _blockReason!),
+            const SizedBox(height: 12),
+          ],
+          const FormGroupTitle('Thông tin tờ khai (Tối đa 1 TKHQ mỗi lô)'),
           XPickerField(
-            label: 'Lô hàng',
+            label: _isEdit ? 'Lô hàng' : 'Lô hàng (chỉ hiện lô chưa có tờ khai HQ)',
             required: true,
             valueLabel: _shipmentCode,
             onTap: _isEdit || widget.shipmentId != null
                 ? null
                 : () async {
-                    final s = await _pickOpenShipment(context, ref.read(apiClientProvider), selectedId: _shipmentId);
+                    final api = ref.read(apiClientProvider);
+                    final existingDecls = await api
+                        .getAll('/api/customsdeclarations', pageSize: 200, maxItems: 1000, forceRefresh: true)
+                        .catchError((_) => <Map<String, dynamic>>[]);
+                    final usedIds = existingDecls.map((d) => safeStr(d['shipmentId']).toLowerCase()).toSet();
+                    if (!context.mounted) return;
+                    final s = await _pickOpenShipment(
+                      context,
+                      api,
+                      selectedId: _shipmentId,
+                      emptyText: 'Tất cả lô hàng đang mở đều đã có tờ khai hải quan',
+                      buildFilter: () async => (sh) => !usedIds.contains(safeStr(sh['id']).toLowerCase()),
+                    );
                     if (s != null) _loadShipment(safeStr(s['id']));
                   },
           ),
@@ -1364,7 +1758,12 @@ class _CustomsFormPageState extends ConsumerState<_CustomsFormPage> {
         ]),
       ),
       bottomNavigationBar: XBottomBar(children: [
-        XButton(label: _isEdit ? 'Lưu thay đổi' : 'Tạo tờ khai', icon: LucideIcons.check, loading: _saving, onPressed: _save),
+        XButton(
+          label: _isEdit ? 'Lưu thay đổi' : 'Tạo tờ khai',
+          icon: LucideIcons.check,
+          loading: _saving,
+          onPressed: (!_isEdit && _blockReason != null) ? null : _save,
+        ),
       ]),
     );
   }
@@ -1377,7 +1776,14 @@ class _UploadDocSheet extends ConsumerStatefulWidget {
   final String? initialCategory;
   final String? entityType;
   final String? entityId;
-  const _UploadDocSheet({this.shipmentId, this.initialCategory, this.entityType, this.entityId});
+  final bool supplementaryOnly;
+  const _UploadDocSheet({
+    this.shipmentId,
+    this.initialCategory,
+    this.entityType,
+    this.entityId,
+    this.supplementaryOnly = false,
+  });
 
   @override
   ConsumerState<_UploadDocSheet> createState() => _UploadDocSheetState();
@@ -1389,12 +1795,17 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
   final _note = TextEditingController();
 
   PlatformFile? _file;
-  late String _category = widget.initialCategory ?? 'Other';
+  late String _category = widget.initialCategory ?? (widget.supplementaryOnly ? 'InsuranceCertificate' : 'Other');
   String? _shipmentId;
   String? _shipmentCode;
   DateTime? _issueDate;
   Map<String, dynamic>? _r2Quota;
   bool _uploading = false;
+  String? _blockReason;
+  String? _coreModuleWarn;
+  List<Map<String, dynamic>> _shipmentDocs = const [];
+
+  bool get _isBoundToEntity => widget.entityId != null && widget.entityId!.isNotEmpty;
 
   @override
   void initState() {
@@ -1404,11 +1815,50 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
     api.get('/api/documents/storage-status', forceRefresh: true).then((r) {
       if (mounted) setState(() => _r2Quota = extractMap(r));
     }).catchError((_) {});
-    if (_shipmentId != null) {
-      api.get('/api/shipments/$_shipmentId').then((r) {
-        if (mounted) setState(() => _shipmentCode = safeStr(extractMap(r)['shipmentCode']));
+
+    if (_isBoundToEntity) {
+      api.get(
+        '/api/documents',
+        query: {
+          if (widget.entityType != null) 'entityType': widget.entityType,
+          'entityId': widget.entityId,
+          'pageSize': 20,
+        },
+        forceRefresh: true,
+      ).then((r) {
+        final existing = extractList(r);
+        if (mounted && existing.isNotEmpty) {
+          final existingName = safeStr(existing.first['originalFileName'], safeStr(existing.first['fileName']));
+          setState(() {
+            _blockReason = 'Chứng từ này đã có tệp đính kèm ($existingName). Vui lòng xoá tệp cũ trước nếu muốn tải lên bản mới.';
+          });
+        }
       }).catchError((_) {});
     }
+
+    if (_shipmentId != null) {
+      _loadShipmentContext(_shipmentId!);
+    }
+  }
+
+  Future<void> _loadShipmentContext(String sid) async {
+    final api = ref.read(apiClientProvider);
+    try {
+      final results = await Future.wait<dynamic>([
+        api.get('/api/shipments/$sid', forceRefresh: true),
+        api.get('/api/documents', query: {'shipmentId': sid, 'pageSize': 200}, forceRefresh: true).catchError((_) => null),
+      ]);
+      if (!mounted) return;
+      final s = extractMap(results[0]);
+      final docs = results[1] == null ? <Map<String, dynamic>>[] : extractList(results[1]);
+      setState(() {
+        _shipmentCode = safeStr(s['shipmentCode']);
+        _shipmentDocs = docs;
+        if (isShipmentCompleted(s['status'])) {
+          _blockReason = 'Lô hàng đã chốt sổ — không thể tải thêm chứng từ mới.';
+        }
+      });
+    } catch (_) {}
   }
 
   @override
@@ -1419,18 +1869,44 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
     super.dispose();
   }
 
+  bool _isDuplicateFileOnShipment(String fileName) {
+    final target = fileName.trim().toLowerCase();
+    if (target.isEmpty || _shipmentDocs.isEmpty) return false;
+    return _shipmentDocs.any((d) {
+      final orig = safeStr(d['originalFileName']).trim().toLowerCase();
+      final stored = safeStr(d['fileName']).trim().toLowerCase();
+      return orig == target || stored == target;
+    });
+  }
+
   Future<void> _pickFile() async {
     final f = await pickUploadFile(context);
     if (f == null || !mounted) return;
+    final coreHit = widget.supplementaryOnly ? detectCoreDocModuleFromFilename(f.name) : null;
     setState(() {
       _file = f;
-      if (widget.initialCategory == null) _category = _guessCategory(f.name);
+      _coreModuleWarn = coreHit;
+      if (widget.initialCategory == null) {
+        _category = _guessCategory(f.name, supplementaryOnly: widget.supplementaryOnly);
+      }
     });
   }
 
   Future<void> _upload() async {
+    if (_blockReason != null) {
+      showSnack(context, _blockReason!, error: true);
+      return;
+    }
     if (_file == null || _file!.path == null) {
       showSnack(context, 'Vui lòng chọn tệp cần tải lên', error: true);
+      return;
+    }
+    if (_shipmentId != null && _isDuplicateFileOnShipment(_file!.name)) {
+      showSnack(
+        context,
+        'Tệp "${_file!.name}" đã tồn tại trong lô hàng này! Vui lòng xoá tệp cũ trước nếu muốn tải lại.',
+        error: true,
+      );
       return;
     }
     if (_r2Quota?['isConfigured'] == true) {
@@ -1446,6 +1922,22 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
     }
     setState(() => _uploading = true);
     try {
+      final api = ref.read(apiClientProvider);
+      if (_isBoundToEntity) {
+        final existing = extractList(await api.get(
+          '/api/documents',
+          query: {
+            if (widget.entityType != null) 'entityType': widget.entityType,
+            'entityId': widget.entityId,
+            'pageSize': 20,
+          },
+          forceRefresh: true,
+        ));
+        if (existing.isNotEmpty) {
+          throw Exception('Chứng từ này đã có tệp đính kèm! Vui lòng xoá tệp cũ trước nếu muốn tải lại.');
+        }
+      }
+
       final descParts = <String>[
         if (_refNo.text.trim().isNotEmpty) 'Số CT: ${_refNo.text.trim()}',
         if (_issuer.text.trim().isNotEmpty) 'Đơn vị: ${_issuer.text.trim()}',
@@ -1459,12 +1951,12 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
         'entityType': ?widget.entityType,
         'entityId': ?widget.entityId,
       };
-      await ref.read(apiClientProvider).uploadFile(
-            '/api/documents/upload',
-            filePath: _file!.path!,
-            fileName: _file!.name,
-            extraFields: extra,
-          );
+      await api.uploadFile(
+        '/api/documents/upload',
+        filePath: _file!.path!,
+        fileName: _file!.name,
+        extraFields: extra,
+      );
       ref.invalidate(alertsProvider);
       if (!mounted) return;
       showSnack(context, 'Đã tải lên "${_file!.name}"');
@@ -1472,22 +1964,38 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _uploading = false);
-      showSnack(context, e.toString(), error: true);
+      showSnack(context, e.toString().replaceFirst('Exception: ', ''), error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final catItems = widget.supplementaryOnly ? kSupplementaryDocCategories : kDocumentCategories;
+    final safeCat = catItems.any((e) => e.$1 == _category) ? _category : catItems.first.$1;
+    final isDup = _file != null && _shipmentId != null && _isDuplicateFileOnShipment(_file!.name);
+
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 20), children: [
+          if (_blockReason != null) ...[
+            XBanner(tone: Tone.danger, title: 'Không thể tải thêm tệp', message: _blockReason!),
+            const SizedBox(height: 12),
+          ],
+          if (widget.supplementaryOnly) ...[
+            const XBanner(
+              tone: Tone.primary,
+              title: 'Kho chứng từ bổ trợ',
+              message: 'Chuyên lưu Bảo hiểm, Booking/D-O/VGM, Giám định SGS/Lab, GRS, Oeko-Tex, Khử trùng & Thuế. Các chứng từ chính (Hợp đồng, Invoice, PL, B/L, C/O) quản lý tại mục riêng.',
+            ),
+            const SizedBox(height: 12),
+          ],
           if (_r2Quota?['isConfigured'] == true) ...[
             _R2QuotaBanner(quota: _r2Quota!, incomingBytes: _file?.size ?? 0),
             const SizedBox(height: 12),
           ],
           XCard(
-            onTap: _uploading ? null : _pickFile,
+            onTap: (_uploading || _blockReason != null) ? null : _pickFile,
             color: _file != null ? c.primarySoft : c.subtle,
             child: Row(children: [
               Icon(_file != null ? LucideIcons.fileCheck : LucideIcons.upload,
@@ -1506,13 +2014,29 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
               Text(_file == null ? 'Chọn' : 'Đổi', style: context.tt.labelLarge?.copyWith(color: c.primary)),
             ]),
           ),
+          if (isDup) ...[
+            const SizedBox(height: 10),
+            XBanner(
+              tone: Tone.danger,
+              title: 'Tệp bị trùng tên trên lô hàng',
+              message: 'Tệp "${_file!.name}" đã có trong lô hàng này. Vui lòng xoá tệp cũ trước nếu muốn tải lên lại.',
+            ),
+          ],
+          if (_coreModuleWarn != null) ...[
+            const SizedBox(height: 10),
+            XBanner(
+              tone: Tone.warn,
+              title: 'Tên tệp giống $_coreModuleWarn',
+              message: 'Nên đính kèm tệp này trực tiếp vào mục $_coreModuleWarn thay vì Kho chứng từ bổ trợ.',
+            ),
+          ],
           const SizedBox(height: 16),
           XDropdown<String>(
             label: 'Phân loại chứng từ',
             required: true,
-            value: _category,
-            items: kDocumentCategories,
-            onChanged: (v) => setState(() => _category = v ?? 'Other'),
+            value: safeCat,
+            items: catItems,
+            onChanged: _isBoundToEntity ? null : (v) => setState(() => _category = v ?? catItems.first.$1),
           ),
           XPickerField(
             label: 'Gắn với lô hàng (tuỳ chọn)',
@@ -1522,16 +2046,19 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
                 : () => setState(() {
                       _shipmentId = null;
                       _shipmentCode = null;
+                      _shipmentDocs = const [];
                     }),
             onTap: widget.shipmentId != null
                 ? null
                 : () async {
                     final s = await _pickOpenShipment(context, ref.read(apiClientProvider), selectedId: _shipmentId);
                     if (s != null) {
+                      final sid = safeStr(s['id']);
                       setState(() {
-                        _shipmentId = safeStr(s['id']);
+                        _shipmentId = sid;
                         _shipmentCode = safeStr(s['shipmentCode']);
                       });
+                      _loadShipmentContext(sid);
                     }
                   },
           ),
@@ -1551,7 +2078,12 @@ class _UploadDocSheetState extends ConsumerState<_UploadDocSheet> {
         ]),
       ),
       XBottomBar(children: [
-        XButton(label: 'Tải lên', icon: LucideIcons.upload, loading: _uploading, onPressed: _upload),
+        XButton(
+          label: 'Tải lên',
+          icon: LucideIcons.upload,
+          loading: _uploading,
+          onPressed: (_blockReason != null || isDup) ? null : _upload,
+        ),
       ]),
     ]);
   }
@@ -1595,6 +2127,7 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
   Map<String, dynamic>? _r2Quota;
   bool _requireCo = false;
   bool _uploading = false;
+  String? _blockReason;
 
   @override
   void initState() {
@@ -1606,15 +2139,34 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
       if (mounted) setState(() => _r2Quota = extractMap(r));
     }).catchError((_) {});
     if (_shipmentId != null) {
-      api.get('/api/shipments/$_shipmentId').then((r) {
-        final s = extractMap(r);
-        if (!mounted) return;
-        setState(() {
-          _shipmentCode = safeStr(s['shipmentCode']);
-          _requireCo = s['requireCO'] == true;
-        });
-      }).catchError((_) {});
+      _checkShipmentCo(_shipmentId!);
     }
+  }
+
+  Future<void> _checkShipmentCo(String sid) async {
+    final api = ref.read(apiClientProvider);
+    try {
+      final res = await Future.wait<dynamic>([
+        api.get('/api/shipments/$sid', forceRefresh: true),
+        api.get('/api/documents', query: {'category': 'CertificateOfOrigin', 'shipmentId': sid, 'pageSize': 20}, forceRefresh: true),
+      ]);
+      if (!mounted) return;
+      final s = extractMap(res[0]);
+      final existingCos = extractList(res[1]);
+      String? block;
+      if (isShipmentCompleted(s['status'])) {
+        block = 'Lô hàng đã chốt sổ — không thể tải thêm C/O.';
+      } else if (existingCos.isNotEmpty) {
+        final fn = safeStr(existingCos.first['originalFileName'], safeStr(existingCos.first['fileName']));
+        block = 'Lô hàng này đã có tệp C/O ($fn). Vui lòng xoá tệp cũ trước nếu muốn tải lên lại.';
+      }
+      setState(() {
+        _shipmentId = sid;
+        _shipmentCode = safeStr(s['shipmentCode']);
+        _requireCo = s['requireCO'] == true;
+        _blockReason = block;
+      });
+    } catch (_) {}
   }
 
   @override
@@ -1625,6 +2177,10 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
   }
 
   Future<void> _submit() async {
+    if (_blockReason != null) {
+      showSnack(context, _blockReason!, error: true);
+      return;
+    }
     if (_shipmentId == null) {
       showSnack(context, 'Vui lòng chọn lô hàng', error: true);
       return;
@@ -1647,6 +2203,14 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
     setState(() => _uploading = true);
     try {
       final api = ref.read(apiClientProvider);
+      final existingCos = extractList(await api.get(
+        '/api/documents',
+        query: {'category': 'CertificateOfOrigin', 'shipmentId': _shipmentId, 'pageSize': 20},
+        forceRefresh: true,
+      ));
+      if (existingCos.isNotEmpty) {
+        throw Exception('Lô hàng này đã có tệp C/O! Vui lòng xoá tệp cũ trước nếu muốn tải lên lại.');
+      }
       final desc = [
         _formName,
         if (_coNumber.text.trim().isNotEmpty) 'Số C/O: ${_coNumber.text.trim()}',
@@ -1676,7 +2240,7 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _uploading = false);
-      showSnack(context, e.toString(), error: true);
+      showSnack(context, e.toString().replaceFirst('Exception: ', ''), error: true);
     }
   }
 
@@ -1686,12 +2250,16 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 20), children: [
+          if (_blockReason != null) ...[
+            XBanner(tone: Tone.warn, title: 'Lô hàng đã có tệp C/O', message: _blockReason!),
+            const SizedBox(height: 12),
+          ],
           if (_r2Quota?['isConfigured'] == true) ...[
             _R2QuotaBanner(quota: _r2Quota!, incomingBytes: _file?.size ?? 0),
             const SizedBox(height: 12),
           ],
           XCard(
-            onTap: _uploading
+            onTap: (_uploading || _blockReason != null)
                 ? null
                 : () async {
                     final f = await pickUploadFile(context);
@@ -1713,19 +2281,28 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
           ),
           const SizedBox(height: 16),
           XPickerField(
-            label: 'Lô hàng',
+            label: 'Lô hàng (chỉ hiện lô chưa có tệp C/O)',
             required: true,
             valueLabel: _shipmentCode,
             onTap: widget.shipmentId != null
                 ? null
                 : () async {
-                    final s = await _pickOpenShipment(context, ref.read(apiClientProvider), selectedId: _shipmentId);
+                    final api = ref.read(apiClientProvider);
+                    final existingCos = await api
+                        .getAll('/api/documents', query: {'category': 'CertificateOfOrigin'}, forceRefresh: true)
+                        .catchError((_) => <Map<String, dynamic>>[]);
+                    final usedIds = existingCos.map((d) => safeStr(d['shipmentId']).toLowerCase()).toSet();
+                    if (!context.mounted) return;
+                    final s = await _pickOpenShipment(
+                      context,
+                      api,
+                      selectedId: _shipmentId,
+                      emptyText: 'Tất cả lô hàng đang mở đều đã có tệp C/O',
+                      buildFilter: () async => (sh) => !usedIds.contains(safeStr(sh['id']).toLowerCase()),
+                      extraNoteOf: (sh) => sh['requireCO'] == true ? 'Yêu cầu C/O' : '',
+                    );
                     if (s != null) {
-                      setState(() {
-                        _shipmentId = safeStr(s['id']);
-                        _shipmentCode = safeStr(s['shipmentCode']);
-                        _requireCo = s['requireCO'] == true;
-                      });
+                      _checkShipmentCo(safeStr(s['id']));
                     }
                   },
           ),
@@ -1749,7 +2326,12 @@ class _UploadCoSheetState extends ConsumerState<_UploadCoSheet> {
         ]),
       ),
       XBottomBar(children: [
-        XButton(label: 'Lưu C/O', icon: LucideIcons.upload, loading: _uploading, onPressed: _submit),
+        XButton(
+          label: 'Lưu C/O',
+          icon: LucideIcons.upload,
+          loading: _uploading,
+          onPressed: _blockReason != null ? null : _submit,
+        ),
       ]),
     ]);
   }

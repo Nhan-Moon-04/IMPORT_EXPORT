@@ -13,15 +13,23 @@ Future<T?> pushPage<T>(BuildContext context, Widget page) =>
     Navigator.of(context).push<T>(CupertinoPageRoute(builder: (_) => page));
 
 /// Responsive centering wrapper so wide tablet screens keep comfortable reading measure.
+/// Pass [shrinkHeight: true] when placed inside a finite-loose slot such as `bottomNavigationBar`.
 class XConstrainedBody extends StatelessWidget {
   final Widget child;
   final double maxWidth;
-  const XConstrainedBody({super.key, required this.child, this.maxWidth = 1040});
+  final bool shrinkHeight;
+  const XConstrainedBody({
+    super.key,
+    required this.child,
+    this.maxWidth = 1040,
+    this.shrinkHeight = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.topCenter,
+      heightFactor: shrinkHeight ? 1.0 : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: child,
@@ -1212,16 +1220,19 @@ class XBottomBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: XConstrainedBody(
-          maxWidth: 780,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Row(children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(child: children[i]),
-              ],
-            ]),
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 780),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(child: children[i]),
+                ],
+              ]),
+            ),
           ),
         ),
       ),

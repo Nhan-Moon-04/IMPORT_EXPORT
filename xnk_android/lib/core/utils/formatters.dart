@@ -402,3 +402,103 @@ class Mod {
 
 /// RBAC actions.
 enum Act { view, create, edit, delete, upload, download, export }
+
+// ───────────────────────── Web-synced Trade Policies & Vault Rules ─────────────────────────
+
+/// Partner Dual-Invoice policy (1:1 with Web `tradeConfig.js`).
+/// Default: 1 Commercial Invoice per shipment; when [dualInvoice] is true: max 2 (1 PI + 1 CI).
+class PartnerInvoicePolicy {
+  final bool dualInvoice;
+  final double depositPercent;
+  final double tolerancePercent;
+
+  const PartnerInvoicePolicy({
+    this.dualInvoice = false,
+    this.depositPercent = 30,
+    this.tolerancePercent = 10,
+  });
+}
+
+final _dualTagRegex = RegExp(r'\[2HD:\s*([^\]]+)\]', caseSensitive: false);
+final _dualOffRegex = RegExp(r'\b(OFF|1HD|FALSE)\b', caseSensitive: false);
+final _cocRegex = RegExp(r'Coc:\s*(\d+(?:\.\d+)?)\s*%?', caseSensitive: false);
+final _lechRegex = RegExp(r'Lech:\s*(\d+(?:\.\d+)?)\s*%?', caseSensitive: false);
+final _splitTermsA = RegExp(r'(\d{1,2})\s*%\s*(?:deposit|đặt cọc|dat coc|cọc|trước|truoc|advance|pi|proforma)', caseSensitive: false);
+final _splitTermsB = RegExp(r'(?:deposit|đặt cọc|dat coc|cọc|t/t|tt)\s*(\d{1,2})\s*(?:%|/)', caseSensitive: false);
+final _splitTermsC = RegExp(r'\b(\d{1,2})\s*/\s*(\d{1,2})\b');
+final _dualKeywordRegex = RegExp(r'proforma|2\s*đợt|2\s*phan|hai\s*đợt|deposit|đặt cọc', caseSensitive: false);
+
+PartnerInvoicePolicy resolvePartnerInvoicePolicy(Map<String, dynamic>? partner) {
+  if (partner == null || partner.isEmpty) return const PartnerInvoicePolicy();
+  final notes = safeStr(partner['notes']);
+  final tag = _dualTagRegex.firstMatch(notes);
+  if (tag != null) {
+    final inside = tag.group(1) ?? '';
+    final isOff = _dualOffRegex.hasMatch(inside);
+    final coc = double.tryParse(_cocRegex.firstMatch(inside)?.group(1) ?? '') ?? 30;
+    final lech = double.tryParse(_lechRegex.firstMatch(inside)?.group(1) ?? '') ?? 10;
+    return PartnerInvoicePolicy(
+      dualInvoice: !isOff,
+      depositPercent: (coc > 0 && coc < 100) ? coc : 30,
+      tolerancePercent: lech >= 0 ? lech : 10,
+    );
+  }
+  final terms = safeStr(partner['paymentTerms']).toLowerCase();
+  if (terms.isNotEmpty) {
+    final m = _splitTermsA.firstMatch(terms) ?? _splitTermsB.firstMatch(terms) ?? _splitTermsC.firstMatch(terms);
+    if (m != null) {
+      final pct = double.tryParse(m.group(1) ?? '') ?? 0;
+      if (pct > 0 && pct < 100) {
+        return PartnerInvoicePolicy(dualInvoice: true, depositPercent: pct);
+      }
+    }
+    if (_dualKeywordRegex.hasMatch(terms)) {
+      return const PartnerInvoicePolicy(dualInvoice: true);
+    }
+  }
+  return const PartnerInvoicePolicy();
+}
+
+/// Supplementary categories allowed in Kho tệp (strictly excludes Core 5 trade modules — mirrors Web `documents.js`).
+const kSupplementaryDocCategories = <(String, String)>[
+  ('InsuranceCertificate', 'Bảo hiểm hàng hải'),
+  ('BookingConfirmation', 'Booking / Lịch tàu / D-O / VGM'),
+  ('InspectionCertificate', 'Giám định SGS / COA'),
+  ('TestReport', 'Test kỹ thuật sợi (Lab)'),
+  ('GRS_TC', 'Chứng chỉ GRS / TC'),
+  ('OekoTex', 'Chứng nhận Oeko-Tex 100'),
+  ('FumigationCertificate', 'Khử trùng / Kiểm dịch'),
+  ('TaxPayment', 'Nộp thuế / Điện Swift'),
+  ('CustomsDeclaration', 'Hồ sơ HQ bổ trợ / CBPG'),
+  ('Correspondence', 'Công văn / Chứng từ bổ trợ khác'),
+];
+
+/// Returns the core module name if [fileName] looks like one of the 5 core modules
+/// (Contract, Invoice, Packing List, B/L, C/O) and NOT a supplementary file (mirrors Web `documents.js`).
+String? detectCoreDocModuleFromFilename(String fileName) {
+  final fn = fileName.toLowerCase();
+  final hasSuppHint = RegExp(
+    r'(insurance|bao[\s_-]?hiem|cargo[\s_-]?policy|survey|booking|arrival|a[/_-]?n|d[/_-]?o|delivery[\s_-]?order|vgm|vessel|telex|sgs|coa|vinacontrol|inspection|kiem[\s_-]?dinh|test[\s_-]?report|mill[\s_-]?test|grs|oeko|fumig|khu[\s_-]?trung|phyto|swift|mt103|nop[\s_-]?thue|tax[\s_-]?receipt)',
+  ).hasMatch(fn);
+  if (hasSuppHint) return null;
+
+  if (fn.contains('sales contract') || fn.contains('hop dong') || fn.contains('contract') || RegExp(r'(^|[^a-z])sc[/_-]?\d').hasMatch(fn)) {
+    return 'Hợp đồng ngoại thương (Sales Contract)';
+  }
+  if (fn.contains('commercial invoice') || fn.contains('invoice') || RegExp(r'(^|[^a-z])inv[/_-]?\d').hasMatch(fn)) {
+    return 'Hóa đơn thương mại (Invoice)';
+  }
+  if (fn.contains('packing list') || fn.contains('packing') || RegExp(r'(^|[^a-z])pkl[/_-]?\d').hasMatch(fn)) {
+    return 'Phiếu đóng gói (Packing List)';
+  }
+  if (fn.contains('bill of lading') || RegExp(r'(^|[^a-z])b[/_-]?l([^a-z]|$)').hasMatch(fn)) {
+    return 'Vận đơn đường biển (B/L)';
+  }
+  if (fn.contains('certificate of origin') ||
+      RegExp(r'(^|[^a-z])c[/_-]?o([^a-z]|$)').hasMatch(fn) ||
+      RegExp(r'form[\s_-]?(e|d|ak|vk|aj|vj|rcep|cptpp|eur)').hasMatch(fn)) {
+    return 'Chứng nhận xuất xứ (C/O)';
+  }
+  return null;
+}
+

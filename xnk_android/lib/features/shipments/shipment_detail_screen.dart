@@ -12,6 +12,7 @@ import 'shipment_form_screen.dart';
 
 class _DetailBundle {
   final Map<String, dynamic> shipment;
+  final Map<String, dynamic>? partner;
   final List<Map<String, dynamic>> invoices;
   final List<Map<String, dynamic>> packingLists;
   final List<Map<String, dynamic>> customs;
@@ -20,6 +21,7 @@ class _DetailBundle {
 
   const _DetailBundle({
     required this.shipment,
+    required this.partner,
     required this.invoices,
     required this.packingLists,
     required this.customs,
@@ -73,19 +75,32 @@ class _ShipmentDetailScreenState extends ConsumerState<ShipmentDetailScreen> wit
       }
     }
 
-    final children = await Future.wait([
+    Future<Map<String, dynamic>?> tryPartner() async {
+      final isExp = !isImport(ship['type']);
+      final pid = isExp ? safeStr(ship['customerId']) : safeStr(ship['supplierId']);
+      if (pid.isEmpty) return null;
+      try {
+        return extractMap(await api.get(isExp ? '/api/customers/$pid' : '/api/suppliers/$pid', forceRefresh: force));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final children = await Future.wait<dynamic>([
       tryList('/api/invoices', {'shipmentId': id, 'pageSize': 100}),
       tryPl(),
       tryList('/api/customsdeclarations', {'shipmentId': id, 'pageSize': 100}),
       tryList('/api/documents', {'shipmentId': id, 'pageSize': 200}),
+      tryPartner(),
     ]);
 
     return _DetailBundle(
       shipment: ship,
-      invoices: children[0],
-      packingLists: children[1],
-      customs: children[2],
-      documents: children[3],
+      partner: children[4] as Map<String, dynamic>?,
+      invoices: children[0] as List<Map<String, dynamic>>,
+      packingLists: children[1] as List<Map<String, dynamic>>,
+      customs: children[2] as List<Map<String, dynamic>>,
+      documents: children[3] as List<Map<String, dynamic>>,
       plForbidden: plForbidden,
     );
   }
@@ -614,6 +629,13 @@ class _DocsTab extends ConsumerWidget {
             !safeStr(i['type']).toLowerCase().contains('packinglist'))
         .toList();
     final totalPlCount = bundle.packingLists.length + invoicePls.length;
+    final policy = resolvePartnerInvoicePolicy(bundle.partner);
+    final isDualInvoice = policy.dualInvoice || invs.length >= 2;
+    final maxInvoices = isDualInvoice ? 2 : 1;
+    final hasPi = invs.any((i) => safeStr(i['type']).toLowerCase() == 'proformainvoice');
+    final hasCi = invs.any((i) => safeStr(i['type']).toLowerCase() == 'commercialinvoice');
+    final nextInvType = (isDualInvoice && !hasPi) ? 'ProformaInvoice' : 'CommercialInvoice';
+    final nextInvLabel = isDualInvoice ? (!hasPi ? 'Tạo PI' : (hasCi ? 'Tạo' : 'Tạo CI')) : 'Tạo';
 
     Widget emptyLine(String msg) => XCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -628,13 +650,17 @@ class _DocsTab extends ConsumerWidget {
           label: Text(label),
         );
 
+    Widget doneBadge(String text) => StatusChip(text, tone: Tone.export, dense: true);
+
     return ListView(padding: Sp.page, children: [
       XSection(
-        title: 'Hợp đồng (${contracts.length})',
+        title: 'Hợp đồng (${contracts.length}/1)',
         padding: EdgeInsets.zero,
-        trailing: (!locked && auth.can(Mod.documents, Act.create))
-            ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'SalesContract'))
-            : null,
+        trailing: contracts.isNotEmpty
+            ? doneBadge('Đã lập 1/1')
+            : (!locked && auth.can(Mod.documents, Act.create))
+                ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'SalesContract'))
+                : null,
         boxed: contracts.isNotEmpty,
         child: contracts.isEmpty
             ? emptyLine('Chưa có hợp đồng cho lô này')
@@ -653,10 +679,13 @@ class _DocsTab extends ConsumerWidget {
               ]),
       ),
       XSection(
-        title: 'Invoice (${invs.length})',
-        trailing: (!locked && auth.can(Mod.documents, Act.create))
-            ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'CommercialInvoice'))
-            : null,
+        title: 'Invoice (${invs.length}/$maxInvoices)',
+        subtitle: isDualInvoice ? 'Chính sách 2 HĐ (PI đặt cọc ${policy.depositPercent.round()}% + CI thực xuất)' : null,
+        trailing: invs.length >= maxInvoices
+            ? doneBadge('Đã đủ ${invs.length}/$maxInvoices')
+            : (!locked && auth.can(Mod.documents, Act.create))
+                ? addBtn(nextInvLabel, () => openInvoiceForm(context, shipmentId: sid, type: nextInvType))
+                : null,
         boxed: invs.isNotEmpty,
         child: invs.isEmpty
             ? emptyLine('Chưa có Invoice nào')
@@ -677,10 +706,12 @@ class _DocsTab extends ConsumerWidget {
               ]),
       ),
       XSection(
-        title: 'Vận đơn B/L (${bls.length})',
-        trailing: (!locked && auth.can(Mod.documents, Act.create))
-            ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'BillOfLading'))
-            : null,
+        title: 'Vận đơn B/L (${bls.length}/1)',
+        trailing: bls.isNotEmpty
+            ? doneBadge('Đã có 1/1')
+            : (!locked && auth.can(Mod.documents, Act.create))
+                ? addBtn('Tạo', () => openInvoiceForm(context, shipmentId: sid, type: 'BillOfLading'))
+                : null,
         boxed: bls.isNotEmpty,
         child: bls.isEmpty
             ? emptyLine('Chưa có vận đơn B/L')
@@ -699,15 +730,17 @@ class _DocsTab extends ConsumerWidget {
               ]),
       ),
       XSection(
-        title: 'Packing List ($totalPlCount)',
-        trailing: (!locked && (auth.isAdmin || auth.can(Mod.system, Act.create) || auth.can(Mod.documents, Act.create)))
-            ? addBtn(
-                'Tạo',
-                () => (auth.isAdmin || auth.can(Mod.system, Act.create))
-                    ? openPackingListForm(context, shipmentId: sid)
-                    : openInvoiceForm(context, shipmentId: sid, type: 'PackingList'),
-              )
-            : null,
+        title: 'Packing List ($totalPlCount/1)',
+        trailing: totalPlCount >= 1
+            ? doneBadge('Đã lập 1/1')
+            : (!locked && (auth.isAdmin || auth.can(Mod.system, Act.create) || auth.can(Mod.documents, Act.create)))
+                ? addBtn(
+                    'Tạo',
+                    () => (auth.isAdmin || auth.can(Mod.system, Act.create))
+                        ? openPackingListForm(context, shipmentId: sid)
+                        : openInvoiceForm(context, shipmentId: sid, type: 'PackingList'),
+                  )
+                : null,
         boxed: totalPlCount > 0,
         child: (totalPlCount == 0 && bundle.plForbidden)
             ? emptyLine('Tài khoản chỉ hiển thị Packing List dạng chứng từ (chưa có dữ liệu)')
@@ -747,10 +780,12 @@ class _DocsTab extends ConsumerWidget {
                   ]),
       ),
       XSection(
-        title: 'Tờ khai hải quan (${bundle.customs.length})',
-        trailing: (!locked && auth.can(Mod.customs, Act.create))
-            ? addBtn('Tạo', () => openCustomsForm(context, shipmentId: sid))
-            : null,
+        title: 'Tờ khai hải quan (${bundle.customs.length}/1)',
+        trailing: bundle.customs.isNotEmpty
+            ? doneBadge('Đã có 1/1')
+            : (!locked && auth.can(Mod.customs, Act.create))
+                ? addBtn('Tạo', () => openCustomsForm(context, shipmentId: sid))
+                : null,
         boxed: bundle.customs.isNotEmpty,
         child: bundle.customs.isEmpty
             ? emptyLine('Chưa có tờ khai hải quan')
@@ -818,15 +853,20 @@ class _FilesTab extends ConsumerWidget {
       (grouped[cat] ??= []).add(d);
     }
 
+    final needCo = isImport(bundle.shipment['type']) && bundle.shipment['requireCO'] == true;
+    final hasCoDoc = docs.any(
+      (d) => safeStr(d['category']).toLowerCase().replaceAll('_', '').replaceAll(' ', '') == 'certificateoforigin',
+    );
+
     return ListView(padding: Sp.page, children: [
       Row(children: [
         if (!locked && auth.can(Mod.documents, Act.upload))
           Expanded(
             child: XButton(
-              label: 'Tải tệp lên',
+              label: 'Tải tệp bổ trợ',
               icon: LucideIcons.upload,
               onPressed: () async {
-                if (await openUploadDocument(context, shipmentId: sid) == true) onRefresh();
+                if (await openUploadDocument(context, shipmentId: sid, supplementaryOnly: true) == true) onRefresh();
               },
             ),
           ),
@@ -841,6 +881,20 @@ class _FilesTab extends ConsumerWidget {
             ),
           ),
       ]),
+      if (needCo && !hasCoDoc && !locked && auth.can(Mod.documents, Act.upload)) ...[
+        const SizedBox(height: 10),
+        XBanner(
+          tone: Tone.warn,
+          title: 'Lô hàng yêu cầu Chứng nhận xuất xứ (C/O)',
+          message: 'Chưa có tệp C/O. Tải lên để hoàn tất điều kiện chốt sổ.',
+          action: TextButton(
+            onPressed: () async {
+              if (await openUploadCoSheet(context, shipmentId: sid, shipmentRequireCo: true) == true) onRefresh();
+            },
+            child: const Text('Tải C/O'),
+          ),
+        ),
+      ],
       if (docs.isEmpty)
         const XEmpty(icon: LucideIcons.paperclip, title: 'Chưa có tệp nào cho lô này')
       else
