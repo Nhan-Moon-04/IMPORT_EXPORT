@@ -10,7 +10,7 @@
   flex: 0 0 auto;
   height: auto;
   min-height: auto;
-  padding: 2px 0 32px 0;
+  padding: 0 0 32px 0;
   font-family: var(--font-sans);
   font-size: 13px;
   color: var(--text-main);

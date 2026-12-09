@@ -396,7 +396,7 @@
 .uwx-workspace {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--header-height, 50px) - 26px);
+  height: calc(100vh - var(--header-height, 50px) - 22px);
   min-height: 420px;
   width: 100%;
   background: var(--bg-surface);

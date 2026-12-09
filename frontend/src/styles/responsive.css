@@ -202,7 +202,7 @@ input[type="radio"],
   }
 
   .amis-main {
-    padding: 10px 12px 14px !important;
+    padding: 6px 12px 14px 12px !important;
   }
 
   /* Step 4/5/6-column KPI & metric grids down to balanced 2 columns */
@@ -379,7 +379,7 @@ input[type="radio"],
   }
 
   .amis-main {
-    padding: 8px 8px calc(16px + env(safe-area-inset-bottom, 0px)) 8px !important;
+    padding: 4px 8px calc(16px + env(safe-area-inset-bottom, 0px)) 8px !important;
   }
 
   /* Stack toolbars vertically with full-width search & controls */
