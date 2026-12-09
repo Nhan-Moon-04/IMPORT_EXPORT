@@ -226,6 +226,12 @@ function formatSdMoney(val, curr = 'USD') {
   return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function formatSdQty(val, maxDecimals = 4) {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num)) return '0';
+  return num.toLocaleString('en-US', { maximumFractionDigits: maxDecimals });
+}
+
 // Trạng thái khóa/mở kéo thả đổi vị trí dòng hàng (mặc định: khóa)
 let itemsOrderUnlocked = false;
 
@@ -600,8 +606,8 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         <td style="font-family:monospace;color:#475569;">${it.hsCode}</td>
         <td>${it.origin}</td>
         <td style="text-align:center;">${it.unit}</td>
-        <td style="text-align:right;font-weight:600;">${q.toLocaleString()}</td>
-        <td style="text-align:right;font-weight:600;color:#0266b3;">${pk ? `${pk.toLocaleString()} kiện` : '---'}</td>
+        <td style="text-align:right;font-weight:600;">${formatSdQty(q)}</td>
+        <td style="text-align:right;font-weight:600;color:#0266b3;">${pk ? `${formatSdQty(pk, 0)} kiện` : '---'}</td>
         <td style="text-align:right;">${isVnd ? `${Number(p).toLocaleString('vi-VN')} ₫` : `$${p.toFixed(2)}`}</td>
         <td style="text-align:right;font-weight:700;color:var(--amis-green);">${formatSdMoney(rowTotal, currency)}</td>
         <td style="text-align:right;">${Number(it.netWeight || 0).toFixed(0)} kg</td>
@@ -622,12 +628,12 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         <td class="erp-td-mono">${escapeHtml(it.hsCode)}</td>
         <td>${escapeHtml(it.origin)}</td>
         <td class="erp-td-center">${escapeHtml(it.unit)}</td>
-        <td class="erp-td-num erp-td-strong">${q.toLocaleString('vi-VN')}</td>
-        <td class="erp-td-num">${pk ? `${pk.toLocaleString('vi-VN')}` : '–'}</td>
+        <td class="erp-td-num erp-td-strong">${formatSdQty(q)}</td>
+        <td class="erp-td-num">${pk ? `${formatSdQty(pk, 0)}` : '–'}</td>
         <td class="erp-td-num">${isVnd ? `${Number(p).toLocaleString('vi-VN')} ₫` : `$${p.toFixed(2)}`}</td>
         <td class="erp-td-num erp-td-money">${formatSdMoney(rowTotal, currency)}</td>
-        <td class="erp-td-num">${Number(it.netWeight || 0).toLocaleString('vi-VN')}</td>
-        <td class="erp-td-num">${Number(it.grossWeight || 0).toLocaleString('vi-VN')}</td>
+        <td class="erp-td-num">${formatSdQty(it.netWeight)}</td>
+        <td class="erp-td-num">${formatSdQty(it.grossWeight)}</td>
         <td class="erp-td-center">
           <div class="erp-row-actions">
             <button class="sd-row-btn sd-row-btn-icon sd-row-btn-edit" onclick="window.openItemModal(${idx})" title="Sửa dòng hàng trực tiếp" ${isCompleted ? 'disabled' : ''}>
@@ -787,7 +793,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
           <td class="erp-td-mono">${bDate}</td>
           <td>
             <span class="erp-mono erp-td-strong">${escapeHtml(b.containerNo || '---')}</span>
-            <span class="erp-td-sub">Seal: ${escapeHtml(b.sealNo || '---')} • ${Number(b.grossWeight || 0).toLocaleString('vi-VN')} kg</span>
+            <span class="erp-td-sub">Seal: ${escapeHtml(b.sealNo || '---')} • ${formatSdQty(b.grossWeight)} kg</span>
           </td>
           <td>${statusChip}</td>
           <td class="erp-td-center">
@@ -1186,12 +1192,12 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                   <tfoot id="sd-items-tfoot">
                     <tr>
                       <td colspan="6" style="text-align:right; color:var(--text-secondary);">Tổng cộng (${displayItems.length} dòng):</td>
-                      <td class="erp-td-num" style="color:var(--brand-primary);" id="sd-foot-qty">${Number(totalQty).toLocaleString('vi-VN')}</td>
-                      <td class="erp-td-num" style="color:var(--brand-primary);" id="sd-foot-pkgs">${totalPackages ? totalPackages.toLocaleString('vi-VN') : '0'}</td>
+                      <td class="erp-td-num" style="color:var(--brand-primary);" id="sd-foot-qty">${formatSdQty(totalQty)}</td>
+                      <td class="erp-td-num" style="color:var(--brand-primary);" id="sd-foot-pkgs">${totalPackages ? formatSdQty(totalPackages, 0) : '0'}</td>
                       <td></td>
                       <td class="erp-td-num" style="color:var(--amis-green); font-size:13.5px;" id="sd-foot-val">${formatSdMoney(totalVal, currency)}</td>
-                      <td class="erp-td-num" id="sd-foot-nw">${Number(totalNetWeight).toLocaleString('vi-VN')}</td>
-                      <td class="erp-td-num" id="sd-foot-gw">${Number(totalGrossWeight).toLocaleString('vi-VN')}</td>
+                      <td class="erp-td-num" id="sd-foot-nw">${formatSdQty(totalNetWeight)}</td>
+                      <td class="erp-td-num" id="sd-foot-gw">${formatSdQty(totalGrossWeight)}</td>
                       <td></td>
                     </tr>
                   </tfoot>
@@ -1309,9 +1315,9 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                     <div class="erp-kv-group" style="border-right:none; padding-right:0;">
                       <div class="erp-kv-row"><span class="erp-kv-label">Số Container:</span><span class="erp-kv-val erp-mono erp-val-primary">${escapeHtml(primaryBL?.containerNo || '---')}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Số chì (Seal):</span><span class="erp-kv-val erp-mono">${escapeHtml(primaryBL?.sealNo || '---')}</span></div>
-                      <div class="erp-kv-row"><span class="erp-kv-label">Trọng lượng tịnh (NW):</span><span class="erp-kv-val erp-mono">${Number(totalNetWeight).toLocaleString('vi-VN')} kg</span></div>
-                      <div class="erp-kv-row"><span class="erp-kv-label">Trọng lượng cả bì (GW):</span><span class="erp-kv-val erp-mono erp-td-strong">${Number(primaryBL?.grossWeight || totalGrossWeight).toLocaleString('vi-VN')} kg</span></div>
-                      <div class="erp-kv-row"><span class="erp-kv-label">Tổng số kiện:</span><span class="erp-kv-val erp-mono">${(primaryBL?.totalPackages || totalPackages).toLocaleString('vi-VN')} kiện</span></div>
+                      <div class="erp-kv-row"><span class="erp-kv-label">Trọng lượng tịnh (NW):</span><span class="erp-kv-val erp-mono">${formatSdQty(totalNetWeight)} kg</span></div>
+                      <div class="erp-kv-row"><span class="erp-kv-label">Trọng lượng cả bì (GW):</span><span class="erp-kv-val erp-mono erp-td-strong">${formatSdQty(primaryBL?.grossWeight || totalGrossWeight)} kg</span></div>
+                      <div class="erp-kv-row"><span class="erp-kv-label">Tổng số kiện:</span><span class="erp-kv-val erp-mono">${formatSdQty(primaryBL?.totalPackages || totalPackages, 0)} kiện</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Điều kiện cước:</span><span class="erp-kv-val" style="color:#15803d; font-weight:600;">${escapeHtml(primaryBL?.freightTerm || '---')}</span></div>
                       <div class="erp-kv-row"><span class="erp-kv-label">Tình trạng B/L:</span><span class="erp-kv-val"><strong>${escapeHtml(primaryBL?.status ? `B/L ${primaryBL.status}` : 'Chưa có vận đơn')}</strong></span></div>
                     </div>
@@ -1499,17 +1505,17 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                       <span class="sdx-dual-col-lbl">1. Đối chiếu số lượng (kg)</span>
                       <div class="sdx-dual-row">
                         <span>Proforma Invoice (PI):</span>
-                        <strong>${dualComparison.pi ? `${dualComparison.pi.quantity.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg` : 'Chưa có'}</strong>
+                        <strong>${dualComparison.pi ? `${formatSdQty(dualComparison.pi.quantity, 3)} kg` : 'Chưa có'}</strong>
                       </div>
                       <div class="sdx-dual-row">
                         <span>Commercial Invoice (CI):</span>
-                        <strong>${dualComparison.ci ? `${dualComparison.ci.quantity.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg` : 'Chưa có'}</strong>
+                        <strong>${dualComparison.ci ? `${formatSdQty(dualComparison.ci.quantity, 3)} kg` : 'Chưa có'}</strong>
                       </div>
                       <div class="sdx-dual-row is-highlight">
                         <span>Độ lệch số lượng:</span>
                         <strong class="sdx-dual-diff ${dualComparison.hasBoth ? (dualComparison.qtyExceeded ? 'is-over' : 'is-ok') : ''}">
                           ${dualComparison.hasBoth
-                            ? `${dualComparison.qtyDiff >= 0 ? '+' : ''}${dualComparison.qtyDiff.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg (${dualComparison.qtyDiffPct >= 0 ? '+' : ''}${dualComparison.qtyDiffPct.toFixed(2)}%)`
+                            ? `${dualComparison.qtyDiff >= 0 ? '+' : ''}${formatSdQty(dualComparison.qtyDiff, 3)} kg (${dualComparison.qtyDiffPct >= 0 ? '+' : ''}${dualComparison.qtyDiffPct.toFixed(2)}%)`
                             : '—'}
                         </strong>
                       </div>
@@ -1610,9 +1616,9 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                           <td class="erp-td-center erp-td-muted">${i + 1}</td>
                           <td class="erp-td-code">${escapeHtml(p.invoiceNumber || '---')}</td>
                           <td class="erp-td-mono">${pDateStr}</td>
-                          <td class="erp-td-num erp-td-strong">${plPkgs.toLocaleString('vi-VN')} kiện</td>
-                          <td class="erp-td-num">${plNw.toLocaleString('vi-VN')} kg</td>
-                          <td class="erp-td-num erp-td-strong">${plGw.toLocaleString('vi-VN')} kg</td>
+                          <td class="erp-td-num erp-td-strong">${formatSdQty(plPkgs, 0)} kiện</td>
+                          <td class="erp-td-num">${formatSdQty(plNw)} kg</td>
+                          <td class="erp-td-num erp-td-strong">${formatSdQty(plGw)} kg</td>
                           <td>${escapeHtml(p.packagingType || 'Đóng kiện tiêu chuẩn')}</td>
                           <td class="erp-td-center" style="white-space:nowrap;">
                             <div class="erp-row-actions">
@@ -2189,20 +2195,20 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
             <tbody>
               <tr>
                 <td><strong>Tổng số lượng</strong></td>
-                <td class="erp-mono">${Number(invQty).toLocaleString('vi-VN')} kg</td>
-                <td class="erp-mono">${Number(invQty).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${formatSdQty(invQty)} kg</td>
+                <td class="erp-mono">${formatSdQty(invQty)} kg</td>
                 <td><span class="val-match">Khớp</span></td>
               </tr>
               <tr>
                 <td><strong>Net Weight (NW)</strong></td>
-                <td class="erp-mono">${Number(totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
-                <td class="erp-mono">${Number(packingLists[0]?.netWeight || totalNetWeight || invQty).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${formatSdQty(totalNetWeight || invQty)} kg</td>
+                <td class="erp-mono">${formatSdQty(packingLists[0]?.netWeight || totalNetWeight || invQty)} kg</td>
                 <td><span class="val-match">Khớp</span></td>
               </tr>
               <tr>
                 <td><strong>Gross Weight (GW)</strong></td>
-                <td class="erp-mono">${Number(totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
-                <td class="erp-mono">${Number(primaryBL?.grossWeight || packingLists[0]?.grossWeight || totalGrossWeight || 0).toLocaleString('vi-VN')} kg</td>
+                <td class="erp-mono">${formatSdQty(totalGrossWeight)} kg</td>
+                <td class="erp-mono">${formatSdQty(primaryBL?.grossWeight || packingLists[0]?.grossWeight || totalGrossWeight)} kg</td>
                 <td>${gwOk ? '<span class="val-match">NW ≤ GW</span>' : '<span class="val-mismatch">Kiểm tra lại (GW &lt; NW)</span>'}</td>
               </tr>
               <tr>
@@ -2810,11 +2816,11 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       const pVal = allPreview.reduce((s, d) => s + ((Number(d.quantity) || 0) * (Number(d.unitPrice) || 0)), 0);
       const pNw = allPreview.reduce((s, d) => s + (Number(d.netWeight ?? d.quantity) || 0), 0);
       const pGw = allPreview.reduce((s, d) => s + (Number(d.grossWeight) || 0), 0);
-      if (fQty) fQty.textContent = pQty.toLocaleString('vi-VN');
-      if (fPkgs) fPkgs.textContent = pPkgs.toLocaleString('vi-VN');
+      if (fQty) fQty.textContent = formatSdQty(pQty);
+      if (fPkgs) fPkgs.textContent = formatSdQty(pPkgs, 0);
       if (fVal) fVal.textContent = formatSdMoney(pVal, currency);
-      if (fNw) fNw.textContent = pNw.toLocaleString('vi-VN');
-      if (fGw) fGw.textContent = pGw.toLocaleString('vi-VN');
+      if (fNw) fNw.textContent = formatSdQty(pNw);
+      if (fGw) fGw.textContent = formatSdQty(pGw);
     };
 
     const closeInlineSuggest = () => {
