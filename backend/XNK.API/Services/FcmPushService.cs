@@ -415,6 +415,8 @@ public class FcmPushService
                             notification = new
                             {
                                 channel_id = "imex_alerts_v2",
+                                icon = "ic_stat_imexn",
+                                color = "#154D86",
                                 sound = "default",
                                 default_sound = true,
                                 default_vibrate_timings = true,

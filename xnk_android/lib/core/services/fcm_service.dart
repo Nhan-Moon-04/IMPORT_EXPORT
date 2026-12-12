@@ -100,7 +100,7 @@ class FcmService {
 
   Future<void> _initLocalNotifications() async {
     try {
-      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const androidInit = AndroidInitializationSettings('@drawable/ic_stat_imexn');
       const initSettings = InitializationSettings(android: androidInit);
       await _localNotif.initialize(
         initSettings,
@@ -195,7 +195,8 @@ class FcmService {
             enableVibration: true,
             ticker: title,
             styleInformation: BigTextStyleInformation(body, contentTitle: title),
-            icon: '@mipmap/ic_launcher',
+            icon: '@drawable/ic_stat_imexn',
+            color: const Color(0xFF154D86),
           ),
         ),
         payload: jsonEncode(message.data),

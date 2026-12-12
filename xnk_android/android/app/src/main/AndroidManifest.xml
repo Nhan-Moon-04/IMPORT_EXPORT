@@ -31,6 +31,12 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="imex_alerts_v2" />
         <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_imexn" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/imex_notification_color" />
+        <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
