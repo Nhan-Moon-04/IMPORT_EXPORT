@@ -1394,7 +1394,52 @@ public class AdminController : ControllerBase
         await RecordAdminAuditAsync(AuditAction.Create, "AdminAnnouncement", "Announcement",
             $"Đẩy thông báo [{severity.ToUpperInvariant()}] tới {targetRole}: {title}", id);
 
-        return Ok(ApiResponse<object>.Ok(new { id }, "Đã đẩy thông báo hệ thống thành công!"));
+        // Also push via Android FCM if Firebase is configured & announcement is active
+        var fcmSent = 0;
+        if (dto?.IsActive ?? true)
+        {
+            try
+            {
+                var cred = await _fcmPush.GetCredentialStatusAsync(_db);
+                if (cred.Configured)
+                {
+                    var tokens = await FcmPushService.GetActiveTokensAsync(_db, new[] { targetRole });
+                    if (tokens.Count > 0)
+                    {
+                        var fcmRes = await _fcmPush.SendToTokensAsync(
+                            _db,
+                            tokens,
+                            title,
+                            message,
+                            new Dictionary<string, string>
+                            {
+                                ["ruleType"] = "admin_announcement",
+                                ["route"] = "announcements",
+                                ["announcementId"] = id.ToString()
+                            });
+                        fcmSent = fcmRes.SuccessCount;
+                        await FcmPushService.LogPushAsync(
+                            _db,
+                            $"ann|{id:N}",
+                            "admin_announcement",
+                            title,
+                            message,
+                            null,
+                            fcmRes,
+                            CurrentUsername);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "FCM push for admin announcement {Id} failed.", id);
+            }
+        }
+
+        var okMsg = fcmSent > 0
+            ? $"Đã đẩy thông báo hệ thống (và gửi FCM tới {fcmSent} máy Android)!"
+            : "Đã đẩy thông báo hệ thống thành công!";
+        return Ok(ApiResponse<object>.Ok(new { id, fcmSent }, okMsg));
     }
 
     [Authorize]

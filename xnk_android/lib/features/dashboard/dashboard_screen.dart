@@ -398,18 +398,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (b.announcements.isNotEmpty) ...[
-                                  XBanner(
-                                    tone: safeStr(b.announcements.first['severity']).toLowerCase() == 'urgent'
-                                        ? Tone.danger
-                                        : Tone.primary,
-                                    title: safeStr(b.announcements.first['title'], 'Thông báo hệ thống'),
-                                    message: safeStr(b.announcements.first['message']),
-                                    action: b.announcements.length > 1
-                                        ? TextButton(
-                                            onPressed: () => pushPage(ctx, const AnnouncementsScreen()),
-                                            child: Text('+${b.announcements.length - 1}'),
-                                          )
-                                        : null,
+                                  PressScale(
+                                    onTap: () => pushPage(ctx, const AnnouncementsScreen()),
+                                    child: XBanner(
+                                      tone: safeStr(b.announcements.first['severity']).toLowerCase() == 'urgent'
+                                          ? Tone.danger
+                                          : Tone.primary,
+                                      title: safeStr(b.announcements.first['title'], 'Thông báo hệ thống'),
+                                      message: safeStr(b.announcements.first['message']),
+                                      action: b.announcements.length > 1
+                                          ? Text(
+                                              '+${b.announcements.length - 1}',
+                                              style: ctx.tt.labelMedium?.copyWith(color: c.primary, fontWeight: FontWeight.w700),
+                                            )
+                                          : Icon(LucideIcons.chevronRight, size: 17, color: c.primary),
+                                    ),
                                   ),
                                   const SizedBox(height: 12),
                                 ],

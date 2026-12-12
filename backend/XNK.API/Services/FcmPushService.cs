@@ -414,10 +414,12 @@ public class FcmPushService
                             priority = "HIGH",
                             notification = new
                             {
-                                channel_id = "imex_alerts",
+                                channel_id = "imex_alerts_v2",
                                 sound = "default",
                                 default_sound = true,
-                                notification_priority = "PRIORITY_HIGH"
+                                default_vibrate_timings = true,
+                                notification_priority = "PRIORITY_MAX",
+                                visibility = "PUBLIC"
                             }
                         }
                     }

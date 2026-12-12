@@ -5,13 +5,15 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../../features/settings/account_screens.dart';
+import '../../features/notifications/notifications_screen.dart';
 import '../../features/shipments/shipment_detail_screen.dart';
 import '../network/api_client.dart';
 import 'app_update_service.dart';
 
-const _kAlertChannelId = 'imex_alerts';
-const _kAlertChannelName = 'Cảnh báo Lô hàng IMEX N';
-const _kAlertChannelDesc = 'Thông báo ETA sắp cập cảng, cập cảng, thiếu chứng từ và lô hàng chưa hoàn thành.';
+const _kAlertChannelId = 'imex_alerts_v2';
+const _kAlertChannelName = 'Cảnh báo & Thông báo IMEX N';
+const _kAlertChannelDesc = 'Thông báo nổi (floating) về ETA cập cảng, thiếu chứng từ, lô hàng và thông báo từ Quản trị viên.';
 
 /// Top-level background handler required by firebase_messaging.
 @pragma('vm:entry-point')
@@ -37,7 +39,7 @@ class FcmService {
   bool _firebaseReady = false;
   bool _initialized = false;
   String? _lastRegisteredToken;
-  String? _pendingShipmentId;
+  Map<String, dynamic>? _pendingData;
 
   bool get isReady => _firebaseReady;
 
@@ -120,9 +122,10 @@ class FcmService {
         _kAlertChannelId,
         _kAlertChannelName,
         description: _kAlertChannelDesc,
-        importance: Importance.high,
+        importance: Importance.max,
         playSound: true,
         enableVibration: true,
+        showBadge: true,
       ));
       await androidPlugin?.requestNotificationsPermission();
     } catch (e) {
@@ -179,13 +182,19 @@ class FcmService {
         DateTime.now().millisecondsSinceEpoch.remainder(100000),
         title,
         body,
-        const NotificationDetails(
+        NotificationDetails(
           android: AndroidNotificationDetails(
             _kAlertChannelId,
             _kAlertChannelName,
             channelDescription: _kAlertChannelDesc,
-            importance: Importance.high,
-            priority: Priority.high,
+            importance: Importance.max,
+            priority: Priority.max,
+            visibility: NotificationVisibility.public,
+            category: AndroidNotificationCategory.message,
+            playSound: true,
+            enableVibration: true,
+            ticker: title,
+            styleInformation: BigTextStyleInformation(body, contentTitle: title),
             icon: '@mipmap/ic_launcher',
           ),
         ),
@@ -197,26 +206,37 @@ class FcmService {
   }
 
   void _handleNotificationData(Map<String, dynamic> data) {
-    final sid = (data['shipmentId'] ?? '').toString().trim();
-    if (sid.isEmpty) return;
-
     final nav = _navigatorKey?.currentState;
     if (nav == null || _activeApi == null) {
-      _pendingShipmentId = sid;
+      _pendingData = Map<String, dynamic>.from(data);
       return;
     }
-    _pendingShipmentId = null;
-    nav.push(MaterialPageRoute(builder: (_) => ShipmentDetailScreen(shipmentId: sid)));
+    _pendingData = null;
+    _navigateFromData(nav, data);
+  }
+
+  void _navigateFromData(NavigatorState nav, Map<String, dynamic> data) {
+    final sid = (data['shipmentId'] ?? '').toString().trim();
+    if (sid.isNotEmpty) {
+      nav.push(MaterialPageRoute(builder: (_) => ShipmentDetailScreen(shipmentId: sid)));
+      return;
+    }
+    final route = (data['route'] ?? '').toString().trim().toLowerCase();
+    if (route == 'announcements') {
+      nav.push(MaterialPageRoute(builder: (_) => const AnnouncementsScreen()));
+      return;
+    }
+    nav.push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
   }
 
   void _consumePendingNavigation() {
-    final sid = _pendingShipmentId;
-    if (sid == null || sid.isEmpty) return;
+    final data = _pendingData;
+    if (data == null) return;
     final nav = _navigatorKey?.currentState;
     if (nav == null) return;
-    _pendingShipmentId = null;
+    _pendingData = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      nav.push(MaterialPageRoute(builder: (_) => ShipmentDetailScreen(shipmentId: sid)));
+      _navigateFromData(nav, data);
     });
   }
 }
