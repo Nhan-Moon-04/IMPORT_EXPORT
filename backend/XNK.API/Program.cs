@@ -130,6 +130,9 @@ builder.Services.AddSingleton<AdminSecurityService>();
 builder.Services.AddSingleton<BackupManagerService>();
 builder.Services.AddSingleton<ScheduledBackupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledBackupService>());
+builder.Services.AddSingleton<FcmPushService>();
+builder.Services.AddSingleton<ScheduledFcmPushService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledFcmPushService>());
 
 // ========== JWT Authentication ==========
 builder.Services.AddAuthentication(options =>
@@ -617,6 +620,39 @@ using (var scope = app.Services.CreateScope())
             updated_at timestamp with time zone NOT NULL DEFAULT NOW(),
             updated_by varchar(100) NULL
         );
+
+        CREATE TABLE IF NOT EXISTS fcm_device_tokens (
+            id uuid PRIMARY KEY,
+            user_id uuid NOT NULL,
+            role_name varchar(50) NOT NULL DEFAULT 'Staff',
+            fcm_token text NOT NULL UNIQUE,
+            platform varchar(20) NOT NULL DEFAULT 'android',
+            device_name varchar(120) NULL,
+            app_version varchar(30) NULL,
+            is_active boolean NOT NULL DEFAULT true,
+            created_at timestamp with time zone NOT NULL DEFAULT NOW(),
+            updated_at timestamp with time zone NOT NULL DEFAULT NOW(),
+            last_seen_at timestamp with time zone NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS ix_fcm_device_tokens_active_role ON fcm_device_tokens(is_active, role_name);
+        CREATE INDEX IF NOT EXISTS ix_fcm_device_tokens_user ON fcm_device_tokens(user_id);
+
+        CREATE TABLE IF NOT EXISTS fcm_push_logs (
+            id uuid PRIMARY KEY,
+            slot_key varchar(120) NOT NULL,
+            rule_type varchar(40) NOT NULL,
+            title varchar(200) NOT NULL,
+            body text NOT NULL,
+            shipment_id uuid NULL,
+            target_count integer NOT NULL DEFAULT 0,
+            success_count integer NOT NULL DEFAULT 0,
+            fail_count integer NOT NULL DEFAULT 0,
+            error_summary text NULL,
+            triggered_by varchar(100) NULL,
+            created_at timestamp with time zone NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS ix_fcm_push_logs_slot ON fcm_push_logs(slot_key);
+        CREATE INDEX IF NOT EXISTS ix_fcm_push_logs_created ON fcm_push_logs(created_at DESC);
 
         -- Performance composite indexes (non-destructive, idempotent) for pagination, filters & dashboards
         CREATE INDEX IF NOT EXISTS ""IX_Shipments_IsDeleted_CreatedAt"" ON ""Shipments"" (""IsDeleted"", ""CreatedAt"" DESC);

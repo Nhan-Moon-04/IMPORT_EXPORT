@@ -24,6 +24,8 @@ public class AdminController : ControllerBase
     private readonly AdminSecurityService _security;
     private readonly ScheduledBackupService _backupService;
     private readonly BackupManagerService _backupManager;
+    private readonly FcmPushService _fcmPush;
+    private readonly ScheduledFcmPushService _fcmScheduler;
     private readonly IWebHostEnvironment _env;
     private readonly ILogger<AdminController> _logger;
 
@@ -42,6 +44,8 @@ public class AdminController : ControllerBase
         AdminSecurityService security,
         ScheduledBackupService backupService,
         BackupManagerService backupManager,
+        FcmPushService fcmPush,
+        ScheduledFcmPushService fcmScheduler,
         IWebHostEnvironment env,
         ILogger<AdminController> logger)
     {
@@ -49,6 +53,8 @@ public class AdminController : ControllerBase
         _security = security;
         _backupService = backupService;
         _backupManager = backupManager;
+        _fcmPush = fcmPush;
+        _fcmScheduler = fcmScheduler;
         _env = env;
         _logger = logger;
     }
@@ -1584,6 +1590,194 @@ public class AdminController : ControllerBase
         }
     }
 
+    // =========================================================================
+    // 10. ANDROID FCM PUSH NOTIFICATIONS (CONFIG, CREDENTIALS, TEST & SCHEDULER)
+    // =========================================================================
+
+    [AdminElevated]
+    [HttpGet("fcm/status")]
+    public async Task<IActionResult> GetFcmStatus(CancellationToken ct)
+    {
+        var cred = _fcmPush.GetCredentialStatus();
+        var config = await ScheduledFcmPushService.LoadConfigAsync(_db, ct);
+
+        var conn = await OpenConnAsync();
+        var devices = new List<object>();
+        await using (var cmd = new NpgsqlCommand(@"
+            SELECT d.id, d.user_id, COALESCE(u.""Username"", ''), COALESCE(u.""FullName"", ''),
+                   d.role_name, d.platform, d.device_name, d.app_version, d.is_active, d.last_seen_at
+            FROM fcm_device_tokens d
+            LEFT JOIN ""Users"" u ON u.""Id"" = d.user_id
+            WHERE d.is_active = true
+            ORDER BY d.last_seen_at DESC
+            LIMIT 100;", conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                devices.Add(new
+                {
+                    id = r.GetGuid(0),
+                    userId = r.GetGuid(1),
+                    username = r.GetString(2),
+                    fullName = r.GetString(3),
+                    roleName = r.GetString(4),
+                    platform = r.GetString(5),
+                    deviceName = r.IsDBNull(6) ? null : r.GetString(6),
+                    appVersion = r.IsDBNull(7) ? null : r.GetString(7),
+                    isActive = r.GetBoolean(8),
+                    lastSeenAt = r.GetDateTime(9)
+                });
+            }
+        }
+
+        var logs = new List<object>();
+        await using (var cmd = new NpgsqlCommand(@"
+            SELECT id, rule_type, title, body, shipment_id, target_count, success_count, fail_count, error_summary, triggered_by, created_at
+            FROM fcm_push_logs
+            ORDER BY created_at DESC
+            LIMIT 30;", conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                logs.Add(new
+                {
+                    id = r.GetGuid(0),
+                    ruleType = r.GetString(1),
+                    title = r.GetString(2),
+                    body = r.GetString(3),
+                    shipmentId = r.IsDBNull(4) ? (Guid?)null : r.GetGuid(4),
+                    targetCount = r.GetInt32(5),
+                    successCount = r.GetInt32(6),
+                    failCount = r.GetInt32(7),
+                    errorSummary = r.IsDBNull(8) ? null : r.GetString(8),
+                    triggeredBy = r.IsDBNull(9) ? null : r.GetString(9),
+                    createdAt = r.GetDateTime(10)
+                });
+            }
+        }
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            credentials = cred,
+            config,
+            activeDeviceCount = devices.Count,
+            devices,
+            logs
+        }));
+    }
+
+    [AdminElevated]
+    [HttpPut("fcm/config")]
+    public async Task<IActionResult> UpdateFcmConfig([FromBody] FcmPushConfig dto, CancellationToken ct)
+    {
+        if (dto == null) return BadRequest(ApiResponse<object>.Error("Thiếu dữ liệu cấu hình FCM."));
+
+        var existing = await ScheduledFcmPushService.LoadConfigAsync(_db, ct);
+        var normalizedTimes = ScheduledFcmPushService.NormalizeScheduleTimes(dto.ScheduleTimes);
+        if (dto.Enabled && normalizedTimes.Count == 0)
+            return BadRequest(ApiResponse<object>.Error("Vui lòng chọn ít nhất 1 khung giờ gửi hợp lệ (HH:mm)."));
+
+        existing.Enabled = dto.Enabled;
+        existing.ScheduleTimes = normalizedTimes;
+        existing.TargetRoles = ScheduledFcmPushService.NormalizeRoles(dto.TargetRoles);
+        existing.EtaDaysBefore = ScheduledFcmPushService.NormalizeEtaDays(dto.EtaDaysBefore);
+        existing.NotifyOnArrivalDay = dto.NotifyOnArrivalDay;
+        existing.NotifyOverdueEta = dto.NotifyOverdueEta;
+        existing.NotifyMissingDocs = dto.NotifyMissingDocs;
+        existing.NotifyIncompleteShipment = dto.NotifyIncompleteShipment;
+        existing.GroupDigestMode = dto.GroupDigestMode;
+        existing.QuietWeekends = dto.QuietWeekends;
+
+        await ScheduledFcmPushService.SaveConfigAsync(_db, existing, CurrentUsername, ct);
+        await RecordAdminAuditAsync(
+            AuditAction.Update,
+            "AdminCenter",
+            "FcmPushConfig",
+            $"Cập nhật cấu hình FCM Push Android (Bật={existing.Enabled}, Giờ=[{string.Join(",", existing.ScheduleTimes)}], ETA=[{string.Join(",", existing.EtaDaysBefore)}])");
+
+        return Ok(ApiResponse<FcmPushConfig>.Ok(existing, "Đã lưu cấu hình thông báo đẩy FCM Android."));
+    }
+
+    [AdminElevated(requirePinConfirm: true)]
+    [HttpPost("fcm/credentials")]
+    public async Task<IActionResult> SaveFcmCredentials([FromBody] AdminFcmCredentialsDto dto)
+    {
+        var raw = (dto?.ServiceAccountJson ?? string.Empty).Trim();
+        if (raw.Length < 100 || raw.Length > 32768)
+            return BadRequest(ApiResponse<object>.Error("Nội dung Firebase Service Account JSON không hợp lệ."));
+
+        var (ok, status, err) = await _fcmPush.SaveServiceAccountJsonAsync(raw);
+        if (!ok)
+            return BadRequest(ApiResponse<object>.Error(err));
+
+        await RecordAdminAuditAsync(
+            AuditAction.Update,
+            "AdminCenter",
+            "FcmCredentials",
+            $"Cập nhật Firebase Service Account cho project '{status.ProjectId}' ({status.ClientEmail}).");
+
+        return Ok(ApiResponse<FcmCredentialStatus>.Ok(status, $"Đã kết nối Firebase project '{status.ProjectId}'."));
+    }
+
+    [AdminElevated]
+    [HttpPost("fcm/test")]
+    public async Task<IActionResult> SendFcmTest([FromBody] AdminFcmTestDto? dto, CancellationToken ct)
+    {
+        var cred = _fcmPush.GetCredentialStatus();
+        if (!cred.Configured)
+            return BadRequest(ApiResponse<object>.Error("Chưa cấu hình Firebase Service Account JSON."));
+
+        var cfg = await ScheduledFcmPushService.LoadConfigAsync(_db, ct);
+        var tokens = await FcmPushService.GetActiveTokensAsync(_db, cfg.TargetRoles, ct);
+        if (tokens.Count == 0)
+            return BadRequest(ApiResponse<object>.Error("Chưa có thiết bị Android nào đăng ký FCM token. Hãy mở app IMEX N trên điện thoại và đăng nhập."));
+
+        var title = ClampStr(dto?.Title, 140, "🔔 Kiểm tra thông báo IMEX N");
+        var body = ClampStr(dto?.Body, 400, $"Kết nối FCM Push thành công lúc {DateTime.UtcNow.AddHours(7):HH:mm dd/MM/yyyy} (giờ VN).");
+
+        var res = await _fcmPush.SendToTokensAsync(_db, tokens, title, body, new Dictionary<string, string>
+        {
+            ["ruleType"] = "manual_test",
+            ["route"] = "alerts"
+        }, ct);
+
+        await FcmPushService.LogPushAsync(
+            _db,
+            $"test|{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss}",
+            "manual_test",
+            title,
+            body,
+            null,
+            res,
+            CurrentUsername,
+            ct);
+
+        return Ok(ApiResponse<FcmSendResult>.Ok(
+            res,
+            $"Đã gửi Push Test tới {res.TargetCount} thiết bị (Thành công: {res.SuccessCount}, Lỗi: {res.FailCount})."));
+    }
+
+    [AdminElevated]
+    [HttpPost("fcm/run-now")]
+    public async Task<IActionResult> RunFcmRulesNow([FromBody] AdminFcmRunNowDto? dto, CancellationToken ct)
+    {
+        var cfg = await ScheduledFcmPushService.LoadConfigAsync(_db, ct);
+        var dryRun = dto?.DryRun ?? false;
+        var summary = await _fcmScheduler.RunRulesNowAsync(_db, cfg, triggeredBy: CurrentUsername, dryRun: dryRun, ct: ct);
+
+        if (!dryRun)
+        {
+            cfg.LastRunAt = DateTime.UtcNow;
+            cfg.LastRunSlot = $"manual|{DateTime.UtcNow:HH:mm}";
+            cfg.LastRunSummary = summary.Note;
+            await ScheduledFcmPushService.SaveConfigAsync(_db, cfg, CurrentUsername, ct);
+        }
+
+        return Ok(ApiResponse<FcmRunSummary>.Ok(summary, summary.Note ?? "Đã hoàn tất kiểm tra."));
+    }
+
     private static string ClampStr(string? val, int maxLen, string fallback)
     {
         var s = (val ?? string.Empty).Trim();
@@ -1696,4 +1890,20 @@ public class AdminAnnouncementDto
     public bool IsActive { get; set; } = true;
     public bool IsPinned { get; set; } = false;
     public DateTime? ExpiresAt { get; set; }
+}
+
+public class AdminFcmCredentialsDto
+{
+    public string ServiceAccountJson { get; set; } = string.Empty;
+}
+
+public class AdminFcmTestDto
+{
+    public string? Title { get; set; }
+    public string? Body { get; set; }
+}
+
+public class AdminFcmRunNowDto
+{
+    public bool DryRun { get; set; } = false;
 }

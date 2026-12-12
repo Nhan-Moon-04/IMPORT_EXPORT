@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "551607138048",
+    "project_id": "imex-n",
+    "storage_bucket": "imex-n.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:551607138048:android:c6165bf8a51a1c972665e5",
+        "android_client_info": {
+          "package_name": "com.example.xnk_android"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBiet5fwJCxqXtSJWCbjXPz7P4Ckw9FTdo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

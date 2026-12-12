@@ -24,6 +24,7 @@ const ADMIN_TABS = [
   { id: 'branding',      label: 'Logo, Login & Navbar' },
   { id: 'navigation',    label: 'Trang & Thứ tự Menu' },
   { id: 'announcements', label: 'Đẩy Thông báo' },
+  { id: 'fcm',           label: 'Thông báo Android (FCM)' },
   { id: 'backup',        label: 'Lịch Backup & Mã PIN' }
 ];
 
@@ -600,6 +601,7 @@ function loadActiveAdminTab() {
     case 'branding':      return renderBrandingTab(panel);
     case 'navigation':    return renderNavigationTab(panel);
     case 'announcements': return renderAnnouncementsTab(panel);
+    case 'fcm':           return renderFcmPushTab(panel);
     case 'backup':        return renderBackupAndPolicyTab(panel);
     default:              return renderOverviewTab(panel);
   }
@@ -2145,6 +2147,401 @@ async function renderAnnouncementsTab(panel) {
   } catch (err) {
     if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
       panel.innerHTML = `<div class="adm-empty">Lỗi tải thông báo: ${esc(err.message)}</div>`;
+    }
+  }
+}
+
+// =============================================================================
+// TAB 6B: ANDROID FCM PUSH NOTIFICATIONS (SCHEDULE, RULES & FIREBASE SETUP)
+// =============================================================================
+async function renderFcmPushTab(panel) {
+  panel.innerHTML = '<div class="xnk-route-loader"><div class="spinner"></div><span>Đang tải cấu hình thông báo đẩy Android (FCM)...</span></div>';
+  try {
+    const res = await adminRequest('/api/admin/fcm/status');
+    const d = res?.data || {};
+    const cred = d.credentials || {};
+    const cfg = d.config || {};
+    const devices = d.devices || [];
+    const logs = d.logs || [];
+
+    const scheduleTimes = Array.isArray(cfg.scheduleTimes) && cfg.scheduleTimes.length
+      ? [...cfg.scheduleTimes]
+      : ['08:00', '13:00'];
+    const etaDays = new Set(Array.isArray(cfg.etaDaysBefore) ? cfg.etaDaysBefore.map(Number) : [3, 2, 1]);
+    const roles = new Set(Array.isArray(cfg.targetRoles) && cfg.targetRoles.length ? cfg.targetRoles : ['ALL']);
+    const isAllRoles = roles.has('ALL');
+    const etaPresets = [7, 5, 3, 2, 1];
+    const roleOptions = [
+      { id: 'ALL', label: 'Tất cả người dùng' },
+      { id: 'Admin', label: 'Admin' },
+      { id: 'ImportExport', label: 'Xuất nhập khẩu' },
+      { id: 'Accountant', label: 'Kế toán' },
+      { id: 'Staff', label: 'Nhân viên' },
+      { id: 'Worker', label: 'Người lao động' }
+    ];
+
+    const ruleLabel = (rt) => {
+      if (!rt) return 'Khác';
+      if (rt.startsWith('eta_') && rt.endsWith('d')) return `Sắp cập (${rt.slice(4, -1)} ngày)`;
+      switch (rt) {
+        case 'eta_upcoming': return 'Sắp cập cảng';
+        case 'eta_arrived': return 'Đã cập cảng';
+        case 'eta_overdue': return 'Quá hạn ETA';
+        case 'missing_docs': return 'Thiếu chứng từ';
+        case 'incomplete_shipment': return 'Chưa hoàn thành';
+        case 'manual_test': return 'Push Test';
+        case 'scheduled_noop': return 'Quét định kỳ (0)';
+        default: return rt;
+      }
+    };
+
+    panel.innerHTML = `
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h3 class="adm-card-title">1. Lịch gửi &amp; Quy tắc Cảnh báo Android (FCM)</h3>
+            <span class="adm-badge ${cfg.enabled ? 'is-ok' : 'is-muted'}">${cfg.enabled ? 'Đang bật tự động' : 'Đang tắt'}</span>
+          </div>
+          <form id="admFcmConfigForm" class="adm-card-body">
+            <label class="adm-toggle-label">
+              <input type="checkbox" id="fcmEnabled" ${cfg.enabled ? 'checked' : ''}>
+              <strong>Bật tự động gửi Push Notification về app Android (giờ Việt Nam)</strong>
+            </label>
+
+            <div class="adm-field">
+              <label>Khung giờ gửi tự động mỗi ngày (VD: 08:00 và 13:00)</label>
+              <div id="fcmTimeChips" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;"></div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="time" id="fcmNewTime" class="adm-input" style="width:140px;" value="08:00">
+                <button type="button" id="btnFcmAddTime" class="btn btn-secondary">+ Thêm giờ gửi</button>
+                <span style="font-size:12px; color:var(--text-muted);">Mỗi khung giờ chỉ gửi 1 lần/ngày (tối đa 8 khung giờ).</span>
+              </div>
+            </div>
+
+            <div class="adm-field">
+              <label>Báo trước ngày dự kiến cập cảng (ETA)</label>
+              <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                ${etaPresets.map(day => `
+                  <label class="adm-toggle-label" style="padding:4px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-subtle);">
+                    <input type="checkbox" name="fcmEtaDay" value="${day}" ${etaDays.has(day) ? 'checked' : ''}>
+                    <span>Còn ${day} ngày</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="adm-field">
+              <label>Các loại cảnh báo lô hàng cần đẩy về điện thoại</label>
+              <div style="display:flex; flex-direction:column; gap:7px;">
+                <label class="adm-toggle-label">
+                  <input type="checkbox" id="fcmNotifyArrived" ${cfg.notifyOnArrivalDay !== false ? 'checked' : ''}>
+                  <span><strong>Lô hàng đã cập cảng</strong> (đúng ngày ETA hoặc trạng thái Đã cập cảng)</span>
+                </label>
+                <label class="adm-toggle-label">
+                  <input type="checkbox" id="fcmNotifyOverdue" ${cfg.notifyOverdueEta !== false ? 'checked' : ''}>
+                  <span><strong>Lô hàng quá hạn ETA</strong> nhưng chưa hoàn thành / chốt sổ</span>
+                </label>
+                <label class="adm-toggle-label">
+                  <input type="checkbox" id="fcmNotifyMissingDocs" ${cfg.notifyMissingDocs !== false ? 'checked' : ''}>
+                  <span><strong>Lô hàng còn thiếu chứng từ</strong> (Hàng hóa, ETA, Invoice, B/L, Tờ khai HQ, C/O)</span>
+                </label>
+                <label class="adm-toggle-label">
+                  <input type="checkbox" id="fcmNotifyIncomplete" ${cfg.notifyIncompleteShipment !== false ? 'checked' : ''}>
+                  <span><strong>Nhắc lô hàng chưa hoàn thành</strong> (tổng hợp các lô đang mở chưa chốt sổ)</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="adm-grid-2">
+              <label class="adm-toggle-label">
+                <input type="checkbox" id="fcmGroupDigest" ${cfg.groupDigestMode ? 'checked' : ''}>
+                <span>Gộp tin theo nhóm (tránh gửi nhiều thông báo rời)</span>
+              </label>
+              <label class="adm-toggle-label">
+                <input type="checkbox" id="fcmQuietWeekends" ${cfg.quietWeekends ? 'checked' : ''}>
+                <span>Tạm ngưng gửi Thứ 7 &amp; Chủ nhật</span>
+              </label>
+            </div>
+
+            <div class="adm-field">
+              <label>Đối tượng nhận thông báo Android</label>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                ${roleOptions.map(r => `
+                  <label class="adm-toggle-label" style="padding:4px 9px; border:1px solid var(--border-color); border-radius:6px;">
+                    <input type="checkbox" name="fcmTargetRole" value="${r.id}" ${r.id === 'ALL' ? (isAllRoles ? 'checked' : '') : (!isAllRoles && roles.has(r.id) ? 'checked' : '')}>
+                    <span>${esc(r.label)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+
+            ${cfg.lastRunSummary ? `
+              <div style="font-size:12px; color:var(--text-muted); padding:8px 10px; border-radius:6px; background:var(--bg-subtle); border:1px solid var(--border-color);">
+                Lần chạy gần nhất (${fmtDateTime(cfg.lastRunAt)}): <strong>${esc(cfg.lastRunSummary)}</strong>
+              </div>
+            ` : ''}
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="btnFcmPreview" class="btn btn-secondary">Xem trước lô sẽ báo</button>
+                <button type="button" id="btnFcmRunNow" class="btn btn-secondary">Chạy gửi ngay</button>
+              </div>
+              <button type="submit" class="btn btn-primary">Lưu cấu hình FCM</button>
+            </div>
+            <div id="fcmPreviewBox" style="display:none; margin-top:8px;"></div>
+          </form>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3 class="adm-card-title">2. Kết nối Firebase Service Account &amp; Push Test</h3>
+              <span class="adm-badge ${cred.configured ? 'is-ok' : 'is-warn'}">${cred.configured ? 'Đã kết nối' : 'Chưa cấu hình'}</span>
+            </div>
+            <div class="adm-card-body">
+              ${cred.configured ? `
+                <div style="font-size:12.5px; line-height:1.6; padding:9px 11px; border-radius:7px; background:var(--bg-subtle); border:1px solid var(--border-color);">
+                  <div><strong>Firebase Project ID:</strong> <code>${esc(cred.projectId)}</code></div>
+                  <div><strong>Service Account:</strong> <code style="word-break:break-all;">${esc(cred.clientEmail)}</code></div>
+                  <div><strong>Thiết bị Android đang hoạt động:</strong> <span class="adm-badge is-info">${devices.length} thiết bị</span></div>
+                </div>
+              ` : `
+                <div style="font-size:12.5px; color:var(--text-muted); padding:9px 11px; border-radius:7px; background:var(--bg-subtle); border:1px dashed var(--border-color);">
+                  Chưa nạp khóa Firebase. Vào <strong>Firebase Console → Project Settings → Service accounts → Generate new private key</strong> để tải file <code>.json</code> rồi nạp vào đây.
+                  ${cred.error ? `<div style="color:var(--amis-red); margin-top:4px;">${esc(cred.error)}</div>` : ''}
+                </div>
+              `}
+
+              <div class="adm-field">
+                <label for="fcmCredFile">Nạp file Firebase Service Account (.json) — yêu cầu xác nhận PIN Admin</label>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <input type="file" id="fcmCredFile" accept=".json,application/json" class="adm-input" style="flex:1; min-width:180px;">
+                  <button type="button" id="btnFcmUploadCred" class="btn btn-primary">Lưu khóa Firebase</button>
+                </div>
+                <span style="font-size:11.5px; color:var(--text-muted);">Khóa chỉ lưu cục bộ trong thư mục <code>secrets/</code> trên server (chmod 600), không bao giờ gửi lại ra trình duyệt.</span>
+              </div>
+
+              <div style="border-top:1px solid var(--border-color); padding-top:10px; display:flex; flex-direction:column; gap:8px;">
+                <div style="font-size:12.5px; font-weight:600;">Gửi thử thông báo Push Test ngay tới Android</div>
+                <div class="adm-grid-2">
+                  <input id="fcmTestTitle" class="adm-input" maxlength="140" placeholder="Tiêu đề (mặc định: Kiểm tra IMEX N)">
+                  <input id="fcmTestBody" class="adm-input" maxlength="300" placeholder="Nội dung test (tùy chọn)">
+                </div>
+                <div style="display:flex; justify-content:flex-end;">
+                  <button type="button" id="btnFcmSendTest" class="btn btn-secondary" ${!cred.configured ? 'disabled' : ''}>Gửi Push Test (${devices.length} máy)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3 class="adm-card-title">3. Thiết bị Android đang đăng ký (${devices.length})</h3>
+            </div>
+            <div class="adm-table-wrap" style="max-height:220px; overflow:auto;">
+              <table class="adm-table">
+                <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Thiết bị / App</th><th>Hoạt động cuối</th></tr></thead>
+                <tbody>
+                  ${devices.length ? devices.map(dev => `
+                    <tr>
+                      <td><strong>${esc(dev.fullName || dev.username)}</strong><div style="font-size:11px; color:var(--text-muted);">${esc(dev.username)}</div></td>
+                      <td>${esc(getRoleDisplayLabel(dev.roleName))}</td>
+                      <td>${esc(dev.deviceName || dev.platform)} ${dev.appVersion ? `<span class="adm-badge is-muted">v${esc(dev.appVersion)}</span>` : ''}</td>
+                      <td style="white-space:nowrap; font-size:12px;">${fmtDateTime(dev.lastSeenAt)}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="4" class="adm-empty">Chưa có thiết bị Android nào đăng nhập và đăng ký FCM.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-card" style="margin-top:14px;">
+        <div class="adm-card-head">
+          <h3 class="adm-card-title">4. Lịch sử gửi FCM Push gần đây (${logs.length})</h3>
+        </div>
+        <div class="adm-table-wrap" style="max-height:320px; overflow:auto;">
+          <table class="adm-table">
+            <thead><tr><th>Thời gian</th><th>Loại</th><th>Tiêu đề &amp; Nội dung</th><th>Kết quả</th><th>Nguồn</th></tr></thead>
+            <tbody>
+              ${logs.length ? logs.map(l => `
+                <tr>
+                  <td style="white-space:nowrap; font-size:12px;">${fmtDateTime(l.createdAt)}</td>
+                  <td style="white-space:nowrap;"><span class="adm-badge ${l.ruleType === 'eta_overdue' || l.ruleType === 'missing_docs' ? 'is-warn' : l.ruleType === 'manual_test' ? 'is-purple' : 'is-info'}">${esc(ruleLabel(l.ruleType))}</span></td>
+                  <td>
+                    <strong>${esc(l.title)}</strong>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${esc(l.body)}</div>
+                    ${l.errorSummary ? `<div style="font-size:11.5px; color:var(--amis-red); margin-top:2px;">${esc(l.errorSummary)}</div>` : ''}
+                  </td>
+                  <td style="white-space:nowrap;">
+                    <span class="adm-badge ${l.failCount > 0 ? 'is-warn' : 'is-ok'}">${l.successCount}/${l.targetCount} OK</span>
+                  </td>
+                  <td style="white-space:nowrap; font-size:12px;">${esc(l.triggeredBy || '—')}</td>
+                </tr>
+              `).join('') : '<tr><td colspan="5" class="adm-empty">Chưa có lịch sử gửi FCM Push.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    // Render time slot chips interactively
+    const renderTimeChips = () => {
+      const box = document.getElementById('fcmTimeChips');
+      if (!box) return;
+      scheduleTimes.sort();
+      box.innerHTML = scheduleTimes.length
+        ? scheduleTimes.map(t => `
+            <span class="adm-badge is-info" style="display:inline-flex; align-items:center; gap:6px; padding:5px 9px; font-size:12.5px;">
+              <span>${esc(t)}</span>
+              <button type="button" data-rm-time="${esc(t)}" aria-label="Xóa khung giờ ${esc(t)}" style="border:none; background:transparent; color:inherit; cursor:pointer; font-weight:700; padding:0 2px;">&times;</button>
+            </span>
+          `).join('')
+        : '<span style="font-size:12px; color:var(--amis-red);">Chưa có khung giờ gửi nào.</span>';
+
+      box.querySelectorAll('[data-rm-time]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-rm-time');
+          const idx = scheduleTimes.indexOf(val);
+          if (idx >= 0) scheduleTimes.splice(idx, 1);
+          renderTimeChips();
+        });
+      });
+    };
+    renderTimeChips();
+
+    document.getElementById('btnFcmAddTime')?.addEventListener('click', () => {
+      const val = (document.getElementById('fcmNewTime')?.value || '').trim();
+      if (!/^\d{2}:\d{2}$/.test(val)) return toast('Vui lòng chọn giờ hợp lệ (HH:mm).', 'warning');
+      if (scheduleTimes.includes(val)) return toast(`Khung giờ ${val} đã tồn tại.`, 'info');
+      if (scheduleTimes.length >= 8) return toast('Tối đa 8 khung giờ mỗi ngày.', 'warning');
+      scheduleTimes.push(val);
+      renderTimeChips();
+    });
+
+    // Mutually exclusive ALL vs specific roles
+    const roleInputs = Array.from(panel.querySelectorAll('input[name="fcmTargetRole"]'));
+    roleInputs.forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (cb.value === 'ALL' && cb.checked) {
+          roleInputs.filter(x => x.value !== 'ALL').forEach(x => { x.checked = false; });
+        } else if (cb.value !== 'ALL' && cb.checked) {
+          const allCb = roleInputs.find(x => x.value === 'ALL');
+          if (allCb) allCb.checked = false;
+        }
+      });
+    });
+
+    const collectConfigPayload = () => {
+      const checkedDays = Array.from(panel.querySelectorAll('input[name="fcmEtaDay"]:checked')).map(x => Number(x.value));
+      const checkedRoles = roleInputs.filter(x => x.checked).map(x => x.value);
+      return {
+        enabled: Boolean(document.getElementById('fcmEnabled')?.checked),
+        scheduleTimes: [...scheduleTimes],
+        etaDaysBefore: checkedDays,
+        targetRoles: checkedRoles.length ? checkedRoles : ['ALL'],
+        notifyOnArrivalDay: Boolean(document.getElementById('fcmNotifyArrived')?.checked),
+        notifyOverdueEta: Boolean(document.getElementById('fcmNotifyOverdue')?.checked),
+        notifyMissingDocs: Boolean(document.getElementById('fcmNotifyMissingDocs')?.checked),
+        notifyIncompleteShipment: Boolean(document.getElementById('fcmNotifyIncomplete')?.checked),
+        groupDigestMode: Boolean(document.getElementById('fcmGroupDigest')?.checked),
+        quietWeekends: Boolean(document.getElementById('fcmQuietWeekends')?.checked)
+      };
+    };
+
+    document.getElementById('admFcmConfigForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = collectConfigPayload();
+      if (payload.enabled && payload.scheduleTimes.length === 0) {
+        return toast('Cần ít nhất 1 khung giờ gửi (VD: 08:00, 13:00).', 'warning');
+      }
+      const out = await adminRequest('/api/admin/fcm/config', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      if (!out?.cancelled) {
+        toast(out.message || 'Đã lưu cấu hình FCM.', 'success');
+        renderFcmPushTab(panel);
+      }
+    });
+
+    document.getElementById('btnFcmPreview')?.addEventListener('click', async () => {
+      const box = document.getElementById('fcmPreviewBox');
+      if (!box) return;
+      // Save current form first? No, just preview saved config (or tell user)
+      const out = await adminRequest('/api/admin/fcm/run-now', {
+        method: 'POST',
+        body: JSON.stringify({ dryRun: true })
+      });
+      const s = out?.data;
+      if (!s) return;
+      box.style.display = 'block';
+      const list = s.alerts || [];
+      box.innerHTML = `
+        <div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-subtle);">
+          <div style="font-weight:600; font-size:12.5px; margin-bottom:6px;">${esc(s.note || '')}</div>
+          ${list.length ? list.map(a => `
+            <div style="padding:6px 0; border-top:1px solid var(--border-color); font-size:12px;">
+              <strong>${esc(a.title)}</strong>
+              <div style="color:var(--text-muted);">${esc(a.body)}</div>
+            </div>
+          `).join('') : '<div style="font-size:12px; color:var(--text-muted);">Không có lô hàng nào khớp quy tắc hiện tại.</div>'}
+        </div>
+      `;
+    });
+
+    document.getElementById('btnFcmRunNow')?.addEventListener('click', async () => {
+      const ok = await showConfirm({
+        title: 'Chạy quét & gửi thông báo FCM ngay',
+        message: 'Hệ thống sẽ quét các lô hàng hiện tại theo cấu hình đã lưu và gửi Push Notification ngay lập tức tới các máy Android.',
+        type: 'warning',
+        confirmText: 'Gửi ngay',
+        cancelText: 'Hủy'
+      });
+      if (!ok) return;
+      const out = await adminRequest('/api/admin/fcm/run-now', {
+        method: 'POST',
+        body: JSON.stringify({ dryRun: false })
+      });
+      if (!out?.cancelled) {
+        toast(out.message || 'Đã hoàn tất gửi thông báo.', 'success');
+        renderFcmPushTab(panel);
+      }
+    });
+
+    document.getElementById('btnFcmUploadCred')?.addEventListener('click', async () => {
+      const fileInput = document.getElementById('fcmCredFile');
+      const file = fileInput?.files?.[0];
+      if (!file) return toast('Vui lòng chọn file Firebase Service Account (.json).', 'warning');
+      if (file.size > 32768) return toast('File JSON quá lớn (> 32 KB). Hãy chọn đúng file Service Account JSON từ Firebase.', 'warning');
+      const rawJson = await file.text();
+      const out = await adminRequest('/api/admin/fcm/credentials', {
+        method: 'POST',
+        actionDesc: 'Xác nhận nạp khóa Firebase Service Account JSON để gửi FCM Push Android.',
+        body: JSON.stringify({ serviceAccountJson: rawJson })
+      });
+      if (!out?.cancelled) {
+        toast(out.message || 'Đã kết nối Firebase thành công.', 'success');
+        renderFcmPushTab(panel);
+      }
+    });
+
+    document.getElementById('btnFcmSendTest')?.addEventListener('click', async () => {
+      const title = (document.getElementById('fcmTestTitle')?.value || '').trim();
+      const body = (document.getElementById('fcmTestBody')?.value || '').trim();
+      const out = await adminRequest('/api/admin/fcm/test', {
+        method: 'POST',
+        body: JSON.stringify({ title: title || null, body: body || null })
+      });
+      if (!out?.cancelled) {
+        toast(out.message || 'Đã gửi Push Test.', 'success');
+        renderFcmPushTab(panel);
+      }
+    });
+  } catch (err) {
+    if (err.message !== 'ADMIN_ELEVATION_REQUIRED') {
+      panel.innerHTML = `<div class="adm-empty">Lỗi tải cấu hình FCM: ${esc(err.message)}</div>`;
     }
   }
 }

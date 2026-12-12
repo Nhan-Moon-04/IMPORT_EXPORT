@@ -16,6 +16,9 @@ node_modules/
 backend/XNK.API/uploads/
 backend/XNK.API/backups/
 backend/XNK.API/apk/
+backend/XNK.API/secrets/
+*firebase-adminsdk*.json
+firebase-service-account*.json
 *.apk
 *.sql.gz
 *.tar.gz

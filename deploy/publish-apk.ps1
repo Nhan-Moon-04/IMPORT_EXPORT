@@ -14,6 +14,7 @@ param(
     [switch]$NoBump,
     [switch]$SkipBuild,
     [switch]$FatApk,
+    [switch]$RunPubGet,
     [string]$VpsHost = "root@hieploivn.duckdns.org",
     [string]$Domain = "hieploivn.duckdns.org"
 )
@@ -74,6 +75,9 @@ if (-not $SkipBuild) {
     $buildArgs = @("build", "apk", "--release", "--split-debug-info=build/app/outputs/symbols")
     if (-not $FatApk) {
         $buildArgs += @("--target-platform", "android-arm64")
+    }
+    if (-not $RunPubGet -and (Test-Path (Join-Path $AppDir ".dart_tool\package_config.json"))) {
+        $buildArgs += "--no-pub"
     }
     Write-Host "[2/4] Dang build Flutter Release APK (v$newVer build $newBuild)..." -ForegroundColor Cyan
     Push-Location $AppDir

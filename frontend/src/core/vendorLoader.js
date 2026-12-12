@@ -2,7 +2,7 @@
  * On-demand Vendor JS & Route CSS Loader with unified cache-busting & cascade ordering.
  * Keeps cold-load (/login and initial route) minimal while preventing FOUC (CLS = 0).
  */
-export const ASSET_VERSION = (typeof window !== 'undefined' && window.__XNK_ASSET_V) || '20261209-2';
+export const ASSET_VERSION = (typeof window !== 'undefined' && window.__XNK_ASSET_V) || '20261212-1';
 
 const _scriptPromises = new Map();
 const _stylePromises = new Map();

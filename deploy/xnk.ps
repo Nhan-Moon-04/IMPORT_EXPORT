@@ -137,13 +137,15 @@ else
       /p:DebugType=None /p:DebugSymbols=false
 
     rm -f "$STAGE_API/appsettings.Development.json" "$STAGE_API"/*.pdb
-    rm -rf "$STAGE_API/uploads" "$STAGE_API/backups" "$STAGE_API/apk"
-    mkdir -p "$APP_DIR/apk"
-    chown imexn:imexn "$APP_DIR/apk"
+    rm -rf "$STAGE_API/uploads" "$STAGE_API/backups" "$STAGE_API/apk" "$STAGE_API/secrets"
+    mkdir -p "$APP_DIR/apk" "$APP_DIR/secrets"
+    chown imexn:imexn "$APP_DIR/apk" "$APP_DIR/secrets"
     chmod 750 "$APP_DIR/apk"
+    chmod 700 "$APP_DIR/secrets"
     ln -sfn "$APP_DIR/uploads" "$STAGE_API/uploads"
     ln -sfn "$APP_DIR/backups" "$STAGE_API/backups"
     ln -sfn "$APP_DIR/apk" "$STAGE_API/apk"
+    ln -sfn "$APP_DIR/secrets" "$STAGE_API/secrets"
     chown -R imexn:imexn "$STAGE_API"
 
     if [[ -d "$API_DIR" ]]; then

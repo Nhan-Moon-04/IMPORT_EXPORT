@@ -1,7 +1,7 @@
 name: xnk_android
 description: "IMEX N — Hệ thống Quản lý Xuất Nhập Khẩu Sợi & Chứng từ Ngoại thương (Android)"
 publish_to: 'none'
-version: 1.0.6+7
+version: 1.0.7+8
 
 environment:
   sdk: ^3.12.2
@@ -26,6 +26,9 @@ dependencies:
   lucide_icons_flutter: ^4.0.5
   shimmer: ^3.0.0
   flutter_animate: ^4.5.2
+  firebase_core: ^3.12.1
+  firebase_messaging: ^15.2.4
+  flutter_local_notifications: ^18.0.1
 
 dev_dependencies:
   flutter_test:
