@@ -134,7 +134,9 @@ else
     dotnet publish "$REPO_DIR/backend/XNK.API/XNK.API.csproj" \
       -c Release \
       -o "$STAGE_API" \
-      /p:DebugType=None /p:DebugSymbols=false
+      --disable-build-servers \
+      /p:DebugType=None /p:DebugSymbols=false \
+      9>&-
 
     rm -f "$STAGE_API/appsettings.Development.json" "$STAGE_API"/*.pdb
     rm -rf "$STAGE_API/uploads" "$STAGE_API/backups" "$STAGE_API/apk" "$STAGE_API/secrets"
