@@ -1598,7 +1598,7 @@ public class AdminController : ControllerBase
     [HttpGet("fcm/status")]
     public async Task<IActionResult> GetFcmStatus(CancellationToken ct)
     {
-        var cred = _fcmPush.GetCredentialStatus();
+        var cred = await _fcmPush.GetCredentialStatusAsync(_db, ct);
         var config = await ScheduledFcmPushService.LoadConfigAsync(_db, ct);
 
         var conn = await OpenConnAsync();
@@ -1702,13 +1702,13 @@ public class AdminController : ControllerBase
 
     [AdminElevated(requirePinConfirm: true)]
     [HttpPost("fcm/credentials")]
-    public async Task<IActionResult> SaveFcmCredentials([FromBody] AdminFcmCredentialsDto dto)
+    public async Task<IActionResult> SaveFcmCredentials([FromBody] AdminFcmCredentialsDto dto, CancellationToken ct)
     {
         var raw = (dto?.ServiceAccountJson ?? string.Empty).Trim();
         if (raw.Length < 100 || raw.Length > 32768)
             return BadRequest(ApiResponse<object>.Error("Nội dung Firebase Service Account JSON không hợp lệ."));
 
-        var (ok, status, err) = await _fcmPush.SaveServiceAccountJsonAsync(raw);
+        var (ok, status, err) = await _fcmPush.SaveServiceAccountJsonAsync(_db, raw, CurrentUsername, ct);
         if (!ok)
             return BadRequest(ApiResponse<object>.Error(err));
 
@@ -1725,7 +1725,7 @@ public class AdminController : ControllerBase
     [HttpPost("fcm/test")]
     public async Task<IActionResult> SendFcmTest([FromBody] AdminFcmTestDto? dto, CancellationToken ct)
     {
-        var cred = _fcmPush.GetCredentialStatus();
+        var cred = await _fcmPush.GetCredentialStatusAsync(_db, ct);
         if (!cred.Configured)
             return BadRequest(ApiResponse<object>.Error("Chưa cấu hình Firebase Service Account JSON."));
 

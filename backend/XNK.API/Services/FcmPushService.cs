@@ -50,6 +50,8 @@ public class FcmPushService
     private string? _cachedAccessToken;
     private DateTime _cachedAccessTokenExpUtc = DateTime.MinValue;
     private string? _cachedProjectId;
+    private string? _cachedDbRawJson;
+    private bool _dbLoaded;
 
     private static readonly JsonSerializerOptions SnakeReadOpts = new()
     {
@@ -79,23 +81,53 @@ public class FcmPushService
         return (null, "none");
     }
 
-    private FirebaseServiceAccount? LoadServiceAccount(out string source, out string? error)
+    private async Task<string?> LoadRawFromDbAsync(AppDbContext? db, CancellationToken ct)
     {
-        error = null;
-        var (path, src) = ResolveCredentialPath();
-        source = src;
-        if (string.IsNullOrEmpty(path)) return null;
-
+        if (_dbLoaded) return _cachedDbRawJson;
+        if (db == null) return null;
         try
         {
-            var raw = File.ReadAllText(path, Encoding.UTF8);
-            var sa = ParseAndValidateServiceAccount(raw, out error);
-            return sa;
+            var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT value::text FROM admin_platform_config WHERE key = 'fcm_service_account';";
+            var raw = await cmd.ExecuteScalarAsync(ct) as string;
+            _cachedDbRawJson = string.IsNullOrWhiteSpace(raw) ? null : raw;
+            _dbLoaded = true;
+            return _cachedDbRawJson;
         }
         catch (Exception ex)
         {
-            error = $"Không thể đọc file Firebase Service Account: {ex.Message}";
+            _logger.LogWarning(ex, "Could not read fcm_service_account from database.");
             return null;
+        }
+    }
+
+    private async Task<(FirebaseServiceAccount? Account, string Source, string? Error)> LoadServiceAccountAsync(
+        AppDbContext? db, CancellationToken ct = default)
+    {
+        // 1. Database (uploaded via Admin Center — immune to VPS folder permissions & persists across deploys)
+        var dbRaw = await LoadRawFromDbAsync(db, ct);
+        if (!string.IsNullOrWhiteSpace(dbRaw))
+        {
+            var saDb = ParseAndValidateServiceAccount(dbRaw, out var dbErr);
+            if (saDb != null) return (saDb, "database", null);
+            return (null, "database", dbErr);
+        }
+
+        // 2. Fallback to env var / local file
+        var (path, src) = ResolveCredentialPath();
+        if (string.IsNullOrEmpty(path)) return (null, "none", null);
+
+        try
+        {
+            var raw = await File.ReadAllTextAsync(path, Encoding.UTF8, ct);
+            var sa = ParseAndValidateServiceAccount(raw, out var err);
+            return (sa, src, err);
+        }
+        catch (Exception ex)
+        {
+            return (null, src, $"Không thể đọc file Firebase Service Account: {ex.Message}");
         }
     }
 
@@ -161,9 +193,9 @@ public class FcmPushService
         }
     }
 
-    public FcmCredentialStatus GetCredentialStatus()
+    public async Task<FcmCredentialStatus> GetCredentialStatusAsync(AppDbContext? db, CancellationToken ct = default)
     {
-        var sa = LoadServiceAccount(out var source, out var error);
+        var (sa, source, error) = await LoadServiceAccountAsync(db, ct);
         if (sa == null)
         {
             return new FcmCredentialStatus
@@ -183,34 +215,55 @@ public class FcmPushService
         };
     }
 
-    public async Task<(bool Ok, FcmCredentialStatus Status, string Error)> SaveServiceAccountJsonAsync(string rawJson)
+    public async Task<(bool Ok, FcmCredentialStatus Status, string Error)> SaveServiceAccountJsonAsync(
+        AppDbContext db, string rawJson, string updatedBy, CancellationToken ct = default)
     {
         var sa = ParseAndValidateServiceAccount(rawJson, out var err);
         if (sa == null)
         {
-            return (false, GetCredentialStatus(), err ?? "File JSON không hợp lệ.");
+            return (false, await GetCredentialStatusAsync(db, ct), err ?? "File JSON không hợp lệ.");
         }
 
-        var dir = Path.GetDirectoryName(DefaultSecretFilePath)!;
-        if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+        var trimmed = rawJson.Trim();
 
-        await File.WriteAllTextAsync(DefaultSecretFilePath, rawJson.Trim(), new UTF8Encoding(false));
-
-        if (!OperatingSystem.IsWindows())
+        // 1. Persist reliably in PostgreSQL (works regardless of VPS folder ownership / read-only app dir)
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+        await using (var cmd = conn.CreateCommand())
         {
-            try
+            cmd.CommandText = @"
+                INSERT INTO admin_platform_config (key, value, updated_at, updated_by)
+                VALUES ('fcm_service_account', @val::jsonb, NOW(), @by)
+                ON CONFLICT (key) DO UPDATE SET
+                    value = EXCLUDED.value,
+                    updated_at = NOW(),
+                    updated_by = EXCLUDED.updated_by;";
+            cmd.Parameters.AddWithValue("val", trimmed);
+            cmd.Parameters.AddWithValue("by", string.IsNullOrWhiteSpace(updatedBy) ? "admin" : updatedBy);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        // 2. Best-effort mirror to local secrets/ file (never fail HTTP request if directory is read-only)
+        try
+        {
+            var dir = Path.GetDirectoryName(DefaultSecretFilePath)!;
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            await File.WriteAllTextAsync(DefaultSecretFilePath, trimmed, new UTF8Encoding(false), ct);
+            if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(DefaultSecretFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not chmod 600 on {Path}", DefaultSecretFilePath);
-            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogInformation("Skipped local secrets file write (saved safely in PostgreSQL): {Message}", ex.Message);
         }
 
-        await _tokenLock.WaitAsync();
+        await _tokenLock.WaitAsync(ct);
         try
         {
+            _cachedDbRawJson = trimmed;
+            _dbLoaded = true;
             _cachedAccessToken = null;
             _cachedAccessTokenExpUtc = DateTime.MinValue;
             _cachedProjectId = null;
@@ -220,13 +273,13 @@ public class FcmPushService
             _tokenLock.Release();
         }
 
-        return (true, GetCredentialStatus(), string.Empty);
+        return (true, await GetCredentialStatusAsync(db, ct), string.Empty);
     }
 
     private static string Base64UrlEncode(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private async Task<(string? AccessToken, string? ProjectId, string? Error)> GetAccessTokenAsync(CancellationToken ct)
+    private async Task<(string? AccessToken, string? ProjectId, string? Error)> GetAccessTokenAsync(AppDbContext db, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(_cachedAccessToken) &&
             !string.IsNullOrEmpty(_cachedProjectId) &&
@@ -245,7 +298,7 @@ public class FcmPushService
                 return (_cachedAccessToken, _cachedProjectId, null);
             }
 
-            var sa = LoadServiceAccount(out _, out var err);
+            var (sa, _, err) = await LoadServiceAccountAsync(db, ct);
             if (sa == null)
                 return (null, null, err ?? "Chưa cấu hình Firebase Service Account JSON.");
 
@@ -316,7 +369,7 @@ public class FcmPushService
         var result = new FcmSendResult { TargetCount = tokens.Count };
         if (tokens.Count == 0) return result;
 
-        var (accessToken, projectId, authErr) = await GetAccessTokenAsync(ct);
+        var (accessToken, projectId, authErr) = await GetAccessTokenAsync(db, ct);
         if (string.IsNullOrEmpty(accessToken) || string.IsNullOrEmpty(projectId))
         {
             result.FailCount = tokens.Count;

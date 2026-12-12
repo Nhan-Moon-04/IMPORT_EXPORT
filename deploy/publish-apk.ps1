@@ -15,7 +15,7 @@ param(
     [switch]$SkipBuild,
     [switch]$FatApk,
     [switch]$RunPubGet,
-    [string]$VpsHost = "root@hieploivn.duckdns.org",
+    [string]$VpsHost = "ubuntu@hieploivn.duckdns.org",
     [string]$Domain = "hieploivn.duckdns.org"
 )
 
@@ -189,7 +189,7 @@ fi
 # Gui script dang Base64 de Windows PowerShell 5.1 khong bao gio chen \r\n vao cuoi stdin
 $remoteScriptUnix = $remoteScript.Replace("`r`n", "`n").Replace("`r", "`n") + "`n"
 $remoteScriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($remoteScriptUnix))
-ssh $VpsHost "printf '%s' '$remoteScriptB64' | base64 -d | bash -s"
+ssh -t $VpsHost "printf '%s' '$remoteScriptB64' | base64 -d > /tmp/xnk-apk-pub.sh && ([ `$(id -u) -eq 0 ] && bash /tmp/xnk-apk-pub.sh || sudo bash /tmp/xnk-apk-pub.sh); rc=`$?; rm -f /tmp/xnk-apk-pub.sh; exit `$rc"
 if ($LASTEXITCODE -ne 0) { throw "Loi cap nhat manifest tren VPS" }
 
 # Kiem tra API live sau khi phat hanh

@@ -98,7 +98,8 @@ public class ScheduledFcmPushService : BackgroundService
 
         var cfg = await LoadConfigAsync(db, ct);
         if (!cfg.Enabled) return;
-        if (!_fcm.GetCredentialStatus().Configured) return;
+        var cred = await _fcm.GetCredentialStatusAsync(db, ct);
+        if (!cred.Configured) return;
 
         var tz = GetVietnamTimeZone();
         var nowVn = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
@@ -136,7 +137,7 @@ public class ScheduledFcmPushService : BackgroundService
         string? slotPrefix = null,
         CancellationToken ct = default)
     {
-        var cred = _fcm.GetCredentialStatus();
+        var cred = await _fcm.GetCredentialStatusAsync(db, ct);
         var tokens = await FcmPushService.GetActiveTokensAsync(db, cfg.TargetRoles, ct);
         var alerts = await BuildAlertCandidatesAsync(db, cfg, ct);
 
