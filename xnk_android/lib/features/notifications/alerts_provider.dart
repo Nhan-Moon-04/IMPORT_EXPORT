@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -130,3 +131,52 @@ final alertsProvider = FutureProvider<AlertsData>((ref) async {
   alerts.sort((a, b) => b.severity.compareTo(a.severity));
   return AlertsData(open, alerts, warnDays, exchangeRate: exchangeRate);
 });
+
+/// Persisted set of Admin announcement IDs the user has marked as read.
+class ReadAnnouncementsNotifier extends StateNotifier<Set<String>> {
+  static const _kPrefsKey = 'xnk_read_announcement_ids';
+
+  ReadAnnouncementsNotifier() : super(const {}) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_kPrefsKey);
+      if (list != null && list.isNotEmpty) {
+        state = list.toSet();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> markRead(String id) async {
+    final clean = id.trim();
+    if (clean.isEmpty || state.contains(clean)) return;
+    final next = {...state, clean};
+    state = next;
+    await _save(next);
+  }
+
+  Future<void> markAllRead(Iterable<String> ids) async {
+    final next = {...state, ...ids.map((e) => e.trim()).where((e) => e.isNotEmpty)};
+    if (next.length == state.length) return;
+    state = next;
+    await _save(next);
+  }
+
+  Future<void> _save(Set<String> ids) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // Keep latest 200 IDs so prefs never grow unbounded
+      final list = ids.toList();
+      final trimmed = list.length > 200 ? list.sublist(list.length - 200) : list;
+      await prefs.setStringList(_kPrefsKey, trimmed);
+    } catch (_) {}
+  }
+}
+
+final readAnnouncementsProvider =
+    StateNotifierProvider<ReadAnnouncementsNotifier, Set<String>>(
+  (ref) => ReadAnnouncementsNotifier(),
+);

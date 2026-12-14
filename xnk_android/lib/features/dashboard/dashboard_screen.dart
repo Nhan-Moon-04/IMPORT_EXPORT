@@ -398,23 +398,57 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (b.announcements.isNotEmpty) ...[
-                                  PressScale(
-                                    onTap: () => pushPage(ctx, const AnnouncementsScreen()),
-                                    child: XBanner(
-                                      tone: safeStr(b.announcements.first['severity']).toLowerCase() == 'urgent'
-                                          ? Tone.danger
-                                          : Tone.primary,
-                                      title: safeStr(b.announcements.first['title'], 'Thông báo hệ thống'),
-                                      message: safeStr(b.announcements.first['message']),
-                                      action: b.announcements.length > 1
-                                          ? Text(
-                                              '+${b.announcements.length - 1}',
-                                              style: ctx.tt.labelMedium?.copyWith(color: c.primary, fontWeight: FontWeight.w700),
-                                            )
-                                          : Icon(LucideIcons.chevronRight, size: 17, color: c.primary),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
+                                  Builder(builder: (bCtx) {
+                                    final readIds = ref.watch(readAnnouncementsProvider);
+                                    final unread = b.announcements.where((a) {
+                                      final id = safeStr(a['id']);
+                                      final pinned = a['isPinned'] == true;
+                                      return pinned || id.isEmpty || !readIds.contains(id);
+                                    }).toList();
+                                    if (unread.isEmpty) return const SizedBox.shrink();
+                                    final first = unread.first;
+                                    final firstId = safeStr(first['id']);
+                                    final isPinned = first['isPinned'] == true;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 12),
+                                      child: PressScale(
+                                        onTap: () => pushPage(ctx, const AnnouncementsScreen()),
+                                        child: XBanner(
+                                          tone: safeStr(first['severity']).toLowerCase() == 'urgent'
+                                              ? Tone.danger
+                                              : Tone.primary,
+                                          title: safeStr(first['title'], 'Thông báo hệ thống'),
+                                          message: safeStr(first['message']),
+                                          action: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (unread.length > 1)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(right: 4),
+                                                  child: Text(
+                                                    '+${unread.length - 1}',
+                                                    style: ctx.tt.labelMedium?.copyWith(color: c.primary, fontWeight: FontWeight.w700),
+                                                  ),
+                                                ),
+                                              if (!isPinned && firstId.isNotEmpty)
+                                                IconButton(
+                                                  tooltip: 'Đánh dấu đã đọc',
+                                                  visualDensity: VisualDensity.compact,
+                                                  padding: EdgeInsets.zero,
+                                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                                  icon: Icon(LucideIcons.check, size: 17, color: c.primary),
+                                                  onPressed: () {
+                                                    ref.read(readAnnouncementsProvider.notifier).markRead(firstId);
+                                                  },
+                                                )
+                                              else
+                                                Icon(LucideIcons.chevronRight, size: 17, color: c.primary),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }),
                                 ],
 
                                 // Urgent ETA alert pill card

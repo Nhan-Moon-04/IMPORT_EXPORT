@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/ui.dart';
 import '../auth/auth_provider.dart';
+import '../notifications/alerts_provider.dart';
 
 // ═════════════════════════ 1. Profile + Permissions + Activity ═════════════════════════
 
@@ -480,30 +481,161 @@ class AnnouncementsScreen extends ConsumerWidget {
         _ => Tone.primary,
       };
 
+  void _showDetailSheet(BuildContext context, Map<String, dynamic> a, bool isRead, VoidCallback onMarkRead) {
+    final c = context.c;
+    final title = safeStr(a['title'], 'Thông báo hệ thống');
+    final message = safeStr(a['message']);
+    final created = fmtDateTime(a['createdAt']);
+    final isPinned = a['isPinned'] == true;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(title, style: sCtx.tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  ),
+                  if (isPinned)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: c.primarySoft, borderRadius: BorderRadius.circular(99)),
+                      child: Text('Ghim', style: sCtx.tt.labelSmall?.copyWith(color: c.primary, fontWeight: FontWeight.w700)),
+                    ),
+                ],
+              ),
+              if (created.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(created, style: sCtx.tt.bodySmall?.copyWith(color: c.muted)),
+              ],
+              const SizedBox(height: 14),
+              Text(message, style: sCtx.tt.bodyMedium?.copyWith(height: 1.5)),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  if (!isRead && !isPinned)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          onMarkRead();
+                          Navigator.pop(sCtx);
+                        },
+                        icon: const Icon(LucideIcons.check, size: 16),
+                        label: const Text('Đã đọc & Ẩn'),
+                      ),
+                    ),
+                  if (!isRead && !isPinned) const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(sCtx),
+                      child: const Text('Đóng'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final api = ref.read(apiClientProvider);
+    final readIds = ref.watch(readAnnouncementsProvider);
+    final c = context.c;
+    List<Map<String, dynamic>> latestList = const [];
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Thông báo hệ thống')),
+      appBar: AppBar(
+        title: const Text('Thông báo hệ thống'),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              final ids = latestList
+                  .where((a) => a['isPinned'] != true)
+                  .map((a) => safeStr(a['id']))
+                  .where((id) => id.isNotEmpty)
+                  .toList();
+              if (ids.isEmpty) return;
+              ref.read(readAnnouncementsProvider.notifier).markAllRead(ids);
+              showSnack(context, 'Đã đánh dấu tất cả thông báo là đã đọc');
+            },
+            icon: const Icon(LucideIcons.checkCheck, size: 16),
+            label: const Text('Đọc hết'),
+          ),
+        ],
+      ),
       body: AsyncView<List<Map<String, dynamic>>>(
         load: (f) async => extractList(await api.get('/api/admin/announcements/active', forceRefresh: f)),
         builder: (ctx, list, reload) {
+          latestList = list;
           if (list.isEmpty) {
             return const XEmpty(icon: LucideIcons.megaphone, title: 'Không có thông báo mới');
           }
+          // Show unread announcements first, then read ones below
+          final sorted = [...list]..sort((a, b) {
+              final ra = readIds.contains(safeStr(a['id'])) ? 1 : 0;
+              final rb = readIds.contains(safeStr(b['id'])) ? 1 : 0;
+              return ra.compareTo(rb);
+            });
           return RefreshIndicator(
             onRefresh: reload,
             child: ListView.separated(
               padding: Sp.page,
-              itemCount: list.length,
+              itemCount: sorted.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (ctx, i) {
-                final a = list[i];
-                final t = _tone(safeStr(a['severity']));
-                return XBanner(
-                  tone: t,
-                  title: safeStr(a['title'], 'Thông báo'),
-                  message: '${safeStr(a['message'])}\n${fmtDateTime(a['createdAt'])}',
+                final a = sorted[i];
+                final id = safeStr(a['id']);
+                final isPinned = a['isPinned'] == true;
+                final isRead = !isPinned && id.isNotEmpty && readIds.contains(id);
+                final t = isRead ? Tone.neutral : _tone(safeStr(a['severity']));
+                return Opacity(
+                  opacity: isRead ? 0.62 : 1.0,
+                  child: PressScale(
+                    onTap: () {
+                      if (!isPinned && id.isNotEmpty) {
+                        ref.read(readAnnouncementsProvider.notifier).markRead(id);
+                      }
+                      _showDetailSheet(ctx, a, isRead, () {
+                        if (id.isNotEmpty) {
+                          ref.read(readAnnouncementsProvider.notifier).markRead(id);
+                        }
+                      });
+                    },
+                    child: XBanner(
+                      tone: t,
+                      title: safeStr(a['title'], 'Thông báo'),
+                      message: '${safeStr(a['message'])}\n${fmtDateTime(a['createdAt'])}',
+                      action: isRead
+                          ? Text(
+                              'Đã đọc',
+                              style: ctx.tt.labelSmall?.copyWith(color: c.muted, fontWeight: FontWeight.w600),
+                            )
+                          : (!isPinned && id.isNotEmpty)
+                              ? IconButton(
+                                  tooltip: 'Đánh dấu đã đọc',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(LucideIcons.check, size: 17, color: c.primary),
+                                  onPressed: () {
+                                    ref.read(readAnnouncementsProvider.notifier).markRead(id);
+                                  },
+                                )
+                              : null,
+                    ),
+                  ),
                 );
               },
             ),

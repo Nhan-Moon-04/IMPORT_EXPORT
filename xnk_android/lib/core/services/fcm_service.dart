@@ -196,6 +196,7 @@ class FcmService {
             ticker: title,
             styleInformation: BigTextStyleInformation(body, contentTitle: title),
             icon: '@drawable/ic_stat_imexn',
+            largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
             color: const Color(0xFF154D86),
           ),
         ),
