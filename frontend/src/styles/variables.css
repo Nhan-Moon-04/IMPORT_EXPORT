@@ -7,10 +7,11 @@
 :root {
   color-scheme: light;
 
-  /* Typography System (Full Vietnamese Support) */
-  --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Typography System (MISA-grade crisp Inter + Tabular Numerals, Full Vietnamese) */
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   /* Core Brand & Semantic Trade Palette (Restrained Maritime Precision) */
   --amis-blue: #154d86;             /* Maritime Deep Blue — Primary & Import */
@@ -44,9 +45,9 @@
   --amis-surface-subtle: #f6f8fb;
   --amis-border: #dbe2eb;
   --amis-border-strong: #c1ccd9;
-  --amis-text: #0f172a;
-  --amis-text-secondary: #334155;
-  --amis-text-muted: #5a6a7e;
+  --amis-text: #111827;
+  --amis-text-secondary: #374151;
+  --amis-text-muted: #4b5563;
   --amis-row-hover: #f3f6fa;
   --amis-row-selected: #e8f1fb;
 

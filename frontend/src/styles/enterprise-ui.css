@@ -1656,3 +1656,162 @@
   border-color: rgba(180, 83, 9, 0.26);
   color: var(--amis-orange);
 }
+
+/* ==========================================================================
+   11. MISA AMIS CRISP READABILITY & TABULAR NUMERAL HARMONIZATION
+   Clear 13.5px Data Cells · High-Contrast Ink · Clean Non-Slashed Numerals
+   Full Light & Dark Theme Parity
+   ========================================================================== */
+
+/* Data tables across all modules */
+.uwx-table thead th,
+.erp-table thead th,
+.misa-table thead th,
+.amis-table thead th,
+.adm-table thead th {
+  font-family: var(--font-family);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  padding: 9px 11px;
+  line-height: 1.35;
+}
+
+.uwx-table tbody td,
+.erp-table tbody td,
+.misa-table tbody td,
+.amis-table tbody td,
+.adm-table tbody td {
+  font-family: var(--font-family);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-main);
+  padding: 9px 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.uwx-table tfoot td,
+.erp-table tfoot td,
+.misa-table tfoot td,
+.amis-table tfoot td {
+  font-family: var(--font-family);
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 10px 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shipment Detail & Voucher Info Cards */
+.sdx-page {
+  font-size: 13.5px;
+}
+
+.sdx-title {
+  font-size: 17px;
+  letter-spacing: -0.015em;
+}
+
+.sdx-col-head {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.sdx-partner-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.sdx-kv-row,
+.erp-kv-row {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sdx-kv-label,
+.erp-kv-label {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.sdx-kv-val,
+.erp-kv-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.sdx-kpi-amount {
+  font-family: var(--font-family);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.sdx-tab,
+.detail-tab {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Forms, Drawers, Inputs & Buttons */
+.sdw-label,
+.adm-field > label,
+.sfm-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sdw-input,
+.sdw-select,
+.sdw-textarea,
+.adm-input,
+.adm-select,
+.adm-textarea,
+.uwx-select,
+.uwx-search input {
+  font-family: var(--font-family);
+  font-size: 13.5px;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn {
+  font-size: 13px;
+}
+
+.uwx-kv-label {
+  font-size: 12px;
+}
+
+.uwx-kv-val {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.uwx-ledger-metric,
+.misa-pg-bar {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean tabular numbers everywhere (never blurry slashed-zero monospace) */
+.erp-mono,
+.sdx-mono,
+.sdx-code,
+.sdx-num,
+.uwx-code,
+.uwx-num,
+.uwx-money,
+.db-kpi-val,
+.finx-kpi-val {
+  font-family: var(--font-family) !important;
+  font-variant-numeric: tabular-nums;
+}

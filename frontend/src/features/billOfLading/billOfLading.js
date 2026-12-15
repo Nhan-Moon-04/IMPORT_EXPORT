@@ -1644,21 +1644,21 @@ export async function openBLModal(bl = null, onSaved = null, defaultShipmentId =
         <div class="sdw-grid-2" style="margin-bottom:10px;">
           <div class="sdw-field">
             <label class="sdw-label">Hãng Tàu / Vận Chuyển</label>
-            <input type="text" id="bl-shipping-line" class="sdw-input" placeholder="COSCO, EVERGREEN, ONE, MAERSK..." value="${bl?.shippingLine || 'COSCO SHIPPING'}">
+            <input type="text" id="bl-shipping-line" class="sdw-input" placeholder="Nhập tên hãng tàu (VD: COSCO, EVERGREEN, ONE, MAERSK...)" value="${escapeHtml(bl?.shippingLine || '')}">
           </div>
           <div class="sdw-field">
             <label class="sdw-label">Tên Tàu &amp; Chuyến (Vessel/Voy)</label>
-            <input type="text" id="bl-vessel-voyage" class="sdw-input" placeholder="VD: COSCO PRIDE / 024E" value="${bl?.vesselVoyage || ''}">
+            <input type="text" id="bl-vessel-voyage" class="sdw-input" placeholder="VD: COSCO PRIDE / 024E" value="${escapeHtml(bl?.vesselVoyage || '')}">
           </div>
         </div>
         <div class="sdw-grid-3" style="margin-bottom:10px;">
           <div class="sdw-field">
             <label class="sdw-label">Cảng Xếp Hàng (POL)</label>
-            <input type="text" id="bl-pol" class="sdw-input" placeholder="Cảng xếp hàng..." value="${bl?.pol || 'Shanghai Port, China'}">
+            <input type="text" id="bl-pol" class="sdw-input" placeholder="Cảng xếp hàng (POL)..." value="${escapeHtml(bl?.pol || '')}">
           </div>
           <div class="sdw-field">
             <label class="sdw-label">Cảng Dỡ Hàng (POD)</label>
-            <input type="text" id="bl-pod" class="sdw-input" placeholder="Cảng dỡ hàng..." value="${bl?.pod || 'Cat Lai Port, Ho Chi Minh City'}">
+            <input type="text" id="bl-pod" class="sdw-input" placeholder="Cảng dỡ hàng (POD)..." value="${escapeHtml(bl?.pod || '')}">
           </div>
           <div class="sdw-field">
             <label class="sdw-label">Điều Kiện Cước (Freight)</label>
@@ -1720,28 +1720,53 @@ export async function openBLModal(bl = null, onSaved = null, defaultShipmentId =
   const blTitle = `<span class="sdw-badge">B/L</span><span>${isEdit ? `Chỉnh Sửa Vận Đơn: ${escapeHtml(bl.blNumber)}` : 'Tạo Mới Vận Đơn Đường Biển (Bill of Lading)'}</span>`;
   openDrawer(blTitle, content, blFooter, '800px');
 
-  // Auto-fill from shipment change
+  // Auto-fill POL, POD, Packages & Gross Weight from linked shipment's actual items & voyage info
   const selShp = document.getElementById('bl-shipment-id');
-  selShp?.addEventListener('change', (e) => {
-    const sel = e.target;
-    const opt = sel.options[sel.selectedIndex];
-    if (opt && opt.value) {
-      const pol = opt.getAttribute('data-pol');
-      const pod = opt.getAttribute('data-pod');
-      const gw = opt.getAttribute('data-gw');
-      const qty = opt.getAttribute('data-qty');
-      const code = opt.getAttribute('data-code');
+  const syncFromShipment = async (shipId) => {
+    if (!shipId || isEdit) return;
+    const polEl = document.getElementById('bl-pol');
+    const podEl = document.getElementById('bl-pod');
+    const pkgEl = document.getElementById('bl-packages');
+    const gwEl = document.getElementById('bl-gw');
 
-      if (pol && !document.getElementById('bl-pol').value) document.getElementById('bl-pol').value = pol;
-      if (pod && !document.getElementById('bl-pod').value) document.getElementById('bl-pod').value = pod;
-      if (gw && !document.getElementById('bl-gw').value) document.getElementById('bl-gw').value = gw;
-      if (qty && !document.getElementById('bl-packages').value) document.getElementById('bl-packages').value = qty;
-      if (code && !document.getElementById('bl-number').value) document.getElementById('bl-number').value = `COSU-${code}`;
+    // Quick fallback from option attributes while full detail loads
+    const opt = selShp?.options?.[selShp.selectedIndex];
+    if (opt && opt.value === shipId) {
+      const optPol = opt.getAttribute('data-pol') || '';
+      const optPod = opt.getAttribute('data-pod') || '';
+      const optGw = opt.getAttribute('data-gw') || '';
+      if (polEl) polEl.value = optPol;
+      if (podEl) podEl.value = optPod;
+      if (gwEl && optGw) gwEl.value = optGw;
     }
+
+    try {
+      const detailRes = await api.get(`/api/shipments/${shipId}`);
+      const detail = detailRes?.data || detailRes;
+      if (!detail) return;
+      // Ensure user didn't close modal or switch to a different shipment mid-flight
+      const curSelected = defaultShipmentId || document.getElementById('bl-shipment-id')?.value;
+      if (String(curSelected || '').toLowerCase() !== String(shipId).toLowerCase()) return;
+
+      const items = Array.isArray(detail.items) ? detail.items : [];
+      const sumPackages = items.reduce((acc, it) => acc + (Number(it.packages) || 0), 0);
+      const sumGw = items.reduce((acc, it) => acc + (Number(it.grossWeight) || 0), 0);
+      const finalGw = sumGw > 0 ? sumGw : (Number(detail.totalGrossWeight) || 0);
+
+      if (polEl) polEl.value = detail.portOfLoading || '';
+      if (podEl) podEl.value = detail.portOfDischarge || '';
+      if (pkgEl) pkgEl.value = sumPackages > 0 ? String(Math.round(sumPackages)) : '';
+      if (gwEl) gwEl.value = finalGw > 0 ? String(Math.round(finalGw * 1000) / 1000) : '';
+    } catch (_) {}
+  };
+
+  selShp?.addEventListener('change', (e) => {
+    const shipId = e.target?.value;
+    if (shipId) syncFromShipment(shipId);
   });
 
-  if (!isEdit && targetShipmentId && selShp) {
-    selShp.dispatchEvent(new Event('change'));
+  if (!isEdit && targetShipmentId) {
+    syncFromShipment(targetShipmentId);
   }
 
   document.getElementById('btn-cancel-bl')?.addEventListener('click', closeModal);

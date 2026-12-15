@@ -23,8 +23,9 @@ body {
   font-family: var(--font-family);
   background-color: var(--bg-app);
   color: var(--text-main);
-  font-size: 13px;
-  line-height: 1.46;
+  font-size: 13.5px;
+  line-height: 1.48;
+  font-variant-numeric: tabular-nums;
   height: 100vh;
   width: 100vw;
   overflow: hidden;
@@ -38,8 +39,17 @@ h1, h2, h3, .page-title, .dash-title, .sys-title, .reports-title, .login-title {
   text-wrap: balance;
 }
 
-code, pre, kbd, .mono-num {
-  font-family: var(--font-mono);
+code, pre, kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.mono-num,
+.erp-mono,
+.sdx-mono,
+.uwx-code,
+.uwx-num {
+  font-family: var(--font-family);
   font-variant-numeric: tabular-nums;
 }
 
