@@ -23,8 +23,8 @@ namespace XNK.API.Services;
 /// </summary>
 public sealed class BackupManagerService
 {
-    public const int MaxCloudBackups = 5;
-    public const int MaxTotalBackups = 15;
+    public const int MaxCloudBackups = 3;
+    public const int MaxTotalBackups = 13;
     public const long MaxUploadBackupBytes = 100L * 1024 * 1024;
     private const string CloudRefsConfigKey = "backup_cloud_refs";
     private const string R2BackupPrefix = "backups/";
