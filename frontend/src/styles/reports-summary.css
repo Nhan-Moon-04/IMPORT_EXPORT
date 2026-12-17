@@ -1,0 +1,12 @@
+/* ==========================================================================
+   IMEX N — Tổng Hợp Lô Nhập / Xuất (reports-summary.css)
+   Dedicated Executive Cross-Flow Summary styling
+   ========================================================================== */
+
+.rpt-page-summary .rpt-toolbar {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.rpt-page-summary .rpt-charts-panel.open {
+  background: var(--bg-subtle);
+}

@@ -1,0 +1,25 @@
+/* ==========================================================================
+   IMEX N — Tra Cứu Sản Phẩm Sợi (search-products.css)
+   Dedicated styling for Yarn Product / SKU lookup (/search-products)
+   ========================================================================== */
+
+.srx-page-products .srx-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.srx-page-products .srx-scope-badge svg {
+  width: 14px;
+  height: 14px;
+  color: var(--brand-primary);
+}

@@ -2,7 +2,7 @@
  * On-demand Vendor JS & Route CSS Loader with unified cache-busting & cascade ordering.
  * Keeps cold-load (/login and initial route) minimal while preventing FOUC (CLS = 0).
  */
-export const ASSET_VERSION = (typeof window !== 'undefined' && window.__XNK_ASSET_V) || '20261215-1';
+export const ASSET_VERSION = (typeof window !== 'undefined' && window.__XNK_ASSET_V) || '20261217-2';
 
 const _scriptPromises = new Map();
 const _stylePromises = new Map();
@@ -154,9 +154,9 @@ export const ROUTE_STYLES = {
   'costs': ['finance.css'],
   'payments': ['finance.css'],
   'cost-allocation': ['finance.css'],
-  'reports-import': ['reports.css', 'search.css', 'partners.css'],
-  'reports-export': ['reports.css', 'search.css', 'partners.css'],
-  'reports-summary': ['reports.css', 'search.css', 'partners.css'],
+  'reports-import': ['reports.css', 'reports-import.css', 'search.css', 'partners.css'],
+  'reports-export': ['reports.css', 'reports-export.css', 'search.css', 'partners.css'],
+  'reports-summary': ['reports.css', 'reports-summary.css', 'search.css', 'partners.css'],
   'excel': ['system.css'],
   'system-notifications': ['system.css', 'system-admin.css', 'system-notifications.css'],
   'users': ['system.css', 'system-admin.css'],
@@ -167,13 +167,13 @@ export const ROUTE_STYLES = {
   'profile': ['system.css', 'system-admin.css'],
   'user-profile': ['system.css', 'system-admin.css'],
   'change-password': ['system.css', 'system-admin.css'],
-  'search': ['search.css', 'reports.css', 'partners.css'],
-  'search-products': ['search.css', 'reports.css', 'partners.css'],
-  'search-suppliers': ['search.css', 'reports.css', 'partners.css'],
-  'search-customers': ['search.css', 'reports.css', 'partners.css'],
-  'search-invoices': ['search.css', 'reports.css', 'partners.css'],
-  'search-customs': ['search.css', 'reports.css', 'partners.css'],
-  'search-containers': ['search.css', 'reports.css', 'partners.css'],
+  'search': ['search.css', 'search-general.css', 'reports.css', 'partners.css'],
+  'search-products': ['search.css', 'search-products.css', 'reports.css', 'partners.css'],
+  'search-suppliers': ['search.css', 'search-suppliers.css', 'reports.css', 'partners.css'],
+  'search-customers': ['search.css', 'search-customers.css', 'reports.css', 'partners.css'],
+  'search-invoices': ['search.css', 'search-general.css', 'reports.css', 'partners.css'],
+  'search-customs': ['search.css', 'search-general.css', 'reports.css', 'partners.css'],
+  'search-containers': ['search.css', 'search-general.css', 'reports.css', 'partners.css'],
   'admin-center': ['admin-center.css', 'system-admin.css']
 };
 

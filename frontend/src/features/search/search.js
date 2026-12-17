@@ -37,7 +37,7 @@ function refreshIcons() {
   window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
 }
 
-export async function renderSearchCenter(container, initialType = 'all', initialQuery = '') {
+export async function renderSearchCenter(container, initialType = 'all', initialQuery = '', pageConfig = null) {
   if (typeof searchCleanupFn === 'function') {
     searchCleanupFn();
     searchCleanupFn = null;
@@ -56,9 +56,22 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     ? 'CustomsDeclaration'
     : (initialType === 'invoices' ? 'CommercialInvoice' : 'ALL');
 
+  const cfg = {
+    pageClass: 'srx-page-general',
+    badgeLabel: '',
+    badgeIcon: 'search',
+    lockedTab: null,           // null = show general tabs (shipments + documents), or 'products' | 'partners'
+    lockedFlow: null,          // null | 'Import' | 'Export'
+    partnerNoun: 'Đối tác',
+    partnerScope: 'all',       // 'all' | 'suppliers' | 'customers'
+    searchPlaceholder: 'Tìm Invoice, TKHQ, mã lô, B/L, SKU sợi, số kg hoặc tiền...',
+    pageSizeKey: 'xnk_search_page_size',
+    ...(pageConfig || {})
+  };
+
   const state = {
     keyword: initialQuery || '',
-    flowType: defaultFlow,
+    flowType: cfg.lockedFlow || defaultFlow,
     statusFilter: 'ALL',
     channelFilter: 'ALL',
     docKindFilter: defaultDocKind,
@@ -74,24 +87,67 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     minAmount: '',
     maxAmount: '',
     showAdv: false,
-    activeTab: defaultTab,      // 'shipments' | 'products' | 'partners' | 'documents'
+    activeTab: cfg.lockedTab || defaultTab,      // 'shipments' | 'products' | 'partners' | 'documents'
     sortCol: 'date',
     sortDir: 'desc',
     page: 1,
-    pageSize: getMisaPageSize('xnk_search_page_size', 20),
+    pageSize: getMisaPageSize(cfg.pageSizeKey, 20),
     expandedShipmentIds: new Set(),
     expandedProductKeys: new Set(),
     expandedPartnerKeys: new Set()
   };
 
+  const flowControlHtml = cfg.lockedFlow
+    ? `<span class="srx-scope-badge ${cfg.lockedFlow === 'Import' ? 'is-import' : 'is-export'}">
+         <i data-lucide="${esc(cfg.badgeIcon)}"></i>
+         <span>${esc(cfg.badgeLabel)}</span>
+       </span>`
+    : `${cfg.badgeLabel ? `<span class="srx-scope-badge is-neutral"><i data-lucide="${esc(cfg.badgeIcon)}"></i><span>${esc(cfg.badgeLabel)}</span></span>` : ''}
+       <div class="uwx-seg" id="srxFlowSeg" role="group" aria-label="Loại hình XNK">
+         <button type="button" class="uwx-seg-item ${state.flowType === 'ALL' ? 'active' : ''}" data-flow="ALL">Tất cả</button>
+         <button type="button" class="uwx-seg-item ${state.flowType === 'Import' ? 'active' : ''}" data-flow="Import">Nhập khẩu</button>
+         <button type="button" class="uwx-seg-item ${state.flowType === 'Export' ? 'active' : ''}" data-flow="Export">Xuất khẩu</button>
+       </div>`;
+
+  const tabStripHtml = cfg.lockedTab
+    ? ''
+    : `
+      <!-- 4. GENERAL LOOKUP TABS STRIP (Shipments & Trade Documents only) -->
+      <div class="srx-tab-strip">
+        <div class="srx-tabs" id="srxViewTabs">
+          <button type="button" class="srx-tab ${state.activeTab === 'shipments' ? 'active' : ''}" data-tab="shipments">
+            <i data-lucide="ship"></i>
+            <span>Chứng từ &amp; Lô hàng</span>
+            <span class="srx-tab-cnt" id="srxTabCntShipments">0</span>
+          </button>
+          <button type="button" class="srx-tab ${state.activeTab === 'documents' ? 'active' : ''}" data-tab="documents">
+            <i data-lucide="file-text"></i>
+            <span>Hóa đơn, Tờ khai &amp; B/L</span>
+            <span class="srx-tab-cnt" id="srxTabCntDocs">0</span>
+          </button>
+        </div>
+
+        <div id="srxDocKindWrap" style="display:${state.activeTab === 'documents' ? 'inline-flex' : 'none'}; align-items:center; gap:6px;">
+          <select id="srxDocKindSelect" class="uwx-select srx-sub-select">
+            <option value="ALL">Mọi loại chứng từ</option>
+            <option value="CommercialInvoice" ${state.docKindFilter === 'CommercialInvoice' ? 'selected' : ''}>Commercial Invoice</option>
+            <option value="CustomsDeclaration" ${state.docKindFilter === 'CustomsDeclaration' ? 'selected' : ''}>Tờ khai Hải quan</option>
+            <option value="SalesContract">Sales Contract</option>
+            <option value="PackingList">Packing List</option>
+            <option value="BillOfLading">Vận đơn B/L</option>
+          </select>
+        </div>
+      </div>
+    `;
+
   container.innerHTML = `
-    <div class="uwx-workspace">
-      <!-- 1. PRIMARY SINGLE-ROW SEARCH & FLOW TOOLBAR -->
+    <div class="uwx-workspace ${esc(cfg.pageClass)}">
+      <!-- 1. PRIMARY SINGLE-ROW SEARCH & SCOPE TOOLBAR -->
       <div class="uwx-toolbar srx-toolbar">
         <div class="uwx-tb-left">
           <div class="uwx-search srx-search-main">
             <i data-lucide="search"></i>
-            <input type="text" id="srxKeywordInput" value="${esc(state.keyword)}" placeholder="Tìm Invoice, TKHQ, mã lô, B/L, SKU sợi, số kg hoặc tiền..." autocomplete="off">
+            <input type="text" id="srxKeywordInput" value="${esc(state.keyword)}" placeholder="${esc(cfg.searchPlaceholder)}" autocomplete="off">
             <button type="button" id="srxBtnClearKw" class="uwx-search-clear" title="Xóa từ khóa">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
@@ -99,11 +155,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
 
           <span class="srx-sep" aria-hidden="true"></span>
 
-          <div class="uwx-seg" id="srxFlowSeg" role="group" aria-label="Loại hình XNK">
-            <button type="button" class="uwx-seg-item ${state.flowType === 'ALL' ? 'active' : ''}" data-flow="ALL">Tất cả</button>
-            <button type="button" class="uwx-seg-item ${state.flowType === 'Import' ? 'active' : ''}" data-flow="Import">Nhập khẩu</button>
-            <button type="button" class="uwx-seg-item ${state.flowType === 'Export' ? 'active' : ''}" data-flow="Export">Xuất khẩu</button>
-          </div>
+          ${flowControlHtml}
 
           <button type="button" id="srxBtnToggleAdv" class="uwx-btn" title="Lọc theo khoảng số KG hoặc số tiền chính xác">
             <i data-lucide="sliders-horizontal"></i>
@@ -139,12 +191,12 @@ export async function renderSearchCenter(container, initialType = 'all', initial
           <div class="srx-ms-wrap" id="srxPartnerMsWrap">
             <button type="button" class="srx-ms-btn" id="srxPartnerMsBtn">
               <i data-lucide="building-2"></i>
-              <span class="srx-ms-lbl" id="srxPartnerMsLbl">Tất cả Đối tác</span>
+              <span class="srx-ms-lbl" id="srxPartnerMsLbl">Tất cả ${esc(cfg.partnerNoun)}</span>
               <span class="srx-ms-badge" id="srxPartnerMsBadge" style="display:none;">0</span>
             </button>
             <div class="srx-ms-pop" id="srxPartnerMsPop">
               <div class="srx-ms-search">
-                <input type="text" id="srxPartnerMsSearch" placeholder="Tìm nhanh NCC / Khách hàng..." autocomplete="off">
+                <input type="text" id="srxPartnerMsSearch" placeholder="Tìm nhanh ${esc(cfg.partnerNoun)}..." autocomplete="off">
               </div>
               <div class="srx-ms-actions">
                 <button type="button" class="srx-ms-link" id="srxPartnerSelectAll">Chọn tất cả</button>
@@ -225,42 +277,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
         <button type="button" id="srxClearAdv" class="uwx-btn uwx-btn-xs">Xóa lọc số</button>
       </div>
 
-      <!-- 4. VIEW PERSPECTIVE TABS STRIP -->
-      <div class="srx-tab-strip">
-        <div class="srx-tabs" id="srxViewTabs">
-          <button type="button" class="srx-tab ${state.activeTab === 'shipments' ? 'active' : ''}" data-tab="shipments">
-            <i data-lucide="ship"></i>
-            <span>Chứng từ &amp; Lô hàng</span>
-            <span class="srx-tab-cnt" id="srxTabCntShipments">0</span>
-          </button>
-          <button type="button" class="srx-tab ${state.activeTab === 'products' ? 'active' : ''}" data-tab="products">
-            <i data-lucide="package"></i>
-            <span>Mặt hàng &amp; Lịch sử Sợi</span>
-            <span class="srx-tab-cnt" id="srxTabCntProducts">0</span>
-          </button>
-          <button type="button" class="srx-tab ${state.activeTab === 'partners' ? 'active' : ''}" data-tab="partners">
-            <i data-lucide="building-2"></i>
-            <span>Theo Đối tác (NCC / KH)</span>
-            <span class="srx-tab-cnt" id="srxTabCntPartners">0</span>
-          </button>
-          <button type="button" class="srx-tab ${state.activeTab === 'documents' ? 'active' : ''}" data-tab="documents">
-            <i data-lucide="file-text"></i>
-            <span>Hóa đơn, Tờ khai &amp; B/L</span>
-            <span class="srx-tab-cnt" id="srxTabCntDocs">0</span>
-          </button>
-        </div>
-
-        <div id="srxDocKindWrap" style="display:${state.activeTab === 'documents' ? 'inline-flex' : 'none'}; align-items:center; gap:6px;">
-          <select id="srxDocKindSelect" class="uwx-select srx-sub-select">
-            <option value="ALL">Mọi loại chứng từ</option>
-            <option value="CommercialInvoice" ${state.docKindFilter === 'CommercialInvoice' ? 'selected' : ''}>Commercial Invoice</option>
-            <option value="CustomsDeclaration" ${state.docKindFilter === 'CustomsDeclaration' ? 'selected' : ''}>Tờ khai Hải quan</option>
-            <option value="SalesContract">Sales Contract</option>
-            <option value="PackingList">Packing List</option>
-            <option value="BillOfLading">Vận đơn B/L</option>
-          </select>
-        </div>
-      </div>
+      ${tabStripHtml}
 
       <!-- 5. SCROLLABLE DATA GRID -->
       <div class="uwx-table-scroll" id="srxTableScroll">
@@ -295,11 +312,16 @@ export async function renderSearchCenter(container, initialType = 'all', initial
   const populateMultiSelectLists = () => {
     if (!dataset) return;
 
-    // Partners options
+    // Partners options (strictly scoped to Suppliers / Customers on dedicated pages)
     const pMap = new Map();
-    dataset.suppliers.forEach(s => { if (s.companyName) pMap.set(s.companyName.toLowerCase(), { name: s.companyName, tag: 'NCC' }); });
-    dataset.customers.forEach(c => { if (c.companyName) pMap.set(c.companyName.toLowerCase(), { name: c.companyName, tag: 'KH' }); });
+    if (cfg.partnerScope !== 'customers') {
+      dataset.suppliers.forEach(s => { if (s.companyName) pMap.set(s.companyName.toLowerCase(), { name: s.companyName, tag: 'NCC' }); });
+    }
+    if (cfg.partnerScope !== 'suppliers') {
+      dataset.customers.forEach(c => { if (c.companyName) pMap.set(c.companyName.toLowerCase(), { name: c.companyName, tag: 'KH' }); });
+    }
     dataset.shipments.forEach(s => {
+      if (cfg.lockedFlow && s.type !== cfg.lockedFlow) return;
       if (s.partnerName && !pMap.has(s.partnerName.toLowerCase())) {
         pMap.set(s.partnerName.toLowerCase(), { name: s.partnerName, tag: s.type === 'Export' ? 'KH' : 'NCC' });
       }
@@ -414,7 +436,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     const pLbl = document.getElementById('srxPartnerMsLbl');
     const pBdg = document.getElementById('srxPartnerMsBadge');
     if (pBtn) pBtn.classList.toggle('has-value', pCnt > 0);
-    if (pLbl) pLbl.textContent = pCnt === 0 ? 'Tất cả Đối tác' : (pCnt === 1 ? state.partnerKeys[0] : 'Đối tác đã chọn');
+    if (pLbl) pLbl.textContent = pCnt === 0 ? `Tất cả ${cfg.partnerNoun}` : (pCnt === 1 ? state.partnerKeys[0] : `${cfg.partnerNoun} đã chọn`);
     if (pBdg) { pBdg.style.display = pCnt > 0 ? 'inline-flex' : 'none'; pBdg.textContent = String(pCnt); }
 
     const prCnt = state.productKeys.length;
@@ -449,7 +471,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
     const clrKw = document.getElementById('srxBtnClearKw');
     if (clrKw) clrKw.style.display = state.keyword ? 'inline-flex' : 'none';
     const hasFilter = Boolean(
-      state.keyword || state.flowType !== 'ALL' || state.statusFilter !== 'ALL' ||
+      state.keyword || (!cfg.lockedFlow && state.flowType !== 'ALL') || state.statusFilter !== 'ALL' ||
       state.channelFilter !== 'ALL' || state.dateFrom || state.dateTo ||
       state.partnerKeys.length || state.productKeys.length ||
       state.exactWeight || state.minWeight || state.maxWeight ||
@@ -695,7 +717,7 @@ export async function renderSearchCenter(container, initialType = 'all', initial
   document.getElementById('srxBtnReset')?.addEventListener('click', () => {
     Object.assign(state, {
       keyword: '',
-      flowType: 'ALL',
+      flowType: cfg.lockedFlow || 'ALL',
       statusFilter: 'ALL',
       channelFilter: 'ALL',
       docKindFilter: 'ALL',

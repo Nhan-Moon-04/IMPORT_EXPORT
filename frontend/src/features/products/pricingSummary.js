@@ -10,6 +10,7 @@
  */
 import { api, toast, openModal, closeModal } from '../../core/api.js';
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+import { loadColumnPrefs, saveColumnPrefs, renderDraggableColumnList, reorderColumnsInPlace } from '../../core/columnPrefs.js';
 
 const MIN_VISIBLE_COLS = 4;
 const GROUP_MIN_VISIBLE_COLS = 3;
@@ -72,29 +73,11 @@ function refreshIcons() {
 }
 
 function loadSavedCols(storageKey = COL_STORAGE_KEY, defaults = DEFAULT_MATRIX_COLS, minCols = MIN_VISIBLE_COLS) {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return defaults.map(c => ({ ...c }));
-    const saved = JSON.parse(raw);
-    const loaded = defaults.map(c => ({
-      ...c,
-      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
-    }));
-    if (loaded.filter(c => c.visible).length < minCols) {
-      return defaults.map(c => ({ ...c }));
-    }
-    return loaded;
-  } catch {
-    return defaults.map(c => ({ ...c }));
-  }
+  return loadColumnPrefs(storageKey, defaults, minCols);
 }
 
 function saveCols(cols, storageKey = COL_STORAGE_KEY) {
-  try {
-    const map = {};
-    cols.forEach(c => { map[c.key] = c.visible; });
-    localStorage.setItem(storageKey, JSON.stringify(map));
-  } catch {}
+  saveColumnPrefs(storageKey, cols);
 }
 
 function formatCountryText(country) {
@@ -1890,12 +1873,13 @@ export async function renderPricingSummary(container) {
       const cfg = getActiveColConfig();
       const headTitle = document.getElementById('psColHeadTitle');
       if (headTitle) headTitle.textContent = `Cột hiển thị (tối thiểu ${cfg.minCols})`;
-      colList.innerHTML = cfg.cols.map(c => `
-        <label class="uwx-col-option">
-          <input type="checkbox" value="${esc(c.key)}" ${c.visible ? 'checked' : ''}>
-          <span>${esc(c.label)}</span>
-        </label>
-      `).join('');
+      renderDraggableColumnList(colList, cfg.cols, (fromKey, toKey, insertAfter) => {
+        const curCfg = getActiveColConfig();
+        if (!reorderColumnsInPlace(curCfg.cols, fromKey, toKey, insertAfter)) return;
+        saveCols(curCfg.cols, curCfg.storageKey);
+        renderColCheckboxes();
+        renderWorkspaceContent();
+      });
     };
 
     colBtn?.addEventListener('click', (e) => {

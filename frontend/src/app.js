@@ -1378,9 +1378,9 @@ export async function navigateTo(tab, updateHistory = true, param = null) {
     'costs': './features/finance/finance.js',
     'payments': './features/finance/finance.js',
     'cost-allocation': './features/finance/finance.js',
-    'reports-import': './features/reports/reports.js',
-    'reports-export': './features/reports/reports.js',
-    'reports-summary': './features/reports/reports.js',
+    'reports-import': './features/reports/reportsImport.js',
+    'reports-export': './features/reports/reportsExportPage.js',
+    'reports-summary': './features/reports/reportsSummary.js',
     'excel': './features/excel/excel.js',
     'profile': './features/system/system.js',
     'user-profile': './features/system/system.js',
@@ -1391,13 +1391,13 @@ export async function navigateTo(tab, updateHistory = true, param = null) {
     'audit-logs': './features/system/system.js',
     'backup': './features/system/system.js',
     'settings': './features/system/system.js',
-    'search': './features/search/search.js',
-    'search-products': './features/search/search.js',
-    'search-suppliers': './features/search/search.js',
-    'search-customers': './features/search/search.js',
-    'search-invoices': './features/search/search.js',
-    'search-customs': './features/search/search.js',
-    'search-containers': './features/search/search.js',
+    'search': './features/search/searchGeneral.js',
+    'search-products': './features/search/searchProducts.js',
+    'search-suppliers': './features/search/searchSuppliers.js',
+    'search-customers': './features/search/searchCustomers.js',
+    'search-invoices': './features/search/searchGeneral.js',
+    'search-customs': './features/search/searchGeneral.js',
+    'search-containers': './features/search/searchGeneral.js',
     'admin-center': './features/admin/adminCenter.js'
   };
 
@@ -1505,9 +1505,13 @@ export async function navigateTo(tab, updateHistory = true, param = null) {
       mod.renderFinance(mainContent, tab);
       break;
     case 'reports-import':
+      mod.renderReportsImport(mainContent);
+      break;
     case 'reports-export':
+      mod.renderReportsExport(mainContent);
+      break;
     case 'reports-summary':
-      mod.renderReports(mainContent, tab);
+      mod.renderReportsSummary(mainContent);
       break;
     case 'excel':
       mod.renderExcelTool(mainContent);
@@ -1530,25 +1534,25 @@ export async function navigateTo(tab, updateHistory = true, param = null) {
       mod.renderSystem(mainContent, tab);
       break;
     case 'search':
-      mod.renderSearchCenter(mainContent, 'all', param);
+      mod.renderSearchGeneral(mainContent, 'all', param);
       break;
     case 'search-products':
-      mod.renderSearchCenter(mainContent, 'products', param);
+      mod.renderSearchProducts(mainContent, param);
       break;
     case 'search-suppliers':
-      mod.renderSearchCenter(mainContent, 'suppliers', param);
+      mod.renderSearchSuppliers(mainContent, param);
       break;
     case 'search-customers':
-      mod.renderSearchCenter(mainContent, 'customers', param);
+      mod.renderSearchCustomers(mainContent, param);
       break;
     case 'search-invoices':
-      mod.renderSearchCenter(mainContent, 'invoices', param);
+      mod.renderSearchGeneral(mainContent, 'invoices', param);
       break;
     case 'search-customs':
-      mod.renderSearchCenter(mainContent, 'customs', param);
+      mod.renderSearchGeneral(mainContent, 'customs', param);
       break;
     case 'search-containers':
-      mod.renderSearchCenter(mainContent, 'containers', param);
+      mod.renderSearchGeneral(mainContent, 'containers', param);
       break;
     case 'admin-center':
       mod.renderAdminCenter(mainContent, param || 'overview');

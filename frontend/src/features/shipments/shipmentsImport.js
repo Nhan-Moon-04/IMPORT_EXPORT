@@ -8,6 +8,7 @@
  */
 import { api, API_BASE, getToken, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
+import { loadColumnPrefs, saveColumnPrefs, renderDraggableColumnList, reorderColumnsInPlace } from "../../core/columnPrefs.js";
 import { openShipmentForm, setShipmentFilterContext } from "./shipments.js";
 
 const MIN_VISIBLE_COLS = 4;
@@ -116,31 +117,12 @@ function getPartnerName(s) {
 
 function loadSavedCols(mode) {
   const cfg = MODE_CONFIG[mode] || MODE_CONFIG.Import;
-  const defaults = getDefaultColumnsForMode(mode);
-  try {
-    const raw = localStorage.getItem(cfg.colStorageKey);
-    if (!raw) return defaults.map(c => ({ ...c }));
-    const saved = JSON.parse(raw);
-    const loaded = defaults.map(c => ({
-      ...c,
-      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
-    }));
-    if (loaded.filter(c => c.visible).length < MIN_VISIBLE_COLS) {
-      return defaults.map(c => ({ ...c }));
-    }
-    return loaded;
-  } catch {
-    return defaults.map(c => ({ ...c }));
-  }
+  return loadColumnPrefs(cfg.colStorageKey, getDefaultColumnsForMode(mode), MIN_VISIBLE_COLS);
 }
 
 function saveCols(mode, cols) {
   const cfg = MODE_CONFIG[mode] || MODE_CONFIG.Import;
-  try {
-    const map = {};
-    cols.forEach(c => { map[c.key] = c.visible; });
-    localStorage.setItem(cfg.colStorageKey, JSON.stringify(map));
-  } catch {}
+  saveColumnPrefs(cfg.colStorageKey, cols);
 }
 
 function getStatusMeta(status) {
@@ -2138,12 +2120,12 @@ function bindEvents() {
 
   const renderColCheckboxes = () => {
     if (!colList) return;
-    colList.innerHTML = state.cols.map(c => `
-      <label class="uwx-col-option">
-        <input type="checkbox" value="${esc(c.key)}" ${c.visible ? 'checked' : ''}>
-        <span>${esc(c.label)}</span>
-      </label>
-    `).join('');
+    renderDraggableColumnList(colList, state.cols, (fromKey, toKey, insertAfter) => {
+      if (!reorderColumnsInPlace(state.cols, fromKey, toKey, insertAfter)) return;
+      saveCols(activeMode, state.cols);
+      renderColCheckboxes();
+      renderAll();
+    });
   };
 
   colBtn?.addEventListener('click', (e) => {

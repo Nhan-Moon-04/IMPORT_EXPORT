@@ -1,0 +1,28 @@
+/* ==========================================================================
+   IMEX N — Tra Cứu Nhà Cung Cấp (search-suppliers.css)
+   Dedicated styling for Supplier / Import lookup (/search-suppliers)
+   ========================================================================== */
+
+.srx-page-suppliers .srx-scope-badge.is-import {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(21, 77, 134, 0.24);
+  color: var(--brand-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.srx-page-suppliers .srx-scope-badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+[data-theme="dark"] .srx-page-suppliers .srx-scope-badge.is-import {
+  border-color: rgba(88, 170, 240, 0.34);
+}

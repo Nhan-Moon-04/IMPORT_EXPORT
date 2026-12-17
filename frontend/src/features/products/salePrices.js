@@ -5,6 +5,7 @@
  */
 import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
+import { loadColumnPrefs, saveColumnPrefs, renderDraggableColumnList, reorderColumnsInPlace } from "../../core/columnPrefs.js";
 
 function esc(str) {
   if (str === null || str === undefined) return '';
@@ -290,29 +291,11 @@ const DEFAULT_SALE_COLUMNS = [
 ];
 
 function loadSavedSaleCols() {
-  try {
-    const raw = localStorage.getItem(SALE_COL_STORAGE_KEY);
-    if (!raw) return DEFAULT_SALE_COLUMNS.map(c => ({ ...c }));
-    const saved = JSON.parse(raw);
-    const loaded = DEFAULT_SALE_COLUMNS.map(c => ({
-      ...c,
-      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
-    }));
-    if (loaded.filter(c => c.visible).length < SALE_MIN_VISIBLE_COLS) {
-      return DEFAULT_SALE_COLUMNS.map(c => ({ ...c }));
-    }
-    return loaded;
-  } catch {
-    return DEFAULT_SALE_COLUMNS.map(c => ({ ...c }));
-  }
+  return loadColumnPrefs(SALE_COL_STORAGE_KEY, DEFAULT_SALE_COLUMNS, SALE_MIN_VISIBLE_COLS);
 }
 
 function saveSaleCols(cols) {
-  try {
-    const map = {};
-    cols.forEach(c => { map[c.key] = c.visible; });
-    localStorage.setItem(SALE_COL_STORAGE_KEY, JSON.stringify(map));
-  } catch {}
+  saveColumnPrefs(SALE_COL_STORAGE_KEY, cols);
 }
 
 let saleColumns = loadSavedSaleCols();
@@ -904,12 +887,14 @@ function setupSaleEvents() {
 
   const renderColCheckboxes = () => {
     if (!colList) return;
-    colList.innerHTML = saleColumns.map(c => `
-      <label class="uwx-col-option">
-        <input type="checkbox" value="${esc(c.key)}" ${c.visible ? 'checked' : ''}>
-        <span>${esc(c.label)}</span>
-      </label>
-    `).join('');
+    renderDraggableColumnList(colList, saleColumns, (fromKey, toKey, insertAfter) => {
+      if (!reorderColumnsInPlace(saleColumns, fromKey, toKey, insertAfter)) return;
+      saveSaleCols(saleColumns);
+      renderColCheckboxes();
+      updateSaleColBadge();
+      renderSaleHeader();
+      renderSaleTable(saleFilteredList);
+    });
   };
 
   colBtn?.addEventListener('click', (e) => {

@@ -8,6 +8,7 @@
  */
 import { toast } from '../../core/api.js';
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from '../../core/pagination.js';
+import { loadColumnPrefs, saveColumnPrefs, renderDraggableColumnList, reorderColumnsInPlace } from '../../core/columnPrefs.js';
 import {
   SHIPMENT_STATUS_VI,
   esc,
@@ -45,33 +46,15 @@ function refreshIcons() {
   window.lucide?.createIcons({ attrs: { 'stroke-width': 1.85 } });
 }
 
-function loadSavedCols() {
-  try {
-    const raw = localStorage.getItem(COL_STORAGE_KEY);
-    if (!raw) return REPORT_DETAIL_COLUMNS.map(c => ({ ...c }));
-    const saved = JSON.parse(raw);
-    const loaded = REPORT_DETAIL_COLUMNS.map(c => ({
-      ...c,
-      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
-    }));
-    if (loaded.filter(c => c.visible).length < MIN_VISIBLE_COLS) {
-      return REPORT_DETAIL_COLUMNS.map(c => ({ ...c }));
-    }
-    return loaded;
-  } catch {
-    return REPORT_DETAIL_COLUMNS.map(c => ({ ...c }));
-  }
+function loadSavedCols(storageKey = COL_STORAGE_KEY) {
+  return loadColumnPrefs(storageKey, REPORT_DETAIL_COLUMNS, MIN_VISIBLE_COLS);
 }
 
-function saveCols(cols) {
-  try {
-    const map = {};
-    cols.forEach(c => { map[c.key] = c.visible; });
-    localStorage.setItem(COL_STORAGE_KEY, JSON.stringify(map));
-  } catch {}
+function saveCols(cols, storageKey = COL_STORAGE_KEY) {
+  saveColumnPrefs(storageKey, cols);
 }
 
-export async function renderReports(container, subTab = 'reports-import') {
+export async function renderReports(container, subTab = 'reports-import', pageConfig = null) {
   if (typeof reportsCleanupFn === 'function') {
     reportsCleanupFn();
     reportsCleanupFn = null;
@@ -79,10 +62,30 @@ export async function renderReports(container, subTab = 'reports-import') {
   disposeReportCharts();
 
   const lowerSub = String(subTab || '').toLowerCase();
-  const initialFlow = lowerSub.includes('summary') || lowerSub === 'all'
+  const inferredFlow = lowerSub.includes('summary') || lowerSub === 'all'
     ? 'ALL'
     : (lowerSub.includes('export') ? 'Export' : 'Import');
-  const initialView = initialFlow === 'ALL' ? 'by-shipment' : 'detailed';
+
+  const cfg = {
+    pageClass: inferredFlow === 'Import' ? 'rpt-page-import' : (inferredFlow === 'Export' ? 'rpt-page-export' : 'rpt-page-summary'),
+    badgeLabel: inferredFlow === 'Import' ? 'Báo cáo Nhập khẩu' : (inferredFlow === 'Export' ? 'Báo cáo Xuất khẩu' : 'Tổng hợp XNK'),
+    lockedFlow: inferredFlow === 'ALL' ? null : inferredFlow,
+    partnerNoun: inferredFlow === 'Import' ? 'Nhà cung cấp' : (inferredFlow === 'Export' ? 'Khách hàng' : 'Đối tác'),
+    partnerScope: inferredFlow === 'Import' ? 'suppliers' : (inferredFlow === 'Export' ? 'customers' : 'all'),
+    searchPlaceholder: inferredFlow === 'Import'
+      ? 'Tìm mã lô nhập, Invoice, TKHQ, SKU, NCC...'
+      : (inferredFlow === 'Export'
+        ? 'Tìm mã lô xuất, Invoice, TKHQ, SKU, Khách hàng...'
+        : 'Tìm mã lô, Invoice, TKHQ, SKU, đối tác...'),
+    colStorageKey: inferredFlow === 'Import' ? 'xnk_rpt_import_cols_v1' : (inferredFlow === 'Export' ? 'xnk_rpt_export_cols_v1' : 'xnk_rpt_summary_cols_v1'),
+    pageSizeKey: inferredFlow === 'Import' ? 'xnk_rpt_import_page_size' : (inferredFlow === 'Export' ? 'xnk_rpt_export_page_size' : 'xnk_rpt_summary_page_size'),
+    defaultTab: inferredFlow === 'ALL' ? 'by-shipment' : 'detailed',
+    defaultShowCharts: inferredFlow === 'ALL',
+    ...(pageConfig || {})
+  };
+
+  const initialFlow = cfg.lockedFlow || 'ALL';
+  const initialView = cfg.defaultTab || (initialFlow === 'ALL' ? 'by-shipment' : 'detailed');
 
   const state = {
     flowMode: initialFlow,        // 'ALL' | 'Import' | 'Export'
@@ -95,26 +98,33 @@ export async function renderReports(container, subTab = 'reports-import') {
     dateFrom: '',
     dateTo: '',
     preset: '',
-    showCharts: initialFlow === 'ALL',
+    showCharts: Boolean(cfg.defaultShowCharts),
     rankChartMode: 'partner',     // 'partner' | 'product'
     sortCol: 'date',
     sortDir: 'desc',
     page: 1,
-    pageSize: getMisaPageSize('xnk_reports_page_size', 20),
-    cols: loadSavedCols(),
+    pageSize: getMisaPageSize(cfg.pageSizeKey, 20),
+    cols: loadSavedCols(cfg.colStorageKey),
     expandedKeys: new Set()
   };
 
+  const flowHeaderHtml = cfg.lockedFlow
+    ? `<span class="rpt-scope-badge ${cfg.lockedFlow === 'Import' ? 'is-import' : 'is-export'}">
+         <i data-lucide="${cfg.lockedFlow === 'Import' ? 'arrow-down-to-line' : 'arrow-up-from-line'}"></i>
+         <span>${esc(cfg.badgeLabel)}</span>
+       </span>`
+    : `<div class="uwx-seg" id="rptFlowSeg" role="group" aria-label="Phạm vi báo cáo">
+         <button type="button" class="uwx-seg-item ${state.flowMode === 'ALL' ? 'active' : ''}" data-flow="ALL">Tổng hợp XNK</button>
+         <button type="button" class="uwx-seg-item ${state.flowMode === 'Import' ? 'active' : ''}" data-flow="Import">Nhập khẩu</button>
+         <button type="button" class="uwx-seg-item ${state.flowMode === 'Export' ? 'active' : ''}" data-flow="Export">Xuất khẩu</button>
+       </div>`;
+
   container.innerHTML = `
-    <div class="uwx-workspace">
-      <!-- 1. SINGLE-ROW COMMAND, FLOW & ANALYTICS TOOLBAR -->
+    <div class="uwx-workspace ${esc(cfg.pageClass)}">
+      <!-- 1. SINGLE-ROW COMMAND, SCOPE & ANALYTICS TOOLBAR -->
       <div class="uwx-toolbar rpt-toolbar">
         <div class="uwx-tb-left">
-          <div class="uwx-seg" id="rptFlowSeg" role="group" aria-label="Phạm vi báo cáo">
-            <button type="button" class="uwx-seg-item ${state.flowMode === 'ALL' ? 'active' : ''}" data-flow="ALL">Tổng hợp XNK</button>
-            <button type="button" class="uwx-seg-item ${state.flowMode === 'Import' ? 'active' : ''}" data-flow="Import">Nhập khẩu</button>
-            <button type="button" class="uwx-seg-item ${state.flowMode === 'Export' ? 'active' : ''}" data-flow="Export">Xuất khẩu</button>
-          </div>
+          ${flowHeaderHtml}
 
           <span class="rpt-sep" aria-hidden="true"></span>
 
@@ -137,7 +147,7 @@ export async function renderReports(container, subTab = 'reports-import') {
         <div class="uwx-tb-right">
           <div class="uwx-search">
             <i data-lucide="search"></i>
-            <input type="text" id="rptSearchInput" placeholder="Tìm mã lô, Invoice, TKHQ, SKU, đối tác..." autocomplete="off">
+            <input type="text" id="rptSearchInput" placeholder="${esc(cfg.searchPlaceholder)}" autocomplete="off">
             <button type="button" id="rptBtnClearSearch" class="uwx-search-clear" title="Xóa từ khóa">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
@@ -179,12 +189,12 @@ export async function renderReports(container, subTab = 'reports-import') {
           <div class="srx-ms-wrap" id="rptPartnerMsWrap">
             <button type="button" class="srx-ms-btn" id="rptPartnerMsBtn">
               <i data-lucide="building-2"></i>
-              <span class="srx-ms-lbl" id="rptPartnerMsLbl">Tất cả Đối tác</span>
+              <span class="srx-ms-lbl" id="rptPartnerMsLbl">Tất cả ${esc(cfg.partnerNoun)}</span>
               <span class="srx-ms-badge" id="rptPartnerMsBadge" style="display:none;">0</span>
             </button>
             <div class="srx-ms-pop" id="rptPartnerMsPop">
               <div class="srx-ms-search">
-                <input type="text" id="rptPartnerMsSearch" placeholder="Tìm nhanh NCC / Khách hàng..." autocomplete="off">
+                <input type="text" id="rptPartnerMsSearch" placeholder="Tìm nhanh ${esc(cfg.partnerNoun)}..." autocomplete="off">
               </div>
               <div class="srx-ms-actions">
                 <button type="button" class="srx-ms-link" id="rptPartnerSelectAll">Chọn tất cả</button>
@@ -255,7 +265,7 @@ export async function renderReports(container, subTab = 'reports-import') {
           </button>
           <button type="button" class="rpt-tab ${state.activeTab === 'by-partner' ? 'active' : ''}" data-tab="by-partner">
             <i data-lucide="building-2"></i>
-            <span>Tổng hợp theo Đối tác</span>
+            <span>Tổng hợp theo ${esc(cfg.partnerNoun)}</span>
             <span class="rpt-tab-cnt" id="rptCntPartner">0</span>
           </button>
           <button type="button" class="rpt-tab ${state.activeTab === 'by-product' ? 'active' : ''}" data-tab="by-product">
@@ -288,9 +298,9 @@ export async function renderReports(container, subTab = 'reports-import') {
         </div>
         <div class="rpt-chart-card">
           <div class="rpt-chart-head">
-            <span class="rpt-chart-title" id="rptRankChartTitle">Top 6 Đối tác dẫn đầu</span>
+            <span class="rpt-chart-title" id="rptRankChartTitle">Top 6 ${esc(cfg.partnerNoun)} dẫn đầu</span>
             <div class="uwx-seg" style="height:24px; padding:2px;" id="rptRankModeSeg">
-              <button type="button" class="uwx-seg-item active" data-mode="partner" style="height:18px; font-size:11px; padding:0 7px;">Đối tác</button>
+              <button type="button" class="uwx-seg-item active" data-mode="partner" style="height:18px; font-size:11px; padding:0 7px;">${esc(cfg.partnerNoun)}</button>
               <button type="button" class="uwx-seg-item" data-mode="product" style="height:18px; font-size:11px; padding:0 7px;">Mặt hàng</button>
             </div>
           </div>
@@ -345,9 +355,14 @@ export async function renderReports(container, subTab = 'reports-import') {
     if (!dataset) return;
 
     const pMap = new Map();
-    dataset.suppliers.forEach(s => { if (s.companyName) pMap.set(s.companyName.toLowerCase(), { name: s.companyName, tag: 'NCC' }); });
-    dataset.customers.forEach(c => { if (c.companyName) pMap.set(c.companyName.toLowerCase(), { name: c.companyName, tag: 'KH' }); });
+    if (cfg.partnerScope !== 'customers') {
+      dataset.suppliers.forEach(s => { if (s.companyName) pMap.set(s.companyName.toLowerCase(), { name: s.companyName, tag: 'NCC' }); });
+    }
+    if (cfg.partnerScope !== 'suppliers') {
+      dataset.customers.forEach(c => { if (c.companyName) pMap.set(c.companyName.toLowerCase(), { name: c.companyName, tag: 'KH' }); });
+    }
     dataset.shipments.forEach(s => {
+      if (cfg.lockedFlow && s.type !== cfg.lockedFlow) return;
       if (s.partnerName && !pMap.has(s.partnerName.toLowerCase())) {
         pMap.set(s.partnerName.toLowerCase(), { name: s.partnerName, tag: s.type === 'Export' ? 'KH' : 'NCC' });
       }
@@ -455,7 +470,7 @@ export async function renderReports(container, subTab = 'reports-import') {
     const pLbl = document.getElementById('rptPartnerMsLbl');
     const pBdg = document.getElementById('rptPartnerMsBadge');
     if (pBtn) pBtn.classList.toggle('has-value', pCnt > 0);
-    if (pLbl) pLbl.textContent = pCnt === 0 ? 'Tất cả Đối tác' : (pCnt === 1 ? state.partnerKeys[0] : 'Đối tác đã chọn');
+    if (pLbl) pLbl.textContent = pCnt === 0 ? `Tất cả ${cfg.partnerNoun}` : (pCnt === 1 ? state.partnerKeys[0] : `${cfg.partnerNoun} đã chọn`);
     if (pBdg) { pBdg.style.display = pCnt > 0 ? 'inline-flex' : 'none'; pBdg.textContent = String(pCnt); }
 
     const prCnt = state.productKeys.length;
@@ -834,21 +849,20 @@ export async function renderReports(container, subTab = 'reports-import') {
 
   const renderColDraft = () => {
     if (!colList) return;
-    const visCount = draftCols.filter(c => c.visible).length;
-    colList.innerHTML = draftCols.map(c => {
-      const lock = c.visible && visCount <= MIN_VISIBLE_COLS;
-      return `
-        <label class="uwx-col-item ${lock ? 'is-disabled' : ''}">
-          <input type="checkbox" value="${c.key}" ${c.visible ? 'checked' : ''} ${lock ? 'disabled' : ''}>
-          <span>${esc(c.label)}</span>
-        </label>
-      `;
-    }).join('');
+    renderDraggableColumnList(colList, draftCols, (fromKey, toKey, insertAfter) => {
+      if (!reorderColumnsInPlace(draftCols, fromKey, toKey, insertAfter)) return;
+      renderColDraft();
+    });
     colList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
       cb.addEventListener('change', () => {
+        const checkedCount = draftCols.filter(x => x.visible).length + (cb.checked ? 1 : -1);
+        if (!cb.checked && checkedCount < MIN_VISIBLE_COLS) {
+          cb.checked = true;
+          toast(`Cần hiển thị tối thiểu ${MIN_VISIBLE_COLS} cột`, 'warning');
+          return;
+        }
         const t = draftCols.find(x => x.key === cb.value);
         if (t) t.visible = cb.checked;
-        renderColDraft();
       });
     });
   };
@@ -882,7 +896,7 @@ export async function renderReports(container, subTab = 'reports-import') {
   });
   document.getElementById('rptBtnApplyCols')?.addEventListener('click', () => {
     state.cols = draftCols.map(c => ({ ...c }));
-    saveCols(state.cols);
+    saveCols(state.cols, cfg.colStorageKey);
     colPop?.classList.remove('open');
     renderAll();
   });

@@ -5,6 +5,7 @@
  */
 import { api, showToast, showConfirm, openModal, closeModal } from "../../core/api.js";
 import { getMisaPageSize, sliceMisaPage, renderMisaPagination } from "../../core/pagination.js";
+import { loadColumnPrefs, saveColumnPrefs, renderDraggableColumnList, reorderColumnsInPlace } from "../../core/columnPrefs.js";
 
 function esc(str) {
   if (str === null || str === undefined) return '';
@@ -263,29 +264,11 @@ const DEFAULT_PURCHASE_COLUMNS = [
 ];
 
 function loadSavedPurchaseCols() {
-  try {
-    const raw = localStorage.getItem(PURCHASE_COL_STORAGE_KEY);
-    if (!raw) return DEFAULT_PURCHASE_COLUMNS.map(c => ({ ...c }));
-    const saved = JSON.parse(raw);
-    const loaded = DEFAULT_PURCHASE_COLUMNS.map(c => ({
-      ...c,
-      visible: typeof saved[c.key] === 'boolean' ? saved[c.key] : c.visible
-    }));
-    if (loaded.filter(c => c.visible).length < PURCHASE_MIN_VISIBLE_COLS) {
-      return DEFAULT_PURCHASE_COLUMNS.map(c => ({ ...c }));
-    }
-    return loaded;
-  } catch {
-    return DEFAULT_PURCHASE_COLUMNS.map(c => ({ ...c }));
-  }
+  return loadColumnPrefs(PURCHASE_COL_STORAGE_KEY, DEFAULT_PURCHASE_COLUMNS, PURCHASE_MIN_VISIBLE_COLS);
 }
 
 function savePurchaseCols(cols) {
-  try {
-    const map = {};
-    cols.forEach(c => { map[c.key] = c.visible; });
-    localStorage.setItem(PURCHASE_COL_STORAGE_KEY, JSON.stringify(map));
-  } catch {}
+  saveColumnPrefs(PURCHASE_COL_STORAGE_KEY, cols);
 }
 
 let purchaseColumns = loadSavedPurchaseCols();
@@ -740,12 +723,14 @@ function setupPurchaseEvents() {
 
   const renderColCheckboxes = () => {
     if (!colList) return;
-    colList.innerHTML = purchaseColumns.map(c => `
-      <label class="uwx-col-option">
-        <input type="checkbox" value="${esc(c.key)}" ${c.visible ? 'checked' : ''}>
-        <span>${esc(c.label)}</span>
-      </label>
-    `).join('');
+    renderDraggableColumnList(colList, purchaseColumns, (fromKey, toKey, insertAfter) => {
+      if (!reorderColumnsInPlace(purchaseColumns, fromKey, toKey, insertAfter)) return;
+      savePurchaseCols(purchaseColumns);
+      renderColCheckboxes();
+      updatePurchaseColBadge();
+      renderPurchaseHeader();
+      renderPurchaseTable(purchaseFilteredList);
+    });
   };
 
   colBtn?.addEventListener('click', (e) => {

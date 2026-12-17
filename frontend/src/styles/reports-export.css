@@ -1,0 +1,33 @@
+/* ==========================================================================
+   IMEX N — Báo Cáo Xuất Khẩu (reports-export.css)
+   Dedicated Export Report scope styling (Port Teal accent)
+   ========================================================================== */
+
+.rpt-page-export .rpt-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: var(--amis-green-light);
+  border: 1px solid rgba(13, 115, 107, 0.26);
+  color: var(--amis-green);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rpt-page-export .rpt-scope-badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+.rpt-page-export .rpt-tab.active {
+  color: var(--amis-green);
+  border-bottom-color: var(--amis-green);
+}
+
+[data-theme="dark"] .rpt-page-export .rpt-scope-badge {
+  border-color: rgba(45, 212, 191, 0.32);
+}

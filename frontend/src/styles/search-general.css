@@ -1,0 +1,9 @@
+/* ==========================================================================
+   IMEX N — Tìm Kiếm Tổng Hợp (search-general.css)
+   Dedicated styling for unified Shipment & Trade Document lookup (/search)
+   ========================================================================== */
+
+.srx-page-general .srx-tab.active {
+  color: var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
+}
