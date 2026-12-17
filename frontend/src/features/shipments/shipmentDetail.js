@@ -3766,63 +3766,60 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     // Phóng to khung Ghi chú tiến độ lô hàng
     document.getElementById(`tl-expand-${shipmentId}`)?.addEventListener('click', () => {
       activeTlModalFilter = 'all';
-      openModal({
-        title: `Ghi chú tiến độ lô hàng — ${shpCode}`,
-        width: '780px',
-        bodyHtml: `
-          <div class="tl-modal-wrap">
-            <div class="tl-modal-bar">
-              <div class="uwx-seg" id="tlModalFilterSeg">
-                <button type="button" class="uwx-seg-item active" data-tl-f="all">Tất cả</button>
-                <button type="button" class="uwx-seg-item" data-tl-f="manual">Ghi tay</button>
-                <button type="button" class="uwx-seg-item" data-tl-f="system">Hệ thống (Đỏ)</button>
-              </div>
-              <span style="font-size:12px; color:var(--text-muted);">Gõ ngày rõ ràng <strong>dd/mm/yyyy</strong> hoặc <strong>dd-mm-yyyy</strong> (lớn hơn hôm nay) để tự động nhắc Android</span>
+      const bodyHtml = `
+        <div class="tl-modal-wrap">
+          <div class="tl-modal-bar">
+            <div class="tl-modal-tabs" id="tlModalFilterSeg">
+              <button type="button" class="tl-modal-tab active" data-tl-f="all">Tất cả</button>
+              <button type="button" class="tl-modal-tab" data-tl-f="manual">Ghi tay</button>
+              <button type="button" class="tl-modal-tab is-sys" data-tl-f="system">Hệ thống (Đỏ)</button>
             </div>
-            <div class="tl-list tl-modal-list" id="tl-modal-list-${shipmentId}">
-              ${buildTimelineHtml(tlLoad(shipmentId), 'all')}
-            </div>
-            <div class="tl-input-wrap" style="border:1px solid var(--border-color); border-radius:8px;">
-              <input
-                id="tl-modal-input-${shipmentId}"
-                class="tl-input"
-                type="text"
-                placeholder="${isCompleted ? 'Nhập lệnh mở khóa...' : 'Nhập ghi chú tiến độ (VD: GIAO HÀNG DỰ KIẾN 31/12/2026)...'}"
-                autocomplete="off"
-              />
-              <button type="button" class="tl-send-btn" id="tl-modal-send-${shipmentId}">Ghi nhận</button>
-            </div>
+            <span class="tl-modal-hint">Gõ ngày rõ ràng <strong>dd/mm/yyyy</strong> hoặc <strong>dd-mm-yyyy</strong> (lớn hơn hôm nay) để tự động nhắc Android</span>
           </div>
-        `,
-        footerHtml: `<button type="button" class="sdx-btn sdx-btn-primary" id="tl-modal-close">Đóng</button>`,
-        onMount: (modalEl) => {
-          const mList = modalEl.querySelector(`#tl-modal-list-${shipmentId}`);
-          if (mList) mList.scrollTop = mList.scrollHeight;
-          const mInput = modalEl.querySelector(`#tl-modal-input-${shipmentId}`);
-          const mSend = modalEl.querySelector(`#tl-modal-send-${shipmentId}`);
-          modalEl.querySelector('#tl-modal-close')?.addEventListener('click', closeModal);
-          modalEl.querySelectorAll('[data-tl-f]').forEach(btn => {
-            btn.addEventListener('click', () => {
-              modalEl.querySelectorAll('[data-tl-f]').forEach(b => b.classList.remove('active'));
-              btn.classList.add('active');
-              activeTlModalFilter = btn.getAttribute('data-tl-f') || 'all';
-              if (mList) {
-                mList.innerHTML = buildTimelineHtml(tlLoad(shipmentId), activeTlModalFilter);
-                mList.scrollTop = mList.scrollHeight;
-              }
-            });
-          });
-          const sendFromModal = () => submitTimelineText(mInput?.value, mInput);
-          mInput?.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              sendFromModal();
-            }
-          });
-          mSend?.addEventListener('click', sendFromModal);
-          setTimeout(() => mInput?.focus(), 60);
+          <div class="tl-list tl-modal-list" id="tl-modal-list-${shipmentId}">
+            ${buildTimelineHtml(tlLoad(shipmentId), 'all')}
+          </div>
+          <div class="tl-input-wrap" style="border:1px solid var(--border-color); border-radius:8px; padding:8px 10px;">
+            <input
+              id="tl-modal-input-${shipmentId}"
+              class="tl-input"
+              type="text"
+              placeholder="${isCompleted ? 'Nhập lệnh mở khóa...' : 'Nhập ghi chú tiến độ (VD: GIAO HÀNG DỰ KIẾN 31/12/2026)...'}"
+              autocomplete="off"
+            />
+            <button type="button" class="tl-send-btn" id="tl-modal-send-${shipmentId}">Ghi nhận</button>
+          </div>
+        </div>
+      `;
+      const footerHtml = `<button type="button" class="sdx-btn sdx-btn-primary" id="tl-modal-close">Đóng</button>`;
+      openModal(`Ghi chú tiến độ lô hàng — ${escapeHtml(shpCode)}`, bodyHtml, footerHtml, { width: '780px' });
+
+      const modalEl = document.getElementById('modalContainer') || document.getElementById('modalOverlay') || document;
+      const mList = modalEl.querySelector(`#tl-modal-list-${shipmentId}`);
+      if (mList) mList.scrollTop = mList.scrollHeight;
+      const mInput = modalEl.querySelector(`#tl-modal-input-${shipmentId}`);
+      const mSend = modalEl.querySelector(`#tl-modal-send-${shipmentId}`);
+      modalEl.querySelector('#tl-modal-close')?.addEventListener('click', closeModal);
+      modalEl.querySelectorAll('[data-tl-f]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          modalEl.querySelectorAll('[data-tl-f]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeTlModalFilter = btn.getAttribute('data-tl-f') || 'all';
+          if (mList) {
+            mList.innerHTML = buildTimelineHtml(tlLoad(shipmentId), activeTlModalFilter);
+            mList.scrollTop = mList.scrollHeight;
+          }
+        });
+      });
+      const sendFromModal = () => submitTimelineText(mInput?.value, mInput);
+      mInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendFromModal();
         }
       });
+      mSend?.addEventListener('click', sendFromModal);
+      setTimeout(() => mInput?.focus(), 60);
     });
 
     const isGuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ''));
