@@ -2,7 +2,7 @@
  * IMEX N — Tổng Hợp Lô Nhập / Xuất (/reports-summary)
  * Dedicated executive cross-flow summary module (Import + Export + Customs Tax).
  */
-import { renderReports } from './reports.js';
+import { renderReports } from './reports.js?v=20261217-4';
 
 export async function renderReportsSummary(container) {
   return renderReports(container, 'reports-summary', {

@@ -2,7 +2,7 @@
  * IMEX N — Báo Cáo Nhập Khẩu (/reports-import)
  * Dedicated module strictly scoped to Import shipments & Suppliers (NCC).
  */
-import { renderReports } from './reports.js';
+import { renderReports } from './reports.js?v=20261217-4';
 
 export async function renderReportsImport(container) {
   return renderReports(container, 'reports-import', {

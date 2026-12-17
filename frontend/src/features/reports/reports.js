@@ -18,7 +18,7 @@ import {
   fmtVnd,
   computePresetDateRange,
   loadTradeDataset
-} from '../shared/tradeDataStore.js';
+} from '../shared/tradeDataStore.js?v=20261217-4';
 import {
   REPORT_DETAIL_COLUMNS,
   aggregateByPartner,
@@ -27,7 +27,7 @@ import {
   renderPartnerReportTable,
   renderProductReportTable,
   renderShipmentReportTable
-} from './reportsTables.js';
+} from './reportsTables.js?v=20261217-4';
 import {
   disposeReportCharts,
   renderInlineReportCharts,

@@ -15,7 +15,7 @@ import {
   fmtVnd,
   fmtCurrencyAmount,
   getSortSVG
-} from '../shared/tradeDataStore.js';
+} from '../shared/tradeDataStore.js?v=20261217-4';
 
 export const REPORT_DETAIL_COLUMNS = [
   { key: 'date',              label: 'Ngày GD',            visible: true,  sortable: true,  width: '94px',  align: 'center' },

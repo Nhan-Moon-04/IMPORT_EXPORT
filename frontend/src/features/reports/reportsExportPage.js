@@ -2,7 +2,7 @@
  * IMEX N — Báo Cáo Xuất Khẩu (/reports-export)
  * Dedicated module strictly scoped to Export shipments & Customers (KH).
  */
-import { renderReports } from './reports.js';
+import { renderReports } from './reports.js?v=20261217-4';
 
 export async function renderReportsExport(container) {
   return renderReports(container, 'reports-export', {
