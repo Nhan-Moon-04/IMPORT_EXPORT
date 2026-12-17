@@ -8,6 +8,7 @@ import { openBLModal, deleteBL, viewBLDetail } from '../billOfLading/billOfLadin
 import { renderShipmentDetailHeaderHtml } from './shipmentDetailHeader.js';
 import { resolvePartnerInvoicePolicy, extractInvoiceMetrics, computeDualInvoiceComparison } from '../../core/tradeConfig.js';
 import { downloadExportPackXlsm, uploadExportPackExcelFile } from '../exportPack/exportPackStudio.js';
+import { previewDocument } from '../../core/docPreview.js';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -729,8 +730,8 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
               </span>
             </div>
             <div class="erp-row-actions">
-              <button class="sd-row-btn" onclick="window.viewCustomsDoc('${cd.id}')" title="Xem hoặc tải file đính kèm tờ khai">
-                ${ICON.file} Tệp tờ khai
+              <button class="sd-row-btn" onclick="window.previewShipmentCustomsDoc('${cd.id}', '${escapeHtml(cd.declarationNumber || '')}')" title="Xem trước tệp đính kèm tờ khai (PDF, Excel, Word, Ảnh)">
+                ${ICON.file} Xem tệp TK
               </button>
               <button class="sd-row-btn sd-row-btn-edit" onclick="window.editCustomsDeclaration('${cd.id}', () => window.refreshCurrentShipmentDetail?.('customs'))" ${isCompleted ? 'disabled' : ''}>
                 ${ICON.edit} Sửa
@@ -847,7 +848,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
           <td>${statusChip}</td>
           <td class="erp-td-center">
             ${hasFile ? `
-              <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadBLDoc('${b.docId}', '${escapeHtml(b.docName)}')" title="Tải file đính kèm: ${escapeHtml(b.docName)}">
+              <button class="sd-row-btn sd-row-btn-edit" onclick="window.previewShipmentDoc('${b.docId}', '${escapeHtml(b.docName)}')" title="Xem trước file đính kèm: ${escapeHtml(b.docName)}">
                 ${ICON.file} ${escapeHtml(b.docName.length > 14 ? b.docName.slice(0, 14) + '…' : b.docName)}
               </button>
             ` : `<span class="erp-td-muted">Chưa đính kèm</span>`}
@@ -1044,9 +1045,10 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         : '';
       return `
         <div class="sdx-quick-file-row">
-          <span class="sdx-quick-file-name" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để tải tệp">${escapeHtml(fName)}</span>
+          <span class="sdx-quick-file-name" onclick="window.previewShipmentDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để xem trước tệp">${escapeHtml(fName)}</span>
           ${fSize ? `<span class="sdx-quick-file-meta">${fSize}</span>` : ''}
-          <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" style="height:24px; padding:0 8px; font-size:11.5px;" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')">Tải</button>
+          <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" style="height:24px; padding:0 8px; font-size:11.5px;" onclick="window.previewShipmentDoc('${doc.id}', '${escapeHtml(fName)}')" title="Xem trước không cần tải về">Xem</button>
+          <button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm" style="height:24px; padding:0 8px; font-size:11.5px;" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Tải tệp xuống">Tải</button>
         </div>
       `;
     }).join('') : `
@@ -1438,6 +1440,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                           <td class="erp-td-center" style="white-space:nowrap;">
                             <div class="erp-row-actions">
                               ${hasFile ? `
+                                <button class="sd-row-btn" onclick="window.previewShipmentDoc('${cDoc.id}', '${escapeHtml(cDoc.originalFileName || cDoc.fileName)}')" title="Xem trước file đính kèm">Xem</button>
                                 <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadInvoiceFile('${c.id}', '${cDoc.id}', '${escapeHtml(cDoc.originalFileName || cDoc.fileName)}')" title="Tải file đính kèm">Tải file</button>
                               ` : ''}
                               <button class="sd-row-btn sd-row-btn-del" onclick="window.deleteShipmentInvoice('${c.id}', '${escapeHtml(c.invoiceNumber || '')}', 'Hợp đồng', 'contracts')" ${isCompleted ? 'disabled' : ''}>Xóa</button>
@@ -1522,6 +1525,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                           <td class="erp-td-center" style="white-space:nowrap;">
                             <div class="erp-row-actions">
                               ${hasFile ? `
+                                <button class="sd-row-btn" onclick="window.previewShipmentDoc('${invDoc.id}', '${escapeHtml(invDoc.originalFileName || invDoc.fileName)}')" title="Xem trước file đính kèm">Xem</button>
                                 <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadInvoiceFile('${inv.id}', '${invDoc.id}', '${escapeHtml(invDoc.originalFileName || invDoc.fileName)}')" title="Tải file đính kèm">Tải file</button>
                               ` : ''}
                               <button class="sd-row-btn sd-row-btn-del" onclick="window.deleteShipmentInvoice('${inv.id}', '${escapeHtml(inv.invoiceNumber || '')}', 'Hóa đơn', 'invoices')" ${isCompleted ? 'disabled' : ''}>Xóa</button>
@@ -1678,6 +1682,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                           <td class="erp-td-center" style="white-space:nowrap;">
                             <div class="erp-row-actions">
                               ${hasFile ? `
+                                <button class="sd-row-btn" onclick="window.previewShipmentDoc('${pDoc.id}', '${escapeHtml(pDoc.originalFileName || pDoc.fileName)}')" title="Xem trước file đính kèm">Xem</button>
                                 <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadInvoiceFile('${p.id}', '${pDoc.id}', '${escapeHtml(pDoc.originalFileName || pDoc.fileName)}')" title="Tải file đính kèm">Tải file</button>
                               ` : ''}
                               <button class="sd-row-btn sd-row-btn-del" onclick="window.deleteShipmentInvoice('${p.id}', '${escapeHtml(p.invoiceNumber || '')}', 'Packing List', 'packing')" ${isCompleted ? 'disabled' : ''}>Xóa</button>
@@ -1753,13 +1758,14 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                           <tr>
                             <td class="erp-td-center erp-td-muted">${idx + 1}</td>
                             <td>
-                              <span class="erp-link" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để tải tệp">${escapeHtml(fName)}</span>
+                              <span class="erp-link" onclick="window.previewShipmentDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để xem trước tệp">${escapeHtml(fName)}</span>
                             </td>
                             <td class="erp-td-muted">${escapeHtml(doc.description || 'Chứng nhận xuất xứ (C/O)')}</td>
                             <td class="erp-td-num erp-td-mono">${fSize}</td>
                             <td class="erp-td-mono">${fDate}</td>
                             <td class="erp-td-center" style="white-space:nowrap;">
                               <div class="erp-row-actions">
+                                <button class="sd-row-btn" onclick="window.previewShipmentDoc('${doc.id}', '${escapeHtml(fName)}')" title="Xem trước tệp">Xem</button>
                                 <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')">Tải xuống</button>
                                 <button class="sd-row-btn sd-row-btn-del" onclick="window.deleteShipmentDoc('${doc.id}', '${escapeHtml(fName)}', 'co')" ${isCompleted ? 'disabled' : ''}>Xóa</button>
                               </div>
@@ -1880,7 +1886,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                             </td>
                             <td class="erp-td-center erp-td-muted">${idx + 1}</td>
                             <td>
-                              <span class="erp-link" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để tải tệp">${escapeHtml(fName)}</span>
+                              <span class="erp-link" onclick="window.previewShipmentDoc('${doc.id}', '${escapeHtml(fName)}')" title="Nhấn để xem trước tệp">${escapeHtml(fName)}</span>
                             </td>
                             <td>
                               <span style="display:inline-block; padding:2px 8px; border-radius:4px; font-size:11.5px; font-weight:600; ${catBadgeStyle}">${escapeHtml(fCat)}</span>
@@ -1890,6 +1896,9 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                             <td class="erp-td-mono">${fDate}</td>
                             <td class="erp-td-center" style="white-space:nowrap;">
                               <div class="erp-row-actions">
+                                <button class="sd-row-btn" onclick="window.previewShipmentDoc('${doc.id}', '${escapeHtml(fName)}')" title="Xem trước trực tiếp (PDF, Excel, Word, Ảnh)">
+                                  Xem
+                                </button>
                                 <button class="sd-row-btn sd-row-btn-edit" onclick="window.downloadGeneralDoc('${doc.id}', '${escapeHtml(fName)}')" title="Tải xuống tệp">
                                   Tải xuống
                                 </button>
@@ -2555,6 +2564,50 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       btnDlAll.textContent = orig;
       btnDlAll.disabled = false;
     });
+
+    // Xem trước chứng từ trực tiếp (PDF / Excel / Word .docx / Ảnh) không cần tải về
+    const buildPreviewList = () => combinedDocs.map(d => ({
+      id: d.id,
+      name: d.originalFileName || d.fileName || 'Chung_tu',
+      size: d.fileSize || 0,
+      category: d.category || ''
+    }));
+
+    window.previewShipmentDoc = (docId, fileName) => {
+      previewDocument({ docId, fileName, list: buildPreviewList() });
+    };
+
+    window.previewShipmentCustomsDoc = async (declarationId, declarationNumber = '') => {
+      try {
+        const didLow = String(declarationId || '').toLowerCase();
+        const numLow = String(declarationNumber || '').trim().toLowerCase();
+        const matchDoc = (arr) => (arr || []).find(d => {
+          if (d.entityId && String(d.entityId).toLowerCase() === didLow) return true;
+          const fn = String(d.originalFileName || d.fileName || '').toLowerCase();
+          if (numLow && numLow.length >= 6 && fn.includes(numLow)) return true;
+          if (String(d.entityType || '').toLowerCase() === 'customsdeclaration' || d.category === 'CustomsDeclaration' || d.category === 'Customs') return true;
+          return false;
+        });
+
+        let doc = matchDoc(combinedDocs);
+        if (!doc) {
+          const res = await api.get(`/api/documents?entityType=CustomsDeclaration&entityId=${declarationId}`).catch(() => null);
+          const list = res?.data?.items || res?.data || [];
+          doc = list[0] || null;
+        }
+        if (!doc) {
+          toast('Tờ khai này chưa có tệp đính kèm (.pdf / .xlsx / .docx / ảnh)', 'info');
+          return;
+        }
+        previewDocument({
+          docId: doc.id,
+          fileName: doc.originalFileName || doc.fileName || 'To_khai_HQ',
+          list: buildPreviewList()
+        });
+      } catch (err) {
+        toast('Không thể mở tệp tờ khai: ' + (err?.message || ''), 'error');
+      }
+    };
 
     window.downloadGeneralDoc = async (docId, fileName) => {
       try {
