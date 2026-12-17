@@ -427,7 +427,19 @@
 }
 
 .amis-td-name {
-  max-width: 220px;
+  max-width: none;
+}
+
+.prod-name-full {
+  max-width: none !important;
+}
+
+.prod-name-full .uwx-primary-title,
+.prod-name-full .uwx-primary-sub {
+  max-width: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap !important;
 }
 
 .amis-td-name-tk {

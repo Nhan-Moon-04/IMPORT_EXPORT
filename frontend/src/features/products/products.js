@@ -391,7 +391,7 @@ function renderTable() {
         case 'name':
           return `
             <td>
-              <div class="uwx-primary-stack" title="${esc(p.name || '')}">
+              <div class="uwx-primary-stack prod-name-full" title="${esc(p.name || '')}">
                 <span class="uwx-primary-title">${esc(p.name || '')}</span>
                 ${subMeta ? `<span class="uwx-primary-sub">${esc(subMeta)}</span>` : ''}
               </div>
