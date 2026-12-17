@@ -333,6 +333,70 @@
   border-top: 1.5px solid var(--border-strong) !important;
   font-weight: 700 !important;
   color: var(--text-main) !important;
+  white-space: nowrap;
+}
+
+.rpt-total-row.is-selected-sum td {
+  background: var(--brand-primary-light) !important;
+  border-top-color: var(--brand-primary) !important;
+}
+
+.rpt-total-label {
+  white-space: nowrap !important;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* Full single-line product & partner names (no ellipsis clipping) */
+.rpt-full-name {
+  white-space: nowrap;
+  color: var(--text-main);
+}
+
+/* Row selection checkboxes & highlight */
+.rpt-col-chk {
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+}
+
+.rpt-chk {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--brand-primary);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.rpt-row-selected td {
+  background: var(--amis-row-selected) !important;
+}
+
+.rpt-sel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(21, 77, 134, 0.24);
+  color: var(--brand-primary) !important;
+}
+
+.rpt-clear-sel-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--brand-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.rpt-clear-sel-btn:hover {
+  background: rgba(21, 77, 134, 0.14);
 }
 
 /* Drawer Analytics Grid */

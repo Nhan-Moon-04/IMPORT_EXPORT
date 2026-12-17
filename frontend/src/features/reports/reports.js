@@ -105,7 +105,13 @@ export async function renderReports(container, subTab = 'reports-import', pageCo
     page: 1,
     pageSize: getMisaPageSize(cfg.pageSizeKey, 20),
     cols: loadSavedCols(cfg.colStorageKey),
-    expandedKeys: new Set()
+    expandedKeys: new Set(),
+    selectedByTab: {
+      detailed: new Set(),
+      'by-partner': new Set(),
+      'by-product': new Set(),
+      'by-shipment': new Set()
+    }
   };
 
   const flowHeaderHtml = cfg.lockedFlow
@@ -533,6 +539,8 @@ export async function renderReports(container, subTab = 'reports-import', pageCo
         case 'sku': return (a.sku || '').localeCompare(b.sku || '', 'vi') * dir;
         case 'productName': return a.productName.localeCompare(b.productName, 'vi') * dir;
         case 'quantity': return (a.quantity - b.quantity) * dir;
+        case 'netWeight': return ((a.netWeight ?? a.quantity) - (b.netWeight ?? b.quantity)) * dir;
+        case 'grossWeight': return ((a.grossWeight ?? a.quantity) - (b.grossWeight ?? b.quantity)) * dir;
         case 'unitPrice': return (a.unitPrice - b.unitPrice) * dir;
         case 'totalAmountUsd': return (a.totalAmountUsd - b.totalAmountUsd) * dir;
         case 'totalAmountVnd': return (a.totalAmountVnd - b.totalAmountVnd) * dir;
@@ -641,6 +649,17 @@ export async function renderReports(container, subTab = 'reports-import', pageCo
       renderAll();
     };
 
+    const activeSelSet = state.selectedByTab[state.activeTab] || (state.selectedByTab[state.activeTab] = new Set());
+    const toggleSelectKeys = (keys, checked) => {
+      keys.forEach(k => {
+        const keyStr = String(k || '');
+        if (!keyStr) return;
+        if (checked) activeSelSet.add(keyStr);
+        else activeSelSet.delete(keyStr);
+      });
+      renderAll();
+    };
+
     if (state.activeTab === 'detailed') {
       renderDetailedReportTable({
         thead,
@@ -648,38 +667,91 @@ export async function renderReports(container, subTab = 'reports-import', pageCo
         pageItems: sliced.pageItems,
         allFiltered: items,
         state,
+        selectedKeys: activeSelSet,
+        onToggleSelect: toggleSelectKeys,
         onSort: (col) => {
           if (state.sortCol === col) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
-          else { state.sortCol = col; state.sortDir = ['date', 'quantity', 'unitPrice', 'totalAmountUsd', 'totalAmountVnd'].includes(col) ? 'desc' : 'asc'; }
+          else { state.sortCol = col; state.sortDir = ['date', 'quantity', 'netWeight', 'grossWeight', 'unitPrice', 'totalAmountUsd', 'totalAmountVnd'].includes(col) ? 'desc' : 'asc'; }
           renderAll();
         }
       });
     } else if (state.activeTab === 'by-partner') {
-      renderPartnerReportTable({ thead, tbody, pageItems: sliced.pageItems, allGroups: partnerGroups, state, onToggleExpand: toggleExpandKey });
+      renderPartnerReportTable({ thead, tbody, pageItems: sliced.pageItems, allGroups: partnerGroups, state, selectedKeys: activeSelSet, onToggleSelect: toggleSelectKeys, onToggleExpand: toggleExpandKey });
     } else if (state.activeTab === 'by-product') {
-      renderProductReportTable({ thead, tbody, pageItems: sliced.pageItems, allGroups: productGroups, state, onToggleExpand: toggleExpandKey });
+      renderProductReportTable({ thead, tbody, pageItems: sliced.pageItems, allGroups: productGroups, state, selectedKeys: activeSelSet, onToggleSelect: toggleSelectKeys, onToggleExpand: toggleExpandKey });
     } else {
-      renderShipmentReportTable({ thead, tbody, pageItems: sliced.pageItems, allShipments: shipments, state, onToggleExpand: toggleExpandKey });
+      renderShipmentReportTable({ thead, tbody, pageItems: sliced.pageItems, allShipments: shipments, state, selectedKeys: activeSelSet, onToggleSelect: toggleSelectKeys, onToggleExpand: toggleExpandKey });
     }
 
-    // Quiet Ledger Footer Summary
+    // Quiet Ledger Footer Summary (switches cleanly to Selected Rows totals when user ticks checkboxes)
     const foot = document.getElementById('rptLedgerFoot');
     if (foot) {
-      const sumQty = shipments.reduce((a, s) => a + s.totalQuantity, 0);
-      const sumUsd = shipments.reduce((a, s) => a + s.totalUsd, 0);
-      const sumVnd = shipments.reduce((a, s) => a + s.totalVnd, 0);
-      const sumTax = shipments.reduce((a, s) => a + s.customsTaxVnd, 0);
+      let selList = [];
+      let totalCountLabel = `${shipments.length} lô · ${items.length} dòng hàng`;
+      let sumQty = 0, sumNet = 0, sumGross = 0, sumUsd = 0, sumVnd = 0, sumTax = 0;
+
+      if (state.activeTab === 'detailed') {
+        selList = items.filter(x => activeSelSet.has(String(x.id)));
+        const src = selList.length > 0 ? selList : items;
+        sumQty = src.reduce((a, x) => a + Number(x.quantity || 0), 0);
+        sumNet = src.reduce((a, x) => a + Number(x.netWeight ?? x.quantity ?? 0), 0);
+        sumGross = src.reduce((a, x) => a + Number(x.grossWeight ?? x.quantity ?? 0), 0);
+        sumUsd = src.reduce((a, x) => a + Number(x.totalAmountUsd || 0), 0);
+        sumVnd = src.reduce((a, x) => a + Number(x.totalAmountVnd || 0), 0);
+        sumTax = selList.length > 0 ? 0 : shipments.reduce((a, s) => a + Number(s.customsTaxVnd || 0), 0);
+        if (selList.length > 0) totalCountLabel = `Đã chọn ${selList.length}/${items.length} dòng`;
+      } else if (state.activeTab === 'by-partner') {
+        selList = partnerGroups.filter(g => activeSelSet.has(String(g.key)));
+        const src = selList.length > 0 ? selList : partnerGroups;
+        sumQty = src.reduce((a, g) => a + Number(g.totalQty || 0), 0);
+        sumNet = src.reduce((a, g) => a + Number(g.totalNet || 0), 0);
+        sumGross = src.reduce((a, g) => a + Number(g.totalGross || 0), 0);
+        sumUsd = src.reduce((a, g) => a + Number(g.totalUsd || 0), 0);
+        sumVnd = src.reduce((a, g) => a + Number(g.totalVnd || 0), 0);
+        sumTax = src.reduce((a, g) => a + Number(g.customsTaxVnd || 0), 0);
+        if (selList.length > 0) totalCountLabel = `Đã chọn ${selList.length}/${partnerGroups.length} ${cfg.partnerNoun.toLowerCase()}`;
+      } else if (state.activeTab === 'by-product') {
+        selList = productGroups.filter(g => activeSelSet.has(String(g.key)));
+        const src = selList.length > 0 ? selList : productGroups;
+        sumQty = src.reduce((a, g) => a + Number(g.totalQty || 0), 0);
+        sumNet = src.reduce((a, g) => a + Number(g.totalNet || 0), 0);
+        sumGross = src.reduce((a, g) => a + Number(g.totalGross || 0), 0);
+        sumUsd = src.reduce((a, g) => a + Number(g.totalUsd || 0), 0);
+        sumVnd = src.reduce((a, g) => a + Number(g.totalVnd || 0), 0);
+        sumTax = selList.length > 0 ? 0 : shipments.reduce((a, s) => a + Number(s.customsTaxVnd || 0), 0);
+        if (selList.length > 0) totalCountLabel = `Đã chọn ${selList.length}/${productGroups.length} mặt hàng`;
+      } else {
+        selList = shipments.filter(s => activeSelSet.has(String(s.id)));
+        const src = selList.length > 0 ? selList : shipments;
+        sumQty = src.reduce((a, s) => a + Number(s.totalQuantity || 0), 0);
+        sumNet = src.reduce((a, s) => a + Number(s.totalNetWeight ?? s.totalQuantity ?? 0), 0);
+        sumGross = src.reduce((a, s) => a + Number(s.totalGrossWeight ?? s.totalQuantity ?? 0), 0);
+        sumUsd = src.reduce((a, s) => a + Number(s.totalUsd || 0), 0);
+        sumVnd = src.reduce((a, s) => a + Number(s.totalVnd || 0), 0);
+        sumTax = src.reduce((a, s) => a + Number(s.customsTaxVnd || 0), 0);
+        if (selList.length > 0) totalCountLabel = `Đã chọn ${selList.length}/${shipments.length} lô hàng`;
+      }
 
       foot.innerHTML = `
         <div class="uwx-ledger-metrics">
-          <span class="uwx-ledger-metric">Kỳ báo cáo: <strong>${shipments.length} lô</strong> · <strong>${items.length} dòng hàng</strong></span>
-          <span class="uwx-ledger-metric">Sản lượng: <strong>${fmtQty(sumQty)} kg</strong></span>
-          ${sumUsd > 0 ? `<span class="uwx-ledger-metric is-out">Kim ngạch USD: <strong>$${fmtUsd(sumUsd)}</strong></span>` : ''}
-          ${sumVnd > 0 ? `<span class="uwx-ledger-metric">Kim ngạch VNĐ: <strong>${fmtVnd(sumVnd)} ₫</strong></span>` : ''}
+          <span class="uwx-ledger-metric ${selList.length > 0 ? 'rpt-sel-pill' : ''}">
+            ${selList.length > 0 ? '' : 'Kỳ báo cáo: '}<strong>${esc(totalCountLabel)}</strong>
+            ${selList.length > 0 ? `<button type="button" id="rptBtnClearSel" class="rpt-clear-sel-btn" title="Bỏ chọn để xem tổng toàn kỳ">× Bỏ chọn</button>` : ''}
+          </span>
+          <span class="uwx-ledger-metric">SL: <strong>${fmtQty(sumQty)} kg</strong></span>
+          <span class="uwx-ledger-metric">Net: <strong>${fmtQty(sumNet)} kg</strong></span>
+          <span class="uwx-ledger-metric">Gross: <strong>${fmtQty(sumGross)} kg</strong></span>
+          ${sumUsd > 0 ? `<span class="uwx-ledger-metric is-out">USD: <strong>$${fmtUsd(sumUsd)}</strong></span>` : ''}
+          ${sumVnd > 0 ? `<span class="uwx-ledger-metric">VNĐ: <strong>${fmtVnd(sumVnd)} ₫</strong></span>` : ''}
           ${sumTax > 0 ? `<span class="uwx-ledger-metric">Thuế HQ: <strong style="color:var(--amis-orange);">${fmtVnd(sumTax)} ₫</strong></span>` : ''}
         </div>
-        <div style="font-size:11.5px; color:var(--text-muted);">Số liệu USD và VNĐ tách riêng chuẩn kế toán xuất nhập khẩu</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Tick ô vuông ở đầu dòng để cộng nhanh tổng từng lô / mặt hàng</div>
       `;
+
+      document.getElementById('rptBtnClearSel')?.addEventListener('click', () => {
+        activeSelSet.clear();
+        renderAll();
+      });
     }
 
     const labelMap = { detailed: 'dòng hàng', 'by-partner': 'đối tác', 'by-product': 'mặt hàng sợi', 'by-shipment': 'lô hàng' };

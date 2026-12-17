@@ -281,7 +281,10 @@ export async function loadTradeDataset(forceRefresh = false) {
     const itemsSum = items.reduce((sum, i) => sum + i.totalAmount, 0);
     const totalValue = Number(s.totalValue ?? (invSum || itemsSum));
     const totalQuantity = Number(s.totalQuantity ?? items.reduce((sum, i) => sum + i.quantity, 0));
-    const totalGrossWeight = Number(s.totalGrossWeight ?? items.reduce((sum, i) => sum + i.grossWeight, 0));
+    const itemsNetSum = items.reduce((sum, i) => sum + Number(i.netWeight || 0), 0);
+    const itemsGrossSum = items.reduce((sum, i) => sum + Number(i.grossWeight || 0), 0);
+    const totalNetWeight = itemsNetSum > 0 ? itemsNetSum : totalQuantity;
+    const totalGrossWeight = Number(s.totalGrossWeight || itemsGrossSum || totalQuantity);
 
     const dateStr = toYmd(s.createdAt) || toYmd(commercialInvoices[0]?.invoiceDate) || toYmd(primaryDecl?.declarationDate) || toYmd(s.expectedDate);
 
@@ -318,6 +321,7 @@ export async function loadTradeDataset(forceRefresh = false) {
       containerNumbers,
       attachedDocs: docsByShp.get(sid) || [],
       totalQuantity,
+      totalNetWeight,
       totalGrossWeight,
       totalValue,
       totalUsd: isVnd ? 0 : totalValue,
@@ -346,6 +350,13 @@ export async function loadTradeDataset(forceRefresh = false) {
       let pName = it.productName || pRef?.name || 'Sợi Polyester';
       if (pName.includes('?') && pRef?.name) pName = pRef.name;
 
+      const matchedShpItem = parent?.items?.find(x =>
+        (it.productId && x.productId && String(x.productId).toLowerCase() === String(it.productId).toLowerCase()) ||
+        (it.sku && x.sku && String(x.sku).toLowerCase() === String(it.sku).toLowerCase())
+      );
+      const netW = Number(it.netWeight ?? matchedShpItem?.netWeight ?? qty);
+      const grossW = Number(it.grossWeight ?? matchedShpItem?.grossWeight ?? qty);
+
       enrichedItems.push({
         id: it.id || `hist_${idx}`,
         shipmentId: it.shipmentId || parent?.id || '',
@@ -365,6 +376,8 @@ export async function loadTradeDataset(forceRefresh = false) {
         hsCode: it.hsCode || pRef?.hsCode || '',
         unit: it.unit || pRef?.unit || 'kg',
         quantity: qty,
+        netWeight: netW,
+        grossWeight: grossW,
         currency: isVnd ? 'VNĐ' : curr,
         isVnd,
         unitPrice: price,
@@ -402,6 +415,8 @@ export async function loadTradeDataset(forceRefresh = false) {
           hsCode: it.hsCode,
           unit: it.unit,
           quantity: it.quantity,
+          netWeight: it.netWeight,
+          grossWeight: it.grossWeight,
           currency: s.currency,
           isVnd: s.isVnd,
           unitPrice: it.unitPrice,
