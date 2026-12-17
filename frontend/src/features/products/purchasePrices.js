@@ -275,6 +275,9 @@ let purchaseColumns = loadSavedPurchaseCols();
 let purchaseDocCleanupFn = null;
 let purchasePricesList = [];
 let purchaseFilteredList = [];
+let activePurchaseSupplier = 'ALL';
+let activePurchaseOrigin = 'ALL';
+let activePurchaseCurrency = 'ALL';
 let purchasePage = 1;
 let purchasePageSize = getMisaPageSize('xnk_purchase_prices_page_size', 20);
 let sortCol = '';
@@ -303,6 +306,9 @@ export async function renderPurchasePrices(container) {
     purchaseDocCleanupFn = null;
   }
   purchaseColumns = loadSavedPurchaseCols();
+  activePurchaseSupplier = 'ALL';
+  activePurchaseOrigin = 'ALL';
+  activePurchaseCurrency = 'ALL';
   purchasePage = 1;
   sortCol = '';
   sortDir = 'asc';
@@ -362,6 +368,32 @@ export async function renderPurchasePrices(container) {
 
           <button type="button" id="btnPurchaseRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu" aria-label="Làm mới bảng giá mua vào">
             <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- VISUAL FILTER SUBBAR -->
+      <div class="uwx-subbar">
+        <div class="uwx-subbar-left">
+          <select id="ppFilterSupplier" class="uwx-select" aria-label="Lọc theo Nhà cung cấp" title="Lọc theo Nhà cung cấp">
+            <option value="ALL">Tất cả Nhà cung cấp</option>
+          </select>
+
+          <select id="ppFilterOrigin" class="uwx-select" aria-label="Lọc theo Xuất xứ" title="Lọc theo Xuất xứ">
+            <option value="ALL">Tất cả Xuất xứ</option>
+          </select>
+
+          <select id="ppFilterCurrency" class="uwx-select" aria-label="Lọc theo Tiền tệ" title="Lọc theo Tiền tệ">
+            <option value="ALL">Mọi tiền tệ</option>
+            <option value="USD">USD</option>
+            <option value="VND">VND</option>
+          </select>
+        </div>
+
+        <div class="uwx-subbar-right">
+          <button type="button" id="btnResetPurchaseFilters" class="uwx-btn uwx-btn-xs" style="display:none;" title="Xóa toàn bộ bộ lọc">
+            <i data-lucide="rotate-ccw"></i>
+            <span>Đặt lại</span>
           </button>
         </div>
       </div>
@@ -456,10 +488,44 @@ function renderPurchaseHeader() {
   });
 }
 
+function populatePurchaseFilterOptions() {
+  const supSel = document.getElementById('ppFilterSupplier');
+  const oriSel = document.getElementById('ppFilterOrigin');
+
+  if (supSel) {
+    const counts = new Map();
+    purchasePricesList.forEach(it => {
+      const name = String(it.supplierName || '').trim();
+      if (!name) return;
+      counts.set(name, (counts.get(name) || 0) + 1);
+    });
+    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'vi'));
+    supSel.innerHTML = `<option value="ALL">Tất cả Nhà cung cấp (${sorted.length})</option>` +
+      sorted.map(([name, cnt]) => `<option value="${esc(name)}">${esc(name)} (${cnt})</option>`).join('');
+    supSel.value = counts.has(activePurchaseSupplier) ? activePurchaseSupplier : 'ALL';
+    if (supSel.value !== activePurchaseSupplier) activePurchaseSupplier = 'ALL';
+  }
+
+  if (oriSel) {
+    const counts = new Map();
+    purchasePricesList.forEach(it => {
+      const txt = formatCountryText(it.countryOfOrigin);
+      if (!txt || txt === '—') return;
+      counts.set(txt, (counts.get(txt) || 0) + 1);
+    });
+    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'vi'));
+    oriSel.innerHTML = `<option value="ALL">Tất cả Xuất xứ (${sorted.length})</option>` +
+      sorted.map(([txt, cnt]) => `<option value="${esc(txt)}">${esc(txt)} (${cnt})</option>`).join('');
+    oriSel.value = counts.has(activePurchaseOrigin) ? activePurchaseOrigin : 'ALL';
+    if (oriSel.value !== activePurchaseOrigin) activePurchaseOrigin = 'ALL';
+  }
+}
+
 async function loadPurchasePrices() {
   try {
     const res = await api.get('/api/purchase-prices');
     purchasePricesList = res.data || [];
+    populatePurchaseFilterOptions();
     applyPurchaseFilterAndSort(false);
   } catch {
     showToast('Lỗi khi tải bảng giá mua vào', 'error');
@@ -469,21 +535,41 @@ async function loadPurchasePrices() {
 function applyPurchaseFilterAndSort(resetPage = true) {
   const inp = document.getElementById('purchaseSearchInput');
   const clearBtn = document.getElementById('btnClearPurchaseSearch');
+  const resetBtn = document.getElementById('btnResetPurchaseFilters');
   const q = (inp?.value || '').toLowerCase().trim();
   clearBtn?.classList.toggle('visible', q.length > 0);
 
-  if (!q) {
-    purchaseFilteredList = [...purchasePricesList];
-  } else {
-    purchaseFilteredList = purchasePricesList.filter(it =>
-      (it.productSku || '').toLowerCase().includes(q) ||
-      (it.productName || '').toLowerCase().includes(q) ||
-      (it.countryOfOrigin || '').toLowerCase().includes(q) ||
-      formatCountryText(it.countryOfOrigin).toLowerCase().includes(q) ||
-      (it.supplierName || '').toLowerCase().includes(q) ||
-      (it.notes || '').toLowerCase().includes(q)
-    );
-  }
+  const hasFilter = Boolean(
+    q ||
+    activePurchaseSupplier !== 'ALL' ||
+    activePurchaseOrigin !== 'ALL' ||
+    activePurchaseCurrency !== 'ALL'
+  );
+  if (resetBtn) resetBtn.style.display = hasFilter ? 'inline-flex' : 'none';
+
+  purchaseFilteredList = purchasePricesList.filter(it => {
+    if (activePurchaseSupplier !== 'ALL' && String(it.supplierName || '').trim() !== activePurchaseSupplier) {
+      return false;
+    }
+    if (activePurchaseOrigin !== 'ALL' && formatCountryText(it.countryOfOrigin) !== activePurchaseOrigin) {
+      return false;
+    }
+    if (activePurchaseCurrency !== 'ALL') {
+      const curr = String(it.currency || 'USD').toUpperCase().trim();
+      if (curr !== activePurchaseCurrency) return false;
+    }
+    if (q) {
+      return (
+        (it.productSku || '').toLowerCase().includes(q) ||
+        (it.productName || '').toLowerCase().includes(q) ||
+        (it.countryOfOrigin || '').toLowerCase().includes(q) ||
+        formatCountryText(it.countryOfOrigin).toLowerCase().includes(q) ||
+        (it.supplierName || '').toLowerCase().includes(q) ||
+        (it.notes || '').toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
 
   if (sortCol) {
     purchaseFilteredList.sort((a, b) => {
@@ -708,6 +794,29 @@ function setupPurchaseEvents() {
       searchInp.value = '';
       searchInp.focus();
     }
+    applyPurchaseFilterAndSort(true);
+  });
+
+  document.getElementById('ppFilterSupplier')?.addEventListener('change', (e) => {
+    activePurchaseSupplier = e.target.value || 'ALL';
+    applyPurchaseFilterAndSort(true);
+  });
+  document.getElementById('ppFilterOrigin')?.addEventListener('change', (e) => {
+    activePurchaseOrigin = e.target.value || 'ALL';
+    applyPurchaseFilterAndSort(true);
+  });
+  document.getElementById('ppFilterCurrency')?.addEventListener('change', (e) => {
+    activePurchaseCurrency = e.target.value || 'ALL';
+    applyPurchaseFilterAndSort(true);
+  });
+  document.getElementById('btnResetPurchaseFilters')?.addEventListener('click', () => {
+    activePurchaseSupplier = 'ALL';
+    activePurchaseOrigin = 'ALL';
+    activePurchaseCurrency = 'ALL';
+    if (searchInp) searchInp.value = '';
+    const s1 = document.getElementById('ppFilterSupplier'); if (s1) s1.value = 'ALL';
+    const s2 = document.getElementById('ppFilterOrigin'); if (s2) s2.value = 'ALL';
+    const s3 = document.getElementById('ppFilterCurrency'); if (s3) s3.value = 'ALL';
     applyPurchaseFilterAndSort(true);
   });
 

@@ -450,6 +450,65 @@ public class ScheduledFcmPushService : BackgroundService
             });
         }
 
+        // 6. Latest Timeline Note Milestone Date Reminders (dd/MM/yyyy or dd-MM-yyyy strictly > created date)
+        if (openShipments.Count > 0)
+        {
+            var openById = openShipments.ToDictionary(s => s.Id);
+            var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+            await using var msCmd = conn.CreateCommand();
+            msCmd.CommandText = @"
+                SELECT DISTINCT ON (shipment_id) shipment_id, text, milestone_date
+                FROM shipment_timeline_notes
+                ORDER BY shipment_id, created_at DESC;";
+            await using var r = await msCmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                if (r.IsDBNull(2)) continue;
+                var sid = r.GetGuid(0);
+                if (!openById.TryGetValue(sid, out var shp)) continue;
+
+                var noteText = r.GetString(1);
+                var milestoneVn = r.GetDateTime(2).Date;
+                var diffDays = (int)(milestoneVn - todayVn).TotalDays;
+
+                if (diffDays > 0 && (etaDaysSet.Contains(diffDays) || diffDays == 2 || diffDays == 3))
+                {
+                    alerts.Add(new FcmAlertCandidate
+                    {
+                        RuleType = $"milestone_{diffDays}d",
+                        Title = $"📌 Lô {shp.ShipmentCode} còn {diffDays} ngày đến mốc tiến độ ({milestoneVn:dd/MM/yyyy})",
+                        Body = $"{noteText}",
+                        ShipmentId = shp.Id,
+                        ShipmentCode = shp.ShipmentCode
+                    });
+                }
+                else if (diffDays == 0)
+                {
+                    alerts.Add(new FcmAlertCandidate
+                    {
+                        RuleType = "milestone_today",
+                        Title = $"📌 Lô {shp.ShipmentCode} đến hạn hôm nay ({milestoneVn:dd/MM/yyyy})",
+                        Body = $"{noteText}",
+                        ShipmentId = shp.Id,
+                        ShipmentCode = shp.ShipmentCode
+                    });
+                }
+                else if (diffDays < 0)
+                {
+                    alerts.Add(new FcmAlertCandidate
+                    {
+                        RuleType = "milestone_overdue",
+                        Title = $"⚠️ Lô {shp.ShipmentCode} quá hạn mốc tiến độ {Math.Abs(diffDays)} ngày ({milestoneVn:dd/MM/yyyy})",
+                        Body = $"{noteText} — Vui lòng cập nhật ghi chú tiến độ mới hoặc hoàn thành lô hàng.",
+                        ShipmentId = shp.Id,
+                        ShipmentCode = shp.ShipmentCode
+                    });
+                }
+            }
+        }
+
         return alerts;
     }
 

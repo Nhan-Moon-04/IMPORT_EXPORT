@@ -654,6 +654,21 @@ using (var scope = app.Services.CreateScope())
         CREATE INDEX IF NOT EXISTS ix_fcm_push_logs_slot ON fcm_push_logs(slot_key);
         CREATE INDEX IF NOT EXISTS ix_fcm_push_logs_created ON fcm_push_logs(created_at DESC);
 
+        CREATE TABLE IF NOT EXISTS shipment_timeline_notes (
+            id uuid PRIMARY KEY,
+            shipment_id uuid NOT NULL,
+            text text NOT NULL,
+            is_system boolean NOT NULL DEFAULT false,
+            status_code varchar(40) NULL,
+            milestone_date date NULL,
+            created_by varchar(100) NULL,
+            created_at timestamp with time zone NOT NULL DEFAULT NOW(),
+            updated_at timestamp with time zone NULL,
+            is_edited boolean NOT NULL DEFAULT false
+        );
+        CREATE INDEX IF NOT EXISTS ix_shipment_timeline_notes_ship_created
+            ON shipment_timeline_notes(shipment_id, created_at DESC);
+
         -- Performance composite indexes (non-destructive, idempotent) for pagination, filters & dashboards
         CREATE INDEX IF NOT EXISTS ""IX_Shipments_IsDeleted_CreatedAt"" ON ""Shipments"" (""IsDeleted"", ""CreatedAt"" DESC);
         CREATE INDEX IF NOT EXISTS ""IX_Shipments_IsDeleted_Type_CreatedAt"" ON ""Shipments"" (""IsDeleted"", ""Type"", ""CreatedAt"" DESC);

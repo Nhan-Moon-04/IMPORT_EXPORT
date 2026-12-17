@@ -266,7 +266,9 @@ function getSortSVG(activeCol, sortDir, colKey) {
 
 // ─── Module State ─────────────────────────────────────────────────────────────
 let activeMode = 'Import';
+let lastFilteredItems = [];
 let loadedShipments = [];
+let latestTimelineMap = {};
 let partnerCatalog = []; // [{ name, count }]
 let selectedIds = new Set();
 let expandedIds = new Set();
@@ -331,6 +333,7 @@ export async function renderShipmentsWorkspace(container, mode = 'Import') {
   Object.assign(state, {
     keyword: '',
     flowFilter: 'ALL',
+    statusFilter: 'ALL',
     partnerFilters: new Set(),
     onlyEtaAlert: false,
     dateField: 'auto',
@@ -452,6 +455,18 @@ export async function renderShipmentsWorkspace(container, mode = 'Import') {
             </div>
           </div>
 
+          <select id="shiStatusSelect" class="uwx-select shi-sub-select" title="Lọc theo trạng thái lô hàng">
+            <option value="ALL">Mọi trạng thái</option>
+            <option value="OPEN">Chưa hoàn thành</option>
+            <option value="Completed">Đã hoàn thành (Chốt sổ)</option>
+            <option value="InTransit">Đang vận chuyển</option>
+            <option value="Arrived">Đã cập cảng</option>
+            <option value="CustomsProcessing">Thủ tục Hải quan</option>
+            <option value="CustomsCleared">Đã thông quan</option>
+            <option value="Draft">Bản nháp</option>
+            <option value="Cancelled">Đã hủy</option>
+          </select>
+
           <select id="shiDateField" class="uwx-select shi-sub-select" title="Chọn mốc thời gian lọc">
             <option value="auto" selected>Mốc: ETA / Tạo lô</option>
             <option value="eta">Ngày cập cảng (ETA)</option>
@@ -538,8 +553,12 @@ async function loadShipmentsList() {
   const cfg = getActiveConfig();
   try {
     setShipmentFilterContext(cfg.filterContext);
-    const res = await api.get("/api/shipments?pageSize=500");
+    const [res, tlRes] = await Promise.all([
+      api.get("/api/shipments?pageSize=500"),
+      api.get("/api/shipments/timeline/latest").catch(() => null)
+    ]);
     const raw = res?.data?.items || res?.data || [];
+    latestTimelineMap = (tlRes?.data && typeof tlRes.data === 'object') ? tlRes.data : {};
 
     if (activeMode === 'Import') {
       loadedShipments = raw.filter(s => String(s.type || '').toLowerCase() === 'import');
@@ -734,7 +753,18 @@ function getFilteredShipments({ skipEtaFilter = false } = {}) {
     });
   }
 
-  // 4. Keyword search
+  // 4. Status filter
+  if (state.statusFilter && state.statusFilter !== 'ALL') {
+    list = list.filter(s => {
+      const st = String(s.status || '').trim();
+      const isDone = st === 'Completed' || st === '8';
+      const isCancel = st === 'Cancelled' || st === '9';
+      if (state.statusFilter === 'OPEN') return !isDone && !isCancel;
+      return st === state.statusFilter;
+    });
+  }
+
+  // 4b. Keyword search
   const q = state.keyword.trim().toLowerCase();
   if (q) {
     list = list.filter(s => {
@@ -852,6 +882,7 @@ function renderAll() {
     state.keyword ||
     state.partnerFilters.size > 0 ||
     state.flowFilter !== 'ALL' ||
+    state.statusFilter !== 'ALL' ||
     state.onlyEtaAlert
   );
 
@@ -898,6 +929,7 @@ function renderAll() {
     }
   }
 
+  lastFilteredItems = finalItems;
   renderHeader();
   renderTable(finalItems);
   renderLedgerSummary(finalItems);
@@ -1009,12 +1041,25 @@ function renderTable(items) {
     const isExpFlow = isExportShipment(s);
 
     const stMeta = getStatusMeta(s.status);
+    const serverLatest = latestTimelineMap[s.id] || null;
     const tlEntries = (() => {
       try { return JSON.parse(localStorage.getItem(`xnk_timeline_${s.id}`) || '[]'); } catch { return []; }
     })();
-    const latestText = tlEntries.length > 0 ? tlEntries[tlEntries.length - 1].text : null;
-    const isDraft = !s.status || s.status === 'Draft' || s.status === '0';
-    const statusLabel = (!isDraft || !latestText) ? stMeta.label : latestText;
+    const localLatest = tlEntries.length > 0 ? tlEntries[tlEntries.length - 1] : null;
+    const effectiveLatest = serverLatest || localLatest;
+    const latestIsSystem = Boolean(effectiveLatest?.isSystem);
+    const latestText = effectiveLatest?.text ? String(effectiveLatest.text).trim() : null;
+    const statusLabel = (isCompleted || isCancelled || !latestText || latestIsSystem)
+      ? stMeta.label
+      : latestText;
+    const milestoneIso = (!isCompleted && !isCancelled && effectiveLatest?.milestoneDate)
+      ? effectiveLatest.milestoneDate
+      : null;
+    const milestoneStr = milestoneIso
+      ? (String(milestoneIso).split('-').length === 3
+          ? `${String(milestoneIso).split('-')[2]}/${String(milestoneIso).split('-')[1]}/${String(milestoneIso).split('-')[0]}`
+          : String(milestoneIso))
+      : '';
 
     const curr = String(s.currency || 'USD').toUpperCase() === 'VND' ? 'VND' : 'USD';
     const incoterm = s.incoterms || s.deliveryTerm || (isExpFlow ? 'FOB' : 'CIF');
@@ -1104,15 +1149,20 @@ function renderTable(items) {
           return `<td>${etaCellHtml}</td>`;
         case 'value':
           return `<td class="uwx-num-cell">${valHtml}</td>`;
-        case 'status':
+        case 'status': {
+          const pillTip = statusLabel
+            + (statusLabel !== stMeta.label ? ` (${stMeta.label})` : '')
+            + (milestoneStr ? ` · Nhắc hẹn tự động: ${milestoneStr}` : '');
           return `
             <td>
-              <span class="shi-status-pill" data-status-pill="${idSafe}" title="${esc(statusLabel)}">
+              <span class="shi-status-pill" data-status-pill="${idSafe}" title="${esc(pillTip)}">
                 <span class="shi-status-dot" style="background:${stMeta.dot};"></span>
                 <span class="shi-status-txt">${esc(statusLabel)}</span>
+                ${milestoneStr ? `<span style="margin-left:3px;font-size:11px;line-height:1;" title="Đang bật nhắc hẹn tự động (Web &amp; Android): ${esc(milestoneStr)}">🔔</span>` : ''}
               </span>
             </td>
           `;
+        }
         default:
           return `<td></td>`;
       }
@@ -1195,6 +1245,7 @@ function renderTable(items) {
     });
     syncChkAll();
     syncToolbarSelectionState();
+    renderLedgerSummary(lastFilteredItems);
   });
 
   tbody.querySelectorAll('.shi-row-chk').forEach(cb => {
@@ -1206,6 +1257,7 @@ function renderTable(items) {
       cb.closest('tr.shi-main-row')?.classList.toggle('is-selected', cb.checked);
       syncChkAll();
       syncToolbarSelectionState();
+      renderLedgerSummary(lastFilteredItems);
     });
   });
 
@@ -1224,6 +1276,7 @@ function renderTable(items) {
       });
       syncChkAll();
       syncToolbarSelectionState();
+      renderLedgerSummary(lastFilteredItems);
     });
 
     tr.addEventListener('dblclick', (e) => {
@@ -1285,15 +1338,19 @@ function renderLedgerSummary(items) {
   const foot = document.getElementById('shiLedgerFoot');
   if (!foot) return;
 
+  const selectedInView = items.filter(s => selectedIds.has(s.id));
+  const isSelMode = selectedInView.length > 0;
+  const targetItems = isSelMode ? selectedInView : items;
+
   let totalKg = 0;
   let totalUsd = 0;
   let totalVnd = 0;
   let usdCount = 0;
   let vndCount = 0;
 
-  items.forEach(s => {
+  targetItems.forEach(s => {
     const st = String(s.status || '').trim();
-    if (st === 'Cancelled' || st === '9') return;
+    if (!isSelMode && (st === 'Cancelled' || st === '9')) return;
     totalKg += Number(s.totalQuantity || 0);
     const val = Number(s.totalValue || 0);
     if (String(s.currency || 'USD').toUpperCase() === 'VND') {
@@ -1309,13 +1366,23 @@ function renderLedgerSummary(items) {
 
   foot.innerHTML = `
     <div class="uwx-ledger-metrics">
-      <span class="uwx-ledger-metric">Tổng lô hiển thị: <strong>${items.length} lô</strong></span>
+      ${isSelMode
+        ? `<span class="uwx-ledger-metric shi-sel-sum-pill">
+             Đang chọn: <strong>${selectedInView.length}/${items.length} lô</strong>
+             <button type="button" id="shiFootClearSel" class="shi-foot-clear-btn" title="Bỏ chọn để xem tổng toàn bộ">× Bỏ chọn</button>
+           </span>`
+        : `<span class="uwx-ledger-metric">Tổng lô hiển thị: <strong>${items.length} lô</strong></span>`}
       <span class="uwx-ledger-metric is-in">${esc(cfg.ledgerQtyLabel)}: <strong>${totalKg.toLocaleString('vi-VN')} kg</strong> <span>(${tons} tấn)</span></span>
       ${usdCount > 0 || vndCount === 0 ? `<span class="uwx-ledger-metric">Giá trị USD (${usdCount} lô): <strong>$${totalUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>` : ''}
       ${vndCount > 0 ? `<span class="uwx-ledger-metric">Giá trị VNĐ (${vndCount} lô): <strong>${Math.round(totalVnd).toLocaleString('vi-VN')} ₫</strong></span>` : ''}
     </div>
-    <div style="font-size:11.5px; color:var(--text-muted);">Nhấp đúp vào dòng để mở hồ sơ chứng từ lô hàng</div>
+    <div style="font-size:11.5px; color:var(--text-muted);">${isSelMode ? 'Đang cộng tổng riêng các lô đã tick chọn' : 'Tick ô vuông đầu dòng để cộng nhanh tổng từng lô · Nhấp đúp để mở hồ sơ'}</div>
   `;
+
+  document.getElementById('shiFootClearSel')?.addEventListener('click', () => {
+    selectedIds.clear();
+    renderAll();
+  });
 }
 
 function syncToolbarSelectionState() {
@@ -1919,6 +1986,12 @@ function bindEvents() {
     renderAll();
   });
 
+  document.getElementById('shiStatusSelect')?.addEventListener('change', (e) => {
+    state.statusFilter = e.target.value || 'ALL';
+    state.page = 1;
+    renderAll();
+  });
+
   // Multi-Select Searchable Partner Popover
   const partnerBtn = document.getElementById('shiPartnerMsBtn');
   const partnerPop = document.getElementById('shiPartnerMsPop');
@@ -2087,6 +2160,7 @@ function bindEvents() {
     Object.assign(state, {
       keyword: '',
       flowFilter: 'ALL',
+      statusFilter: 'ALL',
       partnerFilters: new Set(),
       onlyEtaAlert: false,
       dateField: 'auto',
@@ -2100,6 +2174,7 @@ function bindEvents() {
     if (searchInp) searchInp.value = '';
     clearSearchBtn?.classList.remove('visible');
     if (document.getElementById('shiFlowSelect')) document.getElementById('shiFlowSelect').value = 'ALL';
+    if (document.getElementById('shiStatusSelect')) document.getElementById('shiStatusSelect').value = 'ALL';
     if (partnerSearchInp) partnerSearchInp.value = '';
     partnerPop?.classList.remove('open');
     renderPartnerMsList();

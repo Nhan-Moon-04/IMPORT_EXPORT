@@ -896,3 +896,30 @@
   flex-wrap: wrap;
   justify-content: center;
 }
+
+.shi-sel-sum-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--brand-primary-light);
+  border: 1px solid rgba(21, 77, 134, 0.24);
+  color: var(--brand-primary) !important;
+}
+
+.shi-foot-clear-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--brand-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.shi-foot-clear-btn:hover {
+  background: rgba(21, 77, 134, 0.14);
+}

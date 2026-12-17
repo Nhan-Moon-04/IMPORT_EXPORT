@@ -488,6 +488,14 @@ public class UpdateShipmentStatusDto
 {
     [Required]
     public string Status { get; set; } = string.Empty;
+    public bool SkipTimelineLog { get; set; } = false;
+}
+
+public class ShipmentTimelineNoteDto
+{
+    public string Text { get; set; } = string.Empty;
+    public bool IsSystem { get; set; } = false;
+    public string? StatusCode { get; set; }
 }
 
 public class ToggleRequireCODto

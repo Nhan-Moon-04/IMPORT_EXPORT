@@ -304,6 +304,9 @@ let salePricesList = [];
 let saleFilteredList = [];
 let activeFlowFilter = 'ALL';
 let activeCustTypeFilter = 'ALL';
+let activeSaleSupplierFilter = 'ALL';
+let activeSaleCustomerFilter = 'ALL';
+let activeSaleMarketFilter = 'ALL';
 let salePage = 1;
 let salePageSize = getMisaPageSize('xnk_sale_prices_page_size', 20);
 let sortCol = '';
@@ -391,6 +394,9 @@ export async function renderSalePrices(container) {
   saleColumns = loadSavedSaleCols();
   activeFlowFilter = 'ALL';
   activeCustTypeFilter = 'ALL';
+  activeSaleSupplierFilter = 'ALL';
+  activeSaleCustomerFilter = 'ALL';
+  activeSaleMarketFilter = 'ALL';
   salePage = 1;
   sortCol = '';
   sortDir = 'asc';
@@ -459,6 +465,30 @@ export async function renderSalePrices(container) {
 
           <button type="button" id="btnSaleRefresh" class="uwx-btn uwx-btn-icon" title="Nạp lại dữ liệu" aria-label="Làm mới bảng giá bán ra">
             <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- VISUAL FILTER SUBBAR (NCC, KHÁCH HÀNG, THỊ TRƯỜNG) -->
+      <div class="uwx-subbar">
+        <div class="uwx-subbar-left">
+          <select id="slpFilterSupplier" class="uwx-select" aria-label="Lọc theo Nhà cung cấp" title="Lọc theo Nhà cung cấp">
+            <option value="ALL">Tất cả Nhà cung cấp</option>
+          </select>
+
+          <select id="slpFilterCustomer" class="uwx-select" aria-label="Lọc theo Khách hàng" title="Lọc theo Khách hàng">
+            <option value="ALL">Tất cả Khách hàng</option>
+          </select>
+
+          <select id="slpFilterMarket" class="uwx-select" aria-label="Lọc theo Thị trường" title="Lọc theo Thị trường">
+            <option value="ALL">Tất cả Thị trường</option>
+          </select>
+        </div>
+
+        <div class="uwx-subbar-right">
+          <button type="button" id="btnResetSaleFilters" class="uwx-btn uwx-btn-xs" style="display:none;" title="Xóa toàn bộ bộ lọc">
+            <i data-lucide="rotate-ccw"></i>
+            <span>Đặt lại</span>
           </button>
         </div>
       </div>
@@ -552,10 +582,41 @@ function renderSaleHeader() {
   });
 }
 
+function populateSaleFilterOptions() {
+  const fillSelect = (id, label, counts, currentVal) => {
+    const sel = document.getElementById(id);
+    if (!sel) return currentVal;
+    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'vi'));
+    sel.innerHTML = `<option value="ALL">${label} (${sorted.length})</option>` +
+      sorted.map(([name, cnt]) => `<option value="${esc(name)}">${esc(name)} (${cnt})</option>`).join('');
+    const nextVal = counts.has(currentVal) ? currentVal : 'ALL';
+    sel.value = nextVal;
+    return nextVal;
+  };
+
+  const supCounts = new Map();
+  const cusCounts = new Map();
+  const mktCounts = new Map();
+
+  salePricesList.forEach(it => {
+    const sup = String(it.inputSupplierName || '').trim();
+    if (sup) supCounts.set(sup, (supCounts.get(sup) || 0) + 1);
+    const cus = String(it.customerName || '').trim();
+    if (cus) cusCounts.set(cus, (cusCounts.get(cus) || 0) + 1);
+    const mkt = formatCountryText(it.destinationCountry);
+    if (mkt && mkt !== '—') mktCounts.set(mkt, (mktCounts.get(mkt) || 0) + 1);
+  });
+
+  activeSaleSupplierFilter = fillSelect('slpFilterSupplier', 'Tất cả Nhà cung cấp', supCounts, activeSaleSupplierFilter);
+  activeSaleCustomerFilter = fillSelect('slpFilterCustomer', 'Tất cả Khách hàng', cusCounts, activeSaleCustomerFilter);
+  activeSaleMarketFilter = fillSelect('slpFilterMarket', 'Tất cả Thị trường', mktCounts, activeSaleMarketFilter);
+}
+
 async function loadSalePrices() {
   try {
     const res = await api.get('/api/sale-prices');
     salePricesList = res.data || [];
+    populateSaleFilterOptions();
     applySaleFilters(false);
   } catch {
     showToast('Lỗi khi tải bảng giá bán ra', 'error');
@@ -565,8 +626,19 @@ async function loadSalePrices() {
 function applySaleFilters(resetPage = true) {
   const searchInp = document.getElementById('saleSearchInput');
   const clearBtn = document.getElementById('btnClearSaleSearch');
+  const resetBtn = document.getElementById('btnResetSaleFilters');
   const q = (searchInp?.value || '').toLowerCase().trim();
   clearBtn?.classList.toggle('visible', q.length > 0);
+
+  const hasFilter = Boolean(
+    q ||
+    activeFlowFilter !== 'ALL' ||
+    activeCustTypeFilter !== 'ALL' ||
+    activeSaleSupplierFilter !== 'ALL' ||
+    activeSaleCustomerFilter !== 'ALL' ||
+    activeSaleMarketFilter !== 'ALL'
+  );
+  if (resetBtn) resetBtn.style.display = hasFilter ? 'inline-flex' : 'none';
 
   saleFilteredList = salePricesList.filter(it => {
     if (activeFlowFilter !== 'ALL') {
@@ -579,6 +651,18 @@ function applySaleFilters(resetPage = true) {
     if (activeCustTypeFilter !== 'ALL') {
       const cType = (it.customerType || '').toLowerCase();
       if (cType !== activeCustTypeFilter.toLowerCase()) return false;
+    }
+
+    if (activeSaleSupplierFilter !== 'ALL' && String(it.inputSupplierName || '').trim() !== activeSaleSupplierFilter) {
+      return false;
+    }
+
+    if (activeSaleCustomerFilter !== 'ALL' && String(it.customerName || '').trim() !== activeSaleCustomerFilter) {
+      return false;
+    }
+
+    if (activeSaleMarketFilter !== 'ALL' && formatCountryText(it.destinationCountry) !== activeSaleMarketFilter) {
+      return false;
     }
 
     if (q) {
@@ -872,6 +956,33 @@ function setupSaleEvents() {
       searchInp.value = '';
       searchInp.focus();
     }
+    applySaleFilters(true);
+  });
+
+  document.getElementById('slpFilterSupplier')?.addEventListener('change', (e) => {
+    activeSaleSupplierFilter = e.target.value || 'ALL';
+    applySaleFilters(true);
+  });
+  document.getElementById('slpFilterCustomer')?.addEventListener('change', (e) => {
+    activeSaleCustomerFilter = e.target.value || 'ALL';
+    applySaleFilters(true);
+  });
+  document.getElementById('slpFilterMarket')?.addEventListener('change', (e) => {
+    activeSaleMarketFilter = e.target.value || 'ALL';
+    applySaleFilters(true);
+  });
+  document.getElementById('btnResetSaleFilters')?.addEventListener('click', () => {
+    activeFlowFilter = 'ALL';
+    activeCustTypeFilter = 'ALL';
+    activeSaleSupplierFilter = 'ALL';
+    activeSaleCustomerFilter = 'ALL';
+    activeSaleMarketFilter = 'ALL';
+    if (searchInp) searchInp.value = '';
+    document.querySelectorAll('#flowTabs .uwx-seg-item').forEach(b => b.classList.toggle('active', b.getAttribute('data-flow') === 'ALL'));
+    const cSel = document.getElementById('custTypeFilter'); if (cSel) cSel.value = 'ALL';
+    const s1 = document.getElementById('slpFilterSupplier'); if (s1) s1.value = 'ALL';
+    const s2 = document.getElementById('slpFilterCustomer'); if (s2) s2.value = 'ALL';
+    const s3 = document.getElementById('slpFilterMarket'); if (s3) s3.value = 'ALL';
     applySaleFilters(true);
   });
 

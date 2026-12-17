@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using XNK.Core.DTOs;
 using XNK.Core.Entities;
 using XNK.Core.Enums;
@@ -178,11 +180,251 @@ public class ShipmentsController : ControllerBase
             }
         }
 
+        var oldStatus = entity.Status;
         entity.Status = newStatus;
         entity.UpdatedBy = User.Identity?.Name;
         await _uow.Shipments.UpdateAsync(entity);
         await _uow.SaveChangesAsync();
+
+        if (!dto.SkipTimelineLog && oldStatus != newStatus)
+        {
+            await AppendTimelineNoteInternalAsync(
+                id,
+                $"Đổi trạng thái: {GetStatusLabelVi(newStatus)}",
+                isSystem: true,
+                statusCode: newStatus.ToString(),
+                milestoneDate: null,
+                createdBy: User.Identity?.Name ?? "Hệ thống");
+        }
+
         return Ok(ApiResponse<ShipmentDto>.Ok(MapToDto(entity), "Cập nhật trạng thái thành công"));
+    }
+
+    // ==================== TIMELINE NOTES & MILESTONE REMINDERS ====================
+
+    private static readonly Regex FullDateRegex = new(
+        @"(?<!\d)(0?[1-9]|[12][0-9]|3[01])[\/\-](0?[1-9]|1[0-2])[\/\-](20\d{2})(?!\d)",
+        RegexOptions.Compiled);
+
+    private static DateTime GetVietnamToday()
+    {
+        foreach (var id in new[] { "Asia/Ho_Chi_Minh", "SE Asia Standard Time" })
+        {
+            try { return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(id)).Date; }
+            catch { }
+        }
+        return DateTime.UtcNow.AddHours(7).Date;
+    }
+
+    /// <summary>
+    /// Extracts a strict dd/MM/yyyy or dd-MM-yyyy date from timeline text.
+    /// Returns the date ONLY if it is strictly greater than today (Vietnam time) when recorded.
+    /// </summary>
+    public static DateTime? TryExtractFutureMilestoneDate(string? text, DateTime? referenceTodayVn = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var today = (referenceTodayVn ?? GetVietnamToday()).Date;
+        DateTime? best = null;
+        foreach (Match m in FullDateRegex.Matches(text))
+        {
+            if (int.TryParse(m.Groups[1].Value, out var d) &&
+                int.TryParse(m.Groups[2].Value, out var mo) &&
+                int.TryParse(m.Groups[3].Value, out var y))
+            {
+                try
+                {
+                    var dt = new DateTime(y, mo, d);
+                    if (dt > today && (!best.HasValue || dt < best.Value))
+                    {
+                        best = dt;
+                    }
+                }
+                catch { }
+            }
+        }
+        return best;
+    }
+
+    private static string GetStatusLabelVi(ShipmentStatus status) => status switch
+    {
+        ShipmentStatus.Draft => "Bản nháp",
+        ShipmentStatus.PreparingDocuments => "Chuẩn bị chứng từ",
+        ShipmentStatus.BookingRequested => "Yêu cầu Booking",
+        ShipmentStatus.BookingConfirmed => "Đã xác nhận Booking",
+        ShipmentStatus.InTransit => "Đang vận chuyển",
+        ShipmentStatus.Arrived => "Đã cập cảng",
+        ShipmentStatus.CustomsProcessing => "Đang làm thủ tục HQ",
+        ShipmentStatus.CustomsCleared => "Đã thông quan",
+        ShipmentStatus.Completed => "Đã hoàn thành",
+        ShipmentStatus.Cancelled => "Đã hủy",
+        ShipmentStatus.PendingPayment => "Chờ thanh toán",
+        ShipmentStatus.Paid30 => "Đã thanh toán 30%",
+        ShipmentStatus.Paid70 => "Đã thanh toán 70%",
+        ShipmentStatus.PendingImport => "Chờ nhập hàng",
+        _ => status.ToString()
+    };
+
+    private async Task<Guid> AppendTimelineNoteInternalAsync(
+        Guid shipmentId, string text, bool isSystem, string? statusCode, DateTime? milestoneDate, string createdBy)
+    {
+        var conn = (NpgsqlConnection)_context.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
+
+        var noteId = Guid.NewGuid();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            INSERT INTO shipment_timeline_notes
+                (id, shipment_id, text, is_system, status_code, milestone_date, created_by, created_at, is_edited)
+            VALUES
+                (@id, @sid, @txt, @sys, @st, @ms, @by, NOW(), false);";
+        cmd.Parameters.AddWithValue("id", noteId);
+        cmd.Parameters.AddWithValue("sid", shipmentId);
+        cmd.Parameters.AddWithValue("txt", text.Length > 1000 ? text[..1000] : text);
+        cmd.Parameters.AddWithValue("sys", isSystem);
+        cmd.Parameters.AddWithValue("st", (object?)statusCode ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("ms", milestoneDate.HasValue ? milestoneDate.Value.Date : (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("by", string.IsNullOrWhiteSpace(createdBy) ? "admin" : createdBy);
+        await cmd.ExecuteNonQueryAsync();
+        return noteId;
+    }
+
+    [HttpGet("timeline/latest")]
+    public async Task<IActionResult> GetLatestTimelineMap(CancellationToken ct)
+    {
+        var conn = (NpgsqlConnection)_context.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var map = new Dictionary<string, object>();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT DISTINCT ON (shipment_id)
+                shipment_id, id, text, is_system, status_code, milestone_date, created_by, created_at, is_edited
+            FROM shipment_timeline_notes
+            ORDER BY shipment_id, created_at DESC;";
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            var sid = r.GetGuid(0).ToString();
+            map[sid] = new
+            {
+                id = r.GetGuid(1).ToString(),
+                text = r.GetString(2),
+                isSystem = r.GetBoolean(3),
+                statusCode = r.IsDBNull(4) ? null : r.GetString(4),
+                milestoneDate = r.IsDBNull(5) ? null : r.GetDateTime(5).ToString("yyyy-MM-dd"),
+                by = r.IsDBNull(6) ? "admin" : r.GetString(6),
+                createdAt = r.GetDateTime(7),
+                edited = r.GetBoolean(8)
+            };
+        }
+        return Ok(ApiResponse<object>.Ok(map));
+    }
+
+    [HttpGet("{id}/timeline")]
+    public async Task<IActionResult> GetTimeline(Guid id, CancellationToken ct)
+    {
+        var conn = (NpgsqlConnection)_context.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var list = new List<object>();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT id, text, is_system, status_code, milestone_date, created_by, created_at, is_edited
+            FROM shipment_timeline_notes
+            WHERE shipment_id = @sid
+            ORDER BY created_at ASC;";
+        cmd.Parameters.AddWithValue("sid", id);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            var createdAt = r.GetDateTime(6);
+            list.Add(new
+            {
+                id = r.GetGuid(0).ToString(),
+                text = r.GetString(1),
+                isSystem = r.GetBoolean(2),
+                statusCode = r.IsDBNull(3) ? null : r.GetString(3),
+                milestoneDate = r.IsDBNull(4) ? null : r.GetDateTime(4).ToString("yyyy-MM-dd"),
+                by = r.IsDBNull(5) ? "admin" : r.GetString(5),
+                createdAt,
+                edited = r.GetBoolean(7)
+            });
+        }
+        return Ok(ApiResponse<object>.Ok(list));
+    }
+
+    [HttpPost("{id}/timeline")]
+    public async Task<IActionResult> AddTimelineNote(Guid id, [FromBody] ShipmentTimelineNoteDto dto, CancellationToken ct)
+    {
+        var text = (dto?.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(text))
+            return BadRequest(ApiResponse<object>.Error("Nội dung ghi chú tiến độ không được để trống."));
+
+        var exists = await _context.Shipments.AsNoTracking().AnyAsync(s => s.Id == id, ct);
+        if (!exists) return NotFound(ApiResponse<object>.Error("Không tìm thấy lô hàng."));
+
+        var isSystem = dto?.IsSystem ?? false;
+        var milestone = isSystem ? null : TryExtractFutureMilestoneDate(text);
+        var by = User.Identity?.Name ?? "admin";
+        var noteId = await AppendTimelineNoteInternalAsync(id, text, isSystem, dto?.StatusCode, milestone, by);
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            id = noteId.ToString(),
+            text,
+            isSystem,
+            statusCode = dto?.StatusCode,
+            milestoneDate = milestone?.ToString("yyyy-MM-dd"),
+            by,
+            createdAt = DateTime.UtcNow,
+            edited = false
+        }, "Đã lưu ghi chú tiến độ."));
+    }
+
+    [HttpPut("{id}/timeline/{noteId}")]
+    public async Task<IActionResult> UpdateTimelineNote(Guid id, Guid noteId, [FromBody] ShipmentTimelineNoteDto dto, CancellationToken ct)
+    {
+        var text = (dto?.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(text))
+            return BadRequest(ApiResponse<object>.Error("Nội dung ghi chú không được để trống."));
+
+        var milestone = TryExtractFutureMilestoneDate(text);
+        var conn = (NpgsqlConnection)_context.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            UPDATE shipment_timeline_notes
+            SET text = @txt, milestone_date = @ms, is_edited = true, updated_at = NOW()
+            WHERE id = @nid AND shipment_id = @sid AND is_system = false;";
+        cmd.Parameters.AddWithValue("txt", text.Length > 1000 ? text[..1000] : text);
+        cmd.Parameters.AddWithValue("ms", milestone.HasValue ? milestone.Value.Date : (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("nid", noteId);
+        cmd.Parameters.AddWithValue("sid", id);
+        var affected = await cmd.ExecuteNonQueryAsync(ct);
+        if (affected == 0) return NotFound(ApiResponse<object>.Error("Không tìm thấy ghi chú để sửa (ghi chú hệ thống không thể sửa)."));
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            id = noteId.ToString(),
+            text,
+            milestoneDate = milestone?.ToString("yyyy-MM-dd"),
+            edited = true
+        }, "Đã cập nhật ghi chú."));
+    }
+
+    [HttpDelete("{id}/timeline/{noteId}")]
+    public async Task<IActionResult> DeleteTimelineNote(Guid id, Guid noteId, CancellationToken ct)
+    {
+        var conn = (NpgsqlConnection)_context.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM shipment_timeline_notes WHERE id = @nid AND shipment_id = @sid;";
+        cmd.Parameters.AddWithValue("nid", noteId);
+        cmd.Parameters.AddWithValue("sid", id);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return Ok(ApiResponse<object>.Ok(new { deleted = true }, "Đã xóa ghi chú."));
     }
 
     [HttpPatch("{id}/require-co")]

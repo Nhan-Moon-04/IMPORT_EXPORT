@@ -271,7 +271,7 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     // ── Fetch data ──────────────────────────────────────────────────────
     let shipment = null, invoices = [], documents = [];
 
-    const [shpRes, invRes, docRes, prodRes, invDocsRes, blDocsRes, purPriceRes, salePriceRes] = await Promise.all([
+    const [shpRes, invRes, docRes, prodRes, invDocsRes, blDocsRes, purPriceRes, salePriceRes, tlRes] = await Promise.all([
       api.get(`/api/shipments/${shipmentId}`).catch(() => null),
       api.get(`/api/invoices?shipmentId=${shipmentId}&pageSize=100`).catch(() => ({ data: [] })),
       api.get(`/api/documents?shipmentId=${shipmentId}&pageSize=100`).catch(() => ({ data: [] })),
@@ -280,7 +280,24 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       api.get(`/api/documents?category=BillOfLading&pageSize=200`).catch(() => ({ data: [] })),
       api.get(`/api/purchase-prices`).catch(() => ({ data: [] })),
       api.get(`/api/sale-prices`).catch(() => ({ data: [] })),
+      api.get(`/api/shipments/${shipmentId}/timeline`).catch(() => ({ data: null })),
     ]);
+
+    const serverTlRaw = Array.isArray(tlRes?.data) ? tlRes.data : null;
+    if (serverTlRaw && serverTlRaw.length > 0) {
+      const normalizedTl = serverTlRaw.map(e => ({
+        id: String(e.id),
+        text: e.text || '',
+        ts: e.createdAt ? new Date(e.createdAt).toLocaleString('vi-VN') : '',
+        by: e.by || 'admin',
+        isSystem: Boolean(e.isSystem),
+        statusCode: e.statusCode || null,
+        milestoneDate: e.milestoneDate || null,
+        edited: Boolean(e.edited),
+        isServer: true
+      }));
+      tlSave(shipmentId, normalizedTl);
+    }
 
     const purchasePrices = purPriceRes?.data || [];
     const salePrices = salePriceRes?.data || [];
@@ -559,35 +576,67 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       try { return JSON.parse(localStorage.getItem('xnk_user') || '{}').username || 'admin'; } catch { return 'admin'; }
     })();
 
+    function formatMilestoneChip(ymd) {
+      if (!ymd) return '';
+      const parts = String(ymd).slice(0, 10).split('-');
+      if (parts.length !== 3) return '';
+      const target = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      if (Number.isNaN(target.getTime())) return '';
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diff = Math.round((target.getTime() - today.getTime()) / 86400000);
+      const disp = `${parts[2]}/${parts[1]}/${parts[0]}`;
+      if (diff < 0) return `<span class="tl-milestone-badge is-overdue" title="Ghi chú mới nhất đã quá ngày hẹn — hệ thống nhắc trên Android cho tới khi cập nhật mới">⚠ Quá hạn ${Math.abs(diff)} ngày (${disp})</span>`;
+      if (diff === 0) return `<span class="tl-milestone-badge is-today" title="Đến hạn hôm nay">🔔 Đến hạn hôm nay (${disp})</span>`;
+      return `<span class="tl-milestone-badge" title="Hệ thống sẽ tự nhắc trước 2-3 ngày &amp; gửi Push Android">🔔 Nhắc hẹn ${disp} (còn ${diff} ngày)</span>`;
+    }
+
     /** Render danh sách entries thành HTML */
-    function buildTimelineHtml(entries) {
-      if (entries.length === 0) {
-        return `<div style="text-align:center;color:#94a3b8;font-size:12px;padding:16px 0;">
-          Chưa có cập nhật nào. Nhập nội dung bên dưới và nhấn <strong>Enter</strong> để ghi nhận.
+    function buildTimelineHtml(entries, filterMode = 'all') {
+      const filtered = entries.filter(e => {
+        if (filterMode === 'system') return Boolean(e.isSystem);
+        if (filterMode === 'manual') return !e.isSystem;
+        return true;
+      });
+      if (filtered.length === 0) {
+        return `<div style="text-align:center;color:#94a3b8;font-size:12.5px;padding:18px 0;">
+          ${entries.length === 0
+            ? 'Chưa có cập nhật nào. Nhập nội dung bên dưới và nhấn <strong>Enter</strong> để ghi nhận.'
+            : 'Không có mục ghi chú nào thuộc bộ lọc này.'}
         </div>`;
       }
-      return entries.map((e, idx) => `
-        <div class="tl-entry" data-id="${e.id}" data-idx="${idx}">
-          <div class="tl-entry-avatar">${(e.by || 'A')[0].toUpperCase()}</div>
-          <div class="tl-entry-body" id="tl-body-${e.id}">
+      const lastId = entries.length > 0 ? entries[entries.length - 1].id : null;
+      return filtered.map((e, idx) => {
+        const isSys = Boolean(e.isSystem);
+        const isLatest = e.id === lastId;
+        const msHtml = isLatest && e.milestoneDate ? formatMilestoneChip(e.milestoneDate) : '';
+        return `
+        <div class="tl-entry ${isSys ? 'is-system' : ''}" data-id="${escapeHtml(e.id)}" data-idx="${idx}">
+          <div class="tl-entry-avatar ${isSys ? 'is-system' : ''}">${isSys ? 'H' : escapeHtml((e.by || 'A')[0].toUpperCase())}</div>
+          <div class="tl-entry-body" id="tl-body-${escapeHtml(e.id)}">
             <div class="tl-entry-header">
-              <span class="tl-entry-by">${e.by || 'admin'}</span>
-              <span class="tl-entry-ts">${e.ts}</span>
+              <span class="tl-entry-by">${escapeHtml(e.by || 'admin')}</span>
+              ${isSys ? '<span class="tl-sys-badge">Hệ thống</span>' : ''}
+              <span class="tl-entry-ts">${escapeHtml(e.ts || '')}</span>
               ${e.edited ? '<span class="tl-edited">(đã sửa)</span>' : ''}
-              ${idx === entries.length - 1 ? '<span class="tl-latest-badge">Trạng thái mới nhất</span>' : ''}
+              ${isLatest ? '<span class="tl-latest-badge">Mới nhất</span>' : ''}
             </div>
-            <div class="tl-entry-text" id="tl-text-${e.id}">${e.text}</div>
+            <div class="tl-entry-text ${isSys ? 'is-system' : ''}" id="tl-text-${escapeHtml(e.id)}">${escapeHtml(e.text)}</div>
+            ${msHtml}
           </div>
           <div class="tl-entry-actions">
-            <button class="tl-btn" title="Sửa" onclick="window.__tlEdit('${e.id}')">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-            </button>
-            <button class="tl-btn tl-btn-del" title="Xóa" onclick="window.__tlDelete('${e.id}')">
+            ${!isSys ? `
+              <button type="button" class="tl-btn" title="Sửa" onclick="window.__tlEdit('${escapeHtml(e.id)}')">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+              </button>
+            ` : ''}
+            <button type="button" class="tl-btn tl-btn-del" title="Xóa" onclick="window.__tlDelete('${escapeHtml(e.id)}')">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             </button>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     // ── Build product rows ──────────────────────────────────────────────
@@ -1210,7 +1259,13 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
                 <div class="sdx-utility-card">
                   <div class="sdx-utility-head">
                     <span>Ghi chú tiến độ lô hàng</span>
-                    <span class="sdx-utility-hint">${isCompleted ? 'Đã chốt sổ · Gõ "mở khóa" để mở lại' : 'Enter để lưu · Gõ: đã tt 30%, ETA 20/11, hoàn thành...'}</span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span class="sdx-utility-hint">${isCompleted ? 'Đã chốt sổ · Gõ "mở khóa"' : 'Gõ ngày dd/mm/yyyy để tự nhắc hẹn'}</span>
+                      <button type="button" class="tl-expand-btn" id="tl-expand-${shipmentId}" title="Phóng to khung Ghi chú tiến độ lô hàng">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                        <span>Phóng to</span>
+                      </button>
+                    </div>
                   </div>
                   <div class="tl-list" id="tl-list-${shipmentId}">
                     ${buildTimelineHtml(tlEntries)}
@@ -3479,173 +3534,226 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       return { invalid: false, items: results, todayMidnight };
     }
 
-    /** Re-render danh sách entries vào tl-list */
+    /** Re-render danh sách entries vào tl-list (và modal phóng to nếu đang mở) */
+    let activeTlModalFilter = 'all';
     function refreshTlList() {
+      const entries = tlLoad(shipmentId);
       const listEl = document.getElementById(`tl-list-${shipmentId}`);
-      if (listEl) listEl.innerHTML = buildTimelineHtml(tlLoad(shipmentId));
+      if (listEl) {
+        listEl.innerHTML = buildTimelineHtml(entries, 'all');
+        listEl.scrollTop = listEl.scrollHeight;
+      }
+      const modalListEl = document.getElementById(`tl-modal-list-${shipmentId}`);
+      if (modalListEl) {
+        modalListEl.innerHTML = buildTimelineHtml(entries, activeTlModalFilter);
+        modalListEl.scrollTop = modalListEl.scrollHeight;
+      }
     }
 
-    // Thêm entry khi Enter hoặc click nút Gửi
+    // Thêm entry khi Enter hoặc click nút Gửi (chống gửi trùng & không giật/reload cả trang)
     const tlInput = document.getElementById(`tl-input-${shipmentId}`);
     const tlSendBtn = document.getElementById(`tl-send-${shipmentId}`);
+    let tlSubmitting = false;
 
-    const submitTimeline = async () => {
-      const text = tlInput?.value?.trim();
-      if (!text) return;
+    const submitTimelineText = async (rawText, inputToClear = tlInput) => {
+      const text = String(rawText || '').trim();
+      if (!text || tlSubmitting) return;
+      tlSubmitting = true;
+      if (tlSendBtn) tlSendBtn.disabled = true;
 
-      const statusChange = detectStatusFromTimelineNote(text);
+      try {
+        const statusChange = detectStatusFromTimelineNote(text);
 
-      // Khi lô hàng đã Hoàn thành (chốt sổ), chỉ cho phép gõ 'mở khóa'
-      if (shipment.status === 'Completed' && statusChange?.status !== 'PendingImport') {
-        toast('Lô hàng đã hoàn thành (đã chốt sổ). Hãy nhập "mở khóa" để mở lại nếu muốn cập nhật!', 'warning');
-        return;
-      }
-
-      // Kiểm tra ETA / ETD kèm ngày
-      const scheduleParse = parseScheduleFromTimelineNote(text);
-      if (scheduleParse.invalid) {
-        toast(`Ngày "${scheduleParse.raw}" không hợp lệ, vui lòng kiểm tra lại định dạng (dd/mm hoặc dd/mm/yyyy).`, 'warning');
-        return;
-      }
-
-      // Chặn chốt sổ (Hoàn thành) nếu còn thiếu hàng hóa, ETA, chứng từ hoặc file đính kèm
-      if (statusChange?.status === 'Completed') {
-        const willSetEta = scheduleParse.items.some(s => s.field === 'ETA');
-        const checklist = getShipmentCompletionChecklist(willSetEta);
-        if (!checklist.isReady) {
-          toast(`Chưa thể chốt sổ (Hoàn thành): còn thiếu ${checklist.missing.length} hạng mục chứng từ/tệp đính kèm!`, 'warning');
-          openModal({
-            title: 'Chưa đủ điều kiện chốt sổ (Hoàn thành)',
-            width: '580px',
-            bodyHtml: `
-              <div style="font-size:13px; color:#334155; line-height:1.5;">
-                <div style="padding:10px 12px; background:#fffbeb; border:1px solid #fcd34d; border-radius:6px; color:#92400e; margin-bottom:12px;">
-                  Lô hàng <strong>${escapeHtml(shpCode)}</strong> cần đầy đủ <strong>Hàng hóa, ETA và toàn bộ 5 bộ chứng từ kèm file upload</strong> trước khi khóa sổ.
-                </div>
-                <div style="display:flex; flex-direction:column; gap:8px;">
-                  ${checklist.checks.map(chk => `
-                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:6px; border:1px solid ${chk.ok ? '#bbf7d0' : '#fecaca'}; background:${chk.ok ? '#f0fdf4' : '#fef2f2'};">
-                      <div>
-                        <div style="font-weight:600; color:${chk.ok ? '#166534' : '#991b1b'};">
-                          ${chk.ok ? '✓' : '✕'} ${escapeHtml(chk.label)}
-                        </div>
-                        <div style="font-size:11.5px; color:${chk.ok ? '#15803d' : '#b91c1c'}; margin-top:2px;">
-                          ${escapeHtml(chk.detail)}
-                        </div>
-                      </div>
-                      ${chk.ok ? '' : `<button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm sd-chk-jump" data-tab="${chk.tab || ''}" data-action="${chk.action || ''}" style="background:#fff; white-space:nowrap;">Bổ sung ngay</button>`}
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            `,
-            footerHtml: `<button type="button" class="sdx-btn sdx-btn-primary" id="sd-chk-close">Đã hiểu</button>`,
-            onMount: (modalEl) => {
-              modalEl.querySelector('#sd-chk-close')?.addEventListener('click', closeModal);
-              modalEl.querySelectorAll('.sd-chk-jump').forEach(btn => {
-                btn.addEventListener('click', () => {
-                  const targetTab = btn.dataset.tab;
-                  const targetAction = btn.dataset.action;
-                  closeModal();
-                  if (targetAction === 'edit') {
-                    openShipmentForm(shipment.id);
-                  } else if (targetTab) {
-                    container.querySelector(`.sd-tab[data-pane="${targetTab}"]`)?.click();
-                  }
-                });
-              });
-            }
-          });
+        // Khi lô hàng đã Hoàn thành (chốt sổ), chỉ cho phép gõ 'mở khóa'
+        if (shipment.status === 'Completed' && statusChange?.status !== 'PendingImport') {
+          toast('Lô hàng đã hoàn thành (đã chốt sổ). Hãy nhập "mở khóa" để mở lại nếu muốn cập nhật!', 'warning');
           return;
         }
-      }
 
-      const pastSchedules = scheduleParse.items.filter(s => s.isPast);
-      if (pastSchedules.length > 0) {
-        const now = new Date();
-        const todayStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-        const descPast = pastSchedules.map(s => `${s.field} (${s.displayDate})`).join(', ');
-        const confirmed = await showConfirm({
-          title: 'Cảnh báo ngày đã quá hạn',
-          message: `Ngày hiện tại là ${todayStr}, đã quá ${descPast}. Ngày cập nhật không hợp lệ theo tiến độ thực tế — bạn có xác nhận vẫn muốn ghi nhận và cập nhật không?`,
-          confirmText: 'Xác nhận ghi',
-          cancelText: 'Hủy bỏ',
-          type: 'warning'
-        });
-        if (!confirmed) return;
-      }
+        // Kiểm tra ETA / ETD kèm ngày
+        const scheduleParse = parseScheduleFromTimelineNote(text);
+        if (scheduleParse.invalid) {
+          toast(`Ngày "${scheduleParse.raw}" không hợp lệ, vui lòng kiểm tra lại định dạng (dd/mm hoặc dd/mm/yyyy).`, 'warning');
+          return;
+        }
 
-      let needReloadDetail = false;
-
-      // Cập nhật ETA / ETD nếu có trong ghi chú
-      for (const sch of scheduleParse.items) {
-        if (sch.field === 'ETA') {
-          try {
-            const utcIso = `${sch.isoDate}T00:00:00.000Z`;
-            await api.put(`/api/shipments/${shipmentId}`, {
-              shipmentCode: shipment.shipmentCode || shpCode,
-              type: shipment.type || 'Import',
-              expectedDate: utcIso,
-              portOfLoading: shipment.portOfLoading,
-              portOfDischarge: shipment.portOfDischarge,
-              deliveryTerm: shipment.deliveryTerm,
-              totalQuantity: shipment.totalQuantity ?? totalQty,
-              totalGrossWeight: shipment.totalGrossWeight ?? totalGrossWeight,
-              totalValue: shipment.totalValue ?? totalVal,
-              currency: shipment.currency || 'USD',
-              notes: shipment.notes,
-              supplierId: shipment.supplierId,
-              customerId: shipment.customerId
+        // Chặn chốt sổ (Hoàn thành) nếu còn thiếu hàng hóa, ETA, chứng từ hoặc file đính kèm
+        if (statusChange?.status === 'Completed') {
+          const willSetEta = scheduleParse.items.some(s => s.field === 'ETA');
+          const checklist = getShipmentCompletionChecklist(willSetEta);
+          if (!checklist.isReady) {
+            toast(`Chưa thể chốt sổ (Hoàn thành): còn thiếu ${checklist.missing.length} hạng mục chứng từ/tệp đính kèm!`, 'warning');
+            openModal({
+              title: 'Chưa đủ điều kiện chốt sổ (Hoàn thành)',
+              width: '580px',
+              bodyHtml: `
+                <div style="font-size:13px; color:#334155; line-height:1.5;">
+                  <div style="padding:10px 12px; background:#fffbeb; border:1px solid #fcd34d; border-radius:6px; color:#92400e; margin-bottom:12px;">
+                    Lô hàng <strong>${escapeHtml(shpCode)}</strong> cần đầy đủ <strong>Hàng hóa, ETA và toàn bộ 5 bộ chứng từ kèm file upload</strong> trước khi khóa sổ.
+                  </div>
+                  <div style="display:flex; flex-direction:column; gap:8px;">
+                    ${checklist.checks.map(chk => `
+                      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:6px; border:1px solid ${chk.ok ? '#bbf7d0' : '#fecaca'}; background:${chk.ok ? '#f0fdf4' : '#fef2f2'};">
+                        <div>
+                          <div style="font-weight:600; color:${chk.ok ? '#166534' : '#991b1b'};">
+                            ${chk.ok ? '✓' : '✕'} ${escapeHtml(chk.label)}
+                          </div>
+                          <div style="font-size:11.5px; color:${chk.ok ? '#15803d' : '#b91c1c'}; margin-top:2px;">
+                            ${escapeHtml(chk.detail)}
+                          </div>
+                        </div>
+                        ${chk.ok ? '' : `<button type="button" class="sdx-btn sdx-btn-ghost sdx-btn-sm sd-chk-jump" data-tab="${chk.tab || ''}" data-action="${chk.action || ''}" style="background:#fff; white-space:nowrap;">Bổ sung ngay</button>`}
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `,
+              footerHtml: `<button type="button" class="sdx-btn sdx-btn-primary" id="sd-chk-close">Đã hiểu</button>`,
+              onMount: (modalEl) => {
+                modalEl.querySelector('#sd-chk-close')?.addEventListener('click', closeModal);
+                modalEl.querySelectorAll('.sd-chk-jump').forEach(btn => {
+                  btn.addEventListener('click', () => {
+                    const targetTab = btn.dataset.tab;
+                    const targetAction = btn.dataset.action;
+                    closeModal();
+                    if (targetAction === 'edit') {
+                      openShipmentForm(shipment.id);
+                    } else if (targetTab) {
+                      container.querySelector(`.sd-tab[data-pane="${targetTab}"]`)?.click();
+                    }
+                  });
+                });
+              }
             });
-            shipment.expectedDate = utcIso;
-            needReloadDetail = true;
-          } catch (err) {
-            if (!err?.message) toast('Lỗi khi cập nhật ETA', 'error');
             return;
           }
-        } else if (sch.field === 'ETD') {
-          localStorage.setItem(`xnk_shipment_etd_${shipmentId}`, sch.isoDate);
-          shipment.etd = sch.isoDate;
-          needReloadDetail = true;
         }
-      }
 
-      // Cập nhật trạng thái lô hàng theo từ khóa tiến độ
-      if (statusChange) {
+        const pastSchedules = scheduleParse.items.filter(s => s.isPast);
+        if (pastSchedules.length > 0) {
+          const now = new Date();
+          const todayStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+          const descPast = pastSchedules.map(s => `${s.field} (${s.displayDate})`).join(', ');
+          const confirmed = await showConfirm({
+            title: 'Cảnh báo ngày đã quá hạn',
+            message: `Ngày hiện tại là ${todayStr}, đã quá ${descPast}. Ngày cập nhật không hợp lệ theo tiến độ thực tế — bạn có xác nhận vẫn muốn ghi nhận và cập nhật không?`,
+            confirmText: 'Xác nhận ghi',
+            cancelText: 'Hủy bỏ',
+            type: 'warning'
+          });
+          if (!confirmed) return;
+        }
+
+        let needSilentRefresh = false;
+
+        // Cập nhật ETA / ETD nếu có trong ghi chú
+        for (const sch of scheduleParse.items) {
+          if (sch.field === 'ETA') {
+            try {
+              const utcIso = `${sch.isoDate}T00:00:00.000Z`;
+              await api.put(`/api/shipments/${shipmentId}`, {
+                shipmentCode: shipment.shipmentCode || shpCode,
+                type: shipment.type || 'Import',
+                expectedDate: utcIso,
+                portOfLoading: shipment.portOfLoading,
+                portOfDischarge: shipment.portOfDischarge,
+                deliveryTerm: shipment.deliveryTerm,
+                totalQuantity: shipment.totalQuantity ?? totalQty,
+                totalGrossWeight: shipment.totalGrossWeight ?? totalGrossWeight,
+                totalValue: shipment.totalValue ?? totalVal,
+                currency: shipment.currency || 'USD',
+                notes: shipment.notes,
+                supplierId: shipment.supplierId,
+                customerId: shipment.customerId
+              });
+              shipment.expectedDate = utcIso;
+              needSilentRefresh = true;
+            } catch (err) {
+              if (!err?.message) toast('Lỗi khi cập nhật ETA', 'error');
+              return;
+            }
+          } else if (sch.field === 'ETD') {
+            localStorage.setItem(`xnk_shipment_etd_${shipmentId}`, sch.isoDate);
+            shipment.etd = sch.isoDate;
+            needSilentRefresh = true;
+          }
+        }
+
+        // Cập nhật trạng thái lô hàng theo từ khóa tiến độ (skipTimelineLog để không tạo trùng dòng hệ thống)
+        if (statusChange) {
+          try {
+            await api.patch(`/api/shipments/${shipmentId}/status`, {
+              status: statusChange.status,
+              skipTimelineLog: true
+            });
+            shipment.status = statusChange.status;
+            needSilentRefresh = true;
+          } catch (err) {
+            toast('Không thể đổi trạng thái: ' + err.message, 'error');
+            return;
+          }
+        }
+
+        // Lưu ghi chú tiến độ lên PostgreSQL (đồng bộ Web + Android FCM nhắc hẹn ngày dd/MM/yyyy)
+        let savedEntry = null;
         try {
-          await api.patch(`/api/shipments/${shipmentId}/status`, { status: statusChange.status });
-          shipment.status = statusChange.status;
-          needReloadDetail = true;
-        } catch (err) {
-          toast('Không thể đổi trạng thái: ' + err.message, 'error');
-          return;
+          const res = await api.post(`/api/shipments/${shipmentId}/timeline`, { text, isSystem: false });
+          if (res?.data) {
+            savedEntry = {
+              id: String(res.data.id),
+              text: res.data.text || text,
+              ts: res.data.createdAt ? new Date(res.data.createdAt).toLocaleString('vi-VN') : new Date().toLocaleString('vi-VN'),
+              by: res.data.by || currentUser,
+              isSystem: false,
+              milestoneDate: res.data.milestoneDate || null,
+              edited: false,
+              isServer: true
+            };
+          }
+        } catch (_) {}
+
+        if (savedEntry) {
+          const list = tlLoad(shipmentId);
+          list.push(savedEntry);
+          tlSave(shipmentId, list);
+        } else {
+          tlAdd(shipmentId, text, currentUser);
         }
-      }
 
-      tlAdd(shipmentId, text, currentUser);
-      tlInput.value = '';
-      refreshTlList();
-      window.refreshNotificationBadge?.();
+        if (inputToClear) inputToClear.value = '';
+        refreshTlList();
+        window.refreshNotificationBadge?.();
 
-      const feedbackParts = [];
-      if (scheduleParse.items.length > 0) {
-        feedbackParts.push(scheduleParse.items.map(s => `${s.field}: ${s.displayDate}`).join(', '));
-      }
-      if (statusChange) {
-        feedbackParts.push(`Trạng thái: ${statusChange.label}`);
-      }
-      toast(
-        feedbackParts.length > 0 ? `Đã cập nhật (${feedbackParts.join(' • ')})` : `Đã ghi nhận: "${text}"`,
-        'success'
-      );
+        const feedbackParts = [];
+        if (scheduleParse.items.length > 0) {
+          feedbackParts.push(scheduleParse.items.map(s => `${s.field}: ${s.displayDate}`).join(', '));
+        }
+        if (statusChange) {
+          feedbackParts.push(`Trạng thái: ${statusChange.label}`);
+        }
+        if (savedEntry?.milestoneDate) {
+          const p = savedEntry.milestoneDate.split('-');
+          feedbackParts.push(`Tự nhắc hẹn: ${p[2]}/${p[1]}/${p[0]}`);
+        }
+        toast(
+          feedbackParts.length > 0 ? `Đã cập nhật (${feedbackParts.join(' • ')})` : `Đã ghi nhận: "${text}"`,
+          'success'
+        );
 
-      if (needReloadDetail) {
-        setTimeout(() => renderShipmentDetail(container, shipmentId), 150);
-      } else {
-        const listEl = document.getElementById(`tl-list-${shipmentId}`);
-        if (listEl) listEl.scrollTop = listEl.scrollHeight;
+        // Silent refresh (không hiện spinner, giữ nguyên vị trí cuộn) chỉ khi trạng thái hoặc ETA thay đổi
+        if (needSilentRefresh) {
+          const mainScroll = document.querySelector('.amis-main');
+          const prevScrollTop = mainScroll ? mainScroll.scrollTop : 0;
+          await renderShipmentDetail(container, shipmentId, 'items', { silent: true });
+          if (mainScroll) mainScroll.scrollTop = prevScrollTop;
+        }
+      } finally {
+        tlSubmitting = false;
+        if (tlSendBtn) tlSendBtn.disabled = false;
       }
     };
+
+    const submitTimeline = () => submitTimelineText(tlInput?.value, tlInput);
 
     tlInput?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -3655,7 +3763,71 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
     });
     tlSendBtn?.addEventListener('click', submitTimeline);
 
-    // Xóa entry – gắn vào window vì dùng onclick inline
+    // Phóng to khung Ghi chú tiến độ lô hàng
+    document.getElementById(`tl-expand-${shipmentId}`)?.addEventListener('click', () => {
+      activeTlModalFilter = 'all';
+      openModal({
+        title: `Ghi chú tiến độ lô hàng — ${shpCode}`,
+        width: '780px',
+        bodyHtml: `
+          <div class="tl-modal-wrap">
+            <div class="tl-modal-bar">
+              <div class="uwx-seg" id="tlModalFilterSeg">
+                <button type="button" class="uwx-seg-item active" data-tl-f="all">Tất cả</button>
+                <button type="button" class="uwx-seg-item" data-tl-f="manual">Ghi tay</button>
+                <button type="button" class="uwx-seg-item" data-tl-f="system">Hệ thống (Đỏ)</button>
+              </div>
+              <span style="font-size:12px; color:var(--text-muted);">Gõ ngày rõ ràng <strong>dd/mm/yyyy</strong> hoặc <strong>dd-mm-yyyy</strong> (lớn hơn hôm nay) để tự động nhắc Android</span>
+            </div>
+            <div class="tl-list tl-modal-list" id="tl-modal-list-${shipmentId}">
+              ${buildTimelineHtml(tlLoad(shipmentId), 'all')}
+            </div>
+            <div class="tl-input-wrap" style="border:1px solid var(--border-color); border-radius:8px;">
+              <input
+                id="tl-modal-input-${shipmentId}"
+                class="tl-input"
+                type="text"
+                placeholder="${isCompleted ? 'Nhập lệnh mở khóa...' : 'Nhập ghi chú tiến độ (VD: GIAO HÀNG DỰ KIẾN 31/12/2026)...'}"
+                autocomplete="off"
+              />
+              <button type="button" class="tl-send-btn" id="tl-modal-send-${shipmentId}">Ghi nhận</button>
+            </div>
+          </div>
+        `,
+        footerHtml: `<button type="button" class="sdx-btn sdx-btn-primary" id="tl-modal-close">Đóng</button>`,
+        onMount: (modalEl) => {
+          const mList = modalEl.querySelector(`#tl-modal-list-${shipmentId}`);
+          if (mList) mList.scrollTop = mList.scrollHeight;
+          const mInput = modalEl.querySelector(`#tl-modal-input-${shipmentId}`);
+          const mSend = modalEl.querySelector(`#tl-modal-send-${shipmentId}`);
+          modalEl.querySelector('#tl-modal-close')?.addEventListener('click', closeModal);
+          modalEl.querySelectorAll('[data-tl-f]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              modalEl.querySelectorAll('[data-tl-f]').forEach(b => b.classList.remove('active'));
+              btn.classList.add('active');
+              activeTlModalFilter = btn.getAttribute('data-tl-f') || 'all';
+              if (mList) {
+                mList.innerHTML = buildTimelineHtml(tlLoad(shipmentId), activeTlModalFilter);
+                mList.scrollTop = mList.scrollHeight;
+              }
+            });
+          });
+          const sendFromModal = () => submitTimelineText(mInput?.value, mInput);
+          mInput?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              sendFromModal();
+            }
+          });
+          mSend?.addEventListener('click', sendFromModal);
+          setTimeout(() => mInput?.focus(), 60);
+        }
+      });
+    });
+
+    const isGuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ''));
+
+    // Xóa entry – đồng bộ cả server & localStorage
     window.__tlDelete = async (entryId) => {
       const confirmed = await showConfirm({
         title: 'Xóa mục timeline?',
@@ -3664,6 +3836,9 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
         type: 'danger',
       });
       if (!confirmed) return;
+      if (isGuid(entryId)) {
+        try { await api.delete(`/api/shipments/${shipmentId}/timeline/${entryId}`); } catch (_) {}
+      }
       tlDelete(shipmentId, entryId);
       refreshTlList();
       toast('Đã xóa mục timeline', 'success');
@@ -3675,25 +3850,34 @@ async function renderShipmentDetailImpl(container, shipmentId, activePane = null
       if (!textEl) return;
       const oldText = textEl.textContent;
 
-      // Tạo input inline
       const wrapper = document.createElement('div');
       wrapper.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:2px;';
       wrapper.innerHTML = `
         <input type="text" value="${oldText.replace(/"/g, '&quot;')}"
-          style="flex:1;padding:4px 8px;font-size:12px;border:1px solid var(--amis-blue);border-radius:4px;outline:none;"
+          style="flex:1;padding:4px 8px;font-size:12.5px;border:1px solid var(--amis-blue);border-radius:4px;outline:none;"
           id="tl-edit-input-${entryId}" autocomplete="off">
-        <button style="padding:3px 8px;font-size:11.5px;background:var(--amis-blue);color:#fff;border:none;border-radius:3px;cursor:pointer;" id="tl-edit-ok-${entryId}">Lưu</button>
-        <button style="padding:3px 8px;font-size:11.5px;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;border-radius:3px;cursor:pointer;" id="tl-edit-cancel-${entryId}">Hủy</button>
+        <button type="button" style="padding:3px 8px;font-size:11.5px;background:var(--amis-blue);color:#fff;border:none;border-radius:3px;cursor:pointer;" id="tl-edit-ok-${entryId}">Lưu</button>
+        <button type="button" style="padding:3px 8px;font-size:11.5px;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;border-radius:3px;cursor:pointer;" id="tl-edit-cancel-${entryId}">Hủy</button>
       `;
       textEl.replaceWith(wrapper);
 
       const editInput = document.getElementById(`tl-edit-input-${entryId}`);
       editInput?.focus();
 
-      const saveEdit = () => {
+      const saveEdit = async () => {
         const newText = editInput?.value?.trim();
         if (!newText) return;
-        tlEdit(shipmentId, entryId, newText);
+        let newMilestone = null;
+        if (isGuid(entryId)) {
+          try {
+            const res = await api.put(`/api/shipments/${shipmentId}/timeline/${entryId}`, { text: newText });
+            newMilestone = res?.data?.milestoneDate || null;
+          } catch (_) {}
+        }
+        const updated = tlLoad(shipmentId).map(e =>
+          e.id === entryId ? { ...e, text: newText, milestoneDate: newMilestone, edited: true } : e
+        );
+        tlSave(shipmentId, updated);
         refreshTlList();
         toast('Đã cập nhật mục timeline', 'success');
       };

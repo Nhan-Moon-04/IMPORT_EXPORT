@@ -1440,6 +1440,200 @@
   color: var(--text-secondary);
 }
 
+/* System status-change entries in timeline (RED text to distinguish from manual notes) */
+.tl-entry.is-system {
+  background: rgba(239, 68, 68, 0.055);
+  border-left: 2.5px solid #dc2626;
+  padding-left: 10px;
+}
+
+[data-theme="dark"] .tl-entry.is-system {
+  background: rgba(239, 68, 68, 0.11);
+  border-left-color: #f87171;
+}
+
+.tl-entry-avatar.is-system {
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+[data-theme="dark"] .tl-entry-avatar.is-system {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+
+.tl-sys-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin-left: 4px;
+}
+
+[data-theme="dark"] .tl-sys-badge {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+
+.tl-entry-text.is-system {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .tl-entry-text.is-system {
+  color: #f87171;
+}
+
+/* Milestone date reminder chip (active on latest timeline note) */
+.tl-milestone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  border: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+.tl-milestone-badge.is-today {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.tl-milestone-badge.is-overdue {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.3);
+}
+
+[data-theme="dark"] .tl-milestone-badge {
+  background: rgba(96, 165, 250, 0.16);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+[data-theme="dark"] .tl-milestone-badge.is-today {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+[data-theme="dark"] .tl-milestone-badge.is-overdue {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.38);
+}
+
+/* Expand button on timeline header */
+.tl-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tl-expand-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+  background: var(--bg-subtle);
+}
+
+/* Expanded Timeline Modal */
+.tl-modal-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tl-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.tl-modal-tabs {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--bg-subtle);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+}
+
+.tl-modal-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tl-modal-tab.active {
+  background: var(--bg-surface);
+  color: var(--brand-primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.tl-modal-tab.is-sys.active {
+  color: #dc2626;
+}
+
+[data-theme="dark"] .tl-modal-tab.is-sys.active {
+  color: #f87171;
+}
+
+.tl-modal-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tl-modal-list {
+  max-height: 55vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.tl-modal-wrap .tl-input-wrap {
+  border-top: 1px solid var(--border-color);
+  padding: 10px 0 2px;
+  background: transparent;
+}
+
 /* Quick Attached Files Panel */
 .sdx-quick-files {
   padding: 10px 14px;
