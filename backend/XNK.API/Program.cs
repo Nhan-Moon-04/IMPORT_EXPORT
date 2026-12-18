@@ -124,7 +124,10 @@ builder.Services.AddSingleton<IFileService>(sp =>
 {
     var uploadPath = builder.Configuration["FileStorage:UploadPath"]
         ?? Path.Combine(Directory.GetCurrentDirectory(), "uploads");
-    return new FileService(uploadPath, sp.GetRequiredService<ICloudStorageService>());
+    return new FileService(
+        uploadPath,
+        sp.GetRequiredService<ICloudStorageService>(),
+        sp.GetService<ILogger<FileService>>());
 });
 builder.Services.AddSingleton<AdminSecurityService>();
 builder.Services.AddSingleton<BackupManagerService>();
